@@ -14,6 +14,20 @@ def fsync_dir(path: str) -> None:
         os.close(fd)
 
 
+def _write_and_sync(fd: int, data: bytes) -> None:
+    """Write `data` to the open descriptor, close it, and have it on disk."""
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def write_new(path: str, data: bytes, mode: int = 0o600) -> None:
+    """Create `path`, which must not exist, with `data`; the file is synced, its directory is not (the caller
+    syncs it once after many files)."""
+    _write_and_sync(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), data)
+
+
 def atomic_write(path: str, data: bytes, mode: Optional[int] = None) -> None:
     """Replace `path` with `data`: write a temporary file next to it, fsync, rename, fsync the directory.
 
@@ -29,10 +43,7 @@ def atomic_write(path: str, data: bytes, mode: Optional[int] = None) -> None:
     tmp = os.path.join(directory, ".%s.smartsnap-tmp" % os.path.basename(path))
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
     try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
+        _write_and_sync(fd, data)
         os.chmod(tmp, mode)  # O_CREAT applies the umask
         os.rename(tmp, path)
     except BaseException:

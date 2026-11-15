@@ -1,6 +1,5 @@
 import os
 import sys
-import tempfile
 import unittest
 import zipfile
 from unittest import mock
@@ -587,13 +586,6 @@ class ConfigKeysTests(helpers.TestCase):
         self.assertEqual((config.toml_value(True), config.toml_value(7)), ("true", "7"))
         with self.assertRaises(TypeError):
             config.toml_value(1.5)
-
-    def test_add_missing_keys_writes_atomically(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "etc", "smartsnap", "config.toml")
-            self.assertEqual(config.add_missing_keys(path, self.WANTED), ["pool", "subvolumes", "user"])
-            self.assertEqual(config.add_missing_keys(path, self.WANTED), [])
-            self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ["config.toml"])  # no temporary file left
 
 
 if __name__ == "__main__":

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Static checks of the sources (spec E.15). Development only: nothing here is needed to build or run smartsnap.
+#
+#   tools/lint.sh            run the checks that must pass, then print the size and complexity report
+#   tools/lint.sh --report   only the report
+#
+# The tools live in a virtual environment (default ~/.venvs/smartsnap-dev; set SMARTSNAP_DEV_VENV to change it):
+#   python3 -m venv ~/.venvs/smartsnap-dev
+#   ~/.venvs/smartsnap-dev/bin/pip install ruff pylint radon shellcheck-py
+set -u
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+venv="${SMARTSNAP_DEV_VENV:-$HOME/.venvs/smartsnap-dev}"
+bin="$venv/bin"
+cd "$root" || exit 1
+
+for tool in ruff pylint radon shellcheck; do
+    if [ ! -x "$bin/$tool" ]; then
+        echo "lint: $tool is not installed in $venv (see the header of this script)" >&2
+        exit 3
+    fi
+done
+
+failed=0
+step() { printf '\n== %s\n' "$1"; }
+
+if [ "${1:-}" != "--report" ]; then
+    step "ruff: mistakes (pyproject.toml)"
+    "$bin/ruff" check || failed=1
+
+    step "pylint: duplicated code, 5 lines or more (imports and signatures ignored)"
+    "$bin/pylint" --disable=all --enable=duplicate-code --min-similarity-lines=5 \
+        --ignore-imports=y --ignore-signatures=y --score=n src/smartsnap tests || failed=1
+
+    step "shellcheck: shell scripts"
+    "$bin/shellcheck" tools/*.sh || failed=1
+fi
+
+step "report: size (source lines of code per module)"
+"$bin/radon" raw src/smartsnap -j | python3 -c '
+import json, sys
+rows = sorted(((v["sloc"], k.split("/")[-1]) for k, v in json.load(sys.stdin).items()), reverse=True)
+for sloc, name in rows[:8]:
+    print("%5d  %s" % (sloc, name))
+print("%5d  total of %d modules" % (sum(r[0] for r in rows), len(rows)))'
+
+step "report: complexity, functions of grade C or worse (the limit to watch is D)"
+"$bin/radon" cc src/smartsnap -n C -s | grep -vE "^$|blocks"
+
+step "report: maintainability index below A"
+"$bin/radon" mi src/smartsnap -n B -s
+
+if [ "$failed" -ne 0 ]; then
+    printf '\nlint: FAILED\n' >&2
+    exit 1
+fi
+printf '\nlint: the checks passed\n'

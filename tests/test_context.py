@@ -2,7 +2,8 @@ import os
 import tempfile
 import unittest
 
-from helpers import TestCase
+import helpers
+from helpers import FakeRunner, TestCase
 from smartsnap import context, errors
 
 
@@ -22,6 +23,25 @@ class HostTests(TestCase):
             with self.assertRaises(errors.Failure):
                 h.read_text(p)
             self.assertIsNone(h.read_text(p, soft=True))
+
+class UnitEnabledTests(helpers.World):
+    def ask(self, rule=None, missing=()):
+        runner = FakeRunner([(["systemctl", "is-enabled"], *rule)] if rule else [], missing=missing)
+        return context.unit_enabled(self.make_ctx(runner), "x.timer"), runner
+
+    def test_the_answer_of_systemd_when_the_unit_is_enabled(self):
+        for answer in ("enabled", "enabled-runtime"):
+            state, runner = self.ask((0, answer + "\n", ""))
+            self.assertEqual(state, answer)
+            self.assertEqual(runner.calls, [(["systemctl", "is-enabled", "x.timer"], False)])  # a question, not a change
+
+    def test_empty_when_it_is_not_enabled(self):
+        for rule in ((1, "disabled\n", ""), (4, "", "not found"), (0, "static\n", ""), (0, "masked\n", "")):
+            self.assertEqual(self.ask(rule)[0], "", rule)
+
+    def test_none_when_there_is_no_systemctl_to_ask(self):
+        self.assertIsNone(self.ask(missing=["systemctl"])[0])
+
 
 if __name__ == "__main__":
     unittest.main()

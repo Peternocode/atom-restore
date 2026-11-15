@@ -31,6 +31,7 @@ cfg=$work/config.toml
 pass=$work/pass
 mnt=$work/mnt
 dev=""; uuid=""
+# shellcheck disable=SC2329  # run by the trap below, which shellcheck does not follow
 cleanup() {
     echo "cleanup:"
     mountpoint -q "$mnt" 2>/dev/null && umount "$mnt"

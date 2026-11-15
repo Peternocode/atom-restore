@@ -10,8 +10,8 @@ import argparse
 import datetime
 from typing import List, Optional
 
-from .context import Context, pool_usage
-from .errors import EXIT_FAILED, EXIT_OK, Failure
+from .context import Context, pool_usage, unit_enabled
+from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
 from .state import STATE_PATH, load_state
 
@@ -36,11 +36,8 @@ def _age(delta: datetime.timedelta) -> str:
 
 def timer_problem(ctx: Context) -> Optional[str]:
     """The hourly timer is not enabled: nothing takes snapshots (the state after `install` disabled the old one)."""
-    try:
-        res = ctx.runner.run(["systemctl", "is-enabled", SNAPSHOT_TIMER], check=False)
-    except Failure:
-        return None  # no systemctl: cannot tell
-    if res.returncode != 0 or not res.stdout.strip().startswith("enabled"):
+    state = unit_enabled(ctx, SNAPSHOT_TIMER)
+    if state == "":  # None: no systemctl, cannot tell
         return "%s is not enabled, so nothing takes the hourly snapshots (smartsnap install --enable-timers)" \
             % SNAPSHOT_TIMER
     return None

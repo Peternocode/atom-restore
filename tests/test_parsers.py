@@ -77,6 +77,12 @@ class Accounts(helpers.TestCase):
     def test_bad_line(self):
         with self.assertRaises(errors.ParseError):
             parsers.parse_passwd("broken:line\n")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_group("broken\n")
+
+    def test_comments_and_blank_lines_are_skipped_in_both(self):
+        self.assertEqual(parsers.parse_group("# a comment\n\nwheel:x:10:pedro\n"), {"wheel": 10})
+        self.assertEqual(list(parsers.parse_passwd("\n# c\nu:x:5:6:g:/h:/sh\n")), ["u"])
 
 
 class Mounts(helpers.TestCase):

@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime
 import json
 import re
-from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
 from .errors import ParseError
 
@@ -78,28 +78,23 @@ class PasswdEntry(NamedTuple):
     shell: str
 
 
-def parse_passwd(text: str) -> Dict[str, PasswdEntry]:
-    out = {}
+def _colon_records(text: str, kind: str, min_fields: int) -> Iterator[List[str]]:
+    """The records of an account file (`passwd`, `group`): one per line, fields split by `:`."""
     for line in text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        f = line.split(":")
-        if len(f) < 7:
-            raise ParseError("passwd line not understood: %r" % line)
-        out[f[0]] = PasswdEntry(f[0], int(f[2]), int(f[3]), f[5], f[6])
-    return out
+        fields = line.split(":")
+        if len(fields) < min_fields:
+            raise ParseError("%s line not understood: %r" % (kind, line))
+        yield fields
+
+
+def parse_passwd(text: str) -> Dict[str, PasswdEntry]:
+    return {f[0]: PasswdEntry(f[0], int(f[2]), int(f[3]), f[5], f[6]) for f in _colon_records(text, "passwd", 7)}
 
 
 def parse_group(text: str) -> Dict[str, int]:
-    out = {}
-    for line in text.splitlines():
-        if not line.strip() or line.startswith("#"):
-            continue
-        f = line.split(":")
-        if len(f) < 3:
-            raise ParseError("group line not understood: %r" % line)
-        out[f[0]] = int(f[2])
-    return out
+    return {f[0]: int(f[2]) for f in _colon_records(text, "group", 3)}
 
 
 class FstabEntry(NamedTuple):

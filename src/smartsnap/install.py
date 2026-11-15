@@ -14,7 +14,7 @@ import zipfile
 from typing import List, Optional, Tuple
 
 from .config import plan_missing_keys
-from .context import Context, resolve_user
+from .context import Context, resolve_user, unit_enabled
 from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
@@ -81,12 +81,8 @@ def _action(ctx: Context, path: str, data: bytes, mode: int) -> FileAction:
 
 def old_timer_state(ctx: Context) -> Optional[str]:
     """Describes the old btrbk.timer if it is enabled, else None."""
-    try:
-        res = ctx.runner.run(["systemctl", "is-enabled", OLD_TIMER], check=False)
-    except Failure:
-        return None  # no systemctl
-    state = res.stdout.strip()
-    if res.returncode != 0 or not state.startswith("enabled"):
+    state = unit_enabled(ctx, OLD_TIMER)
+    if not state:  # not enabled, or no systemctl
         return None
     active = ctx.runner.run(["systemctl", "is-active", OLD_TIMER], check=False).stdout.strip() or "unknown"
     return "%s, %s" % (state, active)

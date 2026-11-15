@@ -6,18 +6,7 @@ from helpers import FakeRunner
 from smartsnap import cli, config, errors, notify
 
 
-class World(helpers.World):
-    def setUp(self):
-        super().setUp()
-        self.put("/etc/passwd", helpers.PASSWD)
-        self.state_path = self.path("/var/lib/smartsnap/state.json")
-        self.mkdir(helpers.POOL)
-
-    def ctx(self, runner, cfg=None, **kw):
-        return self.make_ctx(runner, cfg, **kw)
-
-
-class NotifyUserTests(World):
+class NotifyUserTests(helpers.Machine):
     def deliver(self, runner, session=True, user="pedro"):
         if session:
             self.put("run/user/1000/bus")
@@ -61,7 +50,7 @@ class NotifyUserTests(World):
         self.assertIn("command not found: runuser", logs.output[0])
 
 
-class NotifyCommandTests(World):
+class NotifyCommandTests(helpers.Machine):
     JOURNAL = (["journalctl", "-u"], 0, "line 1\nline 2\nbtrbk failed (exit 2)\n", "")
 
     def run_cmd(self, runner, cfg=None, config_path="/nonexistent/config.toml", argv=("notify", "--unit", "smartsnap-snapshot.service")):

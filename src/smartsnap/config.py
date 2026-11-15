@@ -326,22 +326,3 @@ def plan_missing_keys(text: Optional[str], wanted: Dict[str, Any], where: str) -
             raise Failure("%s: the key %r did not end up at the top level; nothing was changed" % (where, k))
     config_from_dict(new)
     return new_text, list(missing)
-
-
-def add_missing_keys(config_path: str, wanted: Dict[str, Any]) -> List[str]:
-    """Add the keys of `wanted` that config.toml lacks (the file is created if missing); returns those added."""
-    try:
-        with open(config_path, "r", encoding="utf-8") as fh:
-            text: Optional[str] = fh.read()
-    except FileNotFoundError:
-        text = None
-    except OSError as exc:
-        raise Failure("cannot read %s: %s" % (config_path, exc))
-    new_text, added = plan_missing_keys(text, wanted, config_path)
-    if new_text is not None:
-        try:
-            os.makedirs(os.path.dirname(config_path), exist_ok=True)
-            atomic_write(config_path, new_text.encode("utf-8"))
-        except OSError as exc:
-            raise Failure("cannot write %s: %s" % (config_path, exc))
-    return added

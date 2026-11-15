@@ -30,5 +30,24 @@ class AtomicWriteTests(helpers.World):
         self.assertEqual(os.listdir(os.path.dirname(target)), ["x.conf"])
 
 
+class WriteNewTests(helpers.World):
+    def test_creates_the_file_and_the_umask_still_applies(self):
+        target = self.path("/x")
+        old = os.umask(0o077)
+        try:
+            files.write_new(target, b"data", 0o644)
+        finally:
+            os.umask(old)
+        with open(target, "rb") as fh:
+            self.assertEqual(fh.read(), b"data")
+        self.assertEqual(stat.S_IMODE(os.stat(target).st_mode), 0o600)  # the umask may only take permissions away
+
+    def test_an_existing_file_is_never_overwritten(self):
+        target = self.put("/x", "mine")
+        with self.assertRaises(FileExistsError):
+            files.write_new(target, b"theirs")
+        self.assertEqual(self.read("/x"), "mine")
+
+
 if __name__ == "__main__":
     unittest.main()

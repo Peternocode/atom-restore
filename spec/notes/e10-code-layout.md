@@ -12,7 +12,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `parsers` | parsers of command output and system files | errors |
   | `files` | `atomic_write`, `fsync_dir` | — |
   | `config` | `Config` and its tables, loading, validation, edits of `config.toml` | errors, files |
-  | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user` | errors, runner, config, parsers |
+  | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled` | errors, runner, config, parsers |
   | `lock` | the smartsnap lock | errors |
   | `ui` | `confirm` | — |
   | `preflight` | the checks of 2.3 | core |

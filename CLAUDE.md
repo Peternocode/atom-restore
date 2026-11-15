@@ -19,7 +19,7 @@ expected values come from the spec, a recording, or the test itself, never from 
 
 Lint (development only, tools live in a venv, see E.15):
 
-    ~/.venvs/smartsnap-dev/bin/ruff check
+    tools/lint.sh                 # ruff, duplicate code, shellcheck, then a size and complexity report
 
 Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
 Build the single-file tool that gets installed (zipapp, reproducible):

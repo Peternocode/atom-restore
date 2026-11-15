@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import __version__
 from .context import Context, resolve_user
 from .errors import EXIT_OK, Failure
-from .files import fsync_dir
+from .files import fsync_dir, write_new
 from .parsers import (PasswdEntry, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
                       parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .runner import tail
@@ -240,11 +240,7 @@ def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> b
             shutil.rmtree(stale)
     os.mkdir(new, 0o700)
     for name, data in bundle.files.items():
-        fd = os.open(os.path.join(new, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
+        write_new(os.path.join(new, name), data, 0o600)
     if os.path.isdir(bundle_dir):
         os.rename(bundle_dir, old)
     os.rename(new, bundle_dir)

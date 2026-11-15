@@ -74,6 +74,17 @@ def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntr
     return etc_passwd[name]
 
 
+def unit_enabled(ctx: Context, unit: str) -> Optional[str]:
+    """`systemctl is-enabled`: its answer ("enabled", "enabled-runtime") when the unit is enabled, "" when it is not,
+    None when systemctl is not there to ask."""
+    try:
+        res = ctx.runner.run(["systemctl", "is-enabled", unit], check=False)
+    except Failure:
+        return None
+    state = res.stdout.strip()
+    return state if res.returncode == 0 and state.startswith("enabled") else ""
+
+
 def pool_usage(ctx: Context) -> Dict[str, int]:
     """Used and free bytes of the pool, as the file system reports them (approximate on btrfs)."""
     try:

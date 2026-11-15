@@ -177,6 +177,20 @@ class World(TestCase):
                                lambda: FIXED_NOW, hostname, config_path=config_path)
 
 
+class Machine(World):
+    """A World that looks like the installed system: the user `pedro`, the pool directory, the place of state.json,
+    and `ctx(runner, cfg)` for the commands that read all of that."""
+
+    def setUp(self):
+        super().setUp()
+        self.put("/etc/passwd", PASSWD)
+        self.state_path = self.path("/var/lib/smartsnap/state.json")
+        self.mkdir(POOL)
+
+    def ctx(self, runner, cfg=None, **kw):
+        return self.make_ctx(runner, cfg, **kw)
+
+
 # --- the recorded machine (what `capture` reads; also used by `snapshot` and the command line) --------
 
 def put_recorded_machine(world, *, crypttab=True, bluetooth_dir=True, product_uuid=False):

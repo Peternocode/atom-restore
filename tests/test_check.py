@@ -9,17 +9,6 @@ from helpers import FIXED_NOW, FakeRunner
 from smartsnap import check, cli, config, errors, notify, state
 
 
-class World(helpers.World):
-    def setUp(self):
-        super().setUp()
-        self.put("/etc/passwd", helpers.PASSWD)
-        self.state_path = self.path("/var/lib/smartsnap/state.json")
-        self.mkdir(helpers.POOL)
-
-    def ctx(self, runner, cfg=None, **kw):
-        return self.make_ctx(runner, cfg, **kw)
-
-
 LUKS = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
 
 
@@ -37,7 +26,7 @@ def stamp(delta):
 
 
 
-class CheckBase(World):
+class CheckBase(helpers.Machine):
     """What both check test classes share (a class with tests would be run again by its subclass)."""
 
     def setUp(self):
