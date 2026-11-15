@@ -1,0 +1,112 @@
+{
+   "blockdevices": [
+      {
+         "name": "sda",
+         "uuid": null,
+         "fstype": null,
+         "label": null,
+         "size": "1.8T",
+         "model": "WDC WD20SDRW-11VUUS1",
+         "mountpoints": [],
+         "children": [
+            {
+               "name": "sda1",
+               "uuid": "AC32F5F232F5C0FE",
+               "fstype": "ntfs",
+               "label": null,
+               "size": "1.8T",
+               "model": null,
+               "mountpoints": [
+                   "/run/media/pedro/AC32F5F232F5C0FE"
+               ]
+            }
+         ]
+      },{
+         "name": "zram0",
+         "uuid": "e1f4116a-0756-4766-83a4-27324e579188",
+         "fstype": "swap",
+         "label": "zram0",
+         "size": "7.5G",
+         "model": null,
+         "mountpoints": [
+             "[SWAP]"
+         ]
+      },{
+         "name": "nvme0n1",
+         "uuid": null,
+         "fstype": null,
+         "label": null,
+         "size": "476.9G",
+         "model": "SAMSUNG MZALQ512HALU-000L2",
+         "mountpoints": [],
+         "children": [
+            {
+               "name": "nvme0n1p1",
+               "uuid": "CC4C-4E25",
+               "fstype": "vfat",
+               "label": null,
+               "size": "200M",
+               "model": null,
+               "mountpoints": [
+                   "/boot/efi"
+               ]
+            },{
+               "name": "nvme0n1p2",
+               "uuid": null,
+               "fstype": null,
+               "label": null,
+               "size": "16M",
+               "model": null,
+               "mountpoints": []
+            },{
+               "name": "nvme0n1p3",
+               "uuid": "B64E4D564E4D1093",
+               "fstype": "ntfs",
+               "label": null,
+               "size": "158.5G",
+               "model": null,
+               "mountpoints": []
+            },{
+               "name": "nvme0n1p4",
+               "uuid": "5C30EFB630EF9574",
+               "fstype": "ntfs",
+               "label": null,
+               "size": "904M",
+               "model": null,
+               "mountpoints": []
+            },{
+               "name": "nvme0n1p5",
+               "uuid": "d8d18f7c-36f9-4c2c-8cde-989f081325f8",
+               "fstype": "ext4",
+               "label": "bazzite_xboot",
+               "size": "2G",
+               "model": null,
+               "mountpoints": [
+                   "/boot"
+               ]
+            },{
+               "name": "nvme0n1p6",
+               "uuid": "b9b80d18-072c-45b0-b7c7-df942d5f3c1b",
+               "fstype": "crypto_LUKS",
+               "label": null,
+               "size": "315.4G",
+               "model": null,
+               "mountpoints": [],
+               "children": [
+                  {
+                     "name": "luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b",
+                     "uuid": "fb6940c7-716a-4e33-8975-a1384c9c7ae1",
+                     "fstype": "btrfs",
+                     "label": "bazzite",
+                     "size": "315.4G",
+                     "model": null,
+                     "mountpoints": [
+                         "/var/lib/containers/storage/overlay", "/var/mnt/btr_pool", "/var/home", "/var", "/sysroot/ostree/deploy/default/var", "/sysroot", "/etc"
+                     ]
+                  }
+               ]
+            }
+         ]
+      }
+   ]
+}

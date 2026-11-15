@@ -1,0 +1,1586 @@
+#!/usr/bin/env python3
+"""smartsnap: thin wrapper around btrbk for Bazzite (Fedora Atomic).
+
+See smartsnap-spec.md. Standard library only; Python 3.9 or newer.
+Milestone M1: skeleton, command runner, preflight, capture.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import dataclasses
+import datetime
+import hashlib
+import json
+import logging
+import os
+import re
+import shlex
+import shutil
+import socket
+import stat as statmod
+import subprocess
+import sys
+from typing import Any, Callable, Deque, Dict, List, NamedTuple, Optional, Sequence, Tuple
+
+__version__ = "0.1.0-m1"
+
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_USAGE = 2
+EXIT_PRECONDITION = 3
+EXIT_DECLINED = 4
+EXIT_VERIFY = 5
+
+DEFAULT_CONFIG_PATH = "/etc/smartsnap/config.toml"
+DEFAULT_BUNDLE_DIR = "/var/home/.smartsnap/capture"
+BUNDLE_FORMAT = 1
+MIN_BTRBK = (0, 32)
+
+# Excluded from etc.tar: the key files for backup disks are meant to be lost
+# together with the system disk (spec D5, appendix B) and have no use in a backup.
+ETC_TAR_EXCLUDES = ("etc/smartsnap/keys",)
+
+log = logging.getLogger("smartsnap")
+
+
+# --------------------------------------------------------------------------
+# Errors
+# --------------------------------------------------------------------------
+
+class SmartsnapError(Exception):
+    exit_code = EXIT_FAILED
+
+
+class Failure(SmartsnapError):
+    exit_code = EXIT_FAILED
+
+
+class PreconditionError(SmartsnapError):
+    exit_code = EXIT_PRECONDITION
+
+
+class Declined(SmartsnapError):
+    exit_code = EXIT_DECLINED
+
+
+class VerificationError(SmartsnapError):
+    exit_code = EXIT_VERIFY
+
+
+class ParseError(Failure):
+    pass
+
+
+# --------------------------------------------------------------------------
+# Command runner: the only place external commands are started.
+# --------------------------------------------------------------------------
+
+class CommandResult(NamedTuple):
+    argv: List[str]
+    returncode: int
+    stdout: Any  # str, or bytes when text=False
+    stderr: Any
+
+
+class Runner:
+    """Runs external commands without a shell, logs them, honours dry-run.
+
+    Commands that change the system must be passed with mutating=True; in dry-run
+    mode they are logged and not executed. Read-only commands always run.
+    """
+
+    def __init__(self, dry_run: bool = False) -> None:
+        self.dry_run = dry_run
+
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        mutating: bool = False,
+        check: bool = True,
+        input: Any = None,
+        text: bool = True,
+        timeout: Optional[float] = None,
+    ) -> CommandResult:
+        if isinstance(argv, (str, bytes)) or not all(isinstance(a, str) for a in argv):
+            raise TypeError("argv must be a list of str; shell strings are not accepted")
+        argv = list(argv)
+        line = shlex.join(argv)
+        if mutating and self.dry_run:
+            log.info("dry-run, not executed: %s", line)
+            empty = "" if text else b""
+            return CommandResult(argv, 0, empty, empty)
+        log.debug("run: %s", line)
+        kwargs: Dict[str, Any] = {
+            "capture_output": True,
+            "timeout": timeout,
+            "env": dict(os.environ, LC_ALL="C"),
+        }
+        if text:
+            kwargs["text"] = True
+            kwargs["errors"] = "replace"
+        if input is None:
+            kwargs["stdin"] = subprocess.DEVNULL
+        else:
+            kwargs["input"] = input
+        try:
+            proc = subprocess.run(argv, **kwargs)
+        except FileNotFoundError:
+            raise Failure("command not found: %s" % argv[0])
+        except subprocess.TimeoutExpired:
+            raise Failure("command timed out after %ss: %s" % (timeout, line))
+        result = CommandResult(argv, proc.returncode, proc.stdout, proc.stderr)
+        if check and proc.returncode != 0:
+            raise Failure("command failed (exit %d): %s\n%s" % (proc.returncode, line, _tail(proc.stderr)))
+        return result
+
+
+def _tail(data: Any, lines: int = 5) -> str:
+    if isinstance(data, bytes):
+        data = data.decode("utf-8", "replace")
+    return "\n".join((data or "").strip().splitlines()[-lines:])
+
+
+# --------------------------------------------------------------------------
+# Host access (files), injectable root for tests.
+# --------------------------------------------------------------------------
+
+class Host:
+    def __init__(self, root: str = "/") -> None:
+        self.root = root
+
+    def path(self, p: str) -> str:
+        if self.root == "/":
+            return p
+        return os.path.join(self.root, p.lstrip("/"))
+
+    def exists(self, p: str) -> bool:
+        return os.path.exists(self.path(p))
+
+    def read_text(self, p: str, *, soft: bool = False) -> Optional[str]:
+        """Return file text, or None if missing. With soft=True also None on EACCES."""
+        try:
+            with open(self.path(p), "r", encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if soft:
+                return None
+            raise Failure("permission denied: %s" % p)
+        except OSError as exc:
+            raise Failure("cannot read %s: %s" % (p, exc))
+
+    def listdir(self, p: str) -> Optional[List[str]]:
+        try:
+            return sorted(os.listdir(self.path(p)))
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        except PermissionError:
+            return None
+
+    def stat_owner(self, p: str) -> Tuple[int, int, int]:
+        st = os.stat(self.path(p))
+        return st.st_uid, st.st_gid, statmod.S_IMODE(st.st_mode)
+
+
+# --------------------------------------------------------------------------
+# Configuration (spec 5.1)
+# --------------------------------------------------------------------------
+
+@dataclasses.dataclass
+class Retention:
+    local: str = "24h 14d 4w"
+    target: str = "14d 8w 6m"
+
+
+@dataclasses.dataclass
+class CheckCfg:
+    max_backup_age_days: int = 7
+    min_free_local_gib: int = 30
+    min_free_target_gib: int = 30
+
+
+@dataclasses.dataclass
+class Budget:
+    local_history_gib: int = 100
+    spike_days: int = 1
+
+
+@dataclasses.dataclass
+class Target:
+    luks_uuid: str
+    btrfs_uuid: str
+    name: str
+
+
+@dataclasses.dataclass
+class Exclude:
+    path: str
+    nocow: bool = False
+
+
+@dataclasses.dataclass
+class Config:
+    pool: str = "/var/mnt/btr_pool"
+    snapshot_dir: str = "_btrbk_snap"
+    subvolumes: List[str] = dataclasses.field(default_factory=lambda: ["home", "var"])
+    user: Optional[str] = None
+    retention: Retention = dataclasses.field(default_factory=Retention)
+    check: CheckCfg = dataclasses.field(default_factory=CheckCfg)
+    budget: Budget = dataclasses.field(default_factory=Budget)
+    targets: List[Target] = dataclasses.field(default_factory=list)
+    excludes: List[Exclude] = dataclasses.field(default_factory=list)
+
+
+def _build(cls: Any, data: Any, where: str) -> Any:
+    if not isinstance(data, dict):
+        raise Failure("%s: expected a table" % where)
+    known = {f.name for f in dataclasses.fields(cls)}
+    extra = sorted(set(data) - known)
+    if extra:
+        raise Failure("%s: unknown key(s): %s" % (where, ", ".join(extra)))
+    try:
+        return cls(**data)
+    except TypeError as exc:
+        raise Failure("%s: %s" % (where, exc))
+
+
+def config_from_dict(data: Dict[str, Any]) -> Config:
+    data = dict(data)
+    kwargs: Dict[str, Any] = {}
+    for key, cls in (("retention", Retention), ("check", CheckCfg), ("budget", Budget)):
+        if key in data:
+            kwargs[key] = _build(cls, data.pop(key), key)
+    if "target" in data:
+        kwargs["targets"] = [_build(Target, t, "target") for t in data.pop("target")]
+    if "exclude" in data:
+        kwargs["excludes"] = [_build(Exclude, e, "exclude") for e in data.pop("exclude")]
+    known = {f.name for f in dataclasses.fields(Config)}
+    extra = sorted(set(data) - known)
+    if extra:
+        raise Failure("config: unknown key(s): %s" % ", ".join(extra))
+    cfg = Config(**dict(data, **kwargs))
+    if not isinstance(cfg.subvolumes, list) or not all(isinstance(s, str) for s in cfg.subvolumes):
+        raise Failure("config: subvolumes must be a list of strings")
+    return cfg
+
+
+def load_config(path: str) -> Config:
+    """Load config.toml; a missing file gives defaults (install writes the file)."""
+    if not os.path.exists(path):
+        log.debug("no config at %s, using defaults", path)
+        return Config()
+    try:
+        import tomllib  # Python 3.11+
+    except ImportError:
+        raise Failure("reading %s needs Python 3.11 or newer (tomllib)" % path)
+    try:
+        with open(path, "rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise Failure("cannot read %s: %s" % (path, exc))
+    return config_from_dict(data)
+
+
+# --------------------------------------------------------------------------
+# Parsers (pure functions; unit tested against recorded output)
+# --------------------------------------------------------------------------
+
+class ConfigDiffEntry(NamedTuple):
+    flag: str  # M modified, A added, D deleted
+    path: str  # relative to /etc
+
+
+def parse_config_diff(text: str) -> List[ConfigDiffEntry]:
+    out = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        m = re.match(r"^([MAD])\s+(\S.*)$", line)
+        if not m:
+            raise ParseError("config-diff line %d not understood: %r" % (lineno, line))
+        out.append(ConfigDiffEntry(m.group(1), m.group(2)))
+    return out
+
+
+def parse_rpm_ostree_status(text: str) -> Dict[str, Any]:
+    """Extract the booted deployment from `rpm-ostree status --json` (see spec 5.4)."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ParseError("rpm-ostree status is not valid JSON: %s" % exc)
+    booted = [d for d in data.get("deployments", []) if d.get("booted")]
+    if not booted:
+        raise ParseError("rpm-ostree status lists no booted deployment")
+    d = booted[0]
+    ref = d.get("container-image-reference")
+    if not ref:
+        raise ParseError("booted deployment has no container-image-reference (not an image-based system?)")
+    return {
+        "reference": ref,
+        "digest": d.get("container-image-reference-digest"),
+        "version": d.get("version"),
+        "timestamp": d.get("timestamp"),
+        "checksum": d.get("checksum"),
+        "pinned": bool(d.get("pinned")),
+        "layered_requested": d.get("requested-packages", []),
+        "layered_installed": d.get("packages", []),
+        "local_packages": d.get("requested-local-packages", []),
+        "overrides_replace": d.get("requested-base-local-replacements", []),
+        "overrides_remove": d.get("requested-base-removals", []),
+    }
+
+
+def image_name(reference: str) -> str:
+    """'ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable' -> 'ghcr.io/ublue-os/bazzite-nvidia-open'."""
+    if "://" in reference:
+        ref = reference.split("://", 1)[1]
+    else:  # e.g. ostree-unverified-registry:ghcr.io/x/y:tag
+        ref = re.sub(r"^ostree-[a-z-]+:", "", reference)
+    ref = ref.split("@", 1)[0]
+    last = ref.rsplit("/", 1)[-1]
+    if ":" in last:
+        ref = ref.rsplit(":", 1)[0]
+    return ref
+
+
+class PasswdEntry(NamedTuple):
+    name: str
+    uid: int
+    gid: int
+    home: str
+    shell: str
+
+
+def parse_passwd(text: str) -> Dict[str, PasswdEntry]:
+    out = {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.split(":")
+        if len(f) < 7:
+            raise ParseError("passwd line not understood: %r" % line)
+        out[f[0]] = PasswdEntry(f[0], int(f[2]), int(f[3]), f[5], f[6])
+    return out
+
+
+def parse_group(text: str) -> Dict[str, int]:
+    out = {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.split(":")
+        if len(f) < 3:
+            raise ParseError("group line not understood: %r" % line)
+        out[f[0]] = int(f[2])
+    return out
+
+
+class FstabEntry(NamedTuple):
+    spec: str
+    mountpoint: str
+    fstype: str
+    options: Dict[str, Optional[str]]
+
+
+def parse_mount_options(opts: str) -> Dict[str, Optional[str]]:
+    out: Dict[str, Optional[str]] = {}
+    for item in opts.split(","):
+        if not item:
+            continue
+        key, _, value = item.partition("=")
+        out[key] = value if "=" in item else None
+    return out
+
+
+def parse_fstab(text: str) -> List[FstabEntry]:
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        f = line.split()
+        if len(f) < 4:
+            raise ParseError("fstab line not understood: %r" % line)
+        out.append(FstabEntry(f[0], f[1], f[2], parse_mount_options(f[3])))
+    return out
+
+
+class Mount(NamedTuple):
+    target: str
+    source: str
+    fstype: str
+    options: Dict[str, Optional[str]]
+
+
+def parse_findmnt(text: str) -> List[Mount]:
+    """Parse `findmnt -J` output, flattening nested children."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ParseError("findmnt output is not valid JSON: %s" % exc)
+    out: List[Mount] = []
+
+    def walk(nodes: List[Dict[str, Any]]) -> None:
+        for n in nodes:
+            out.append(Mount(n.get("target", ""), n.get("source", ""), n.get("fstype", ""),
+                             parse_mount_options(n.get("options", ""))))
+            walk(n.get("children", []))
+
+    walk(data.get("filesystems", []))
+    return out
+
+
+class Subvol(NamedTuple):
+    id: int
+    gen: int
+    top_level: int
+    path: str
+
+
+def parse_subvolume_list(text: str) -> List[Subvol]:
+    out = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        m = re.match(r"^ID (\d+) gen (\d+) top level (\d+) path (.+)$", line)
+        if not m:
+            raise ParseError("btrfs subvolume list line not understood: %r" % line)
+        path = m.group(4)
+        if path.startswith("<FS_TREE>/"):
+            path = path[len("<FS_TREE>/"):]
+        out.append(Subvol(int(m.group(1)), int(m.group(2)), int(m.group(3)), path))
+    return out
+
+
+def nested_subvolumes(subvols: List[Subvol], parents: Sequence[str]) -> List[Tuple[str, Subvol]]:
+    """Subvolumes located inside any of the named top-level subvolumes: [(parent, subvol)]."""
+    out = []
+    for sv in subvols:
+        for p in parents:
+            if sv.path.startswith(p + "/"):
+                out.append((p, sv))
+                break
+    return out
+
+
+def parse_btrbk_version(text: str) -> Tuple[int, ...]:
+    m = re.search(r"version (\d+(?:\.\d+)+)", text)
+    if not m:
+        raise ParseError("cannot read btrbk version from: %r" % text.strip()[:80])
+    return tuple(int(x) for x in m.group(1).split("."))
+
+
+class SnapshotName(NamedTuple):
+    subvolume: str
+    time: datetime.datetime  # naive, as written by btrbk (local time)
+    counter: int
+
+
+def parse_snapshot_name(name: str) -> Optional[SnapshotName]:
+    """btrbk `timestamp_format long`: <subvol>.YYYYMMDDTHHMM[_N]."""
+    m = re.match(r"^(?P<sub>.+)\.(?P<ts>\d{8}T\d{4})(?:_(?P<n>\d+))?$", name)
+    if not m:
+        return None
+    try:
+        ts = datetime.datetime.strptime(m.group("ts"), "%Y%m%dT%H%M")
+    except ValueError:
+        return None
+    return SnapshotName(m.group("sub"), ts, int(m.group("n") or 0))
+
+
+def parse_lsblk(text: str) -> List[Dict[str, Any]]:
+    """Flatten `lsblk -J` into dicts with name, uuid, fstype, label, size, model, mountpoints, parent."""
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ParseError("lsblk output is not valid JSON: %s" % exc)
+    out: List[Dict[str, Any]] = []
+
+    def walk(nodes: List[Dict[str, Any]], parent: Optional[str]) -> None:
+        for n in nodes:
+            out.append({
+                "name": n.get("name"),
+                "uuid": n.get("uuid"),
+                "fstype": n.get("fstype"),
+                "label": n.get("label"),
+                "size": n.get("size"),
+                "model": n.get("model"),
+                "mountpoints": [m for m in (n.get("mountpoints") or []) if m],
+                "parent": parent,
+            })
+            walk(n.get("children", []), n.get("name"))
+
+    walk(data.get("blockdevices", []), None)
+    return out
+
+
+def parse_bluetoothctl_list(text: str) -> List[str]:
+    return sorted({m.group(1).upper() for m in re.finditer(r"^Controller ([0-9A-Fa-f:]{17})\b", text, re.M)})
+
+
+def parse_lsattr_nocow(text: str) -> bool:
+    """`lsattr -d PATH` prints '<flags> <path>'; the C flag means no-CoW."""
+    fields = text.split()
+    return bool(fields) and "C" in fields[0]
+
+
+# --------------------------------------------------------------------------
+# Preflight (spec 2.3)
+# --------------------------------------------------------------------------
+
+class CheckResult(NamedTuple):
+    name: str
+    ok: bool
+    detail: str
+
+
+@dataclasses.dataclass
+class Context:
+    runner: Runner
+    host: Host
+    cfg: Config
+    euid: int
+    environ: Dict[str, str]
+    now: Callable[[], datetime.datetime]
+    hostname: str
+    config_path: str = DEFAULT_CONFIG_PATH
+
+
+def _check_ostree(ctx: Context) -> CheckResult:
+    ok = ctx.host.exists("/run/ostree-booted")
+    return CheckResult("ostree/bootc system", ok, "/run/ostree-booted present" if ok else "/run/ostree-booted missing")
+
+
+def _check_root(ctx: Context) -> CheckResult:
+    ok = ctx.euid == 0
+    return CheckResult("running as root", ok, "yes" if ok else "no; run with sudo")
+
+
+def _check_layout(ctx: Context) -> CheckResult:
+    name = "btrfs top-level subvolumes %s" % ", ".join(ctx.cfg.subvolumes)
+    if ctx.euid != 0:
+        return CheckResult(name, False, "needs root")
+    res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool], check=False)
+    if res.returncode != 0:
+        return CheckResult(name, False, "btrfs subvolume list failed: %s" % _tail(res.stderr, 1))
+    top = {s.path for s in parse_subvolume_list(res.stdout) if s.top_level == 5}
+    missing = [s for s in ctx.cfg.subvolumes if s not in top]
+    if missing:
+        return CheckResult(name, False, "missing at top level: %s" % ", ".join(missing))
+    return CheckResult(name, True, "found")
+
+
+def _check_fstab(ctx: Context) -> CheckResult:
+    name = "fstab mounts subvolumes by name"
+    text = ctx.host.read_text("/etc/fstab")
+    if text is None:
+        return CheckResult(name, False, "/etc/fstab not found")
+    entries = parse_fstab(text)
+    missing = [s for s in ctx.cfg.subvolumes
+               if not any(e.fstype == "btrfs" and e.options.get("subvol") == s for e in entries)]
+    if missing:
+        return CheckResult(name, False, "no btrfs line with subvol= for: %s" % ", ".join(missing))
+    return CheckResult(name, True, "found")
+
+
+def _check_pool_mounted(ctx: Context) -> CheckResult:
+    name = "pool top level mounted at %s" % ctx.cfg.pool
+    res = ctx.runner.run(["findmnt", "-J", "-M", ctx.cfg.pool], check=False)
+    if res.returncode != 0:
+        return CheckResult(name, False, "not a mount point")
+    mounts = parse_findmnt(res.stdout)
+    if not mounts:
+        return CheckResult(name, False, "not a mount point")
+    m = mounts[0]
+    if m.fstype != "btrfs" or m.options.get("subvolid") != "5":
+        return CheckResult(name, False, "mounted, but not btrfs subvolid=5")
+    return CheckResult(name, True, "subvolid=5")
+
+
+def _check_btrbk(ctx: Context) -> CheckResult:
+    name = "btrbk >= %d.%d" % MIN_BTRBK
+    try:
+        res = ctx.runner.run(["btrbk", "--version"], check=False)
+    except Failure as exc:
+        return CheckResult(name, False, str(exc))
+    if res.returncode != 0:
+        return CheckResult(name, False, "btrbk --version failed")
+    ver = parse_btrbk_version(res.stdout)
+    ok = ver[:2] >= MIN_BTRBK
+    return CheckResult(name, ok, "found %s" % ".".join(map(str, ver)))
+
+
+def run_preflight(ctx: Context) -> List[CheckResult]:
+    checks = (_check_ostree, _check_root, _check_layout, _check_fstab, _check_pool_mounted, _check_btrbk)
+    results = []
+    for fn in checks:
+        try:
+            results.append(fn(ctx))
+        except SmartsnapError as exc:
+            results.append(CheckResult(fn.__name__.replace("_check_", ""), False, str(exc)))
+    return results
+
+
+def format_preflight(results: List[CheckResult]) -> str:
+    return "\n".join("  [%s] %s: %s" % ("ok" if r.ok else "FAIL", r.name, r.detail) for r in results)
+
+
+def require_preflight(ctx: Context) -> None:
+    results = run_preflight(ctx)
+    log.debug("preflight:\n%s", format_preflight(results))
+    if not all(r.ok for r in results):
+        raise PreconditionError("unsupported configuration:\n" + format_preflight(results))
+
+
+# --------------------------------------------------------------------------
+# Capture bundle (spec 5.4)
+# --------------------------------------------------------------------------
+
+@dataclasses.dataclass
+class Bundle:
+    files: Dict[str, bytes]
+    warnings: List[str]
+
+
+def _jdump(obj: Any) -> bytes:
+    return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
+
+
+def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntry:
+    name = ctx.cfg.user or ctx.environ.get("SUDO_USER")
+    if not name or name == "root":
+        raise PreconditionError("no user to record: set 'user' in %s or run through sudo" % DEFAULT_CONFIG_PATH)
+    if name not in etc_passwd:
+        raise Failure("user %r is not in /etc/passwd" % name)
+    return etc_passwd[name]
+
+
+def _collect_machine(ctx: Context, user: PasswdEntry, warnings: List[str]) -> Dict[str, Any]:
+    def dmi(field: str) -> Optional[str]:
+        val = ctx.host.read_text("/sys/class/dmi/id/" + field, soft=True)
+        if val is None:
+            warnings.append("DMI field %s not readable" % field)
+            return None
+        return val.strip()
+
+    bluetooth: List[str] = []
+    entries = ctx.host.listdir("/var/lib/bluetooth")
+    if entries is not None:
+        bluetooth = sorted(e.upper() for e in entries if re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", e))
+    else:
+        res = ctx.runner.run(["bluetoothctl", "list"], check=False)
+        if res.returncode == 0:
+            bluetooth = parse_bluetoothctl_list(res.stdout)
+        else:
+            warnings.append("Bluetooth adapter addresses not available")
+    return {
+        "hostname": ctx.hostname,
+        "sys_vendor": dmi("sys_vendor"),
+        "board_name": dmi("board_name"),
+        "product_name": dmi("product_name"),
+        "product_uuid": dmi("product_uuid"),
+        "bluetooth_adapters": bluetooth,
+        "user": {"name": user.name, "uid": user.uid, "gid": user.gid, "home": user.home},
+    }
+
+
+def _flatpak_list(ctx: Context, scope: str, user: PasswdEntry) -> Optional[bytes]:
+    cols = "--columns=application,origin,branch"
+    cmd = ["flatpak", "list", "--%s" % scope, "--app", cols]
+    if scope == "user" and ctx.euid == 0:
+        cmd = ["runuser", "-u", user.name, "--"] + cmd
+    res = ctx.runner.run(cmd, check=False)
+    if res.returncode != 0:
+        return None
+    return res.stdout.encode()
+
+
+def _collect_subvolumes(ctx: Context, warnings: List[str]) -> List[Dict[str, Any]]:
+    res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool])
+    out = []
+    for parent, sv in nested_subvolumes(parse_subvolume_list(res.stdout), ctx.cfg.subvolumes):
+        full = os.path.join(ctx.cfg.pool, sv.path)
+        attr = ctx.runner.run(["lsattr", "-d", full], check=False)
+        nocow = parse_lsattr_nocow(attr.stdout) if attr.returncode == 0 else False
+        if attr.returncode != 0:
+            warnings.append("lsattr failed for %s; no-CoW flag recorded as false" % sv.path)
+        try:
+            uid, gid, mode = ctx.host.stat_owner(full)
+        except OSError as exc:
+            raise Failure("cannot stat nested subvolume %s: %s" % (full, exc))
+        out.append({
+            "subvolume": parent,
+            "path": sv.path[len(parent) + 1:],
+            "id": sv.id,
+            "nocow": nocow,
+            "uid": uid,
+            "gid": gid,
+            "mode": mode,
+        })
+    return sorted(out, key=lambda e: (e["subvolume"], e["path"]))
+
+
+def etc_tar_command(root: str = "/") -> List[str]:
+    """The command that writes /etc as a tar stream to stdout.
+
+    The stream must not change unless /etc does, otherwise the hourly bundle is never "unchanged":
+    pax headers would carry atime and ctime, which move when a file is merely read (relatime) or its
+    metadata is touched, and the directory order is that of the filesystem. Hence posix format with
+    atime and ctime removed, and entries sorted by name. mtime, owner, mode, SELinux label, ACLs and
+    other xattrs stay.
+    """
+    cmd = ["tar", "--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*",
+           "--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime"]
+    cmd += ["--exclude=%s" % e for e in ETC_TAR_EXCLUDES]
+    cmd += ["-C", root, "-c", "-f", "-", "etc"]
+    return cmd
+
+
+def collect_bundle(ctx: Context) -> Bundle:
+    """Gather everything of spec 5.4 in memory. Only read-only commands are run."""
+    warnings: List[str] = []
+    files: Dict[str, bytes] = {}
+
+    etc_passwd_text = ctx.host.read_text("/etc/passwd")
+    if etc_passwd_text is None:
+        raise Failure("/etc/passwd not found")
+    user = resolve_user(ctx, parse_passwd(etc_passwd_text))
+
+    # /etc as a tar stream. Exit status 1 only means a file changed while read.
+    res = ctx.runner.run(etc_tar_command(ctx.host.root), check=False, text=False)
+    if res.returncode not in (0, 1):
+        raise Failure("tar of /etc failed (exit %d): %s" % (res.returncode, _tail(res.stderr)))
+    if res.returncode == 1:
+        warnings.append("tar: some /etc files changed while being read")
+    files["etc.tar"] = res.stdout
+
+    res = ctx.runner.run(["ostree", "admin", "config-diff"])
+    parse_config_diff(res.stdout)  # validate the format before storing it
+    files["etc-diff.txt"] = res.stdout.encode()
+
+    res = ctx.runner.run(["rpm-ostree", "status", "--json"])
+    files["image.json"] = _jdump(parse_rpm_ostree_status(res.stdout))
+
+    res = ctx.runner.run(["rpm-ostree", "kargs"])
+    files["kargs.txt"] = res.stdout.encode()
+
+    files["machine.json"] = _jdump(_collect_machine(ctx, user, warnings))
+
+    for fname, src in (("usr-lib-passwd", "/usr/lib/passwd"), ("usr-lib-group", "/usr/lib/group"),
+                       ("etc-passwd", "/etc/passwd"), ("etc-group", "/etc/group")):
+        text = ctx.host.read_text(src)
+        if text is None:
+            raise Failure("%s not found" % src)
+        files[fname] = text.encode()
+
+    for scope in ("system", "user"):
+        data = _flatpak_list(ctx, scope, user)
+        if data is None:
+            warnings.append("flatpak %s list not available" % scope)
+            data = b""
+        files["flatpak-%s.txt" % scope] = data
+
+    files["subvolumes.json"] = _jdump(_collect_subvolumes(ctx, warnings))
+
+    for fname, src in (("fstab", "/etc/fstab"), ("crypttab", "/etc/crypttab")):
+        text = ctx.host.read_text(src, soft=True)
+        if text is None:
+            warnings.append("%s not readable or missing; not recorded" % src)
+        else:
+            files[fname] = text.encode()
+
+    manifest = {
+        "format": BUNDLE_FORMAT,
+        "smartsnap_version": __version__,
+        "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "hostname": ctx.hostname,
+        "warnings": warnings,
+        "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())},
+    }
+    files["manifest.json"] = _jdump(manifest)
+    return Bundle(files, warnings)
+
+
+def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:
+    """True if bundle_dir already holds the same files (by the sha256 list of its manifest).
+
+    The manifest's own timestamp and warnings are ignored: an hourly capture that finds nothing new
+    must leave `home` unchanged, so that btrbk's `snapshot_create onchange` can skip the snapshot.
+    """
+    try:
+        with open(os.path.join(bundle_dir, "manifest.json"), "rb") as fh:
+            old = json.load(fh)
+        new = json.loads(bundle.files["manifest.json"])
+        if old.get("format") != new.get("format") or old.get("files") != new.get("files"):
+            return False
+        for name, info in new["files"].items():
+            if os.path.getsize(os.path.join(bundle_dir, name)) != info["size"]:
+                return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> bool:
+    """Replace bundle_dir with the new content; return False if it was already identical.
+
+    The old bundle stays until the new one is complete.
+    """
+    if dry_run:
+        log.info("dry-run, would write %d files to %s", len(bundle.files), bundle_dir)
+        return True
+    if bundle_unchanged(bundle, bundle_dir):
+        log.info("capture bundle unchanged, nothing written")
+        return False
+    parent = os.path.dirname(bundle_dir.rstrip("/"))
+    if not os.path.isdir(parent):
+        os.makedirs(parent, mode=0o700)
+        os.chmod(parent, 0o700)  # only a directory created here; an existing parent (e.g. /tmp) is never touched
+    new, old = bundle_dir + ".new", bundle_dir + ".old"
+    for stale in (new, old):  # leftovers of an interrupted run; ordinary directories only
+        if os.path.islink(stale):
+            raise Failure("refusing to remove symlink %s" % stale)
+        if os.path.isdir(stale):
+            shutil.rmtree(stale)
+    os.mkdir(new, 0o700)
+    for name, data in bundle.files.items():
+        fd = os.open(os.path.join(new, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    if os.path.isdir(bundle_dir):
+        os.rename(bundle_dir, old)
+    os.rename(new, bundle_dir)
+    shutil.rmtree(old, ignore_errors=True)
+    return True
+
+
+# --------------------------------------------------------------------------
+# Generated files: btrbk configs, systemd units, udev rule (spec 5.3, 5.5)
+# --------------------------------------------------------------------------
+
+INSTALL_BIN = "/usr/local/bin/smartsnap"
+CONFIG_DIR = os.path.dirname(DEFAULT_CONFIG_PATH)
+UNIT_DIR = "/etc/systemd/system"
+UDEV_RULE_PATH = "/etc/udev/rules.d/90-smartsnap.rules"
+TARGET_MOUNT = "/run/smartsnap/target"
+BTRBK_LOCKFILE = "/run/lock/btrbk.lock"
+GENERATED_HEADER = "# Generated by smartsnap. Do not edit: `smartsnap install` overwrites this file."
+
+_RETENTION_RE = re.compile(r"^\d+[hdwmy](?: \d+[hdwmy])*$")
+_ABS_PATH_RE = re.compile(r"^/[A-Za-z0-9_.@+/-]+$")
+_NAME_RE = re.compile(r"^[A-Za-z0-9_.@+-]+$")
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def validate_for_render(cfg: Config) -> None:
+    """Values go into btrbk configs and udev rules; reject anything that could add a line or an option."""
+    problems = []
+    if not _ABS_PATH_RE.match(cfg.pool):
+        problems.append("pool must be an absolute path of plain characters: %r" % cfg.pool)
+    if not _NAME_RE.match(cfg.snapshot_dir):
+        problems.append("snapshot_dir must be a plain name: %r" % cfg.snapshot_dir)
+    if not cfg.subvolumes:
+        problems.append("subvolumes must not be empty")
+    for sv in cfg.subvolumes:
+        if not _NAME_RE.match(sv):
+            problems.append("subvolume name must be plain: %r" % sv)
+    for what, value in (("retention.local", cfg.retention.local), ("retention.target", cfg.retention.target)):
+        if not _RETENTION_RE.match(value):
+            problems.append("%s must look like '24h 14d 4w': %r" % (what, value))
+    for t in cfg.targets:
+        if not _UUID_RE.match(t.luks_uuid):
+            problems.append("target %r: luks_uuid is not a UUID: %r" % (t.name, t.luks_uuid))
+        if not _UUID_RE.match(t.btrfs_uuid):
+            problems.append("target %r: btrfs_uuid is not a UUID: %r" % (t.name, t.btrfs_uuid))
+        if not _NAME_RE.match(t.name):
+            problems.append("target name must be plain: %r" % t.name)
+    if problems:
+        raise Failure("configuration cannot be rendered:\n  " + "\n  ".join(problems))
+
+
+def render_btrbk(cfg: Config, *, with_targets: bool) -> str:
+    """btrbk-local.conf (snapshots and local cleanup) or btrbk-send.conf (adds targets); see spec 5.3."""
+    validate_for_render(cfg)
+    lines = [
+        GENERATED_HEADER,
+        "transaction_log         /var/log/btrbk.log",
+        "lockfile                %s" % BTRBK_LOCKFILE,
+        "timestamp_format        long",
+        "snapshot_create         onchange",
+        "snapshot_preserve_min   2d",
+        "snapshot_preserve       %s" % cfg.retention.local,
+    ]
+    if with_targets:
+        lines += [
+            "incremental             yes",
+            "target_preserve_min     no",
+            "target_preserve         %s" % cfg.retention.target,
+        ]
+    lines += ["", "volume %s" % cfg.pool, "  snapshot_dir %s" % cfg.snapshot_dir]
+    for sv in cfg.subvolumes:
+        lines.append("  subvolume %s" % sv)
+        if with_targets:
+            lines.append("    target %s/bazzite_%s" % (TARGET_MOUNT, sv))
+    return "\n".join(lines) + "\n"
+
+
+def render_udev_rules(cfg: Config) -> str:
+    validate_for_render(cfg)
+    lines = [GENERATED_HEADER, "# One rule per enrolled backup disk; plugging it in starts smartsnap-send.service."]
+    if not cfg.targets:
+        lines.append("# No backup disk is enrolled yet.")
+    for t in cfg.targets:
+        lines.append("# %s" % t.name)
+        lines.append('ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", '
+                     'ENV{ID_FS_UUID}=="%s", TAG+="systemd", ENV{SYSTEMD_WANTS}+="smartsnap-send.service"'
+                     % t.luks_uuid.lower())
+    return "\n".join(lines) + "\n"
+
+
+def render_units() -> Dict[str, str]:
+    """Unit files by name (spec 5.5). They contain no per-machine values."""
+    on_failure = "OnFailure=smartsnap-notify@%n.service"
+    return {
+        "smartsnap-snapshot.service": (
+            "[Unit]\n"
+            "Description=smartsnap: capture system state and take local snapshots\n"
+            + on_failure + "\n\n"
+            "[Service]\n"
+            "Type=oneshot\n"
+            "ExecStart=%s snapshot\n"
+            "Nice=10\n"
+            "IOSchedulingClass=idle\n" % INSTALL_BIN),
+        "smartsnap-snapshot.timer": (
+            "[Unit]\n"
+            "Description=smartsnap: hourly snapshot\n\n"
+            "[Timer]\n"
+            "OnCalendar=hourly\n"
+            "Persistent=true\n"
+            "AccuracySec=1min\n\n"
+            "[Install]\n"
+            "WantedBy=timers.target\n"),
+        "smartsnap-send.service": (
+            "[Unit]\n"
+            "Description=smartsnap: send snapshots to the backup disk\n"
+            + on_failure + "\n\n"
+            "# No [Install] section: the udev rule starts this unit when an enrolled disk appears.\n"
+            "[Service]\n"
+            "Type=oneshot\n"
+            "ExecStart=%s send\n"
+            "TimeoutStartSec=infinity\n"
+            "Nice=10\n"
+            "IOSchedulingClass=idle\n" % INSTALL_BIN),
+        "smartsnap-check.service": (
+            "[Unit]\n"
+            "Description=smartsnap: warn about stale backups and low space\n"
+            + on_failure + "\n\n"
+            "[Service]\n"
+            "Type=oneshot\n"
+            "ExecStart=%s check\n" % INSTALL_BIN),
+        "smartsnap-check.timer": (
+            "[Unit]\n"
+            "Description=smartsnap: daily check\n\n"
+            "[Timer]\n"
+            "OnCalendar=daily\n"
+            "Persistent=true\n"
+            "AccuracySec=10min\n\n"
+            "[Install]\n"
+            "WantedBy=timers.target\n"),
+        "smartsnap-notify@.service": (
+            "[Unit]\n"
+            "Description=smartsnap: notify about the failure of %i\n\n"
+            "[Service]\n"
+            "Type=oneshot\n"
+            "ExecStart=" + INSTALL_BIN + " notify --unit %i\n"),
+    }
+
+
+def render_all(cfg: Config) -> Dict[str, str]:
+    """Every file `install` writes, by absolute path."""
+    files = {
+        os.path.join(CONFIG_DIR, "btrbk-local.conf"): render_btrbk(cfg, with_targets=False),
+        os.path.join(CONFIG_DIR, "btrbk-send.conf"): render_btrbk(cfg, with_targets=True),
+        UDEV_RULE_PATH: render_udev_rules(cfg),
+    }
+    for name, text in render_units().items():
+        files[os.path.join(UNIT_DIR, name)] = text
+    return files
+
+
+# --------------------------------------------------------------------------
+# Exclusions: a directory becomes a nested subvolume (spec 5.7)
+# --------------------------------------------------------------------------
+
+NEW_SUFFIX = ".smartsnap-new"
+
+
+@dataclasses.dataclass
+class ExcludePlan:
+    path: str          # the directory, resolved
+    subvolume: str     # the configured subvolume it lies in
+    mountpoint: str    # where that subvolume is mounted
+    new_path: str      # sibling that receives the new subvolume, and afterwards the old directory
+    nocow: bool
+    copy_bytes: int = 0  # data that is really copied (no-CoW only; a reflink copies nothing)
+    external_links: List[str] = dataclasses.field(default_factory=list)  # files with a hard link outside
+
+
+def is_subvolume(runner: Any, path: str) -> bool:
+    """True for the root of any subvolume (`btrfs subvolume show` succeeds only there)."""
+    return runner.run(["btrfs", "subvolume", "show", path], check=False).returncode == 0
+
+
+def _unescape_mountinfo(field: str) -> str:
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+
+
+def mounts_under(path: str, mountinfo: str = "/proc/self/mountinfo") -> List[str]:
+    """Mount points at or below `path`. `cp -a` would walk into them and copy another file system's content."""
+    prefix = path.rstrip("/") + "/"
+    try:
+        with open(mountinfo, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except OSError as exc:
+        raise Failure("cannot read %s, so mount points under %s cannot be ruled out: %s" % (mountinfo, path, exc))
+    found = []
+    for line in lines:
+        fields = line.split(" ")
+        if len(fields) < 5:
+            continue
+        mp = _unescape_mountinfo(fields[4])
+        if mp == path or mp.startswith(prefix):
+            found.append(mp)
+    return found
+
+
+def external_hardlinks(path: str) -> List[str]:
+    """Files whose link count is larger than the number of their names inside the tree (a name lies outside).
+
+    Hard links cannot cross subvolumes: after the move such a file is an independent copy.
+    """
+    names: Dict[Tuple[int, int], List[str]] = {}
+    links: Dict[Tuple[int, int], int] = {}
+    for rel, full in _walk_tree(path).items():
+        st = os.lstat(full)
+        if statmod.S_ISDIR(st.st_mode) or st.st_nlink < 2:
+            continue
+        key = (st.st_dev, st.st_ino)
+        names.setdefault(key, []).append(rel)
+        links[key] = st.st_nlink
+    return sorted(sorted(n)[0] for key, n in names.items() if len(n) < links[key])
+
+
+def parse_lsattr_recursive(text: str) -> List[Tuple[str, str]]:
+    """(flags, path) pairs from `lsattr -R`; directory headers and blank lines are skipped."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^([-A-Za-z]{10,}) (.+)$", line)
+        if m:
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def files_without_nocow(runner: Any, root: str) -> List[str]:
+    """Regular files below `root` that lack the no-CoW flag."""
+    res = runner.run(["lsattr", "-R", "--", root], check=False)
+    entries = parse_lsattr_recursive(res.stdout)
+    if res.returncode != 0 and not entries:
+        raise Failure("cannot read the attributes of %s: %s" % (root, _tail(res.stderr, 1)))
+    return sorted(p for flags, p in entries
+                  if "C" not in flags and os.path.isfile(p) and not os.path.islink(p))
+
+
+def open_files_under(path: str, proc: str = "/proc") -> List[Tuple[int, str, str]]:
+    """Processes using `path`: (pid, command, file).
+
+    A working directory, the executable, an open file or a mapped file (`maps`) inside the path counts:
+    a program that loaded a library from it and closed the descriptor still runs from the old files.
+    """
+    prefix = path.rstrip("/") + "/"
+    found: List[Tuple[int, str, str]] = []
+    try:
+        pids = sorted(int(e) for e in os.listdir(proc) if e.isdigit())
+    except OSError:
+        return found
+    for pid in pids:
+        if pid == os.getpid():
+            continue
+        base = os.path.join(proc, str(pid))
+        links = [os.path.join(base, "cwd"), os.path.join(base, "exe")]
+        try:
+            links += [os.path.join(base, "fd", fd) for fd in os.listdir(os.path.join(base, "fd"))]
+        except OSError:
+            pass
+        hit = None
+        for link in links:
+            try:
+                target = os.readlink(link)
+            except OSError:
+                continue
+            if target.endswith(" (deleted)"):
+                target = target[:-len(" (deleted)")]
+            if target == path or target.startswith(prefix):
+                hit = target
+                break
+        if hit is None:
+            try:
+                with open(os.path.join(base, "maps"), "r", encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        parts = line.rstrip("\n").split(None, 5)
+                        if len(parts) == 6:
+                            mapped = parts[5]
+                            if mapped.endswith(" (deleted)"):
+                                mapped = mapped[:-len(" (deleted)")]
+                            if mapped == path or mapped.startswith(prefix):
+                                hit = mapped
+                                break
+            except OSError:
+                pass
+        if hit is not None:
+            try:
+                with open(os.path.join(base, "comm")) as fh:
+                    comm = fh.read().strip()
+            except OSError:
+                comm = "?"
+            found.append((pid, comm, hit))
+    return found
+
+
+def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
+                 mountinfo: str = "/proc/self/mountinfo") -> Optional[ExcludePlan]:
+    """Check everything that can be checked without changing anything. None: already a subvolume."""
+    p = os.path.abspath(path)
+    if not os.path.lexists(p):
+        raise Failure("no such directory: %s" % p)
+    if os.path.islink(p):
+        raise Failure("%s is a symbolic link; give the real directory" % p)
+    if not os.path.isdir(p):
+        raise Failure("%s is not a directory" % p)
+    real = os.path.realpath(p)
+    res = ctx.runner.run(["findmnt", "-J", "-T", real])
+    mounts = parse_findmnt(res.stdout)
+    if not mounts:
+        raise Failure("cannot find the mount of %s" % real)
+    mount = mounts[0]
+    subvol = (mount.options.get("subvol") or "").lstrip("/")
+    if mount.fstype != "btrfs" or subvol not in ctx.cfg.subvolumes:
+        raise Failure("%s is not inside one of the backed-up subvolumes (%s)" % (real, ", ".join(ctx.cfg.subvolumes)))
+    if real == mount.target or os.path.ismount(real):
+        raise Failure("%s is a mount point or the root of a subvolume" % real)
+    if is_subvolume(ctx.runner, real):
+        return None
+    walk = os.path.dirname(real)
+    while walk.startswith(mount.target.rstrip("/") + "/") and walk != mount.target:
+        if is_subvolume(ctx.runner, walk):
+            raise Failure("%s lies inside the nested subvolume %s, which is already outside the snapshots" % (real, walk))
+        walk = os.path.dirname(walk)
+    res = ctx.runner.run(["btrfs", "subvolume", "list", "-o", real], check=False)
+    if res.returncode != 0:
+        raise Failure("cannot look for nested subvolumes in %s: %s" % (real, _tail(res.stderr, 1)))
+    nested = parse_subvolume_list(res.stdout)
+    if nested:
+        raise Failure("%s contains nested subvolumes (%s); exclude them one by one" % (real, ", ".join(s.path for s in nested[:3])))
+    mounted = mounts_under(real, mountinfo)
+    if mounted:
+        raise Failure("%s contains mount points (%s); the copy would take other file systems with it. "
+                      "Unmount them or exclude a directory that has none" % (real, ", ".join(mounted[:3])))
+    busy = open_files_under(real, proc)
+    if busy:
+        raise Failure("%s is in use; close the programs first:\n  %s" % (
+            real, "\n  ".join("%d %s: %s" % b for b in busy[:5])))
+    new_path = real + NEW_SUFFIX
+    if os.path.lexists(new_path):
+        raise Failure("%s exists, probably left by an interrupted run; inspect it, and if it is the unfinished "
+                      "copy, remove it with: btrfs subvolume delete %s" % (new_path, new_path))
+    copy_bytes = 0
+    if nocow:
+        # A no-CoW directory cannot share extents with CoW files (cloning into it fails with EINVAL,
+        # measured 2026-11-15), so the data is copied for real and needs the space.
+        du = ctx.runner.run(["du", "-sb", "--", real])
+        try:
+            copy_bytes = int(du.stdout.split()[0])
+        except (IndexError, ValueError):
+            raise Failure("cannot read the size of %s from du: %r" % (real, du.stdout[:60]))
+        st = os.statvfs(real)
+        free = st.f_bavail * st.f_frsize
+        if copy_bytes * 1.1 > free:
+            raise Failure("--nocow copies the data for real: %d MiB needed, %d MiB free" % (copy_bytes >> 20, free >> 20))
+    return ExcludePlan(real, subvol, mount.target, new_path, nocow, copy_bytes, external_hardlinks(real))
+
+
+def exclude_steps(plan: ExcludePlan, keep_old: bool, stamp: str) -> Dict[str, List[str]]:
+    """The commands of an exclusion by name, in the order they run; the dry-run report prints the same."""
+    steps: Dict[str, List[str]] = {"create": ["btrfs", "subvolume", "create", plan.new_path]}
+    if plan.nocow:
+        steps["nocow"] = ["chattr", "+C", plan.new_path]  # before the copy: new files inherit the flag
+    # A normal exclusion clones the extents (instant, no extra space). A no-CoW one cannot: see plan_exclude.
+    steps["copy"] = ["cp", "-a", "--reflink=never" if plan.nocow else "--reflink=always", "--",
+                     plan.path + "/.", plan.new_path + "/"]
+    steps["exchange"] = ["mv", "-T", "--exchange", plan.new_path, plan.path]
+    steps["sync"] = ["sync", "-f", plan.path]
+    if keep_old:
+        steps["finish"] = ["mv", "-T", plan.new_path, "%s.before-exclude.%s" % (plan.path, stamp)]
+    else:
+        steps["finish"] = ["rm", "-rf", "--one-file-system", "--", plan.new_path]
+    return steps
+
+
+def _walk_tree(root: str) -> Dict[str, str]:
+    out = {"": root}
+    stack = [""]
+    while stack:
+        rel = stack.pop()
+        with os.scandir(os.path.join(root, rel) if rel else root) as it:
+            for e in it:
+                r = os.path.join(rel, e.name) if rel else e.name
+                out[r] = e.path
+                if e.is_dir(follow_symlinks=False):
+                    stack.append(r)
+    return out
+
+
+def _xattrs(path: str) -> Dict[str, bytes]:
+    try:
+        return {n: os.getxattr(path, n, follow_symlinks=False) for n in os.listxattr(path, follow_symlinks=False)}
+    except OSError:
+        return {}
+
+
+def _describe(path: str, rel: str) -> Dict[str, Any]:
+    st = os.lstat(path)
+    kind = statmod.S_IFMT(st.st_mode)
+    info: Dict[str, Any] = {"type": kind, "mode": statmod.S_IMODE(st.st_mode), "uid": st.st_uid, "gid": st.st_gid,
+                            "xattrs": _xattrs(path)}
+    if statmod.S_ISREG(kind):
+        info["size"] = st.st_size
+        info["mtime_ns"] = st.st_mtime_ns
+    elif statmod.S_ISLNK(kind):
+        info["target"] = os.readlink(path)  # a symlink's own time is not compared
+    elif statmod.S_ISDIR(kind):
+        if rel:  # the top directory's time is set by the creation of the subvolume, not by the copy
+            info["mtime_ns"] = st.st_mtime_ns
+    elif statmod.S_ISCHR(kind) or statmod.S_ISBLK(kind):
+        info["rdev"] = st.st_rdev
+    return info
+
+
+def compare_trees(a: str, b: str, limit: int = 20) -> List[str]:
+    """Differences between two directory trees: names, types, sizes, times, modes, owners, links, xattrs."""
+    ta, tb = _walk_tree(a), _walk_tree(b)
+    diffs = ["only in the original: %s" % r for r in sorted(set(ta) - set(tb))]
+    diffs += ["only in the copy: %s" % r for r in sorted(set(tb) - set(ta))]
+    for rel in sorted(set(ta) & set(tb)):
+        da, db = _describe(ta[rel], rel), _describe(tb[rel], rel)
+        for key in sorted(set(da) | set(db)):
+            if da.get(key) != db.get(key):
+                diffs.append("%s: %s differs" % (rel or ".", key))
+    if len(diffs) > limit:
+        diffs = diffs[:limit] + ["... and %d more" % (len(diffs) - limit)]
+    return diffs
+
+
+def append_exclude_to_config(config_path: str, path: str, nocow: bool) -> bool:
+    """Record the exclusion in config.toml; False if it is already there."""
+    if os.path.exists(config_path):
+        if any(e.path == path for e in load_config(config_path).excludes):
+            return False
+        with open(config_path, "r", encoding="utf-8") as fh:
+            needs_newline = not fh.read().endswith("\n")
+    else:
+        os.makedirs(os.path.dirname(config_path), exist_ok=True)
+        needs_newline = False
+        with open(config_path, "w", encoding="utf-8") as fh:
+            fh.write("# smartsnap configuration. `smartsnap install` adds the keys that are missing here\n"
+                 "# and changes nothing else.\n")
+    with open(config_path, "a", encoding="utf-8") as fh:
+        fh.write(("\n" if needs_newline else "") + "\n[[exclude]]\npath = %s\nnocow = %s\n"
+                 % (json.dumps(path), "true" if nocow else "false"))
+    return True
+
+
+def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool) -> None:
+    """Create, fill, verify, exchange. The original directory is removed only after every check passed."""
+    r = ctx.runner
+    stamp = ctx.now().strftime("%Y%m%dT%H%M%S")
+    steps = exclude_steps(plan, keep_old, stamp)
+    for name in ("create", "nocow", "copy"):
+        if name not in steps:
+            continue
+        r.run(steps[name], mutating=True)
+        if name == "nocow" and not parse_lsattr_nocow(r.run(["lsattr", "-d", plan.new_path]).stdout):
+            raise VerificationError("the no-CoW flag was not set on %s; nothing was copied" % plan.new_path)
+    diffs = compare_trees(plan.path, plan.new_path)
+    if plan.nocow and not diffs:
+        lacking = files_without_nocow(r, plan.new_path)
+        if lacking:
+            diffs = ["not no-CoW: %s" % rel for rel in lacking[:10]]
+    if diffs:
+        raise VerificationError(
+            "the copy differs from the original, nothing was exchanged or removed.\n"
+            "  original: %s\n  copy (a new subvolume): %s\n  differences:\n    %s"
+            % (plan.path, plan.new_path, "\n    ".join(diffs)))
+    r.run(steps["exchange"], mutating=True)
+    if not is_subvolume(r, plan.path) or is_subvolume(r, plan.new_path):
+        raise VerificationError("after the exchange %s is not the new subvolume; the old directory is at %s"
+                                % (plan.path, plan.new_path))
+    if plan.nocow and not parse_lsattr_nocow(r.run(["lsattr", "-d", plan.path]).stdout):
+        raise VerificationError("after the exchange %s has lost the no-CoW flag; the old directory is at %s"
+                                % (plan.path, plan.new_path))
+    r.run(steps["sync"], mutating=True)
+    if append_exclude_to_config(ctx.config_path, plan.path, plan.nocow):
+        log.info("recorded in %s", ctx.config_path)
+    old = plan.new_path  # after the exchange it holds the old directory
+    if os.path.islink(old) or not os.path.isdir(old):
+        raise VerificationError("%s is not the old directory; not removing anything" % old)
+    r.run(steps["finish"], mutating=True)  # remove it, or rename it with --keep-old
+
+
+STEAM_SCAN_DEPTH = 4
+STEAM_SCAN_LIMIT = 5000
+
+
+def steam_directory_reason(real: str) -> Optional[str]:
+    """Why excluding `real` would take Steam saves out of the backup, or None (spec 5.7, one fixed rule).
+
+    That is the case for a `steamapps` directory itself and for any directory above one or above a
+    Steam installation (Steam's own directory, `~/.local/share`, the Flatpak data of Steam):
+    `steamapps/compatdata` holds the Proton prefixes with the saves, and Steam's own directory holds
+    `userdata` and `config`. A Steam installation is recognised by `steam.sh` (so it counts before the
+    first game exists, when there is no `steamapps` yet) and a library by `steamapps` (a symlink counts).
+    The directories below `steamapps` that are meant to be excluded (`common`, `shadercache`) do not
+    trigger it. The search goes breadth-first, a few levels deep and over a bounded number of
+    directories; a huge tree may exceed the bound, then there is no warning (best effort).
+    """
+    real = real.rstrip("/")
+    if os.path.basename(real) == "steamapps":
+        return "it is a steamapps directory, and compatdata (Proton prefixes with saves) lives in it"
+    queue: Deque[Tuple[str, int]] = collections.deque([(real, 0)])
+    scanned = 0
+    while queue:
+        current, depth = queue.popleft()
+        scanned += 1
+        if scanned > STEAM_SCAN_LIMIT:
+            break
+        try:
+            with os.scandir(current) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for e in entries:
+            if e.name == "steamapps":
+                return "it contains a Steam library (%s)" % e.path
+            if e.name == "steam.sh":
+                return "it contains a Steam installation (%s)" % current
+        if depth < STEAM_SCAN_DEPTH:
+            queue.extend((e.path, depth + 1) for e in entries if e.is_dir(follow_symlinks=False))
+    return None
+
+
+def confirm(question: str, assume_yes: bool = False) -> bool:
+    """Ask on the terminal. Without a terminal and without --yes the answer is no: nothing is assumed."""
+    if assume_yes:
+        return True
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    print("%s [y/N] " % question, end="", flush=True)
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+def check_exclusions(ctx: Context) -> List[str]:
+    """Problems with the recorded exclusions: a program that deletes and recreates its directory turns it back
+    into a plain directory, which silently returns to the snapshots."""
+    problems = []
+    for e in ctx.cfg.excludes:
+        if not os.path.isdir(e.path):
+            problems.append("exclusion %s: the directory is missing; a restore will recreate it empty" % e.path)
+        elif not is_subvolume(ctx.runner, e.path):
+            problems.append("exclusion %s is a plain directory again, so its content is back in the snapshots; "
+                            "run: smartsnap exclude add %s" % (e.path, e.path))
+    return problems
+
+
+def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
+    plan = plan_exclude(ctx, args.path, args.nocow)
+    if plan is None:
+        print("%s is already a subvolume; nothing to do" % os.path.realpath(args.path))
+        return EXIT_OK
+    steam = steam_directory_reason(plan.path)
+    if steam:
+        print("warning: %s; excluding it would take saves and settings out of the backup. "
+              "The directories meant for exclusion are steamapps/common and steamapps/shadercache." % steam)
+        if not ctx.runner.dry_run and not confirm("Exclude %s anyway?" % plan.path, args.yes):
+            raise Declined("not confirmed (use --yes to confirm without a terminal)")
+    stamp = ctx.now().strftime("%Y%m%dT%H%M%S")
+    print("exclude %s (inside subvolume %s)" % (plan.path, plan.subvolume))
+    if plan.nocow and plan.copy_bytes:
+        print("note: --nocow copies %d MiB for real (no shared extents), this takes time and space" % (plan.copy_bytes >> 20))
+    if plan.external_links:
+        print("warning: %d file(s) have a hard link outside this directory; hard links cannot cross subvolumes, so "
+              "they become independent copies: %s" % (len(plan.external_links), ", ".join(plan.external_links[:5])))
+    for cmd in exclude_steps(plan, args.keep_old, stamp).values():
+        print("  " + shlex.join(cmd))
+    if ctx.runner.dry_run:
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    execute_exclude(ctx, plan, args.keep_old)
+    print("done: %s is now a subvolume and is no longer part of the snapshots." % plan.path)
+    print("Snapshots taken before this keep the old content until they expire "
+          "(local retention %s); the space comes back then." % ctx.cfg.retention.local)
+    return EXIT_OK
+
+
+def cmd_exclude_list(ctx: Context, args: argparse.Namespace) -> int:
+    res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool])
+    nested = [(parent, sv) for parent, sv in nested_subvolumes(parse_subvolume_list(res.stdout), ctx.cfg.subvolumes)]
+    pool_paths = [os.path.join(ctx.cfg.pool, sv.path) for _, sv in nested]
+    recorded = []
+    for e in ctx.cfg.excludes:
+        state = "subvolume" if is_subvolume(ctx.runner, e.path) else "NOT a subvolume (directory missing or plain)"
+        recorded.append(e.path)
+        print("%-60s %s%s" % (e.path, state, ", no-CoW" if e.nocow else ""))
+    for pp in pool_paths:
+        if not any(os.path.exists(r) and os.path.samefile(r, pp) for r in recorded):
+            print("%-60s subvolume, not recorded in %s" % (pp, ctx.config_path))
+    if not ctx.cfg.excludes and not pool_paths:
+        print("no exclusions")
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# Commands
+# --------------------------------------------------------------------------
+
+def cmd_capture(ctx: Context, args: argparse.Namespace) -> int:
+    bundle = collect_bundle(ctx)
+    written = write_bundle(bundle, args.bundle_dir, dry_run=ctx.runner.dry_run)
+    for name, data in sorted(bundle.files.items()):
+        print("%-18s %10d bytes" % (name, len(data)))
+    for w in bundle.warnings:
+        print("warning: %s" % w, file=sys.stderr)
+    if ctx.runner.dry_run:
+        verb = "would write"
+    else:
+        verb = "wrote" if written else "unchanged, kept"
+    print("%s capture bundle: %s (%d files, %d warnings)" % (verb, args.bundle_dir, len(bundle.files), len(bundle.warnings)))
+    return EXIT_OK
+
+
+def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
+    def handler(ctx: Context, args: argparse.Namespace) -> int:
+        print("smartsnap: '%s' is not implemented yet (milestone %s)" % (args.command_name, milestone), file=sys.stderr)
+        return EXIT_PRECONDITION
+    return handler
+
+
+# (command name, handler, milestone, needs preflight)
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="smartsnap", description="Snapshots and restore for Bazzite, on top of btrbk.")
+    p.add_argument("--version", action="version", version="smartsnap " + __version__)
+    p.add_argument("-v", "--verbose", action="store_true", help="log every external command")
+    p.add_argument("--dry-run", action="store_true", help="run read-only commands, change nothing")
+    p.add_argument("--config", default=DEFAULT_CONFIG_PATH, help="path of config.toml (default: %(default)s)")
+    # -v and --dry-run are also accepted after the command (spec section 8 writes them there).
+    # SUPPRESS keeps a value given before the command from being overwritten by the default.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    common.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    sub = p.add_subparsers(dest="command", metavar="COMMAND")
+    sub.required = True
+
+    def add(name: str, handler: Callable, milestone: str, preflight: bool = True, **kw: Any) -> argparse.ArgumentParser:
+        sp = sub.add_parser(name, parents=[common], **kw)
+        sp.set_defaults(handler=handler, milestone=milestone, preflight=preflight, command_name=name)
+        return sp
+
+    add("install", _stub("M2"), "M2", help="install tools, configs and units")
+
+    disk = add("disk", _stub("M2"), "M2", help="manage backup disks")
+    dsub = disk.add_subparsers(dest="disk_command", metavar="ACTION")
+    dsub.required = True
+    for act in ("enroll", "adopt"):
+        d = dsub.add_parser(act, help="%s a backup disk" % act, parents=[common])
+        d.add_argument("device")
+        d.set_defaults(handler=_stub("M2"), milestone="M2", preflight=True, command_name="disk " + act)
+    d = dsub.add_parser("list", help="list enrolled disks", parents=[common])
+    d.set_defaults(handler=_stub("M2"), milestone="M2", preflight=True, command_name="disk list")
+
+    excl = add("exclude", _stub("M2"), "M2", help="exclude directories via nested subvolumes")
+    esub = excl.add_subparsers(dest="exclude_command", metavar="ACTION")
+    esub.required = True
+    e = esub.add_parser("add", help="turn a directory into an excluded nested subvolume", parents=[common])
+    e.add_argument("path")
+    e.add_argument("--nocow", action="store_true", help="files created later in it are not copy-on-write (VM disks)")
+    e.add_argument("--keep-old", action="store_true",
+                   help="keep the old directory (renamed) instead of removing it after verification")
+    e.add_argument("--yes", action="store_true", help="answer the Steam safeguard question with yes")
+    e.set_defaults(handler=cmd_exclude_add, milestone="M2", preflight=True, command_name="exclude add")
+    e = esub.add_parser("list", help="list exclusions", parents=[common])
+    e.set_defaults(handler=cmd_exclude_list, milestone="M2", preflight=True, command_name="exclude list")
+
+    cap = add("capture", cmd_capture, "M1", help="write the capture bundle")
+    cap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
+    add("snapshot", _stub("M2"), "M2", help="capture, then take local snapshots")
+    add("send", _stub("M2"), "M2", help="send snapshots to the enrolled backup disk")
+    add("check", _stub("M2"), "M2", help="warn about stale backups and low space")
+    st = add("status", _stub("M3"), "M3", help="show last results")
+    st.add_argument("--json", action="store_true")
+    add("space", _stub("M3"), "M3", help="show space held by snapshots")
+
+    ls = add("list", _stub("M3"), "M3", preflight=False, help="list snapshots")
+    ls.add_argument("--backup-root", metavar="DIR")
+    ls.add_argument("--json", action="store_true")
+
+    restore = add("restore", _stub("M3"), "M3", preflight=False, help="restore a path or a whole system")
+    rsub = restore.add_subparsers(dest="restore_command", metavar="WHAT")
+    rsub.required = True
+    rp = rsub.add_parser("path", help="restore a file or directory from a snapshot", parents=[common])
+    rp.add_argument("path")
+    rp.add_argument("--date")
+    rp.add_argument("--from", dest="source", choices=("local", "target"))
+    rp.add_argument("--to", metavar="DIR")
+    rp.add_argument("--backup-root", metavar="DIR")
+    rp.set_defaults(handler=_stub("M3"), milestone="M3", preflight=False, command_name="restore path")
+    rs = rsub.add_parser("system", help="restore a full state onto a fresh installation", parents=[common])
+    rs.add_argument("--backup-root", metavar="DIR", required=True)
+    rs.add_argument("--date")
+    rs.set_defaults(handler=_stub("M5"), milestone="M5", preflight=True, command_name="restore system")
+    return p
+
+
+def make_context(args: argparse.Namespace) -> Context:
+    return Context(
+        runner=Runner(dry_run=args.dry_run),
+        host=Host("/"),
+        cfg=load_config(args.config),
+        euid=os.geteuid(),
+        environ=dict(os.environ),
+        now=lambda: datetime.datetime.now(datetime.timezone.utc),
+        hostname=socket.gethostname(),
+        config_path=args.config,
+    )
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)  # usage errors exit with 2
+    logging.basicConfig(format="smartsnap: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
+    try:
+        ctx = make_context(args)
+        if args.preflight:
+            require_preflight(ctx)
+        return args.handler(ctx, args)
+    except SmartsnapError as exc:
+        print("smartsnap: error: %s" % exc, file=sys.stderr)
+        return exc.exit_code
+    except KeyboardInterrupt:
+        print("smartsnap: interrupted", file=sys.stderr)
+        return EXIT_FAILED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

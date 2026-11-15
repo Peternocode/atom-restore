@@ -1,0 +1,46 @@
+{
+   "filesystems": [
+      {
+         "target": "/etc",
+         "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b[/root/ostree/deploy/default/deploy/aa669eff4ea5c1f97c6c816c8d5d2abb5314e9afa3b966c0100e3e65f8040c71.1/etc]",
+         "fstype": "btrfs",
+         "options": "rw,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/root"
+      },{
+         "target": "/sysroot",
+         "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b[/root]",
+         "fstype": "btrfs",
+         "options": "ro,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/root",
+         "children": [
+            {
+               "target": "/sysroot/ostree/deploy/default/var",
+               "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b[/root/ostree/deploy/default/var]",
+               "fstype": "btrfs",
+               "options": "rw,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/root"
+            }
+         ]
+      },{
+         "target": "/var",
+         "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b[/var]",
+         "fstype": "btrfs",
+         "options": "rw,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=258,subvol=/var",
+         "children": [
+            {
+               "target": "/var/home",
+               "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b[/home]",
+               "fstype": "btrfs",
+               "options": "rw,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=257,subvol=/home"
+            },{
+               "target": "/var/mnt/btr_pool",
+               "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b",
+               "fstype": "btrfs",
+               "options": "rw,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=5,subvol=/"
+            },{
+               "target": "/var/lib/containers/storage/overlay",
+               "source": "/dev/mapper/luks-b9b80d18-072c-45b0-b7c7-df942d5f3c1b[/var/lib/containers/storage/overlay]",
+               "fstype": "btrfs",
+               "options": "rw,relatime,seclabel,ssd,discard=async,space_cache=v2,subvolid=258,subvol=/var"
+            }
+         ]
+      }
+   ]
+}

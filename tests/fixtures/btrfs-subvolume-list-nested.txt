@@ -1,0 +1,8 @@
+ID 256 gen 4021 top level 5 path root
+ID 257 gen 4023 top level 5 path home
+ID 258 gen 4023 top level 5 path var
+ID 270 gen 3900 top level 257 path home/pedro/.local/share/Steam/steamapps/common
+ID 271 gen 3901 top level 257 path home/pedro/.cache
+ID 280 gen 3000 top level 258 path var/lib/machines
+ID 300 gen 4000 top level 5 path _btrbk_snap/home.20261114T1557
+ID 301 gen 4001 top level 5 path _btrbk_snap/home.20261114T1600

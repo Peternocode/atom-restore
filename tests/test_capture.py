@@ -1,0 +1,365 @@
+import json
+import os
+import stat
+import tempfile
+import unittest
+
+from helpers import ss, fixture, FakeRunner, FIXED_NOW
+
+POOL = "/var/mnt/btr_pool"
+
+
+def build_host(tmp, *, crypttab=True, bluetooth_dir=True, product_uuid=False):
+    def put(rel, data):
+        p = os.path.join(tmp, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as fh:
+            fh.write(data)
+
+    put("etc/passwd", fixture("etc-passwd"))
+    put("etc/group", fixture("etc-group"))
+    put("etc/fstab", fixture("fstab"))
+    put("usr/lib/passwd", fixture("usr-lib-passwd"))
+    put("usr/lib/group", fixture("usr-lib-group"))
+    if crypttab:
+        put("etc/crypttab", "luks-b9b80d18 UUID=b9b80d18 none discard\n")
+    put("sys/class/dmi/id/sys_vendor", "LENOVO\n")
+    put("sys/class/dmi/id/board_name", "LNVNB161216\n")
+    put("sys/class/dmi/id/product_name", "82B5\n")
+    if product_uuid:
+        put("sys/class/dmi/id/product_uuid", "AAAA-BBBB\n")
+    if bluetooth_dir:
+        os.makedirs(os.path.join(tmp, "var/lib/bluetooth/b4:0e:de:96:17:65"), exist_ok=True)
+        os.makedirs(os.path.join(tmp, "var/lib/bluetooth/mesh"), exist_ok=True)  # not an adapter address
+    for sub in ("home/pedro/.local/share/Steam/steamapps/common", "home/pedro/.cache", "var/lib/machines"):
+        os.makedirs(os.path.join(tmp, POOL.lstrip("/"), sub), exist_ok=True)
+    return ss.Host(tmp)
+
+
+def rules(**over):
+    r = {
+        "tar": (0, b"TARDATA", ""),
+        "diff": (0, fixture("ostree-config-diff.txt"), ""),
+        "status": (0, fixture("rpm-ostree-status.json"), ""),
+        "kargs": (0, fixture("rpm-ostree-kargs.txt"), ""),
+        "subvols": (0, fixture("btrfs-subvolume-list-nested.txt"), ""),
+        "fp-system": (0, fixture("flatpak-system.txt"), ""),
+        "fp-user": (0, "", ""),
+    }
+    r.update(over)
+    return [
+        (["tar"], *r["tar"]),
+        (["ostree", "admin", "config-diff"], *r["diff"]),
+        (["rpm-ostree", "status", "--json"], *r["status"]),
+        (["rpm-ostree", "kargs"], *r["kargs"]),
+        (["btrfs", "subvolume", "list"], *r["subvols"]),
+        (["lsattr", "-d", POOL + "/home/pedro/.local/share/Steam/steamapps/common"], 0, fixture("lsattr-nocow.txt"), ""),
+        (["lsattr", "-d"], 0, fixture("lsattr-cow.txt"), ""),
+        (["flatpak", "list", "--system"], *r["fp-system"]),
+        (["runuser", "-u", "pedro", "--", "flatpak", "list", "--user"], *r["fp-user"]),
+        (["flatpak", "list", "--user"], *r["fp-user"]),
+        (["bluetoothctl", "list"], 0, fixture("bluetoothctl-list.txt"), ""),
+    ]
+
+
+def make_ctx(host, runner, *, euid=0, user="pedro", environ=None):
+    cfg = ss.Config(user=user)
+    return ss.Context(runner, host, cfg, euid, environ or {}, lambda: FIXED_NOW, "testhost")
+
+
+class CollectTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = self._tmp.name
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def collect(self, host_kw=None, ctx_kw=None, **over):
+        runner = FakeRunner(rules(**over))
+        ctx = make_ctx(build_host(self.tmp, **(host_kw or {})), runner, **(ctx_kw or {}))
+        return ss.collect_bundle(ctx), runner
+
+    def test_file_set(self):
+        b, _ = self.collect()
+        self.assertEqual(sorted(b.files), sorted([
+            "etc.tar", "etc-diff.txt", "image.json", "kargs.txt", "machine.json",
+            "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group",
+            "flatpak-system.txt", "flatpak-user.txt", "subvolumes.json",
+            "fstab", "crypttab", "manifest.json"]))
+
+    def test_only_read_only_commands(self):
+        _, runner = self.collect()
+        self.assertTrue(runner.calls)
+        self.assertFalse([c for c, mutating in runner.calls if mutating])
+
+    def test_tar_command(self):
+        _, runner = self.collect()
+        cmd = [c for c, _ in runner.calls if c[0] == "tar"][0]
+        for flag in ("--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*", "--exclude=etc/smartsnap/keys",
+                     "--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime"):
+            self.assertIn(flag, cmd)
+        self.assertEqual(cmd[-2:], ["-", "etc"])
+        self.assertEqual(cmd[cmd.index("-C") + 1], self.tmp)
+
+    def test_etc_tar_content_and_warning_on_exit_1(self):
+        b, _ = self.collect(tar=(0, b"TARDATA", ""))
+        self.assertEqual(b.files["etc.tar"], b"TARDATA")
+        self.assertFalse([w for w in b.warnings if "tar" in w])
+        b, _ = self.collect(tar=(1, b"TARDATA", "file changed"))
+        self.assertTrue([w for w in b.warnings if "tar" in w])
+
+    def test_tar_hard_failure(self):
+        with self.assertRaises(ss.Failure):
+            self.collect(tar=(2, b"", "Cannot open: Permission denied"))
+
+    def test_image_json(self):
+        b, _ = self.collect()
+        img = json.loads(b.files["image.json"])
+        self.assertEqual(img["version"], "44.20261012.1")
+        self.assertEqual(ss.image_name(img["reference"]), "ghcr.io/ublue-os/bazzite-nvidia-open")
+
+    def test_config_diff_stored_verbatim_and_validated(self):
+        b, _ = self.collect()
+        self.assertEqual(b.files["etc-diff.txt"].decode(), fixture("ostree-config-diff.txt"))
+        with self.assertRaises(ss.ParseError):
+            self.collect(diff=(0, "garbage line\n", ""))
+
+    def test_machine_json(self):
+        b, _ = self.collect()
+        m = json.loads(b.files["machine.json"])
+        self.assertEqual((m["sys_vendor"], m["board_name"], m["hostname"]), ("LENOVO", "LNVNB161216", "testhost"))
+        self.assertEqual(m["bluetooth_adapters"], ["B4:0E:DE:96:17:65"])  # from directory names, mesh ignored
+        self.assertEqual(m["user"], {"name": "pedro", "uid": 1000, "gid": 1000, "home": "/home/pedro"})
+        self.assertIsNone(m["product_uuid"])
+        self.assertTrue([w for w in b.warnings if "product_uuid" in w])
+
+    def test_product_uuid_when_readable(self):
+        b, _ = self.collect(host_kw={"product_uuid": True})
+        self.assertEqual(json.loads(b.files["machine.json"])["product_uuid"], "AAAA-BBBB")
+
+    def test_bluetooth_fallback_to_bluetoothctl(self):
+        b, runner = self.collect(host_kw={"bluetooth_dir": False})
+        self.assertEqual(json.loads(b.files["machine.json"])["bluetooth_adapters"], ["B4:0E:DE:96:17:65"])
+        self.assertIn(["bluetoothctl", "list"], [c for c, _ in runner.calls])
+
+    def test_subvolumes_json(self):
+        b, _ = self.collect()
+        sv = json.loads(b.files["subvolumes.json"])
+        self.assertEqual([(e["subvolume"], e["path"], e["nocow"]) for e in sv], [
+            ("home", "pedro/.cache", False),
+            ("home", "pedro/.local/share/Steam/steamapps/common", True),
+            ("var", "lib/machines", False),
+        ])
+        for e in sv:
+            self.assertEqual((e["uid"], e["gid"]), (os.getuid(), os.getgid()))
+            self.assertIsInstance(e["mode"], int)
+
+    def test_subvolumes_json_empty_on_the_real_layout(self):
+        b, _ = self.collect(subvols=(0, fixture("btrfs-subvolume-list.txt"), ""))
+        self.assertEqual(json.loads(b.files["subvolumes.json"]), [])
+
+    def test_flatpak_lists(self):
+        b, runner = self.collect()
+        self.assertEqual(b.files["flatpak-system.txt"].decode(), fixture("flatpak-system.txt"))
+        self.assertEqual(b.files["flatpak-user.txt"], b"")
+        user_cmd = [c for c, _ in runner.calls if "--user" in c][0]
+        self.assertEqual(user_cmd[:4], ["runuser", "-u", "pedro", "--"])  # root runs it as the user
+
+    def test_flatpak_user_direct_when_not_root(self):
+        _, runner = self.collect(ctx_kw={"euid": 1000})
+        user_cmd = [c for c, _ in runner.calls if "--user" in c][0]
+        self.assertEqual(user_cmd[0], "flatpak")
+
+    def test_flatpak_failure_is_a_warning(self):
+        b, _ = self.collect(**{"fp-user": (1, "", "no installation")})
+        self.assertEqual(b.files["flatpak-user.txt"], b"")
+        self.assertTrue([w for w in b.warnings if "flatpak user" in w])
+
+    def test_missing_crypttab_is_a_warning(self):
+        b, _ = self.collect(host_kw={"crypttab": False})
+        self.assertNotIn("crypttab", b.files)
+        self.assertTrue([w for w in b.warnings if "crypttab" in w])
+
+    def test_manifest(self):
+        b, _ = self.collect()
+        m = json.loads(b.files["manifest.json"])
+        self.assertEqual((m["format"], m["created"], m["hostname"]), (1, "2026-11-15T10:00:00Z", "testhost"))
+        self.assertEqual(m["warnings"], b.warnings)
+        self.assertNotIn("manifest.json", m["files"])
+        import hashlib
+        for name, info in m["files"].items():
+            self.assertEqual(info["sha256"], hashlib.sha256(b.files[name]).hexdigest(), name)
+            self.assertEqual(info["size"], len(b.files[name]))
+
+    def test_user_from_sudo_user(self):
+        runner = FakeRunner(rules())
+        ctx = make_ctx(build_host(self.tmp), runner, user=None, environ={"SUDO_USER": "pedro"})
+        self.assertEqual(json.loads(ss.collect_bundle(ctx).files["machine.json"])["user"]["uid"], 1000)
+
+    def test_no_user_is_a_precondition_error(self):
+        for environ in ({}, {"SUDO_USER": "root"}):
+            ctx = make_ctx(build_host(self.tmp), FakeRunner(rules()), user=None, environ=environ)
+            with self.assertRaises(ss.PreconditionError):
+                ss.collect_bundle(ctx)
+
+    def test_unknown_user(self):
+        ctx = make_ctx(build_host(self.tmp), FakeRunner(rules()), user="nobody-here")
+        with self.assertRaises(ss.Failure):
+            ss.collect_bundle(ctx)
+
+    def test_output_is_deterministic(self):
+        a, _ = self.collect()
+        b, _ = self.collect()
+        self.assertEqual(a.files, b.files)
+
+
+class RealTarTests(unittest.TestCase):
+    """Runs the real tar with the real command: the archive must be stable (spec 5.4, E.1)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = self._tmp.name
+        os.makedirs(os.path.join(self.root, "etc", "sub"))
+        os.makedirs(os.path.join(self.root, "etc", "smartsnap", "keys"))
+        for rel, data in (("etc/a.conf", "a"), ("etc/sub/b.conf", "b"), ("etc/smartsnap/keys/disk.key", "SECRET")):
+            with open(os.path.join(self.root, rel), "w") as fh:
+                fh.write(data)
+        os.symlink("a.conf", os.path.join(self.root, "etc", "link"))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def archive(self):
+        res = ss.Runner().run(ss.etc_tar_command(self.root), check=False, text=False)
+        if res.returncode not in (0, 1):
+            self.skipTest("tar here cannot use these options: %s" % res.stderr.decode(errors="replace")[:200])
+        return res.stdout
+
+    def test_same_bytes_twice(self):
+        self.assertEqual(self.archive(), self.archive())
+
+    def test_atime_and_ctime_do_not_matter(self):
+        before = self.archive()
+        p = os.path.join(self.root, "etc", "a.conf")
+        os.utime(p, ns=(1000000000 * 10**9, os.stat(p).st_mtime_ns))  # atime only (ns: a float would move mtime)
+        os.chmod(p, 0o600)
+        os.chmod(p, 0o644)  # ctime only
+        self.assertEqual(self.archive(), before)
+
+    def test_real_changes_do_matter(self):
+        before = self.archive()
+        p = os.path.join(self.root, "etc", "a.conf")
+        with open(p, "w") as fh:
+            fh.write("X")  # same size, new content and mtime
+        changed = self.archive()
+        self.assertNotEqual(changed, before)
+        os.utime(p, ns=(os.stat(p).st_atime_ns, 1100000000 * 10**9))  # mtime only
+        self.assertNotEqual(self.archive(), changed)
+        os.chmod(p, 0o600)  # mode
+        self.assertNotEqual(self.archive(), changed)
+
+    def test_no_atime_ctime_keywords(self):
+        import re
+        self.assertIsNone(re.search(rb"\d+ (atime|ctime)=", self.archive()))
+
+    def test_keys_directory_is_excluded(self):
+        data = self.archive()
+        self.assertIn(b"etc/a.conf", data)
+        self.assertNotIn(b"disk.key", data)
+        self.assertNotIn(b"SECRET", data)
+
+    def test_unchanged_etc_gives_an_unchanged_bundle(self):
+        """The point of it all: two captures in a row write nothing the second time."""
+        def bundle():
+            files = {"etc.tar": self.archive()}
+            import hashlib
+            import json
+            manifest = {"format": 1, "created": "x", "warnings": [],
+                        "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()}}
+            files["manifest.json"] = json.dumps(manifest).encode()
+            return ss.Bundle(files, [])
+        with tempfile.TemporaryDirectory() as out:
+            d = os.path.join(out, ".smartsnap", "capture")
+            self.assertTrue(ss.write_bundle(bundle(), d))
+            b = os.path.join(self.root, "etc", "sub", "b.conf")
+            os.utime(b, ns=(10**9, os.stat(b).st_mtime_ns))  # somebody read the file: atime and ctime move
+            self.assertFalse(ss.write_bundle(bundle(), d))
+
+
+class WriteBundleTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self._tmp.name, ".smartsnap", "capture")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def mode(self, p):
+        return stat.S_IMODE(os.stat(p).st_mode)
+
+    def test_write_permissions(self):
+        ss.write_bundle(ss.Bundle({"a": b"1", "b": b"2"}, []), self.dir)
+        self.assertEqual(sorted(os.listdir(self.dir)), ["a", "b"])
+        self.assertEqual(self.mode(self.dir), 0o700)
+        self.assertEqual(self.mode(os.path.dirname(self.dir)), 0o700)
+        self.assertEqual(self.mode(os.path.join(self.dir, "a")), 0o600)
+
+    def test_existing_parent_is_never_chmodded(self):
+        # Regression: capture --bundle-dir /tmp/x once set /tmp to mode 0700.
+        parent = os.path.join(self._tmp.name, "shared")
+        os.mkdir(parent)
+        os.chmod(parent, 0o1777)
+        ss.write_bundle(ss.Bundle({"a": b"1"}, []), os.path.join(parent, "capture"))
+        self.assertEqual(self.mode(parent), 0o1777)
+        self.assertEqual(self.mode(os.path.join(parent, "capture")), 0o700)  # the bundle itself stays private
+
+    def test_replaces_old_content_completely(self):
+        ss.write_bundle(ss.Bundle({"old": b"1"}, []), self.dir)
+        ss.write_bundle(ss.Bundle({"new": b"2"}, []), self.dir)
+        self.assertEqual(os.listdir(self.dir), ["new"])
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.dir))), ["capture"])  # no .new/.old left
+
+    def test_stale_leftovers_are_cleaned(self):
+        os.makedirs(self.dir + ".new")
+        open(os.path.join(self.dir + ".new", "junk"), "w").close()
+        os.makedirs(self.dir + ".old")
+        ss.write_bundle(ss.Bundle({"a": b"1"}, []), self.dir)
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.dir))), ["capture"])
+
+    def test_refuses_symlink_leftover(self):
+        os.makedirs(os.path.dirname(self.dir))
+        os.symlink("/", self.dir + ".new")
+        with self.assertRaises(ss.Failure):
+            ss.write_bundle(ss.Bundle({"a": b"1"}, []), self.dir)
+
+    def test_failure_keeps_old_bundle(self):
+        ss.write_bundle(ss.Bundle({"keep": b"1"}, []), self.dir)
+        with self.assertRaises(Exception):
+            ss.write_bundle(ss.Bundle({"bad/name": b"2"}, []), self.dir)  # open() fails: no such directory
+        self.assertEqual(os.listdir(self.dir), ["keep"])
+
+    def test_dry_run_writes_nothing(self):
+        ss.write_bundle(ss.Bundle({"a": b"1"}, []), self.dir, dry_run=True)
+        self.assertFalse(os.path.exists(os.path.dirname(self.dir)))
+
+
+class HostTests(unittest.TestCase):
+    def test_read_text_missing_is_none(self):
+        self.assertIsNone(ss.Host("/").read_text("/nonexistent/file"))
+
+    def test_permission_denied(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read everything")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "secret")
+            open(p, "w").write("x")
+            os.chmod(p, 0)
+            h = ss.Host("/")
+            with self.assertRaises(ss.Failure):
+                h.read_text(p)
+            self.assertIsNone(h.read_text(p, soft=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

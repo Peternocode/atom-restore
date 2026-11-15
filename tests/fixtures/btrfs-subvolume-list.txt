@@ -1,0 +1,6 @@
+ID 256 gen 1472 top level 5 path root
+ID 257 gen 1476 top level 5 path home
+ID 258 gen 1476 top level 5 path var
+ID 259 gen 552 top level 5 path _btrbk_snap/home.20261114T1557
+ID 260 gen 559 top level 5 path _btrbk_snap/home.20261114T1600
+ID 261 gen 1166 top level 5 path _btrbk_snap/home.20261115T0002
