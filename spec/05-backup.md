@@ -133,6 +133,8 @@ Container recipes (`distrobox assemble` ini files) are user-maintained files in 
 
 Unlocking and mounting inside the tool, rather than through crypttab and mount units, keeps the whole sequence in one testable place. **[test T-plug]**
 
+Two details differ from the list above, for reasons in E.16: the disk is mounted read-only until the marker has been checked, and `send` notifies only success, because a failed `send` fails its unit and `OnFailure=` notifies the error.
+
 ### 5.6 Notifications and monitoring
 
 - Every result is logged to the journal and recorded in `state.json`; `smartsnap status` shows it. Desktop notifications are best effort on top of that.

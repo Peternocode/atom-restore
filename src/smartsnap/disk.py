@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import getpass
-import json
 import logging
 import os
 import re
@@ -22,18 +21,17 @@ from .context import Context
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapError
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
-from .render import CONFIG_DIR, UDEV_RULE_PATH, render_udev_rules
+from .render import UDEV_RULE_PATH, render_udev_rules
 from .runner import tail
 from .state import STATE_PATH, load_state
+from .target import KEYS_DIR, MARKER, MOUNT_OPTIONS, directories, key_path, marker_text
+from .ui import human_size
 
 log = logging.getLogger("smartsnap")
 
 LABEL = "smartsnap-backup"
-KEYS_DIR = os.path.join(CONFIG_DIR, "keys")
 ENROLL_MOUNT = "/run/smartsnap/enroll"
 ENROLL_MAPPING = "smartsnap-enroll"
-MARKER = ".smartsnap-target"
-MOUNT_OPTIONS = "compress=zstd:3,noatime"
 MIN_PASSPHRASE = 8
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -65,11 +63,6 @@ With the tool (Python 3.9 or newer, any Linux with btrfs):
 To restore a whole system onto a fresh Bazzite installation, see `restore system` in the tool's help.
 Keep a copy of the LUKS header of this disk somewhere else: cryptsetup luksHeaderBackup <device>.
 """
-
-
-def human_size(n: int) -> str:
-    gib = n / float(1 << 30)
-    return "%.1f TiB" % (gib / 1024) if gib >= 1024 else "%.1f GiB" % gib
 
 
 class EnrollPlan(NamedTuple):
@@ -167,12 +160,6 @@ def target_block(luks_uuid: str, btrfs_uuid: str, name: str) -> str:
         toml_value(luks_uuid), toml_value(btrfs_uuid), toml_value(name))
 
 
-def marker_text(ctx: Context, luks_uuid: str, btrfs_uuid: str, name: str) -> str:
-    return json.dumps({"format": 1, "tool": "smartsnap", "target_id": luks_uuid.lower(), "luks_uuid": luks_uuid.lower(),
-                       "btrfs_uuid": btrfs_uuid.lower(), "name": name, "hostname": ctx.hostname,
-                       "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}, indent=2, sort_keys=True) + "\n"
-
-
 def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str, str]:
     r = ctx.runner
     host = ctx.host
@@ -193,13 +180,13 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
         name = plan.name or "disk-" + luks_uuid.replace("-", "")[:8]
         if name in {t.name for t in ctx.cfg.targets}:
             raise Failure("a backup disk named %r is already enrolled; choose another with --name" % name)
-        key_path = os.path.join(KEYS_DIR, luks_uuid + ".key")
+        key = key_path(luks_uuid)
         os.makedirs(host.path(KEYS_DIR), mode=0o700, exist_ok=True)
         os.chmod(host.path(KEYS_DIR), 0o700)
-        atomic_write(host.path(key_path), os.urandom(64), 0o400)
-        stage = "the disk is a LUKS container (UUID %s) with its key file at %s, not yet set up" % (luks_uuid, key_path)
-        r.run(["cryptsetup", "luksAddKey", "--key-file=-", plan.device, key_path], mutating=True, input=passphrase)
-        r.run(["cryptsetup", "open", "--key-file", key_path, plan.device, ENROLL_MAPPING], mutating=True)
+        atomic_write(host.path(key), os.urandom(64), 0o400)
+        stage = "the disk is a LUKS container (UUID %s) with its key file at %s, not yet set up" % (luks_uuid, key)
+        r.run(["cryptsetup", "luksAddKey", "--key-file=-", plan.device, key], mutating=True, input=passphrase)
+        r.run(["cryptsetup", "open", "--key-file", key, plan.device, ENROLL_MAPPING], mutating=True)
         opened = True
         r.run(["mkfs.btrfs", "-q", "-L", LABEL, mapper], mutating=True)
         os.makedirs(mount_dir, exist_ok=True)
@@ -208,7 +195,7 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
         btrfs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ENROLL_MOUNT]).stdout.strip().lower()
         if not _UUID_RE.match(btrfs_uuid):
             raise Failure("no usable UUID for the new file system: %r" % btrfs_uuid)
-        for d in ("smartsnap", "bazzite_home", "bazzite_var"):
+        for d in directories(ctx.cfg.subvolumes):
             os.makedirs(os.path.join(mount_dir, d), exist_ok=True)
         atomic_write(os.path.join(mount_dir, MARKER), marker_text(ctx, luks_uuid, btrfs_uuid, name).encode(), 0o644)
         atomic_write(os.path.join(mount_dir, "README.txt"), README.encode(), 0o644)
@@ -223,7 +210,7 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
         atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
         r.run(["udevadm", "control", "--reload"], mutating=True)
         stage = "done"
-        return {"luks_uuid": luks_uuid, "btrfs_uuid": btrfs_uuid, "key_path": key_path, "name": name}
+        return {"luks_uuid": luks_uuid, "btrfs_uuid": btrfs_uuid, "key_path": key, "name": name}
     except (SmartsnapError, OSError) as exc:
         if stage == "nothing was changed on the disk":
             raise

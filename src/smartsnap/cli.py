@@ -23,6 +23,7 @@ from .install import cmd_install
 from .notify import cmd_notify
 from .preflight import require_preflight
 from .runner import Runner
+from .send import cmd_send
 from .snapshot import cmd_snapshot
 
 log = logging.getLogger("smartsnap")
@@ -42,6 +43,9 @@ INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btr
 # The hourly snapshot waits for a running `exclude add` or `capture` (a copy of a large directory can take
 # minutes) instead of failing and sending a notification about something expected. Spec E.12.
 SNAPSHOT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
+# `send` is started by udev when a disk is plugged in, so a run of the hourly snapshot or an `exclude add` that
+# happens to be going is no reason to fail and notify: it waits for the lock as `snapshot` does. Spec E.16.
+SEND = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
 # `notify` is what tells the person that something failed, so it must not depend on anything that may be
 # the thing that failed: no preflight, no lock, and it reads the configuration itself and survives its absence.
 NOTIFY = {"preflight": False, "config": False, "lock": False}
@@ -115,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     cap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
     snap = command(sub, "snapshot", cmd_snapshot, SNAPSHOT, "capture, then take local snapshots")
     snap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
-    command(sub, "send", _stub("M2"), CHANGES, "send snapshots to the enrolled backup disk")
+    command(sub, "send", cmd_send, SEND, "send snapshots to the enrolled backup disk")
     command(sub, "check", cmd_check, READS, "warn about stale backups and low space")
     notify = command(sub, "notify", cmd_notify, NOTIFY, None)  # hidden: started by the OnFailure= units
     notify.add_argument("--unit", required=True)

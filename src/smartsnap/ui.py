@@ -12,3 +12,8 @@ def confirm(question: str, assume_yes: bool = False) -> bool:
         return False
     print("%s [y/N] " % question, end="", flush=True)
     return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+def human_size(n: int) -> str:
+    gib = n / float(1 << 30)
+    return "%.1f TiB" % (gib / 1024) if gib >= 1024 else "%.1f GiB" % gib

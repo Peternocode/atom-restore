@@ -40,6 +40,7 @@ for the exact text; the notes explain why.
 | `e13-notify-check.md` | E.13 `notify` and `check` | `notify`, `check` |
 | `e14-disk.md` | E.14 `disk enroll` and `disk list` | `disk` |
 | `e15-test-layout.md` | E.15 Test layout | `tests/` |
+| `e16-send.md` | E.16 `send` and the backup target (the host test T-plug, T-foreign is written there) | `send`, `target` |
 
 ## Rules for editing
 

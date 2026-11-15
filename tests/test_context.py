@@ -4,7 +4,7 @@ import unittest
 
 import helpers
 from helpers import FakeRunner, TestCase
-from smartsnap import context, errors
+from smartsnap import config, context, errors
 
 
 class HostTests(TestCase):
@@ -23,6 +23,23 @@ class HostTests(TestCase):
             with self.assertRaises(errors.Failure):
                 h.read_text(p)
             self.assertIsNone(h.read_text(p, soft=True))
+
+class FsUsageTests(helpers.World):
+    def test_used_and_free_bytes_of_the_file_system_at_a_path_of_the_system(self):
+        self.mkdir("/run/smartsnap/target")
+        usage = context.fs_usage(self.make_ctx(FakeRunner([])), "/run/smartsnap/target")
+        self.assertEqual(sorted(usage), ["free_bytes", "used_bytes"])
+        self.assertGreater(usage["free_bytes"], 0)
+        self.assertGreaterEqual(usage["used_bytes"], 0)
+
+    def test_nothing_when_the_path_cannot_be_read(self):
+        self.assertEqual(context.fs_usage(self.make_ctx(FakeRunner([])), "/nowhere"), {})
+
+    def test_the_pool_keeps_its_figures_under_its_own_names(self):
+        self.mkdir(helpers.POOL)
+        usage = context.pool_usage(self.make_ctx(FakeRunner([]), config.Config()))
+        self.assertEqual(sorted(usage), ["pool_free_bytes", "pool_used_bytes"])
+
 
 class UnitEnabledTests(helpers.World):
     def ask(self, rule=None, missing=()):

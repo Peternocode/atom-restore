@@ -15,7 +15,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `config_edit` | edits of `config.toml` (below) | errors, files, config |
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled` | errors, runner, config, parsers |
   | `lock` | the smartsnap lock | errors |
-  | `ui` | `confirm` | — |
+  | `ui` | `confirm`, `human_size` | — |
   | `fstree` | comparing two directory trees (E.9; the restore will use it too) | — |
   | `preflight` | the checks of 2.3 | core |
   | `capture` | 5.4 | core |
@@ -27,12 +27,14 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `snapshot` | 5.5, E.12 | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
   | `check` | 5.6, E.13 | core, exclude, state |
-  | `disk` | 5.2, E.14 | core, blockdev, config_edit, render, state |
+  | `target` | the layout of a backup disk and its marker (4.2, E.16) | core, render |
+  | `disk` | 5.2, E.14 | core, blockdev, config_edit, render, state, target, ui |
+  | `send` | 5.5, E.16 | core, blockdev, notify, render, state, target, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`snapshot` runs `capture`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume`, now in `exclude`).
 - **Portable part (D8).** `errors`, `runner` and `parsers` must not import anything else of the package; the future modules of `list` and `restore path` join this group. `test_architecture` checks the imports and that every module parses as Python 3.9.
-- **Lock.** Commands of the "changes" profile (E.4) hold an `flock` on `/run/lock/smartsnap.lock` while they run, taken after the preflight and skipped in `--dry-run`. The file holds the pid and the command of the holder. A second such command does not wait: it exits 3 and names the one that is running. The kernel releases the lock when the process ends, so there is never a stale lock; child processes do not inherit it. btrbk keeps its own lock. **Decided with `snapshot` (E.12):** the scheduled `snapshot` waits for the lock up to 10 minutes (profile key `lock_wait`); every other command still refuses at once.
+- **Lock.** Commands of the "changes" profile (E.4) hold an `flock` on `/run/lock/smartsnap.lock` while they run, taken after the preflight and skipped in `--dry-run`. The file holds the pid and the command of the holder. A second such command does not wait: it exits 3 and names the one that is running. The kernel releases the lock when the process ends, so there is never a stale lock; child processes do not inherit it. btrbk keeps its own lock. **Decided with `snapshot` (E.12):** the scheduled `snapshot` waits for the lock up to 10 minutes (profile key `lock_wait`), and so does `send` (E.16); every other command still refuses at once.
 - **Edits of `config.toml`** go through `config_edit.edit_config` (what the file means, and its validation, stay in `config`). The file belongs to the person: smartsnap only appends tables (`[[exclude]]` now, the missing keys from `install` later), never rewrites existing text, and keeps comments and layout. Before writing, the result is parsed and validated; an edit that would make the file invalid is refused and the file stays as it was. The new text replaces the file atomically (temporary file in the same directory, `fsync`, `rename`, `fsync` of the directory; the mode of the old file is kept), so a timer that reads the config at the same moment sees the old or the new file, never half of it. `write_bundle` also syncs the directory after its renames.
 - **Errors.** Commands raise the exceptions of `errors`; `main` is the one place that prints them and turns them into exit codes. An `OSError` that no command anticipated is printed as a one-line error with exit 1, and the traceback appears only with `-v`. A command that can stop between two states catches errors at those points itself and says what state the system is in and what to do (`exclude add` after the exchange is the first case; `restore system` will have many). The general form of that, steps with checks and resume markers for T-resume, is designed with `restore system` in M5, from the two examples that exist by then (`exclude add`, `disk enroll`), and not before.
 

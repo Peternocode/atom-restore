@@ -85,10 +85,17 @@ def unit_enabled(ctx: Context, unit: str) -> Optional[str]:
     return state if res.returncode == 0 and state.startswith("enabled") else ""
 
 
-def pool_usage(ctx: Context) -> Dict[str, int]:
-    """Used and free bytes of the pool, as the file system reports them (approximate on btrfs)."""
+def fs_usage(ctx: Context, path: str) -> Dict[str, int]:
+    """{"used_bytes", "free_bytes"} of the file system at `path`, as it reports them (approximate on btrfs); empty
+    when it cannot be read."""
     try:
-        st = os.statvfs(ctx.host.path(ctx.cfg.pool))
+        st = os.statvfs(ctx.host.path(path))
     except OSError:
         return {}
-    return {"pool_used_bytes": (st.f_blocks - st.f_bfree) * st.f_frsize, "pool_free_bytes": st.f_bavail * st.f_frsize}
+    return {"used_bytes": (st.f_blocks - st.f_bfree) * st.f_frsize, "free_bytes": st.f_bavail * st.f_frsize}
+
+
+def pool_usage(ctx: Context) -> Dict[str, int]:
+    """Used and free bytes of the pool, under the names `state.json` keeps them by."""
+    usage = fs_usage(ctx, ctx.cfg.pool)
+    return {"pool_" + k: v for k, v in usage.items()}

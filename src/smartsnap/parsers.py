@@ -185,6 +185,33 @@ def nested_subvolumes(subvols: List[Subvol], parents: Sequence[str]) -> List[Tup
     return out
 
 
+class BtrbkSummary(NamedTuple):
+    full: int           # subvolumes received without a parent (`***`)
+    incremental: int    # subvolumes received incrementally (`>>>`)
+    deleted: int        # subvolumes deleted by the retention (`---`)
+    errors: List[str]   # lines marked `!!!`
+
+
+_SUMMARY_LINE = re.compile(r"^(\*\*\*|>>>|---|!!!) (?! )(\S.*)$")
+
+
+def parse_btrbk_summary(text: str) -> BtrbkSummary:
+    """What a `btrbk run` or `resume` did, from its "Backup Summary" (btrbk 0.32.7 source): one line per subvolume,
+    marked `***`, `>>>`, `---` or `!!!` and a single space. The legend of the summary uses the same marks followed
+    by two spaces, and the rules around it are runs of dashes; neither is counted."""
+    counts = {"***": 0, ">>>": 0, "---": 0}
+    errors: List[str] = []
+    for line in text.splitlines():
+        m = _SUMMARY_LINE.match(line)
+        if not m:
+            continue
+        if m.group(1) == "!!!":
+            errors.append(m.group(2))
+        else:
+            counts[m.group(1)] += 1
+    return BtrbkSummary(counts["***"], counts[">>>"], counts["---"], errors)
+
+
 def parse_btrbk_version(text: str) -> Tuple[int, ...]:
     m = re.search(r"version (\d+(?:\.\d+)+)", text)
     if not m:

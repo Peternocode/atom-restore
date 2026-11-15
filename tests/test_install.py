@@ -96,7 +96,7 @@ class PlanTests(World):
     def test_fresh_system(self):
         p = self.plan()
         self.assertEqual([(a.path, a.kind) for a in p.binaries],
-                         [(render.INSTALL_BIN, "new"), (install.BTRBK_BIN, "new")])
+                         [(render.INSTALL_BIN, "new"), (render.BTRBK_BIN, "new")])
         self.assertEqual(p.config_kind, "new")
         self.assertEqual(p.config_added, ["pool", "snapshot_dir", "subvolumes", "user"])
         self.assertEqual(len(p.files), 9)

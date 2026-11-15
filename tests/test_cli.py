@@ -64,7 +64,7 @@ class CliTests(TestCase):
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
-        for argv in (["send"], ["status"], ["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
+        for argv in (["status"], ["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
             code, _, err = run_main(argv, preflight=ok)
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)
@@ -106,7 +106,7 @@ class LockTests(TestCase):
     def test_a_second_changing_command_is_refused_and_names_the_first(self):
         with _LockFile() as path:
             with lock.exclusive(path, "exclude add"):
-                code, _, err = run_main(["send"], preflight=ok, lock_path=path)
+                code, _, err = run_main(["disk", "adopt", "/dev/x"], preflight=ok, lock_path=path)
         self.assertEqual(code, 3)
         self.assertIn("another smartsnap command is running", err)
         self.assertIn("exclude add", err)
@@ -114,13 +114,13 @@ class LockTests(TestCase):
     def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
         with _LockFile() as path:
             with lock.exclusive(path, "send"):
-                for argv in (["status"], ["--dry-run", "send"]):
+                for argv in (["status"], ["--dry-run", "disk", "adopt", "/dev/x"]):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
                     self.assertIn("not implemented", err, argv)
 
     def test_released_after_the_command(self):
         with _LockFile() as path:
-            run_main(["send"], preflight=ok, lock_path=path)
+            run_main(["disk", "adopt", "/dev/x"], preflight=ok, lock_path=path)
             with lock.exclusive(path, "next"):
                 pass
 
@@ -154,7 +154,7 @@ class ErrorBoundaryTests(TestCase):
             p = os.path.join(d, "c.toml")
             with open(p, "w") as fh:
                 fh.write("pool = 5\n")
-            code, _, err = run_main(["--config", p, "send"], preflight=ok)
+            code, _, err = run_main(["--config", p, "disk", "adopt", "/dev/x"], preflight=ok)
         self.assertEqual(code, 1)
         self.assertIn("pool must be str", err)
 

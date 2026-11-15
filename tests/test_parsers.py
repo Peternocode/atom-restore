@@ -62,6 +62,23 @@ class RpmOstree(helpers.TestCase):
         self.assertEqual(parsers.image_name("docker://localhost:5000/img"), "localhost:5000/img")
 
 
+class BtrbkSummary(helpers.TestCase):
+    def test_the_recorded_summary_is_counted_and_the_legend_is_not(self):
+        s = parsers.parse_btrbk_summary(fixture("btrbk-summary.txt"))
+        self.assertEqual((s.full, s.incremental, s.deleted, s.errors), (1, 2, 1, []))
+
+    def test_errors_are_returned_with_their_text(self):
+        s = parsers.parse_btrbk_summary('>>> /t/var.1\n!!! Target "/t/bazzite_var" aborted: no space left\n')
+        self.assertEqual((s.incremental, s.errors), (1, ['Target "/t/bazzite_var" aborted: no space left']))
+
+    def test_rules_of_dashes_and_legend_lines_are_not_entries(self):
+        text = "-" * 80 + "\n---  deleted subvolume\n***  received subvolume (non-incremental)\n>>>  x\n"
+        self.assertEqual(parsers.parse_btrbk_summary(text), parsers.BtrbkSummary(0, 0, 0, []))
+
+    def test_nothing_to_count_in_empty_output(self):
+        self.assertEqual(parsers.parse_btrbk_summary(""), parsers.BtrbkSummary(0, 0, 0, []))
+
+
 class Accounts(helpers.TestCase):
     def test_passwd(self):
         p = parsers.parse_passwd(fixture("etc-passwd"))

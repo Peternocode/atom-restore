@@ -19,14 +19,12 @@ from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
 from .preflight import check_btrbk
-from .render import INSTALL_BIN, UDEV_RULE_PATH, UNIT_DIR, render_all
+from .render import BTRBK_BIN, INSTALL_BIN, UDEV_RULE_PATH, UNIT_DIR, render_all
 from .runner import tail
 from .ui import confirm
 
 log = logging.getLogger("smartsnap")
 
-BIN_DIR = os.path.dirname(INSTALL_BIN)
-BTRBK_BIN = os.path.join(BIN_DIR, "btrbk")
 OLD_TIMER = "btrbk.timer"           # the schedule of the first instruction; smartsnap replaces it
 LARGE_FILE_BYTES = 1 << 30
 LARGE_FILES_SHOWN = 10

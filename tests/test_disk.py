@@ -9,7 +9,7 @@ from unittest import mock
 
 import helpers
 from helpers import GIB, FakeRunner, FakeStdin, lsblk_out, node
-from smartsnap import blockdev, cli, config, disk, errors, parsers, render
+from smartsnap import blockdev, cli, config, disk, errors, parsers, render, target, ui
 
 DEVICE = "/dev/sdb2"
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
@@ -98,8 +98,8 @@ class PlanTests(World):
         self.assertEqual(self.plan().phrase, "2.0 GiB")
 
     def test_terabytes(self):
-        self.assertEqual(disk.human_size(2000 * GIB), "2.0 TiB")
-        self.assertEqual(disk.human_size(512 * 1024 * 1024), "0.5 GiB")
+        self.assertEqual(ui.human_size(2000 * GIB), "2.0 TiB")
+        self.assertEqual(ui.human_size(512 * 1024 * 1024), "0.5 GiB")
 
     def test_planning_touches_nothing(self):
         self.plan()
@@ -182,7 +182,7 @@ class DryRunTests(World):
         runner = FakeRunner(rules(), dry_run=True)
         self.enroll(runner=runner, passphrase=False)
         self.assertFalse(self.mutating(runner))
-        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
+        self.assertFalse(os.path.exists(self.path(target.KEYS_DIR)))
         self.assertFalse(os.path.exists(self.path(render.UDEV_RULE_PATH)))
 
 
@@ -276,17 +276,17 @@ class ExecutionTests(World):
 
     def test_the_key_file(self):
         self.run_ok()
-        key = self.path(os.path.join(disk.KEYS_DIR, LUKS + ".key"))
+        key = self.path(os.path.join(target.KEYS_DIR, LUKS + ".key"))
         self.assertEqual(stat.S_IMODE(os.stat(key).st_mode), 0o400)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(key)).st_mode), 0o700)
         with open(key, "rb") as fh:
             self.assertEqual(len(fh.read()), 64)
         add = self.commands()[1]
-        self.assertEqual(add, ["cryptsetup", "luksAddKey", "--key-file=-", DEVICE, os.path.join(disk.KEYS_DIR, LUKS + ".key")])
+        self.assertEqual(add, ["cryptsetup", "luksAddKey", "--key-file=-", DEVICE, os.path.join(target.KEYS_DIR, LUKS + ".key")])
 
     def test_the_disk_is_opened_with_the_key_file_not_the_passphrase(self):
         self.run_ok()
-        self.assertEqual(self.commands()[2], ["cryptsetup", "open", "--key-file", os.path.join(disk.KEYS_DIR, LUKS + ".key"),
+        self.assertEqual(self.commands()[2], ["cryptsetup", "open", "--key-file", os.path.join(target.KEYS_DIR, LUKS + ".key"),
                                               DEVICE, disk.ENROLL_MAPPING])
 
     def test_filesystem_and_mount(self):
@@ -299,7 +299,7 @@ class ExecutionTests(World):
         self.run_ok()
         mnt = self.path(disk.ENROLL_MOUNT)
         self.assertEqual(sorted(os.listdir(mnt)), [".smartsnap-target", "README.txt", "bazzite_home", "bazzite_var", "smartsnap"])
-        with open(os.path.join(mnt, disk.MARKER)) as fh:
+        with open(os.path.join(mnt, target.MARKER)) as fh:
             m = json.load(fh)
         self.assertEqual((m["target_id"], m["luks_uuid"], m["btrfs_uuid"], m["name"], m["tool"], m["format"]),
                          (LUKS, LUKS, BTRFS, "disk-" + LUKS.replace("-", "")[:8], "smartsnap", 1))
@@ -348,7 +348,7 @@ class ExecutionTests(World):
                                                                    "disk-" + LUKS.replace("-", "")[:8])])
         exc, _ = self.enroll(cfg=cfg)
         self.assertIsInstance(exc, errors.Failure)
-        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR + "/" + LUKS + ".key")))
+        self.assertFalse(os.path.exists(self.path(target.KEYS_DIR + "/" + LUKS + ".key")))
 
 
 class FailureTests(World):
@@ -361,14 +361,14 @@ class FailureTests(World):
         self.assertIsInstance(exc, errors.Failure)
         self.assertIn("device is busy", str(exc))
         self.assertNotIn("State:", str(exc))  # nothing happened to the disk
-        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
+        self.assertFalse(os.path.exists(self.path(target.KEYS_DIR)))
         self.assertEqual([c[:2] for c in self.mutating()], [["cryptsetup", "luksFormat"]])
 
     def test_failing_after_formatting_says_what_state_the_disk_is_in(self):
         exc, _ = self.fail_at(addkey=(1, "", "cryptsetup: no free key slot"))
         self.assertIn("no free key slot", str(exc))
         self.assertIn("State: the disk is a LUKS container (UUID %s)" % LUKS, str(exc))
-        self.assertIn(os.path.join(disk.KEYS_DIR, LUKS + ".key"), str(exc))
+        self.assertIn(os.path.join(target.KEYS_DIR, LUKS + ".key"), str(exc))
 
     def test_failing_to_make_the_filesystem_closes_the_device(self):
         exc, _ = self.fail_at(mkfs=(1, "", "mkfs.btrfs: error"))
@@ -409,7 +409,7 @@ class FailureTests(World):
     def test_a_bad_uuid_from_cryptsetup_is_not_used(self):
         exc, _ = self.fail_at(uuid=(0, "not-a-uuid\n", ""))
         self.assertIn("no usable UUID", str(exc))
-        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
+        self.assertFalse(os.path.exists(self.path(target.KEYS_DIR)))
 
     def test_a_failing_cleanup_does_not_hide_the_real_error(self):
         runner = FakeRunner([(["cryptsetup", "close"], 1, "", "close failed")] + rules(mkfs=(1, "", "mkfs.btrfs: the real error")))
