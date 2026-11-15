@@ -1,10 +1,11 @@
 """The spec is the source of truth; these tests keep the code and the spec from drifting apart (E.15).
 
-Each test reads the expected value out of `smartsnap-spec.md` and compares it with what the code does. When
+Each test reads the expected value out of the spec (`spec/`) and compares it with what the code does. When
 one of them fails, either the code broke the contract, or the contract changed and the spec was not updated:
 decide which, and change that one.
 """
 import argparse
+import os
 import re
 import unittest
 
@@ -45,6 +46,37 @@ def parser_commands(parser=None, prefix=()):
     shown = [a for a in parser._actions if a.help != argparse.SUPPRESS]
     options = {o for a in shown for o in a.option_strings if o.startswith("--")}
     yield prefix, (len([a for a in shown if not a.option_strings]), options)
+
+
+class SpecLayout(helpers.TestCase):
+    """The spec is split into files (spec/README.md); these keep the split from rotting."""
+
+    def test_the_index_lists_every_file_and_only_those(self):
+        with open(os.path.join(helpers.SPEC_DIR, "README.md"), encoding="utf-8") as fh:
+            listed = set(re.findall(r"^\| `([\w.-]+\.md)` \|", fh.read(), re.M))
+        on_disk = {os.path.basename(p) for p in helpers.spec_files()} - {"README.md"}
+        self.assertEqual(listed, on_disk)
+
+    def test_no_heading_is_in_two_places(self):
+        seen = {}
+        for path in helpers.spec_files():
+            fenced = False
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("```"):
+                        fenced = not fenced
+                    if not fenced and line.startswith("#"):
+                        key = line.strip()
+                        self.assertNotIn(key, seen, "%s is in %s and in %s" % (key, seen.get(key), path))
+                        seen[key] = path
+
+    def test_a_note_file_holds_the_note_its_name_says(self):
+        for path in helpers.spec_files():
+            name = os.path.basename(path)
+            m = re.fullmatch(r"e(\d\d)-.*\.md", name)
+            if m:
+                with open(path, encoding="utf-8") as fh:
+                    self.assertTrue(fh.readline().startswith("### E.%d " % int(m.group(1))), name)
 
 
 class CommandLineContract(helpers.TestCase):

@@ -1,10 +1,12 @@
 # smartsnap: rules for every session
 
-- Read `smartsnap-spec.md` in full first. It is the only source of decisions.
+- The spec is the directory `spec/`; it is the only source of decisions. Read `spec/README.md`, `spec/00-core.md` and `spec/10-plan.md`
+  first, then the files the current step touches (the index says which). Do not read all of it.
 - `smart-snap-report.en.md` is a historical journal. If it disagrees with the spec, the spec is right.
-- Current stage: see section 10 of the spec (start at 10.1, milestone M1, then in order).
+- Current stage: section 10 of the spec (`spec/10-plan.md`): the milestone table, then in order.
+- One decision, one place: a fact lives in one spec file and the others refer to it by section number (`spec/README.md`, rules for editing).
 - Do not use sudo on the host. Commands that need root are run by the user, who pastes the output.
-- Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec.
+- Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.
 

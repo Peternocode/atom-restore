@@ -20,7 +20,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 SRC = os.path.join(ROOT, "src")
-SPEC = os.path.join(ROOT, "smartsnap-spec.md")
+SPEC_DIR = os.path.join(ROOT, "spec")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
@@ -235,22 +235,39 @@ def recorded_ctx(world, runner, *, user="pedro", euid=0, environ=None, **machine
 
 # --- the spec as the source of what is expected (E.15) ------------------------------------------------
 
+def spec_files():
+    """The files of the spec in reading order, as the one text they were split from: the numbered files, then
+    the notes of Appendix E. The index (`spec/README.md`) is not part of the text."""
+    def md(directory):
+        return [os.path.join(directory, n) for n in sorted(os.listdir(directory)) if n.endswith(".md")]
+    top = [p for p in md(SPEC_DIR) if os.path.basename(p) != "README.md"]
+    notes_dir = os.path.join(SPEC_DIR, "notes")
+    notes = md(notes_dir)
+    notes.sort(key=lambda p: (os.path.basename(p) != "README.md", p))  # the heading of Appendix E first
+    return top + notes
+
+
+def spec_lines():
+    for path in spec_files():
+        with open(path, encoding="utf-8") as fh:
+            yield from fh
+
+
 def spec_section(heading):
     """The text of the spec section whose heading line starts with `heading` (for example "## 8." or
     "### E.8"), up to the next heading of the same or a higher level. Headings inside code blocks do not count."""
     level = len(heading) - len(heading.lstrip("#"))
     out, inside, fenced = [], False, False
-    with open(SPEC, encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith("```"):
-                fenced = not fenced
-            if not fenced and line.startswith("#"):
-                if inside and len(line) - len(line.lstrip("#")) <= level:
-                    break
-                if line.startswith(heading):
-                    inside = True
-            if inside:
-                out.append(line)
+    for line in spec_lines():
+        if line.startswith("```"):
+            fenced = not fenced
+        if not fenced and line.startswith("#"):
+            if inside and len(line) - len(line.lstrip("#")) <= level:
+                break
+            if line.startswith(heading):
+                inside = True
+        if inside:
+            out.append(line)
     if not out:
         raise AssertionError("the spec has no section %r" % heading)
     return "".join(out)

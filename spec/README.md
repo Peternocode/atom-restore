@@ -1,0 +1,53 @@
+# smartsnap specification: index
+
+The specification is the only source of decisions (CLAUDE.md). It is split into files by **when you need to read
+it**; the section numbers (`7.6`, `E.10`, `Q13`) are the same as before the split and stay stable, so every
+reference in the code, the tests and the commit history still points to one place.
+
+**Read at the start of every session:** `00-core.md` and `10-plan.md`. Then read the files that the current
+step touches (the "read when" column). Nothing else needs to be read in full.
+
+| File | Sections | Read when |
+|---|---|---|
+| `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always |
+| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q15 | always: what is done, what is next |
+| `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk configs, capture, units, notifications, exclusions, ballast | working on `install`, `disk`, `capture`, `snapshot`, `send`, `check`, `exclude` |
+| `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` |
+| `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option (`test_spec.py` compares it with the parser) |
+| `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test |
+| `appendices.md` | A Development machine, B Decision log, C Related tools, D Sources | looking for why something was decided |
+| `notes/` | E Implementation notes, one file per note (below) | working on the module the note describes |
+
+## Implementation notes (`notes/`)
+
+Details that were fixed while writing the code. Where a note and the code differ, the code is authoritative
+for the exact text; the notes explain why.
+
+| File | Note | Module or topic |
+|---|---|---|
+| `e01-capture.md` | E.1 Capture bundle | `capture` |
+| `e02-schemas.md` | E.2 Schemas of the bundle (format 1) | `manifest.json`, `image.json`, `machine.json`, `subvolumes.json` |
+| `e03-configuration.md` | E.3 Configuration | `config` |
+| `e04-command-line.md` | E.4 Command line | `cli`, `runner` |
+| `e05-preflight.md` | E.5 Preflight | `preflight` |
+| `e06-tests-fixtures.md` | E.6 Tests and fixtures | `tests/fixtures` |
+| `e07-config-diff.md` | E.7 Findings from the recorded `config-diff` | restore of `/etc` (7.6) |
+| `e08-generated-files.md` | E.8 Generated files (compared byte for byte by `test_spec.py`) | `render` |
+| `e09-exclude.md` | E.9 `exclude` | `exclude` |
+| `e10-code-layout.md` | E.10 Code layout, module table (enforced by `test_architecture.py`) | all modules |
+| `e11-install.md` | E.11 `install` | `install` |
+| `e12-snapshot-state.md` | E.12 `snapshot`, `state.json`, waiting for the lock | `snapshot`, `state`, `lock` |
+| `e13-notify-check.md` | E.13 `notify` and `check` | `notify`, `check` |
+| `e14-disk.md` | E.14 `disk enroll` and `disk list` | `disk` |
+| `e15-test-layout.md` | E.15 Test layout | `tests/` |
+
+## Rules for editing
+
+1. **One decision, one place.** A fact is written in the file where it belongs and other files refer to it by
+   section number (`see 7.6`), not by copying the text. A copy is a second decision that will drift.
+2. **Section numbers are stable.** Never renumber; a new note takes the next free `E.n` and a new file.
+3. **A new file is added to the tables above in the same change.** `test_spec.py` fails when the index and the
+   files disagree, and when the same heading appears in two files.
+4. **Finding a section:** `grep -rn "^### 7.6" spec/` gives the file and the line; `Read` with `offset` and
+   `limit` reads just that section.
+5. Details fixed during implementation (unit file text, JSON schemas, wording) go into `notes/`, as before.
