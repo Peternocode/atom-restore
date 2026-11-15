@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .errors import Failure
 from .files import atomic_write
@@ -248,3 +248,100 @@ def append_exclude_to_config(config_path: str, path: str, nocow: bool) -> bool:
         return False
     edit_config(config_path, "[[exclude]]\npath = %s\nnocow = %s\n" % (json.dumps(path), "true" if nocow else "false"))
     return True
+
+
+# Missing keys, added by `install`. Top-level keys must precede every table header in TOML (a key written
+# after `[[exclude]]` would belong to that table), so they are inserted before the first table; existing
+# text, comments and tables are not touched.
+
+NEW_CONFIG_TEMPLATE = (
+    "\n# Retention, checks and the change-rate budget have defaults. To change one, uncomment it:\n"
+    "# [retention]\n# local  = \"24h 14d 4w\"   # must cover the longest expected absence of the backup disk\n"
+    "# target = \"14d 8w 6m\"\n"
+    "# [check]\n# max_backup_age_days = 7\n# min_free_local_gib  = 30\n# min_free_target_gib = 30\n"
+    "# [budget]\n# local_history_gib = 100\n# spike_days = 1\n")
+
+_TABLE_HEADER_RE = re.compile(r"^\s*\[")
+
+
+def toml_value(value: Any) -> str:
+    """TOML text of a string, a bool, an int or a list of those (a JSON string is a valid TOML string)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(toml_value(v) for v in value) + "]"
+    raise TypeError("no TOML form for %r" % (value,))
+
+
+def insert_top_level_keys(text: str, additions: Dict[str, Any]) -> str:
+    """`key = value` lines for `additions`, placed before the first table header (or at the end)."""
+    block = "".join("%s = %s\n" % (k, toml_value(v)) for k, v in additions.items())
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if _TABLE_HEADER_RE.match(line):
+            return "".join(lines[:i]) + block + "\n" + "".join(lines[i:])
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text + block
+
+
+def plan_missing_keys(text: Optional[str], wanted: Dict[str, Any], where: str) -> Tuple[Optional[str], List[str]]:
+    """The text of config.toml with the keys of `wanted` that it lacks, and which keys were added.
+
+    `text` None means the file does not exist: a new one is written, with the template of the optional
+    tables. Returns (None, []) when nothing is missing. The result is checked before it is returned: it must
+    parse, every old key must keep its value, every added key must be top-level with the intended value, and
+    the whole must pass the validation of the configuration. A line that only looks like a table header
+    (inside a multi-line string, say) would make one of those checks fail, and the edit is refused.
+    """
+    try:
+        import tomllib  # Python 3.11+
+    except ImportError:
+        raise Failure("editing %s needs Python 3.11 or newer (tomllib)" % where)
+    try:
+        old = tomllib.loads(text) if text is not None else {}
+    except tomllib.TOMLDecodeError as exc:
+        raise Failure("%s: %s" % (where, exc))
+    missing = {k: v for k, v in wanted.items() if k not in old}
+    if not missing:
+        return None, []
+    if text is None:
+        new_text = NEW_CONFIG_HEADER + "\n" + "".join("%s = %s\n" % (k, toml_value(v)) for k, v in missing.items()) \
+            + NEW_CONFIG_TEMPLATE
+    else:
+        new_text = insert_top_level_keys(text, missing)
+    try:
+        new = tomllib.loads(new_text)
+    except tomllib.TOMLDecodeError as exc:
+        raise Failure("%s: the edit would make the file invalid (%s); nothing was changed" % (where, exc))
+    for k, v in old.items():
+        if new.get(k) != v:
+            raise Failure("%s: the edit would change the value of %r; nothing was changed" % (where, k))
+    for k, v in missing.items():
+        if new.get(k) != v:
+            raise Failure("%s: the key %r did not end up at the top level; nothing was changed" % (where, k))
+    config_from_dict(new)
+    return new_text, list(missing)
+
+
+def add_missing_keys(config_path: str, wanted: Dict[str, Any]) -> List[str]:
+    """Add the keys of `wanted` that config.toml lacks (the file is created if missing); returns those added."""
+    try:
+        with open(config_path, "r", encoding="utf-8") as fh:
+            text: Optional[str] = fh.read()
+    except FileNotFoundError:
+        text = None
+    except OSError as exc:
+        raise Failure("cannot read %s: %s" % (config_path, exc))
+    new_text, added = plan_missing_keys(text, wanted, config_path)
+    if new_text is not None:
+        try:
+            os.makedirs(os.path.dirname(config_path), exist_ok=True)
+            atomic_write(config_path, new_text.encode("utf-8"))
+        except OSError as exc:
+            raise Failure("cannot write %s: %s" % (config_path, exc))
+    return added

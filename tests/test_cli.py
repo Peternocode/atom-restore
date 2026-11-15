@@ -42,11 +42,11 @@ def run_main(argv, preflight=None, lock_path=None):
     return code, out.getvalue(), err.getvalue()
 
 
-def ok(ctx):
+def ok(ctx, skip=()):
     return None
 
 
-def refuse(ctx):
+def refuse(ctx, skip=()):
     raise errors.PreconditionError("nope")
 
 
@@ -63,7 +63,7 @@ class CliTests(unittest.TestCase):
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
-        for argv in (["install"], ["send"], ["disk", "list"], ["restore", "system", "--backup-root", "/m"]):
+        for argv in (["send"], ["snapshot"], ["disk", "list"], ["restore", "system", "--backup-root", "/m"]):
             code, _, err = run_main(argv, preflight=ok)
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)
@@ -91,7 +91,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(seen, [None, None])
 
     def test_every_command_has_a_known_profile(self):
-        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE)
+        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.INSTALL)
         for argv in (["install"], ["disk", "list"], ["exclude", "add", "/p"], ["capture"], ["list"],
                      ["restore", "path", "/p"], ["restore", "system", "--backup-root", "/m"]):
             self.assertTrue(any(cli.build_parser().parse_args(argv).profile is p for p in profiles), argv)
@@ -105,7 +105,7 @@ class LockTests(unittest.TestCase):
     def test_a_second_changing_command_is_refused_and_names_the_first(self):
         with _LockFile() as path:
             with lock.exclusive(path, "exclude add"):
-                code, _, err = run_main(["install"], preflight=ok, lock_path=path)
+                code, _, err = run_main(["send"], preflight=ok, lock_path=path)
         self.assertEqual(code, 3)
         self.assertIn("another smartsnap command is running", err)
         self.assertIn("exclude add", err)
@@ -113,13 +113,13 @@ class LockTests(unittest.TestCase):
     def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
         with _LockFile() as path:
             with lock.exclusive(path, "send"):
-                for argv in (["disk", "list"], ["--dry-run", "install"]):
+                for argv in (["disk", "list"], ["--dry-run", "send"]):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
                     self.assertIn("not implemented", err, argv)
 
     def test_released_after_the_command(self):
         with _LockFile() as path:
-            run_main(["install"], preflight=ok, lock_path=path)
+            run_main(["send"], preflight=ok, lock_path=path)
             with lock.exclusive(path, "next"):
                 pass
 
@@ -153,7 +153,7 @@ class ErrorBoundaryTests(unittest.TestCase):
             p = os.path.join(d, "c.toml")
             with open(p, "w") as fh:
                 fh.write("pool = 5\n")
-            code, _, err = run_main(["--config", p, "install"], preflight=ok)
+            code, _, err = run_main(["--config", p, "send"], preflight=ok)
         self.assertEqual(code, 1)
         self.assertIn("pool must be str", err)
 

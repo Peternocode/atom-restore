@@ -1,0 +1,306 @@
+"""`smartsnap install` (spec 5.2, E.11): put the tool, its configuration and its units on the system.
+
+The command computes a plan first, without changing anything (that is what `--dry-run` prints), and
+only then applies it. Every step is idempotent: a file that already has the intended content is left
+alone, so a run that stopped half-way is repeated by running the command again.
+"""
+from __future__ import annotations
+
+import dataclasses
+import logging
+import os
+import re
+import sys
+import zipfile
+from typing import List, Optional, Tuple
+
+from .config import plan_missing_keys
+from .context import Context, resolve_user
+from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
+from .files import atomic_write
+from .parsers import parse_findmnt, parse_fstab, parse_passwd
+from .preflight import check_btrbk
+from .render import INSTALL_BIN, UDEV_RULE_PATH, UNIT_DIR, render_all
+from .runner import tail
+from .ui import confirm
+
+log = logging.getLogger("smartsnap")
+
+BIN_DIR = os.path.dirname(INSTALL_BIN)
+BTRBK_BIN = os.path.join(BIN_DIR, "btrbk")
+OLD_TIMER = "btrbk.timer"           # the schedule of the first instruction; smartsnap replaces it
+LARGE_FILE_BYTES = 1 << 30
+LARGE_FILES_SHOWN = 10
+TIMERS = ("smartsnap-snapshot.timer", "smartsnap-check.timer")
+
+
+@dataclasses.dataclass
+class FileAction:
+    path: str       # as the system sees it (the host root of the context is applied when writing)
+    kind: str       # "new", "changed" or "unchanged"
+    data: bytes
+    mode: int
+
+
+@dataclasses.dataclass
+class InstallPlan:
+    binaries: List[FileAction]
+    config_path: str
+    config_kind: str                      # "new", "changed" or "unchanged"
+    config_text: Optional[str]            # the new text of config.toml, None when nothing is missing
+    config_added: List[str]
+    files: List[FileAction]               # generated btrbk configs, units, udev rule
+    old_timer: Optional[str]              # state of the old btrbk.timer when it is enabled
+    large_files: List[Tuple[str, int]]    # (path, allocated bytes), largest first
+    warnings: List[str]
+    notes: List[str]
+
+
+def zipapp_source(argv0: str) -> Optional[str]:
+    """The path of the running single-file tool, or None when running from sources (spec E.10)."""
+    path = os.path.realpath(argv0)
+    return path if os.path.isfile(path) and zipfile.is_zipfile(path) else None
+
+
+def _read(path: str) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def _action(ctx: Context, path: str, data: bytes, mode: int) -> FileAction:
+    real = ctx.host.path(path)
+    try:
+        old = _read(real)
+        old_mode = os.stat(real).st_mode & 0o7777
+    except FileNotFoundError:
+        return FileAction(path, "new", data, mode)
+    return FileAction(path, "unchanged" if old == data and old_mode == mode else "changed", data, mode)
+
+
+def old_timer_state(ctx: Context) -> Optional[str]:
+    """Describes the old btrbk.timer if it is enabled, else None."""
+    try:
+        res = ctx.runner.run(["systemctl", "is-enabled", OLD_TIMER], check=False)
+    except Failure:
+        return None  # no systemctl
+    state = res.stdout.strip()
+    if res.returncode != 0 or not state.startswith("enabled"):
+        return None
+    active = ctx.runner.run(["systemctl", "is-active", OLD_TIMER], check=False).stdout.strip() or "unknown"
+    return "%s, %s" % (state, active)
+
+
+def pool_fstab_problem(ctx: Context) -> Optional[str]:
+    """The fstab line of the pool: missing, or naming another UUID than the file system has (reported, never
+    fixed: the usual mistake is the UUID of the LUKS container instead of the btrfs one, and `nofail` hides it)."""
+    cfg = ctx.cfg
+    text = ctx.host.read_text("/etc/fstab") or ""
+    lines = [e for e in parse_fstab(text) if e.mountpoint == cfg.pool]
+    fs_uuid = ctx.runner.run(["findmnt", "-n", "-o", "UUID", "-M", cfg.pool], check=False).stdout.strip()
+    if not lines:
+        return ("%s is not in /etc/fstab, so the pool is not mounted after a reboot; add: UUID=%s %s btrfs "
+                "subvolid=5,compress=zstd:1,nofail 0 0" % (cfg.pool, fs_uuid or "<btrfs UUID>", cfg.pool))
+    for e in lines:
+        if e.spec.startswith("UUID=") and fs_uuid and e.spec[5:].lower() != fs_uuid.lower():
+            return ("the fstab line for %s names UUID %s, but the file system mounted there has UUID %s (the UUID of "
+                    "the LUKS container instead of the btrfs one is the usual mistake); the mount fails at boot and "
+                    "`nofail` hides it" % (cfg.pool, e.spec[5:], fs_uuid))
+    return None
+
+
+def compression_problem(ctx: Context) -> Optional[str]:
+    res = ctx.runner.run(["findmnt", "-J", "-M", ctx.cfg.pool], check=False)
+    if res.returncode != 0:
+        return None
+    mounts = parse_findmnt(res.stdout)
+    if mounts and not any(k.startswith("compress") for k in mounts[0].options):
+        return ("compression is not in effect (no compress option on the mount of %s); a known fault of Atomic "
+                "Desktops with mount options from fstab, see spec Q9" % ctx.cfg.pool)
+    return None
+
+
+def snapper_problem(ctx: Context) -> Optional[str]:
+    try:
+        res = ctx.runner.run(["snapper", "list-configs"], check=False)
+    except Failure:
+        return None  # snapper is not installed
+    if res.returncode != 0:
+        return None
+    for line in res.stdout.splitlines():
+        if line.split("|")[-1].strip() in ("/home", "/var/home"):
+            return ("snapper has a configuration for the home directory; two tools must not manage snapshots of the "
+                    "same subvolume (disable it: ujust configure-snapshots)")
+    return None
+
+
+def find_large_files(ctx: Context) -> List[Tuple[str, int]]:
+    """Files of 1 GiB or more in the backed-up subvolumes, by allocated size. They enter every snapshot;
+    that is the moment to decide about `exclude add`. Nested subvolumes are skipped (they are outside the
+    snapshots) and sparse files count by what they occupy."""
+    cfg = ctx.cfg
+    fstab = parse_fstab(ctx.host.read_text("/etc/fstab") or "")
+    found: List[Tuple[str, int]] = []
+    for sv in cfg.subvolumes:
+        root = ctx.host.path(os.path.join(cfg.pool, sv))
+        mount = next((e.mountpoint for e in fstab if e.fstype == "btrfs" and e.options.get("subvol") == sv), None)
+        shown_root = mount or os.path.join(cfg.pool, sv)
+        try:
+            base_dev = os.stat(root).st_dev
+        except OSError:
+            continue
+        stack = [root]
+        while stack:
+            current = stack.pop()
+            try:
+                with os.scandir(current) as it:
+                    for e in it:
+                        try:
+                            st = e.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        if e.is_dir(follow_symlinks=False):
+                            if st.st_dev == base_dev:  # another device number: a nested subvolume
+                                stack.append(e.path)
+                        elif e.is_file(follow_symlinks=False) and st.st_blocks * 512 >= LARGE_FILE_BYTES:
+                            found.append((os.path.join(shown_root, os.path.relpath(e.path, root)), st.st_blocks * 512))
+            except OSError:
+                continue
+    return sorted(found, key=lambda f: -f[1])
+
+
+def plan_install(ctx: Context, argv0: str) -> InstallPlan:
+    cfg = ctx.cfg
+    warnings: List[str] = []
+    notes: List[str] = []
+    binaries: List[FileAction] = []
+
+    src = zipapp_source(argv0)
+    if src is None:
+        msg = ("smartsnap is not running from the built single file, so there is nothing to copy to %s. "
+               "Build it and run that: python3 tools/build.py && sudo build/smartsnap install" % INSTALL_BIN)
+        if not ctx.runner.dry_run:
+            raise PreconditionError(msg)
+        warnings.append(msg)
+    else:
+        binaries.append(_action(ctx, INSTALL_BIN, _read(src), 0o755))
+    next_to = os.path.join(os.path.dirname(src), "btrbk") if src else None
+    if next_to and os.path.isfile(next_to):
+        binaries.append(_action(ctx, BTRBK_BIN, _read(next_to), 0o755))
+    else:
+        found = check_btrbk(ctx)
+        if not found.ok:
+            raise PreconditionError(
+                "btrbk is needed (%s) and there is none next to the smartsnap file to copy. Put the btrbk script "
+                "next to it (it is there on the backup disk) or install btrbk first" % found.detail)
+        notes.append("btrbk: %s, kept as it is" % found.detail)
+
+    passwd = parse_passwd(ctx.host.read_text("/etc/passwd") or "")
+    user = resolve_user(ctx, passwd).name
+    wanted = {"pool": cfg.pool, "snapshot_dir": cfg.snapshot_dir, "subvolumes": list(cfg.subvolumes), "user": user}
+    old_config = ctx.host.read_text(ctx.config_path)
+    config_text, added = plan_missing_keys(old_config, wanted, ctx.config_path)
+    config_kind = "unchanged" if config_text is None else ("new" if old_config is None else "changed")
+
+    files = [_action(ctx, path, text.encode("utf-8"), 0o644) for path, text in sorted(render_all(cfg).items())]
+
+    for problem in (pool_fstab_problem(ctx), compression_problem(ctx), snapper_problem(ctx)):
+        if problem:
+            warnings.append(problem)
+    return InstallPlan(binaries, ctx.config_path, config_kind, config_text, added, files, old_timer_state(ctx),
+                       find_large_files(ctx), warnings, notes)
+
+
+def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
+    out: List[str] = []
+    out.append("programs:")
+    for a in plan.binaries:
+        out.append("  %-46s %s (%d bytes)" % (a.path, a.kind, len(a.data)))
+    for n in plan.notes:
+        out.append("  " + n)
+    out.append("configuration %s:" % plan.config_path)
+    if plan.config_text is None:
+        out.append("  nothing is missing")
+    else:
+        out.append("  %s; keys to add: %s" % ("file is created" if plan.config_kind == "new" else
+                                              "the file is kept, the missing keys are inserted before its first table",
+                                              ", ".join(plan.config_added)))
+    out.append("generated files:")
+    for a in plan.files:
+        out.append("  %-46s %s" % (a.path, a.kind))
+    if plan.old_timer:
+        out.append("old schedule:")
+        out.append("  %s is %s; it would run next to the new one. It is disabled after a question "
+                   "(its files and /etc/btrbk/btrbk.conf stay)" % (OLD_TIMER, plan.old_timer))
+    if plan.large_files:
+        out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
+                   "`smartsnap exclude add` on the directory that holds them):")
+        for path, size in plan.large_files[:LARGE_FILES_SHOWN]:
+            out.append("  %6.1f GiB  %s" % (size / float(1 << 30), path))
+        if len(plan.large_files) > LARGE_FILES_SHOWN:
+            out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
+    for w in plan.warnings:
+        out.append("warning: " + w)
+    out.append("timers: %s" % ("to be enabled" if enable_timers else
+                               "written, not enabled (`snapshot` and `check`, which they run, are not implemented "
+                               "yet; enable with --enable-timers)"))
+    return "\n".join(out)
+
+
+def _write(ctx: Context, action: FileAction) -> None:
+    real = ctx.host.path(action.path)
+    os.makedirs(os.path.dirname(real), exist_ok=True)
+    atomic_write(real, action.data, action.mode)
+    if _read(real) != action.data or os.stat(real).st_mode & 0o7777 != action.mode:
+        raise VerificationError("%s was written but does not read back as intended" % action.path)
+    print("  wrote %s" % action.path)
+
+
+def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: bool) -> None:
+    r = ctx.runner
+    for a in plan.binaries:
+        if a.kind != "unchanged":
+            _write(ctx, a)
+    if plan.config_text is not None:
+        real = ctx.host.path(plan.config_path)
+        os.makedirs(os.path.dirname(real), exist_ok=True)
+        atomic_write(real, plan.config_text.encode("utf-8"))
+        print("  wrote %s (added: %s)" % (plan.config_path, ", ".join(plan.config_added)))
+    changed = [a for a in plan.files if a.kind != "unchanged"]
+    for a in changed:
+        _write(ctx, a)
+    if any(a.path.startswith(UNIT_DIR) or a.path == UDEV_RULE_PATH for a in changed):
+        r.run(["systemctl", "daemon-reload"], mutating=True)
+        r.run(["udevadm", "control", "--reload"], mutating=True)
+
+    if plan.old_timer:
+        if confirm("Disable the old %s (%s)? smartsnap replaces it" % (OLD_TIMER, plan.old_timer), yes):
+            r.run(["systemctl", "disable", "--now", OLD_TIMER], mutating=True)
+            print("  disabled %s (its files and /etc/btrbk/btrbk.conf are untouched)" % OLD_TIMER)
+        else:
+            print("warning: %s stays enabled; do not enable the smartsnap timers while it runs" % OLD_TIMER)
+
+    if enable_timers:
+        if plan.large_files and not confirm("%d large file(s) are in the snapshots (see above). Enable the hourly "
+                                            "snapshots anyway?" % len(plan.large_files), yes):
+            print("  timers not enabled; exclude the large files first, then run `smartsnap install --enable-timers`")
+        else:
+            r.run(["systemctl", "enable", "--now"] + list(TIMERS), mutating=True)
+            print("  enabled %s" % ", ".join(TIMERS))
+
+    # What was installed has to run.
+    for cmd in ([INSTALL_BIN, "--version"], ["btrbk", "--version"]):
+        res = r.run(cmd, check=False)
+        if res.returncode != 0:
+            raise VerificationError("the installed program does not run: %s\n%s" % (" ".join(cmd), tail(res.stderr)))
+
+
+def cmd_install(ctx: Context, args) -> int:
+    plan = plan_install(ctx, sys.argv[0])
+    print(format_plan(plan, args.enable_timers))
+    if ctx.runner.dry_run:
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    print("installing:")
+    apply_install(ctx, plan, args.yes, args.enable_timers)
+    print("done. Run it again at any time: what is already as intended is left alone.")
+    return EXIT_OK

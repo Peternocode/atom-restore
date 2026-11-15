@@ -1,0 +1,611 @@
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+from helpers import FIXED_NOW, FakeRunner
+from smartsnap import cli, config, context, errors, install, preflight, render
+
+FS_UUID = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
+LUKS_UUID = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
+POOL = "/var/mnt/btr_pool"
+GOOD_MOUNT = '{"filesystems":[{"target":"%s","source":"/dev/x","fstype":"btrfs","options":"rw,subvolid=5,compress=zstd:1"}]}' % POOL
+NO_COMPRESS = GOOD_MOUNT.replace(",compress=zstd:1", "")
+
+
+def fstab_text(pool_uuid=FS_UUID, with_pool=True):
+    lines = ["UUID=%s / btrfs subvol=root,compress=zstd:1,ro 0 0" % FS_UUID,
+             "UUID=%s /home btrfs subvol=home,compress=zstd:1 0 0" % FS_UUID,
+             "UUID=%s /var btrfs subvol=var,compress=zstd:1 0 0" % FS_UUID]
+    if with_pool:
+        lines.append("UUID=%s %s btrfs subvolid=5,compress=zstd:1,nofail 0 0" % (pool_uuid, POOL))
+    return "\n".join(lines) + "\n"
+
+
+def rules(**over):
+    r = {
+        "btrbk": (0, "btrbk command line client, version 0.32.7\n", ""),
+        "uuid": (0, FS_UUID + "\n", ""),
+        "mount": (0, GOOD_MOUNT, ""),
+        "snapper": (127, "", "not configured"),
+        "enabled": (1, "disabled\n", ""),
+        "active": (3, "inactive\n", ""),
+        "version": (0, "smartsnap 0.1.0-m2\n", ""),
+    }
+    r.update(over)
+    return [
+        (["btrbk", "--version"], *r["btrbk"]),
+        (["findmnt", "-n", "-o", "UUID", "-M"], *r["uuid"]),
+        (["findmnt", "-J", "-M"], *r["mount"]),
+        (["snapper", "list-configs"], *r["snapper"]),
+        (["systemctl", "is-enabled", "btrbk.timer"], *r["enabled"]),
+        (["systemctl", "is-active", "btrbk.timer"], *r["active"]),
+        (["systemctl", "daemon-reload"], 0, "", ""),
+        (["udevadm", "control", "--reload"], 0, "", ""),
+        (["systemctl", "disable", "--now", "btrbk.timer"], 0, "", ""),
+        (["systemctl", "enable", "--now"], 0, "", ""),
+        ([render.INSTALL_BIN, "--version"], *r["version"]),
+    ]
+
+
+LAYOUT_RULES = [(["btrfs", "subvolume", "list"], 0,
+                 "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\n", "")]
+
+
+class FakeStdin:
+    def __init__(self, tty, line=""):
+        self.tty, self.line = tty, line
+
+    def isatty(self):
+        return self.tty
+
+    def readline(self):
+        return self.line
+
+
+class World(unittest.TestCase):
+    """A temporary system root with a built-looking tool next to a btrbk script."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self._tmp.name)
+        self.put("etc/passwd", "root:x:0:0:root:/root:/bin/bash\npedro:x:1000:1000::/home/pedro:/bin/bash\n")
+        self.put("etc/fstab", fstab_text())
+        self.dist = os.path.join(self.root, "dist")
+        os.makedirs(self.dist)
+        self.zip = os.path.join(self.dist, "smartsnap")
+        with zipfile.ZipFile(self.zip, "w") as z:
+            z.writestr("__main__.py", "print('hi')\n")
+        self.put("dist/btrbk", "#!/usr/bin/perl\n# btrbk 0.32.7\n")
+        os.makedirs(os.path.join(self.root, "var", "mnt", "btr_pool", "home", "pedro"))
+        os.makedirs(os.path.join(self.root, "var", "mnt", "btr_pool", "var"))
+        self.runner = FakeRunner(rules())
+        self.old_large = install.LARGE_FILE_BYTES
+
+    def tearDown(self):
+        install.LARGE_FILE_BYTES = self.old_large
+        self._tmp.cleanup()
+
+    def put(self, rel, text):
+        p = os.path.join(self.root, rel.lstrip("/"))  # never outside the temporary root, even for "/etc/..."
+        assert p.startswith(self.root + os.sep), p
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as fh:
+            fh.write(text)
+
+    def read(self, path):
+        with open(os.path.join(self.root, path.lstrip("/"))) as fh:
+            return fh.read()
+
+    def exists(self, path):
+        return os.path.exists(os.path.join(self.root, path.lstrip("/")))
+
+    def ctx(self, cfg=None, environ=None, runner=None):
+        return context.Context(runner or self.runner, context.Host(self.root), cfg or config.Config(), 0,
+                               {"SUDO_USER": "pedro"} if environ is None else environ, lambda: FIXED_NOW, "h",
+                               config_path="/etc/smartsnap/config.toml")
+
+    def plan(self, **kw):
+        return install.plan_install(self.ctx(**kw), self.zip)
+
+    def apply(self, plan=None, yes=False, enable=False, stdin=None, ctx=None):
+        ctx = ctx or self.ctx()
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out):
+            install.apply_install(ctx, plan or install.plan_install(ctx, self.zip), yes, enable)
+        return out.getvalue()
+
+    def mutating(self):
+        return [c for c, m in self.runner.calls if m]
+
+
+class PlanTests(World):
+    def test_fresh_system(self):
+        p = self.plan()
+        self.assertEqual([(a.path, a.kind) for a in p.binaries],
+                         [(render.INSTALL_BIN, "new"), (install.BTRBK_BIN, "new")])
+        self.assertEqual(p.config_kind, "new")
+        self.assertEqual(p.config_added, ["pool", "snapshot_dir", "subvolumes", "user"])
+        self.assertEqual(len(p.files), 9)
+        self.assertTrue(all(a.kind == "new" and a.mode == 0o644 for a in p.files))
+        self.assertEqual(p.warnings, [])
+        self.assertIsNone(p.old_timer)
+        self.assertEqual(p.large_files, [])
+
+    def test_the_plan_changes_nothing(self):
+        self.plan()
+        self.assertFalse(self.mutating())
+        self.assertFalse(self.exists("/etc/smartsnap"))
+        self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
+
+    def test_the_binary_is_the_zipapp_itself(self):
+        with open(self.zip, "rb") as fh:
+            self.assertEqual(self.plan().binaries[0].data, fh.read())
+        self.assertEqual(self.plan().binaries[0].mode, 0o755)
+
+    def test_not_running_from_the_built_file(self):
+        script = os.path.join(self.root, "smartsnap-script")
+        self.put("smartsnap-script", "#!/usr/bin/env python3\n")
+        with self.assertRaises(errors.PreconditionError) as cm:
+            install.plan_install(self.ctx(), script)
+        self.assertIn("python3 tools/build.py", str(cm.exception))
+
+    def test_not_running_from_the_built_file_is_a_warning_in_a_dry_run(self):
+        script = os.path.join(self.root, "smartsnap-script")
+        self.put("smartsnap-script", "#!/usr/bin/env python3\n")
+        runner = FakeRunner(rules(), dry_run=True)
+        p = install.plan_install(self.ctx(runner=runner), script)
+        self.assertEqual(p.binaries, [])
+        self.assertTrue([w for w in p.warnings if "tools/build.py" in w])
+
+    def test_btrbk_next_to_the_tool_is_copied(self):
+        p = self.plan()
+        self.assertEqual(p.binaries[1].data, b"#!/usr/bin/perl\n# btrbk 0.32.7\n")
+
+    def test_btrbk_already_installed_is_kept(self):
+        os.remove(os.path.join(self.dist, "btrbk"))
+        p = self.plan()
+        self.assertEqual([a.path for a in p.binaries], [render.INSTALL_BIN])
+        self.assertTrue([n for n in p.notes if "btrbk" in n and "0.32.7" in n])
+
+    def test_no_btrbk_anywhere(self):
+        os.remove(os.path.join(self.dist, "btrbk"))
+        self.runner = FakeRunner(rules(btrbk=(127, "", "")))
+        with self.assertRaises(errors.PreconditionError) as cm:
+            self.plan()
+        self.assertIn("next to the smartsnap file", str(cm.exception))
+
+    def test_btrbk_too_old_is_not_accepted_as_installed(self):
+        os.remove(os.path.join(self.dist, "btrbk"))
+        self.runner = FakeRunner(rules(btrbk=(0, "btrbk command line client, version 0.31.0\n", "")))
+        with self.assertRaises(errors.PreconditionError):
+            self.plan()
+
+    def test_second_run_finds_everything_unchanged(self):
+        self.apply()
+        p = self.plan()
+        self.assertTrue(all(a.kind == "unchanged" for a in p.binaries + p.files))
+        self.assertIsNone(p.config_text)
+        self.assertEqual(p.config_kind, "unchanged")
+
+    def test_a_changed_generated_file_is_found_and_restored(self):
+        self.apply()
+        path = "/etc/smartsnap/btrbk-send.conf"
+        self.put(path, "edited by hand\n")
+        p = self.plan()
+        self.assertEqual({a.path: a.kind for a in p.files}[path], "changed")
+        self.apply(p)
+        self.assertIn("volume /var/mnt/btr_pool", self.read(path))
+
+    def test_a_changed_mode_counts_as_a_change(self):
+        self.apply()
+        os.chmod(os.path.join(self.root, "etc/smartsnap/btrbk-local.conf"), 0o600)
+        self.assertEqual({a.path: a.kind for a in self.plan().files}["/etc/smartsnap/btrbk-local.conf"], "changed")
+
+
+class ConfigPlanTests(World):
+    def test_existing_config_gets_only_the_missing_keys(self):
+        self.put("etc/smartsnap/config.toml", '# mine\nuser = "pedro"\npool = "/var/mnt/btr_pool"\n\n[[exclude]]\n'
+                                              'path = "/var/home/pedro/NoBackup"\nnocow = false\n')
+        p = self.plan()
+        self.assertEqual(p.config_added, ["snapshot_dir", "subvolumes"])
+        self.assertEqual(p.config_kind, "changed")
+        self.assertTrue(p.config_text.startswith("# mine\nuser = "))
+        self.assertLess(p.config_text.index("snapshot_dir"), p.config_text.index("[[exclude]]"))
+        self.assertIn('path = "/var/home/pedro/NoBackup"', p.config_text)
+
+    def test_complete_config_is_left_alone(self):
+        self.apply()
+        self.assertIsNone(self.plan().config_text)
+
+    def test_user_from_the_config_wins_over_sudo_user(self):
+        self.put("etc/smartsnap/config.toml", 'user = "pedro"\n')
+        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.toml"))  # as `main` loads it
+        self.assertNotIn("user", self.plan(cfg=cfg, environ={}).config_added)
+
+    def test_no_user_at_all(self):
+        with self.assertRaises(errors.PreconditionError):
+            self.plan(environ={})
+        with self.assertRaises(errors.PreconditionError):
+            self.plan(environ={"SUDO_USER": "root"})
+
+    def test_unknown_user(self):
+        with self.assertRaises(errors.Failure):
+            self.plan(environ={"SUDO_USER": "nobody-here"})
+
+    def test_invalid_existing_config_is_refused(self):
+        self.put("etc/smartsnap/config.toml", "this is = = not toml\n")
+        with self.assertRaises(errors.Failure):
+            self.plan()
+
+
+class FileWriteTests(World):
+    def test_apply_writes_and_reads_back(self):
+        self.apply()
+        for a in self.plan().binaries + self.plan().files:
+            self.assertEqual(a.kind, "unchanged", a.path)
+        self.assertEqual(os.stat(os.path.join(self.root, "usr/local/bin/smartsnap")).st_mode & 0o7777, 0o755)
+        self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/btrbk-local.conf")).st_mode & 0o7777, 0o644)
+        self.assertIn('user = "pedro"', self.read("/etc/smartsnap/config.toml"))
+        self.assertIn("# [retention]", self.read("/etc/smartsnap/config.toml"))  # the commented template of a new file
+
+    def test_the_new_config_loads(self):
+        self.apply()
+        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.toml"))
+        self.assertEqual((cfg.pool, cfg.user, cfg.subvolumes), (POOL, "pedro", ["home", "var"]))
+
+    def test_systemd_and_udev_are_reloaded_when_a_unit_changed(self):
+        self.apply()
+        self.assertIn(["systemctl", "daemon-reload"], self.mutating())
+        self.assertIn(["udevadm", "control", "--reload"], self.mutating())
+
+    def test_nothing_to_do_means_no_reload(self):
+        self.apply()
+        self.runner.calls.clear()
+        self.apply()
+        self.assertFalse([c for c in self.mutating() if c[0] in ("systemctl", "udevadm")])
+
+    def test_unchanged_files_are_not_rewritten(self):
+        self.apply()
+        p = os.path.join(self.root, "etc/smartsnap/btrbk-local.conf")
+        before = os.stat(p).st_ino
+        self.apply()
+        self.assertEqual(os.stat(p).st_ino, before)
+
+    def test_the_installed_program_must_run(self):
+        self.runner = FakeRunner(rules(version=(1, "", "bad interpreter")))
+        with self.assertRaises(errors.VerificationError):
+            self.apply()
+
+    def test_an_interrupted_install_is_repeated_by_running_it_again(self):
+        plan = self.plan()
+        install._write(self.ctx(), plan.files[0])  # one file written, then "the power went"
+        again = self.plan()
+        self.assertEqual([a.kind for a in again.files].count("unchanged"), 1)
+        self.apply(again)
+        self.assertTrue(all(a.kind == "unchanged" for a in self.plan().files))
+
+
+class OldTimerTests(World):
+    def enabled(self):
+        return FakeRunner(rules(enabled=(0, "enabled\n", ""), active=(0, "active\n", "")))
+
+    def test_detected(self):
+        self.runner = self.enabled()
+        self.assertEqual(self.plan().old_timer, "enabled, active")
+
+    def test_not_enabled(self):
+        self.assertIsNone(self.plan().old_timer)
+
+    def test_no_systemctl(self):
+        class NoSystemctl(FakeRunner):
+            def run(self, argv, **kw):
+                if list(argv)[0] == "systemctl":
+                    raise errors.Failure("command not found: systemctl")
+                return super().run(argv, **kw)
+        self.runner = NoSystemctl(rules())
+        self.assertIsNone(self.plan().old_timer)
+
+    def test_disabled_after_yes(self):
+        self.runner = self.enabled()
+        self.apply(yes=True)
+        self.assertIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
+
+    def test_disabled_after_an_answer_on_the_terminal(self):
+        self.runner = self.enabled()
+        self.apply(stdin=FakeStdin(True, "y\n"))
+        self.assertIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
+
+    def test_kept_when_nobody_answers(self):
+        self.runner = self.enabled()
+        out = self.apply()  # no terminal, no --yes
+        self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
+        self.assertIn("btrbk.timer stays enabled", out)
+
+    def test_its_files_are_not_touched(self):
+        self.runner = self.enabled()
+        self.put("etc/btrbk/btrbk.conf", "old config\n")
+        self.put("etc/systemd/system/btrbk.timer", "old timer\n")
+        self.apply(yes=True)
+        self.assertEqual(self.read("/etc/btrbk/btrbk.conf"), "old config\n")
+        self.assertEqual(self.read("/etc/systemd/system/btrbk.timer"), "old timer\n")
+
+
+class TimersTests(World):
+    def big(self):
+        install.LARGE_FILE_BYTES = 100
+        with open(os.path.join(self.root, "var/mnt/btr_pool/home/pedro/big.iso"), "wb") as fh:
+            fh.write(b"x" * 20000)
+
+    def enable_calls(self):
+        return [c for c in self.mutating() if c[:3] == ["systemctl", "enable", "--now"]]
+
+    def test_timers_are_not_enabled_by_default(self):
+        self.apply()
+        self.assertFalse(self.enable_calls())
+
+    def test_enabled_on_request(self):
+        self.apply(enable=True)
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer",
+                                                "smartsnap-check.timer"]])
+
+    def test_large_files_hold_the_hourly_snapshots_back_until_confirmed(self):
+        self.big()
+        out = self.apply(enable=True)
+        self.assertFalse(self.enable_calls())
+        self.assertIn("timers not enabled", out)
+
+    def test_large_files_confirmed(self):
+        self.big()
+        self.apply(enable=True, yes=True)
+        self.assertEqual(len(self.enable_calls()), 1)
+        self.runner.calls.clear()
+        self.apply(enable=True, stdin=FakeStdin(True, "yes\n"))
+        self.assertEqual(len(self.enable_calls()), 1)
+
+
+class LargeFilesTests(World):
+    def setUp(self):
+        super().setUp()
+        install.LARGE_FILE_BYTES = 10000
+
+    def make(self, rel, size):
+        p = os.path.join(self.root, "var/mnt/btr_pool", rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as fh:
+            fh.write(b"x" * size)
+
+    def test_found_largest_first_with_the_path_the_user_knows(self):
+        self.make("home/pedro/a.iso", 30000)
+        self.make("home/pedro/Projects/b.img", 50000)
+        self.make("var/lib/c.bin", 20000)
+        self.make("home/pedro/small.txt", 10)
+        found = self.plan().large_files
+        self.assertEqual([p for p, _ in found], ["/home/pedro/Projects/b.img", "/home/pedro/a.iso", "/var/lib/c.bin"])
+        self.assertTrue(all(size >= 10000 for _, size in found))
+
+    def test_symlinks_are_not_followed(self):
+        self.make("home/pedro/a.iso", 30000)
+        os.symlink(os.path.join(self.root, "var/mnt/btr_pool/home/pedro/a.iso"),
+                   os.path.join(self.root, "var/mnt/btr_pool/home/pedro/link.iso"))
+        self.assertEqual([p for p, _ in self.plan().large_files], ["/home/pedro/a.iso"])
+
+    def test_a_directory_on_another_device_is_a_nested_subvolume_and_is_skipped(self):
+        self.make("home/pedro/vm/disk.img", 50000)
+        self.make("home/pedro/a.iso", 30000)
+        real = os.stat
+
+        class FakeStat:
+            def __init__(self, st, dev):
+                self.__dict__.update({k: getattr(st, k) for k in dir(st) if k.startswith("st_")})
+                self.st_dev = dev
+
+        vm = os.path.join(self.root, "var/mnt/btr_pool/home/pedro/vm")
+        orig_scandir = os.scandir
+
+        def scandir(path):
+            it = orig_scandir(path)
+
+            class Wrapper:
+                def __enter__(s):
+                    s.entries = list(it.__enter__())
+                    return iter([_Entry(e, vm) for e in s.entries])
+
+                def __exit__(s, *a):
+                    return it.__exit__(*a)
+            return Wrapper()
+
+        class _Entry:
+            def __init__(s, e, vm):
+                s._e, s.path, s.name = e, e.path, e.name
+                s._vm = vm
+
+            def stat(s, follow_symlinks=True):
+                st = s._e.stat(follow_symlinks=follow_symlinks)
+                return FakeStat(st, st.st_dev + 1) if s.path == s._vm else st
+
+            def is_dir(s, follow_symlinks=True):
+                return s._e.is_dir(follow_symlinks=follow_symlinks)
+
+            def is_file(s, follow_symlinks=True):
+                return s._e.is_file(follow_symlinks=follow_symlinks)
+
+        with mock.patch.object(install.os, "scandir", scandir):
+            found = [p for p, _ in self.plan().large_files]
+        self.assertEqual(found, ["/home/pedro/a.iso"])
+        self.assertTrue(real)  # (os.stat itself is untouched)
+
+    def test_the_list_is_shown_and_capped(self):
+        for i in range(12):
+            self.make("home/pedro/f%02d.bin" % i, 10000 + i)
+        text = install.format_plan(self.plan(), False)
+        self.assertIn("... and 2 more", text)
+        self.assertIn("smartsnap exclude add", text)
+
+
+class ProblemTests(World):
+    def test_good_system_has_no_warnings(self):
+        self.assertEqual(self.plan().warnings, [])
+
+    def test_the_luks_uuid_in_the_pool_line(self):
+        self.put("etc/fstab", fstab_text(pool_uuid=LUKS_UUID))
+        w = self.plan().warnings
+        self.assertEqual(len(w), 1)
+        self.assertIn(LUKS_UUID, w[0])
+        self.assertIn(FS_UUID, w[0])
+        self.assertIn("nofail", w[0])
+
+    def test_no_pool_line(self):
+        self.put("etc/fstab", fstab_text(with_pool=False))
+        w = self.plan().warnings
+        self.assertEqual(len(w), 1)
+        self.assertIn("not in /etc/fstab", w[0])
+        self.assertIn("UUID=%s" % FS_UUID, w[0])
+
+    def test_the_fstab_is_never_changed(self):
+        self.put("etc/fstab", fstab_text(pool_uuid=LUKS_UUID))
+        before = self.read("/etc/fstab")
+        self.apply()
+        self.assertEqual(self.read("/etc/fstab"), before)
+
+    def test_compression_not_in_effect(self):
+        self.runner = FakeRunner(rules(mount=(0, NO_COMPRESS, "")))
+        w = self.plan().warnings
+        self.assertEqual(len(w), 1)
+        self.assertIn("compression is not in effect", w[0])
+
+    def test_snapper_on_home(self):
+        out = "Config | Subvolume\n-------+----------\nhome   | /var/home\n"
+        self.runner = FakeRunner(rules(snapper=(0, out, "")))
+        w = self.plan().warnings
+        self.assertEqual(len(w), 1)
+        self.assertIn("snapper", w[0])
+
+    def test_snapper_on_something_else_is_fine(self):
+        out = "Config | Subvolume\n-------+----------\nroot   | /\n"
+        self.runner = FakeRunner(rules(snapper=(0, out, "")))
+        self.assertEqual(self.plan().warnings, [])
+
+
+class PreflightSkipTests(World):
+    def test_install_can_run_without_btrbk(self):
+        self.runner = FakeRunner(rules() + LAYOUT_RULES)
+        results = preflight.run_preflight(self.ctx(), skip=("btrbk",))
+        self.assertNotIn("btrbk", " ".join(r.name for r in results))
+
+    def test_other_commands_still_need_it(self):
+        self.runner = FakeRunner(rules(btrbk=(127, "", "")) + LAYOUT_RULES)
+        names = [r.name for r in preflight.run_preflight(self.ctx())]
+        self.assertTrue([n for n in names if n.startswith("btrbk")])
+
+    def test_the_install_profile_skips_exactly_that(self):
+        self.assertEqual(cli.INSTALL["skip_checks"], ("btrbk",))
+        self.assertTrue(cli.INSTALL["lock"] and cli.INSTALL["config"] and cli.INSTALL["preflight"])
+        for profile in (cli.READS, cli.CHANGES, cli.PORTABLE):
+            self.assertEqual(profile.get("skip_checks", ()), ())
+        self.assertEqual({k for k, _ in preflight.CHECKS},
+                         {"ostree", "root", "layout", "fstab", "pool", "btrbk"})
+
+
+class CommandTests(World):
+    def run_cmd(self, *argv):
+        args = cli.build_parser().parse_args(["install"] + list(argv))
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", [self.zip]), mock.patch.object(sys, "stdin", FakeStdin(False)), \
+                contextlib.redirect_stdout(out):
+            code = install.cmd_install(self.ctx(), args)
+        return code, out.getvalue()
+
+    def test_dry_run_prints_the_plan_and_writes_nothing(self):
+        self.runner = FakeRunner(rules(), dry_run=True)
+        code, out = self.run_cmd("--dry-run")
+        self.assertEqual(code, 0)
+        for expected in ("programs:", "/usr/local/bin/smartsnap", "generated files:", "/etc/udev/rules.d/90-smartsnap.rules",
+                         "keys to add: pool, snapshot_dir, subvolumes, user", "file is created",
+                         "written, not enabled", "dry run: nothing was changed"):
+            self.assertIn(expected, out)
+        self.assertFalse(self.exists("/etc/smartsnap"))
+        self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
+        self.assertFalse(self.mutating())
+
+    def test_real_run(self):
+        code, out = self.run_cmd()
+        self.assertEqual(code, 0)
+        self.assertIn("installing:", out)
+        self.assertIn("wrote /etc/smartsnap/btrbk-send.conf", out)
+        self.assertTrue(self.exists("/etc/smartsnap/config.toml"))
+
+    def test_the_second_run_says_so_and_writes_nothing(self):
+        self.run_cmd()
+        _, out = self.run_cmd()
+        self.assertNotIn("  wrote ", out)
+        self.assertIn("nothing is missing", out)
+
+    def test_options(self):
+        args = cli.build_parser().parse_args(["install", "--enable-timers", "--yes"])
+        self.assertTrue(args.enable_timers and args.yes)
+        self.assertIs(args.profile, cli.INSTALL)
+
+
+class ConfigKeysTests(unittest.TestCase):
+    WANTED = {"pool": POOL, "subvolumes": ["home", "var"], "user": "pedro"}
+
+    def plan(self, text, wanted=None):
+        return config.plan_missing_keys(text, wanted or self.WANTED, "config.toml")
+
+    def test_new_file(self):
+        text, added = self.plan(None)
+        self.assertEqual(added, ["pool", "subvolumes", "user"])
+        self.assertTrue(text.startswith("# smartsnap configuration."))
+        self.assertIn('subvolumes = ["home", "var"]', text)
+        self.assertIn("# [budget]", text)
+
+    def test_nothing_missing(self):
+        self.assertEqual(self.plan('pool = "/x"\nsubvolumes = ["a"]\nuser = "u"\n'), (None, []))
+
+    def test_inserted_before_the_first_table_and_comments_kept(self):
+        text, added = self.plan('# top\n\n# about the table\n[retention]\nlocal = "1d"\n')
+        self.assertEqual(added, ["pool", "subvolumes", "user"])
+        self.assertTrue(text.startswith("# top\n"))
+        self.assertLess(text.index('user = "pedro"'), text.index("[retention]"))
+        self.assertIn('[retention]\nlocal = "1d"\n', text)
+
+    def test_appended_when_there_is_no_table(self):
+        text, _ = self.plan('user = "pedro"')  # no trailing newline
+        self.assertTrue(text.startswith('user = "pedro"\npool = '))
+
+    def test_existing_values_are_never_changed(self):
+        text, added = self.plan('pool = "/other"\n')
+        self.assertEqual(added, ["subvolumes", "user"])
+        self.assertIn('pool = "/other"', text)
+
+    def test_a_table_header_inside_a_string_cannot_fool_it(self):
+        with self.assertRaises(errors.Failure) as cm:
+            self.plan('note = """\n[fake]\n"""\n')
+        self.assertIn("nothing was changed", str(cm.exception))
+
+    def test_result_must_still_be_a_valid_configuration(self):
+        with self.assertRaises(errors.Failure):
+            self.plan('subvolumes = ["home"]\n', {"user": "not a user name!"})
+
+    def test_toml_values(self):
+        self.assertEqual(config.toml_value("a\"b\\c"), '"a\\"b\\\\c"')
+        self.assertEqual(config.toml_value(["a", "b"]), '["a", "b"]')
+        self.assertEqual((config.toml_value(True), config.toml_value(7)), ("true", "7"))
+        with self.assertRaises(TypeError):
+            config.toml_value(1.5)
+
+    def test_add_missing_keys_writes_atomically(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "etc", "smartsnap", "config.toml")
+            self.assertEqual(config.add_missing_keys(path, self.WANTED), ["pool", "subvolumes", "user"])
+            self.assertEqual(config.add_missing_keys(path, self.WANTED), [])
+            self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ["config.toml"])  # no temporary file left
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, List, NamedTuple
+from typing import Any, List, NamedTuple, Sequence
 
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
@@ -93,14 +93,23 @@ def check_mv_exchange(runner: Any) -> CheckResult:
     return CheckResult(name, ok, "yes" if ok else "this mv has no --exchange option (a recent coreutils is needed)")
 
 
-def run_preflight(ctx: Context) -> List[CheckResult]:
-    checks = (_check_ostree, _check_root, _check_layout, _check_fstab, _check_pool_mounted, _check_btrbk)
+check_btrbk = _check_btrbk  # also used by `install`, which decides for itself whether btrbk is there
+
+# The checks of spec 2.3 by name. A command profile may skip some (`install` has to be able to put btrbk
+# on a system that does not have it yet); nothing else may be skipped.
+CHECKS = (("ostree", _check_ostree), ("root", _check_root), ("layout", _check_layout),
+          ("fstab", _check_fstab), ("pool", _check_pool_mounted), ("btrbk", _check_btrbk))
+
+
+def run_preflight(ctx: Context, skip: Sequence[str] = ()) -> List[CheckResult]:
     results = []
-    for fn in checks:
+    for key, fn in CHECKS:
+        if key in skip:
+            continue
         try:
             results.append(fn(ctx))
         except SmartsnapError as exc:
-            results.append(CheckResult(fn.__name__.replace("_check_", ""), False, str(exc)))
+            results.append(CheckResult(key, False, str(exc)))
     return results
 
 
@@ -108,8 +117,8 @@ def format_preflight(results: List[CheckResult]) -> str:
     return "\n".join("  [%s] %s: %s" % ("ok" if r.ok else "FAIL", r.name, r.detail) for r in results)
 
 
-def require_preflight(ctx: Context) -> None:
-    results = run_preflight(ctx)
+def require_preflight(ctx: Context, skip: Sequence[str] = ()) -> None:
+    results = run_preflight(ctx, skip)
     log.debug("preflight:\n%s", format_preflight(results))
     if not all(r.ok for r in results):
         raise PreconditionError("unsupported configuration:\n" + format_preflight(results))

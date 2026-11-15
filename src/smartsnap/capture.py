@@ -13,7 +13,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from . import __version__
-from .context import Context
+from .context import Context, resolve_user
 from .errors import EXIT_OK, Failure, PreconditionError
 from .files import fsync_dir
 from .parsers import (PasswdEntry, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
@@ -38,15 +38,6 @@ class Bundle:
 
 def _jdump(obj: Any) -> bytes:
     return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
-
-
-def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntry:
-    name = ctx.cfg.user or ctx.environ.get("SUDO_USER")
-    if not name or name == "root":
-        raise PreconditionError("no user to record: set 'user' in %s or run through sudo" % ctx.config_path)
-    if name not in etc_passwd:
-        raise Failure("user %r is not in /etc/passwd" % name)
-    return etc_passwd[name]
 
 
 def _collect_machine(ctx: Context, user: PasswdEntry, warnings: List[str]) -> Dict[str, Any]:

@@ -208,12 +208,12 @@ nocow = false
 
 `install`:
 
-1. Run the checks of section 2.3. Report, but do not silently fix, a wrong UUID in the pool's fstab line.
-2. Copy `smartsnap` and `btrbk` to `/usr/local/bin`.
+1. Run the checks of section 2.3, except the one for btrbk (the command that puts btrbk on a system cannot require it first; it checks btrbk itself, see 2). Report, but do not silently fix, a wrong UUID in the pool's fstab line.
+2. Copy `smartsnap` and `btrbk` to `/usr/local/bin`: the running single file (the command must be started from the built file, not from the sources), and the `btrbk` script found next to it (on the backup disk); without one next to it, an installed btrbk of at least 0.32 is kept. Details: Appendix E.11.
 3. Write `config.toml` if absent. If it exists (`exclude add` creates it with a single entry), add the keys that are missing, for example `user` taken from `SUDO_USER`, by inserting them before the first table header: a top-level key placed after a table would belong to that table. Existing values, comments and tables are never changed, and an existing file is never taken for a complete one. Generate both btrbk configs, install and enable the units.
 4. Warn if snapper has a config for `/var/home`, and if compression is not active.
 5. If the earlier `btrbk.timer` is enabled, say so and ask before `systemctl disable --now btrbk.timer`; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
-6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything.
+6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. Until `snapshot` and `check` exist, `install` writes the timers but enables none (`--enable-timers`).
 
 `disk enroll <device>`:
 
@@ -797,7 +797,7 @@ Six checks, all reported on failure (not only the first): ostree system; root; t
 
 ### E.6 Tests and fixtures
 
-- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below: parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
+- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11): parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
 - Recorded fixtures (real output, 2026-11-15): `rpm-ostree-status.json`, `rpm-ostree-kargs.txt`, `flatpak-*.txt`, `lsblk.json`, `findmnt-btrfs.json`, `fstab`, the four account files, `bluetoothctl-list.txt`. `btrfs-subvolume-list.txt` and `ostree-config-diff.txt` were recorded on 2026-11-15 as well (in the second, one Wi-Fi profile name is replaced by `HomeWifi`). Synthetic fixtures in the documented format: `lsattr-*.txt`, and `btrfs-subvolume-list-nested.txt` (a layout with nested subvolumes, used by the nested-subvolume tests; stays synthetic because the real layout has none). See `tests/fixtures/README.md`. The recorded fixtures contain real UUIDs and volume serials of the development machine: keep the repository private.
 - Recorded by the user on 2026-11-15 and checked: a real `capture` run (15 files, 0 warnings), `config-diff` and `subvolume list`. A test bundle written under `/tmp` contains `/etc/shadow` and must be removed afterwards.
 
@@ -1009,13 +1009,14 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `parsers` | parsers of command output and system files | errors |
   | `files` | `atomic_write`, `fsync_dir` | — |
   | `config` | `Config` and its tables, loading, validation, edits of `config.toml` | errors, files |
-  | `context` | `Host` (file access with an injectable root), `Context` | errors, runner, config |
+  | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user` | errors, runner, config, parsers |
   | `lock` | the smartsnap lock | errors |
   | `ui` | `confirm` | — |
   | `preflight` | the checks of 2.3 | core |
   | `capture` | 5.4 | core |
   | `render` | generated files (E.8) | config |
   | `exclude` | 5.7 | core, ui |
+  | `install` | 5.2, E.11 | core, preflight, render, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`snapshot` runs `capture`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume`, now in `exclude`).
@@ -1023,4 +1024,26 @@ The single file had reached 1600 lines with about a third of the commands writte
 - **Lock.** Commands of the "changes" profile (E.4) hold an `flock` on `/run/lock/smartsnap.lock` while they run, taken after the preflight and skipped in `--dry-run`. The file holds the pid and the command of the holder. A second such command does not wait: it exits 3 and names the one that is running. The kernel releases the lock when the process ends, so there is never a stale lock; child processes do not inherit it. btrbk keeps its own lock. **Open:** whether the hourly `snapshot` should wait for a running `exclude add` or fail and notify is decided with `snapshot` (M2); `lock.exclusive` can take a waiting mode then.
 - **Edits of `config.toml`** go through `config.edit_config`. The file belongs to the person: smartsnap only appends tables (`[[exclude]]` now, the missing keys from `install` later), never rewrites existing text, and keeps comments and layout. Before writing, the result is parsed and validated; an edit that would make the file invalid is refused and the file stays as it was. The new text replaces the file atomically (temporary file in the same directory, `fsync`, `rename`, `fsync` of the directory; the mode of the old file is kept), so a timer that reads the config at the same moment sees the old or the new file, never half of it. `write_bundle` also syncs the directory after its renames.
 - **Errors.** Commands raise the exceptions of `errors`; `main` is the one place that prints them and turns them into exit codes. An `OSError` that no command anticipated is printed as a one-line error with exit 1, and the traceback appears only with `-v`. A command that can stop between two states catches errors at those points itself and says what state the system is in and what to do (`exclude add` after the exchange is the first case; `restore system` will have many). The general form of that, steps with checks and resume markers for T-resume, is designed with `restore system` in M5, from the two examples that exist by then (`exclude add`, `disk enroll`), and not before.
+
+### E.11 `install` (M2, step 3)
+
+Module `install.py`. Profile `INSTALL` (E.4): preflight without the btrbk check (`preflight.CHECKS` names the checks, a profile may skip some, nothing else may), configuration, lock. The command computes a plan without changing anything and prints it; `--dry-run` stops there. Applying the plan is idempotent: a file that already has the intended bytes and mode is left alone, so an interrupted run is finished by running the command again (checked by a test that writes one file and repeats).
+
+**Programs.** The tool installed is the running single file, found as the zip archive `argv[0]` points to. Started from the sources the command refuses ("build it and run that: `python3 tools/build.py && sudo build/smartsnap install`"); in `--dry-run` that is a warning, so the plan can still be seen. `btrbk` is copied from the file of that name next to the tool; without one, an existing btrbk of at least 0.32 is kept; without either, the command stops before writing anything. After writing, the installed `smartsnap --version` and `btrbk --version` must run.
+
+**Configuration.** `config.plan_missing_keys` computes the new text of `config.toml`; `add_missing_keys` is the same with the write. Keys: `pool`, `snapshot_dir`, `subvolumes`, `user`, those the file lacks. `user` is `user` of the file, else the user who ran sudo, which must be in `/etc/passwd`; neither is an error. A new file gets the keys and a commented template of the optional tables; an existing one gets the keys inserted before its first table, and nothing else changes. The edit is checked before it is written: the result parses; every old key has its old value; every added key is top-level with the intended value; the whole passes the validation of the configuration. A line that only looks like a table header (inside a multi-line string) fails that check and the edit is refused (test).
+
+**Generated files.** `render_all` (E.8), mode 0644, each compared with what is there. After a change of a unit or of the udev rule: `systemctl daemon-reload` and `udevadm control --reload`.
+
+**Old schedule.** `systemctl is-enabled btrbk.timer`; when it is enabled the plan says so and applying asks (`--yes` answers; without a terminal and without `--yes` the answer is no and a warning says the old timer keeps running). Its unit files and `/etc/btrbk/btrbk.conf` are never touched.
+
+**Large files.** Files whose allocated size is 1 GiB or more in the configured subvolumes, found by walking `<pool>/<subvolume>` (a view without the bind mounts of the running system). A directory with another device number is a nested subvolume and is skipped, as it is outside the snapshots. Sparse files count by what they occupy (`st_blocks`). The paths are shown as the user knows them (the mount point of the subvolume from fstab). Ten are listed, largest first. Measured on the development machine as a normal user: 6 s, one file (the 8.4 GiB ISO). With `--enable-timers` and large files present, enabling asks first.
+
+**Warnings only (never fixed by the command):** the pool's fstab line missing, or naming another UUID than the file system there (the LUKS UUID is the usual mistake); no `compress` option on the pool mount (Q9); a snapper configuration for the home directory.
+
+**Timers.** Written, not enabled, until `snapshot` and `check` are implemented; `--enable-timers` enables `smartsnap-snapshot.timer` and `smartsnap-check.timer`.
+
+**Code moves.** `resolve_user` moved from `capture` to `context` because `install` needs it too (E.10: a helper moves into the core when a second command needs it).
+
+**Tests.** `test_install.py` works in a temporary root: the host root of the context maps every path the command writes, systemd and udev commands are faked, and a helper refuses to write outside the root (an early version of the test helper did not, and tried to write to the real `/etc`; it failed only for lack of permission). The skipping of nested subvolumes needs a second device number, which a temporary directory cannot give; that test substitutes the entries, and the real behaviour is checked in the first run on the host.
 

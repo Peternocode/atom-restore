@@ -17,6 +17,7 @@ from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
 from .errors import EXIT_FAILED, EXIT_PRECONDITION, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
+from .install import cmd_install
 from .preflight import require_preflight
 from .runner import Runner
 
@@ -27,9 +28,12 @@ log = logging.getLogger("smartsnap")
 #   preflight: the checks of spec 2.3 (Bazzite layout, root, btrbk)
 #   config:    load and validate config.toml; without it ctx.cfg is None
 #   lock:      hold the smartsnap lock (lock.py), skipped in --dry-run
+#   skip_checks: names of preflight checks (preflight.CHECKS) this profile does not need
 READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
 CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the system or its backups
 PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
+# `install` puts btrbk on a system that lacks it, so it cannot require it up front; it checks it itself.
+INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btrbk",)}
 
 
 def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
@@ -67,7 +71,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
     sub.required = True
 
-    command(sub, "install", _stub("M2"), CHANGES, "install tools, configs and units")
+    inst = command(sub, "install", cmd_install, INSTALL, "install tools, configs and units")
+    inst.add_argument("--enable-timers", action="store_true", help="also enable the hourly and daily timers")
+    inst.add_argument("--yes", action="store_true", help="answer the questions (old timer, large files) with yes")
 
     disk = group(sub, "disk", "disk_command", "ACTION", "manage backup disks")
     for act in ("enroll", "adopt"):
@@ -126,7 +132,7 @@ def make_context(args: argparse.Namespace) -> Context:
 def run_command(args: argparse.Namespace) -> int:
     ctx = make_context(args)
     if args.profile["preflight"]:
-        require_preflight(ctx)
+        require_preflight(ctx, args.profile.get("skip_checks", ()))
     if args.profile["lock"] and not args.dry_run:
         with lockmod.exclusive(lockmod.LOCK_PATH, args.command_name):
             return args.handler(ctx, args)

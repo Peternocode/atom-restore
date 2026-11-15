@@ -8,7 +8,8 @@ import stat as statmod
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .config import DEFAULT_CONFIG_PATH, Config
-from .errors import Failure
+from .errors import Failure, PreconditionError
+from .parsers import PasswdEntry
 from .runner import Runner
 
 
@@ -61,3 +62,13 @@ class Context:
     now: Callable[[], datetime.datetime]
     hostname: str
     config_path: str = DEFAULT_CONFIG_PATH
+
+
+def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntry:
+    """The user whose data is backed up: `user` of config.toml, else the one who ran sudo. Used by capture and install."""
+    name = ctx.cfg.user or ctx.environ.get("SUDO_USER")
+    if not name or name == "root":
+        raise PreconditionError("no user to record: set 'user' in %s or run through sudo" % ctx.config_path)
+    if name not in etc_passwd:
+        raise Failure("user %r is not in /etc/passwd" % name)
+    return etc_passwd[name]
