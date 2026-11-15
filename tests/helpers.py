@@ -10,6 +10,7 @@ import collections
 import contextlib
 import datetime
 import io
+import json
 import logging
 import os
 import sys
@@ -302,3 +303,36 @@ def code_blocks(text):
         elif line.strip():
             before = line.strip()
     return blocks
+
+
+# --- a directory tree with one of everything a copy must keep (exclude, fstree) ----------------------------
+
+def make_tree(d):
+    """A tree with a nested directory, an empty one, a 5000-byte file with mode 600, a symlink, a dangling symlink and a hard link."""
+    os.makedirs(os.path.join(d, "deep", "er"))
+    os.makedirs(os.path.join(d, "empty"))
+    for rel, data in (("a.txt", "hello"), ("deep/b.bin", "x" * 5000), ("deep/er/c", "c")):
+        with open(os.path.join(d, rel), "w") as fh:
+            fh.write(data)
+    os.chmod(os.path.join(d, "deep", "b.bin"), 0o600)
+    os.symlink("a.txt", os.path.join(d, "link"))
+    os.symlink("/nonexistent", os.path.join(d, "dangling"))
+    os.link(os.path.join(d, "a.txt"), os.path.join(d, "hard"))
+    os.utime(os.path.join(d, "a.txt"), ns=(5, 1600000000123456789))
+
+
+# --- lsblk -J output (what `blockdev` reads) ---------------------------------------------------------------
+
+GIB = 1 << 30
+
+
+def node(path, type_="part", size=1000 * GIB, model=None, fstype=None, label=None, uuid=None, mounts=(), children=()):
+    n = {"name": path.rsplit("/", 1)[-1], "path": path, "size": size, "model": model, "fstype": fstype, "label": label,
+         "uuid": uuid, "mountpoints": list(mounts) or [None], "type": type_, "tran": "usb"}
+    if children:
+        n["children"] = list(children)
+    return n
+
+
+def lsblk_out(*nodes):
+    return json.dumps({"blockdevices": list(nodes)})

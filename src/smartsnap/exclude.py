@@ -10,12 +10,12 @@ import shlex
 import stat as statmod
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from .config import append_exclude_to_config
+from .config_edit import append_exclude_to_config
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
+from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
-from .preflight import check_mv_exchange
 from .runner import tail
 from .ui import confirm
 
@@ -66,7 +66,7 @@ def external_hardlinks(path: str) -> List[str]:
     """
     names: Dict[Tuple[int, int], List[str]] = {}
     links: Dict[Tuple[int, int], int] = {}
-    for rel, full in _walk_tree(path).items():
+    for rel, full in walk_tree(path).items():
         st = os.lstat(full)
         if statmod.S_ISDIR(st.st_mode) or st.st_nlink < 2:
             continue
@@ -142,6 +142,13 @@ def open_files_under(path: str, proc: str = "/proc") -> List[Tuple[int, str, str
     return found
 
 
+def mv_has_exchange(runner: Any) -> bool:
+    """`mv -T --exchange` swaps two names in one step, which `exclude add` depends on (and `restore system` will).
+    A feature check, not a version number. Not part of the general preflight: capture and snapshot do not need it."""
+    res = runner.run(["mv", "--help"], check=False)
+    return res.returncode == 0 and "--exchange" in res.stdout
+
+
 def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
                  mountinfo: str = "/proc/self/mountinfo") -> Optional[ExcludePlan]:
     """Check everything that can be checked without changing anything. None: already a subvolume."""
@@ -153,9 +160,9 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     if not os.path.isdir(p):
         raise Failure("%s is not a directory" % p)
     real = os.path.realpath(p)
-    mv = check_mv_exchange(ctx.runner)
-    if not mv.ok:
-        raise Failure("%s; the exchange of the two directories cannot be done" % mv.detail)
+    if not mv_has_exchange(ctx.runner):
+        raise Failure("this mv has no --exchange option (a recent coreutils is needed); "
+                      "the exchange of the two directories cannot be done")
     res = ctx.runner.run(["findmnt", "-J", "-T", real])
     mounts = parse_findmnt(res.stdout)
     if not mounts:
@@ -225,60 +232,6 @@ def exclude_steps(plan: ExcludePlan, keep_old: bool, stamp: str) -> Dict[str, Li
     else:
         steps["finish"] = ["rm", "-rf", "--one-file-system", "--", plan.new_path]
     return steps
-
-
-def _walk_tree(root: str) -> Dict[str, str]:
-    out = {"": root}
-    stack = [""]
-    while stack:
-        rel = stack.pop()
-        with os.scandir(os.path.join(root, rel) if rel else root) as it:
-            for e in it:
-                r = os.path.join(rel, e.name) if rel else e.name
-                out[r] = e.path
-                if e.is_dir(follow_symlinks=False):
-                    stack.append(r)
-    return out
-
-
-def _xattrs(path: str) -> Dict[str, bytes]:
-    try:
-        return {n: os.getxattr(path, n, follow_symlinks=False) for n in os.listxattr(path, follow_symlinks=False)}
-    except OSError:
-        return {}
-
-
-def _describe(path: str, rel: str) -> Dict[str, Any]:
-    st = os.lstat(path)
-    kind = statmod.S_IFMT(st.st_mode)
-    info: Dict[str, Any] = {"type": kind, "mode": statmod.S_IMODE(st.st_mode), "uid": st.st_uid, "gid": st.st_gid,
-                            "xattrs": _xattrs(path)}
-    if statmod.S_ISREG(kind):
-        info["size"] = st.st_size
-        info["mtime_ns"] = st.st_mtime_ns
-    elif statmod.S_ISLNK(kind):
-        info["target"] = os.readlink(path)  # a symlink's own time is not compared
-    elif statmod.S_ISDIR(kind):
-        if rel:  # the top directory's time is set by the creation of the subvolume, not by the copy
-            info["mtime_ns"] = st.st_mtime_ns
-    elif statmod.S_ISCHR(kind) or statmod.S_ISBLK(kind):
-        info["rdev"] = st.st_rdev
-    return info
-
-
-def compare_trees(a: str, b: str, limit: int = 20) -> List[str]:
-    """Differences between two directory trees: names, types, sizes, times, modes, owners, links, xattrs."""
-    ta, tb = _walk_tree(a), _walk_tree(b)
-    diffs = ["only in the original: %s" % r for r in sorted(set(ta) - set(tb))]
-    diffs += ["only in the copy: %s" % r for r in sorted(set(tb) - set(ta))]
-    for rel in sorted(set(ta) & set(tb)):
-        da, db = _describe(ta[rel], rel), _describe(tb[rel], rel)
-        for key in sorted(set(da) | set(db)):
-            if da.get(key) != db.get(key):
-                diffs.append("%s: %s differs" % (rel or ".", key))
-    if len(diffs) > limit:
-        diffs = diffs[:limit] + ["... and %d more" % (len(diffs) - limit)]
-    return diffs
 
 
 def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str = "/proc") -> None:

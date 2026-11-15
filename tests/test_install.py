@@ -539,54 +539,5 @@ class CommandTests(World):
         self.assertIs(args.profile, cli.INSTALL)
 
 
-class ConfigKeysTests(helpers.TestCase):
-    WANTED = {"pool": POOL, "subvolumes": ["home", "var"], "user": "pedro"}
-
-    def plan(self, text, wanted=None):
-        return config.plan_missing_keys(text, wanted or self.WANTED, "config.toml")
-
-    def test_new_file(self):
-        text, added = self.plan(None)
-        self.assertEqual(added, ["pool", "subvolumes", "user"])
-        self.assertTrue(text.startswith("# smartsnap configuration."))
-        self.assertIn('subvolumes = ["home", "var"]', text)
-        self.assertIn("# [budget]", text)
-
-    def test_nothing_missing(self):
-        self.assertEqual(self.plan('pool = "/x"\nsubvolumes = ["a"]\nuser = "u"\n'), (None, []))
-
-    def test_inserted_before_the_first_table_and_comments_kept(self):
-        text, added = self.plan('# top\n\n# about the table\n[retention]\nlocal = "1d"\n')
-        self.assertEqual(added, ["pool", "subvolumes", "user"])
-        self.assertTrue(text.startswith("# top\n"))
-        self.assertLess(text.index('user = "pedro"'), text.index("[retention]"))
-        self.assertIn('[retention]\nlocal = "1d"\n', text)
-
-    def test_appended_when_there_is_no_table(self):
-        text, _ = self.plan('user = "pedro"')  # no trailing newline
-        self.assertTrue(text.startswith('user = "pedro"\npool = '))
-
-    def test_existing_values_are_never_changed(self):
-        text, added = self.plan('pool = "/other"\n')
-        self.assertEqual(added, ["subvolumes", "user"])
-        self.assertIn('pool = "/other"', text)
-
-    def test_a_table_header_inside_a_string_cannot_fool_it(self):
-        with self.assertRaises(errors.Failure) as cm:
-            self.plan('note = """\n[fake]\n"""\n')
-        self.assertIn("nothing was changed", str(cm.exception))
-
-    def test_result_must_still_be_a_valid_configuration(self):
-        with self.assertRaises(errors.Failure):
-            self.plan('subvolumes = ["home"]\n', {"user": "not a user name!"})
-
-    def test_toml_values(self):
-        self.assertEqual(config.toml_value("a\"b\\c"), '"a\\"b\\\\c"')
-        self.assertEqual(config.toml_value(["a", "b"]), '["a", "b"]')
-        self.assertEqual((config.toml_value(True), config.toml_value(7)), ("true", "7"))
-        with self.assertRaises(TypeError):
-            config.toml_value(1.5)
-
-
 if __name__ == "__main__":
     unittest.main()

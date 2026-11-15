@@ -8,27 +8,14 @@ import unittest
 from unittest import mock
 
 import helpers
-from helpers import FakeRunner, FakeStdin
-from smartsnap import cli, config, disk, errors, parsers, render
+from helpers import GIB, FakeRunner, FakeStdin, lsblk_out, node
+from smartsnap import blockdev, cli, config, disk, errors, parsers, render
 
-GIB = 1 << 30
 DEVICE = "/dev/sdb2"
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 BTRFS = "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101"
 PASSPHRASE = "correct horse battery staple"
 PHRASE = "931.5 GiB WDC WD10EZEX-00"
-
-
-def node(path, type_="part", size=1000 * GIB, model=None, fstype=None, label=None, uuid=None, mounts=(), children=()):
-    n = {"name": path.rsplit("/", 1)[-1], "path": path, "size": size, "model": model, "fstype": fstype, "label": label,
-         "uuid": uuid, "mountpoints": list(mounts) or [None], "type": type_, "tran": "usb"}
-    if children:
-        n["children"] = list(children)
-    return n
-
-
-def lsblk_out(*nodes):
-    return json.dumps({"blockdevices": list(nodes)})
 
 
 GOOD_TREE = lsblk_out(node(DEVICE, size=int(931.5 * GIB), fstype="ntfs", label="Old", uuid="AB12CD34"))
@@ -55,9 +42,9 @@ def rules(**over):
     return [
         (["findmnt", "-n", "-o", "SOURCE", "-M"], *r["source"]),
         (["findmnt", "-n", "-o", "UUID", "-M"], *r["btrfsuuid"]),
-        (["lsblk", "-J", "-b", "-o", disk.LSBLK_COLUMNS, "-s", "--", "/dev/mapper/luks-sys"], *r["sys"]),
-        (["lsblk", "-J", "-b", "-o", disk.LSBLK_COLUMNS, "-s", "--", DEVICE], *r["inverse"]),
-        (["lsblk", "-J", "-b", "-o", disk.LSBLK_COLUMNS, "--", DEVICE], *r["tree"]),
+        (["lsblk", "-J", "-b", "-o", blockdev.LSBLK_COLUMNS, "-s", "--", "/dev/mapper/luks-sys"], *r["sys"]),
+        (["lsblk", "-J", "-b", "-o", blockdev.LSBLK_COLUMNS, "-s", "--", DEVICE], *r["inverse"]),
+        (["lsblk", "-J", "-b", "-o", blockdev.LSBLK_COLUMNS, "--", DEVICE], *r["tree"]),
         (["cryptsetup", "luksFormat"], *r["luksformat"]),
         (["cryptsetup", "luksUUID"], *r["uuid"]),
         (["cryptsetup", "luksAddKey"], *r["addkey"]),

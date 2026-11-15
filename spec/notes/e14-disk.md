@@ -16,7 +16,7 @@ Module `disk.py`. `enroll` is the only command that formats anything (D6). Profi
 4. `cryptsetup open --key-file <keyfile> <device> smartsnap-enroll`: opened with the key file, so slot 1 is proved to work. A mapping of that name that already exists stops the command before formatting.
 5. `mkfs.btrfs -q -L smartsnap-backup /dev/mapper/smartsnap-enroll`; mounted at `/run/smartsnap/enroll` with `compress=zstd:3,noatime`.
 6. On it: `smartsnap/`, `bazzite_home/`, `bazzite_var/`, the marker `.smartsnap-target` (JSON: `format`, `tool`, `target_id` = `luks_uuid`, `btrfs_uuid`, `name`, `hostname`, `created`) and `README.txt` (how to open and read the disk without the tool).
-7. `[[target]]` appended to `config.toml` through `config.edit_config` (validated, atomic); the udev rule written again from the new configuration; `udevadm control --reload`.
+7. `[[target]]` appended to `config.toml` through `config_edit.edit_config` (validated, atomic); the udev rule written again from the new configuration; `udevadm control --reload`.
 8. Always: `umount`, then `cryptsetup close`, only what was mounted or opened. A cleanup that fails is logged and never hides the real error.
 
 **What a failure says.** Every failure after the first change adds `State: ...` to the message: after `luksFormat`, that the disk is a LUKS container, not set up (with the key file path once it exists); after the layout, the exact `[[target]]` block to add to `config.toml` by hand; after the configuration was written, that the disk is recorded and `smartsnap install` writes the missing udev rule. A failure before the first change has no `State:` line, because nothing happened (test). `disk adopt` (a new system recognising a formatted disk) is still a stub; the instructions do not depend on it.

@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 import helpers
-from helpers import FIXED_NOW, FakeStdin
-from smartsnap import cli, config, context, errors, exclude, parsers, runner
+from helpers import FIXED_NOW, FakeStdin, make_tree
+from smartsnap import cli, config, context, errors, exclude, fstree, parsers, runner
 
 STAMP = "20261115T100000"
 
@@ -64,7 +64,7 @@ class ExcludeRunner(runner.Runner):
             res = res._replace(stdout="--------------%s------ %s\n" % (flag, argv[2]))
         elif argv[:3] == ["lsattr", "-R", "--"]:
             lines = []
-            for rel, full in exclude._walk_tree(argv[3]).items():
+            for rel, full in fstree.walk_tree(argv[3]).items():
                 if rel:
                     flag = "-" if os.path.basename(full) in self.files_lacking_nocow else "C"
                     lines.append("--------------%s------ %s" % (flag, full))
@@ -98,19 +98,6 @@ class ExcludeRunner(runner.Runner):
         return res.returncode, res.stdout, res.stderr
 
 
-def make_tree(d):
-    os.makedirs(os.path.join(d, "deep", "er"))
-    os.makedirs(os.path.join(d, "empty"))
-    for rel, data in (("a.txt", "hello"), ("deep/b.bin", "x" * 5000), ("deep/er/c", "c")):
-        with open(os.path.join(d, rel), "w") as fh:
-            fh.write(data)
-    os.chmod(os.path.join(d, "deep", "b.bin"), 0o600)
-    os.symlink("a.txt", os.path.join(d, "link"))
-    os.symlink("/nonexistent", os.path.join(d, "dangling"))
-    os.link(os.path.join(d, "a.txt"), os.path.join(d, "hard"))
-    os.utime(os.path.join(d, "a.txt"), ns=(5, 1600000000123456789))
-
-
 class Base(helpers.World):
     """The temporary root is the mount point of `home`; the commands get real paths (Host("/")), because
     cp, mv and rm really run."""
@@ -131,6 +118,15 @@ class Base(helpers.World):
 
     def plan(self, path=None, nocow=False, **kw):
         return exclude.plan_exclude(self.ctx(**kw), path or self.target, nocow, proc=self.proc)
+
+
+class MvExchangeTests(helpers.TestCase):
+    def test_the_option_is_looked_for_in_the_help_of_mv(self):
+        help_with = helpers.FakeRunner([(["mv", "--help"], 0, "  -T\n      --exchange  swap\n", "")])
+        help_without = helpers.FakeRunner([(["mv", "--help"], 0, "  -T  no target directory\n", "")])
+        broken = helpers.FakeRunner([(["mv", "--help"], 1, "", "boom")])
+        self.assertEqual([exclude.mv_has_exchange(r) for r in (help_with, help_without, broken)], [True, False, False])
+        self.assertEqual(help_with.calls, [(["mv", "--help"], False)])  # asking changes nothing
 
 
 class PlanTests(Base):
@@ -459,7 +455,7 @@ class ExecuteTests(Base):
         self.assertIn("999 steam", str(cm.exception))
         self.assertIn("btrfs subvolume delete", str(cm.exception))
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("mv", "rm", "sync")])
-        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
+        self.assertEqual(fstree.compare_trees(self.ref, self.target), [])
 
     def test_data_written_between_the_copy_and_the_exchange_is_not_lost(self):
         def late_write(path, old):
@@ -492,7 +488,7 @@ class ExecuteTests(Base):
 
     def test_result_is_a_subvolume_with_identical_content(self):
         plan = self.run_add()
-        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
+        self.assertEqual(fstree.compare_trees(self.ref, self.target), [])
         self.assertIn(self.target, self.runner.subvols)
         self.assertNotIn(plan.new_path, self.runner.subvols)
         self.assertFalse(os.path.lexists(plan.new_path))  # the old directory is gone
@@ -556,7 +552,7 @@ class ExecuteTests(Base):
         self.run_add(keep_old=True)
         kept = self.target + ".before-exclude." + STAMP
         self.assertTrue(os.path.isdir(kept))
-        self.assertEqual(exclude.compare_trees(self.ref, kept), [])
+        self.assertEqual(fstree.compare_trees(self.ref, kept), [])
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
         self.assertFalse(os.path.lexists(self.target + exclude.NEW_SUFFIX))
 
@@ -575,7 +571,7 @@ class ExecuteTests(Base):
         r = FailingCp(self.mount)
         with self.assertRaises(errors.Failure):
             exclude.execute_exclude(self.ctx(r), self.plan(runner=r), False)
-        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
+        self.assertEqual(fstree.compare_trees(self.ref, self.target), [])
         self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))  # the unfinished copy is kept for inspection
         self.assertFalse([c for c in r.mutating_calls() if c[0] in ("mv", "rm")])
 
@@ -585,7 +581,7 @@ class ExecuteTests(Base):
             self.run_add()
         self.assertEqual(cm.exception.exit_code, 5)
         self.assertIn("only in the original: deep/b.bin", str(cm.exception))
-        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
+        self.assertEqual(fstree.compare_trees(self.ref, self.target), [])
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("mv", "rm", "sync")])
         self.assertFalse(os.path.exists(self.config))
 
@@ -615,19 +611,19 @@ class ExecuteTests(Base):
         self.assertIn("is now an excluded subvolume", msg)
         self.assertIn("old directory, with the original data, is at %s" % (self.target + exclude.NEW_SUFFIX), msg)
         self.assertIn(self.target, self.runner.subvols)
-        self.assertEqual(exclude.compare_trees(self.ref, self.target + exclude.NEW_SUFFIX), [])  # nothing removed
+        self.assertEqual(fstree.compare_trees(self.ref, self.target + exclude.NEW_SUFFIX), [])  # nothing removed
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
 
     def test_a_tree_that_changes_during_the_comparison_is_a_verification_error(self):
         def vanish(dst):
-            orig = exclude._describe
+            orig = fstree.describe
 
             def describe(path, rel):
                 if rel == "a.txt":
                     raise FileNotFoundError(2, "No such file or directory", path)
                 return orig(path, rel)
-            exclude._describe = describe
-            self.addCleanup(setattr, exclude, "_describe", orig)
+            fstree.describe = describe
+            self.addCleanup(setattr, fstree, "describe", orig)
         self.runner.after_copy = vanish
         with self.assertRaises(errors.VerificationError) as cm:
             self.run_add()
@@ -746,141 +742,6 @@ class CommandTests(Base):
         with contextlib.redirect_stdout(out):
             exclude.cmd_exclude_list(self.ctx(), None)
         self.assertIn("no exclusions", out.getvalue())
-
-
-class CompareTreesTests(helpers.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.a = os.path.join(self._tmp.name, "a")
-        self.b = os.path.join(self._tmp.name, "b")
-        os.mkdir(self.a)
-        make_tree(self.a)
-        shutil.copytree(self.a, self.b, symlinks=True)
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def test_equal(self):
-        self.assertEqual(exclude.compare_trees(self.a, self.b), [])
-
-    def test_missing_and_extra(self):
-        os.remove(os.path.join(self.b, "deep", "er", "c"))
-        open(os.path.join(self.b, "extra"), "w").close()
-        d = exclude.compare_trees(self.a, self.b)
-        self.assertIn("only in the original: deep/er/c", d)
-        self.assertIn("only in the copy: extra", d)
-
-    def test_size_mtime_mode(self):
-        p = os.path.join(self.b, "a.txt")
-        with open(p, "w") as fh:
-            fh.write("hello!")
-        self.assertIn("a.txt: size differs", exclude.compare_trees(self.a, self.b))
-        shutil.copytree(self.a, self.b + "2", symlinks=True)
-        os.utime(os.path.join(self.b + "2", "a.txt"), ns=(5, 1700000000000000000))
-        self.assertIn("a.txt: mtime_ns differs", exclude.compare_trees(self.a, self.b + "2"))
-        os.chmod(os.path.join(self.b + "2", "deep", "b.bin"), 0o644)
-        self.assertIn("deep/b.bin: mode differs", exclude.compare_trees(self.a, self.b + "2"))
-
-    def test_symlink_target(self):
-        os.remove(os.path.join(self.b, "link"))
-        os.symlink("deep", os.path.join(self.b, "link"))
-        self.assertIn("link: target differs", exclude.compare_trees(self.a, self.b))
-
-    def test_type_change(self):
-        p = os.path.join(self.b, "empty")
-        os.rmdir(p)
-        open(p, "w").close()
-        self.assertIn("empty: type differs", exclude.compare_trees(self.a, self.b))
-
-    def test_top_directory_mode_and_not_its_time(self):
-        os.utime(self.b, ns=(5, 1))
-        self.assertEqual(exclude.compare_trees(self.a, self.b), [])
-        os.chmod(self.b, 0o700)
-        self.assertIn(". : mode differs".replace(" :", ":"), exclude.compare_trees(self.a, self.b))
-
-    def test_xattr_difference(self):
-        try:
-            os.setxattr(os.path.join(self.a, "a.txt"), "user.t", b"1")
-        except OSError:
-            self.skipTest("no user xattrs on this filesystem")
-        self.assertIn("a.txt: xattrs differs", exclude.compare_trees(self.a, self.b))
-
-    def test_symlink_time_is_ignored(self):
-        os.utime(os.path.join(self.b, "link"), ns=(1, 1), follow_symlinks=False)
-        self.assertEqual(exclude.compare_trees(self.a, self.b), [])
-
-    def test_output_is_limited(self):
-        for i in range(30):
-            open(os.path.join(self.b, "x%d" % i), "w").close()
-        d = exclude.compare_trees(self.a, self.b, limit=5)
-        self.assertEqual(len(d), 6)
-        self.assertIn("more", d[-1])
-
-
-class ConfigAppendTests(helpers.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self._tmp.name, "etc", "smartsnap", "config.toml")
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def read(self):
-        with open(self.path) as fh:
-            return fh.read()
-
-    def test_creates_file_and_directory(self):
-        self.assertTrue(config.append_exclude_to_config(self.path, "/h/VM", True))
-        self.assertIn('path = "/h/VM"\nnocow = true', self.read())
-
-    def test_is_idempotent(self):
-        config.append_exclude_to_config(self.path, "/h/VM", False)
-        self.assertFalse(config.append_exclude_to_config(self.path, "/h/VM", False))
-        self.assertEqual(self.read().count("[[exclude]]"), 1)
-
-    def test_keeps_existing_content_and_adds_a_missing_newline(self):
-        os.makedirs(os.path.dirname(self.path))
-        with open(self.path, "w") as fh:
-            fh.write('user = "pedro"')  # no trailing newline
-        config.append_exclude_to_config(self.path, "/h/A", False)
-        config.append_exclude_to_config(self.path, "/h/B", True)
-        text = self.read()
-        self.assertTrue(text.startswith('user = "pedro"\n'))
-        self.assertEqual(text.count("[[exclude]]"), 2)
-
-    def test_result_is_valid_toml_even_for_odd_names(self):
-        try:
-            import tomllib  # noqa: F401 (only its presence matters)
-        except ImportError:
-            self.skipTest("tomllib needs Python 3.11")
-        odd = '/h/with "quote" and \\ backslash/ünï'
-        config.append_exclude_to_config(self.path, odd, False)
-        config.append_exclude_to_config(self.path, "/h/B", True)
-        c = config.load_config(self.path)
-        self.assertEqual([(e.path, e.nocow) for e in c.excludes], [(odd, False), ("/h/B", True)])
-
-    def test_replaced_atomically_keeping_the_mode(self):
-        os.makedirs(os.path.dirname(self.path))
-        with open(self.path, "w") as fh:
-            fh.write('# mine\nuser = "pedro"\n')
-        os.chmod(self.path, 0o600)
-        inode = os.stat(self.path).st_ino
-        config.append_exclude_to_config(self.path, "/h/A", False)
-        st = os.stat(self.path)
-        self.assertNotEqual(st.st_ino, inode)  # a new file took the name: no reader sees half an append
-        self.assertEqual(st.st_mode & 0o777, 0o600)
-        self.assertTrue(self.read().startswith('# mine\nuser = "pedro"\n'))
-        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.toml"])
-
-    def test_an_edit_that_would_make_the_file_invalid_is_not_written(self):
-        os.makedirs(os.path.dirname(self.path))
-        with open(self.path, "w") as fh:
-            fh.write("[retention]\n")  # an open table: appended keys would land in it
-        before = self.read()
-        with self.assertRaises(errors.Failure):
-            config.edit_config(self.path, 'local = "1d"\nbogus = 1\n')
-        self.assertEqual(self.read(), before)
-        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.toml"])
 
 
 class SteamGuardTests(helpers.TestCase):

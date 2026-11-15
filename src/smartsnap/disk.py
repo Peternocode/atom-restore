@@ -14,13 +14,14 @@ import os
 import re
 import stat as statmod
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set
+from typing import Dict, List, NamedTuple, Optional
 
-from .config import edit_config, load_config, toml_value
+from .config import load_config
+from .config_edit import edit_config, toml_value
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapError
+from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
-from .parsers import parse_lsblk
 from .render import CONFIG_DIR, UDEV_RULE_PATH, render_udev_rules
 from .runner import tail
 from .state import STATE_PATH, load_state
@@ -34,7 +35,6 @@ ENROLL_MAPPING = "smartsnap-enroll"
 MARKER = ".smartsnap-target"
 MOUNT_OPTIONS = "compress=zstd:3,noatime"
 MIN_PASSPHRASE = 8
-LSBLK_COLUMNS = "NAME,PATH,SIZE,MODEL,FSTYPE,LABEL,UUID,MOUNTPOINTS,TYPE,TRAN"
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 README = """\
@@ -67,59 +67,9 @@ Keep a copy of the LUKS header of this disk somewhere else: cryptsetup luksHeade
 """
 
 
-class Entry(NamedTuple):
-    path: str
-    name: str
-    type: str
-    size: int
-    model: Optional[str]
-    fstype: Optional[str]
-    label: Optional[str]
-    uuid: Optional[str]
-    mountpoints: List[str]
-    parent: Optional[str]
-
-
 def human_size(n: int) -> str:
     gib = n / float(1 << 30)
     return "%.1f TiB" % (gib / 1024) if gib >= 1024 else "%.1f GiB" % gib
-
-
-def lsblk(ctx: Context, device: str, inverse: bool = False) -> List[Entry]:
-    """The device and what is below it (or, `inverse`, what it is made of: the disks and partitions under it)."""
-    cmd = ["lsblk", "-J", "-b", "-o", LSBLK_COLUMNS] + (["-s"] if inverse else []) + ["--", device]
-    res = ctx.runner.run(cmd, check=False)
-    if res.returncode != 0:
-        raise Failure("%s is not a block device that lsblk can read: %s" % (device, tail(res.stderr, 1)))
-    out = []
-    for e in parse_lsblk(res.stdout):
-        size = e["size"]
-        out.append(Entry(e["path"] or "/dev/" + e["name"], e["name"], e["type"] or "?",
-                         int(size) if isinstance(size, (int, str)) and str(size).isdigit() else 0, e["model"],
-                         e["fstype"], e["label"], e["uuid"], list(e["mountpoints"]), e["parent"]))
-    return out
-
-
-def model_of(inverse_tree: List[Entry]) -> str:
-    """The model of the disk: a partition has none, its disk (an ancestor in the inverse tree) does."""
-    for e in inverse_tree:
-        if e.model and e.model.strip():
-            return e.model.strip()
-    return ""
-
-
-def system_paths(ctx: Context) -> Set[str]:
-    """Device paths the running system stands on: whatever the pool, `/`, `/boot` and `/var` are made of."""
-    found: Set[str] = set()
-    for mountpoint in (ctx.cfg.pool, "/", "/boot", "/var"):
-        res = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE", "-M", mountpoint], check=False)
-        source = res.stdout.strip().split("[")[0]
-        if res.returncode == 0 and source.startswith("/dev/"):
-            try:
-                found.update(e.path for e in lsblk(ctx, source, inverse=True))
-            except Failure:
-                found.add(source)
-    return found
 
 
 class EnrollPlan(NamedTuple):
@@ -317,12 +267,7 @@ def cmd_disk_list(ctx: Context, args: argparse.Namespace) -> int:
     if not cfg.targets:
         print("no backup disk is enrolled")
         return EXIT_OK
-    present: Dict[str, str] = {}
-    res = ctx.runner.run(["lsblk", "-J", "-o", "NAME,PATH,UUID,FSTYPE"], check=False)
-    if res.returncode == 0:
-        for e in parse_lsblk(res.stdout):
-            if e["fstype"] == "crypto_LUKS" and e["uuid"]:
-                present[e["uuid"].lower()] = e["path"] or "/dev/" + e["name"]
+    present = luks_devices(ctx)
     targets = load_state(ctx.host.path(STATE_PATH))["targets"]
     for t in cfg.targets:
         s = targets.get(t.luks_uuid, {})

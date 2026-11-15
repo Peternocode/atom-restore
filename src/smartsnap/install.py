@@ -13,7 +13,7 @@ import sys
 import zipfile
 from typing import List, Optional, Tuple
 
-from .config import plan_missing_keys
+from .config_edit import plan_missing_keys
 from .context import Context, resolve_user, unit_enabled
 from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
 from .files import atomic_write
