@@ -10,7 +10,7 @@ import os
 import re
 import shutil
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from .context import Context, resolve_user
@@ -254,9 +254,14 @@ def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> b
     return True
 
 
-def cmd_capture(ctx: Context, args: argparse.Namespace) -> int:
+def capture_bundle(ctx: Context, bundle_dir: str) -> Tuple[Bundle, bool]:
+    """Collect the bundle and write it (unless dry-run or unchanged); returns it and whether it was written."""
     bundle = collect_bundle(ctx)
-    written = write_bundle(bundle, args.bundle_dir, dry_run=ctx.runner.dry_run)
+    return bundle, write_bundle(bundle, bundle_dir, dry_run=ctx.runner.dry_run)
+
+
+def cmd_capture(ctx: Context, args: argparse.Namespace) -> int:
+    bundle, written = capture_bundle(ctx, args.bundle_dir)
     for name, data in sorted(bundle.files.items()):
         print("%-18s %10d bytes" % (name, len(data)))
     for w in bundle.warnings:

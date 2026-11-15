@@ -20,6 +20,7 @@ from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
 from .preflight import require_preflight
 from .runner import Runner
+from .snapshot import cmd_snapshot
 
 log = logging.getLogger("smartsnap")
 
@@ -29,11 +30,15 @@ log = logging.getLogger("smartsnap")
 #   config:    load and validate config.toml; without it ctx.cfg is None
 #   lock:      hold the smartsnap lock (lock.py), skipped in --dry-run
 #   skip_checks: names of preflight checks (preflight.CHECKS) this profile does not need
+#   lock_wait: seconds to wait for the lock instead of refusing at once (the scheduled snapshot)
 READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
 CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the system or its backups
 PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
 # `install` puts btrbk on a system that lacks it, so it cannot require it up front; it checks it itself.
 INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btrbk",)}
+# The hourly snapshot waits for a running `exclude add` or `capture` (a copy of a large directory can take
+# minutes) instead of failing and sending a notification about something expected. Spec E.12.
+SNAPSHOT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
 
 
 def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
@@ -92,7 +97,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     cap = command(sub, "capture", cmd_capture, CHANGES, "write the capture bundle")
     cap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
-    command(sub, "snapshot", _stub("M2"), CHANGES, "capture, then take local snapshots")
+    snap = command(sub, "snapshot", cmd_snapshot, SNAPSHOT, "capture, then take local snapshots")
+    snap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
     command(sub, "send", _stub("M2"), CHANGES, "send snapshots to the enrolled backup disk")
     command(sub, "check", _stub("M2"), READS, "warn about stale backups and low space")
     command(sub, "status", _stub("M3"), READS, "show last results").add_argument("--json", action="store_true")
@@ -134,7 +140,7 @@ def run_command(args: argparse.Namespace) -> int:
     if args.profile["preflight"]:
         require_preflight(ctx, args.profile.get("skip_checks", ()))
     if args.profile["lock"] and not args.dry_run:
-        with lockmod.exclusive(lockmod.LOCK_PATH, args.command_name):
+        with lockmod.exclusive(lockmod.LOCK_PATH, args.command_name, args.profile.get("lock_wait", 0)):
             return args.handler(ctx, args)
     return args.handler(ctx, args)
 
