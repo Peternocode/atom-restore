@@ -1,21 +1,42 @@
 import contextlib
 import io
+import os
+import tempfile
 import unittest
 from unittest import mock
 
 import helpers  # noqa: F401 (puts src/ on sys.path)
-from smartsnap import capture, cli, errors
+from smartsnap import capture, cli, errors, lock
 
 
-def run_main(argv, preflight=None):
+class _LockFile:
+    """A lock file of its own for every test, instead of /run/lock (root only)."""
+
+    def __enter__(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self._tmp.name, "smartsnap.lock")
+        self._patch = mock.patch.object(lock, "LOCK_PATH", self.path)
+        self._patch.start()
+        return self.path
+
+    def __exit__(self, *exc):
+        self._patch.stop()
+        self._tmp.cleanup()
+
+
+def run_main(argv, preflight=None, lock_path=None):
     out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(contextlib.redirect_stdout(out))
+        stack.enter_context(contextlib.redirect_stderr(err))
+        if lock_path is None:
+            stack.enter_context(_LockFile())
+        else:
+            stack.enter_context(mock.patch.object(lock, "LOCK_PATH", lock_path))
+        if preflight is not None:
+            stack.enter_context(mock.patch.object(cli, "require_preflight", preflight))
         try:
-            if preflight is None:
-                code = cli.main(argv)
-            else:
-                with mock.patch.object(cli, "require_preflight", preflight):
-                    code = cli.main(argv)
+            code = cli.main(argv)
         except SystemExit as exc:
             code = exc.code
     return code, out.getvalue(), err.getvalue()
@@ -58,6 +79,86 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)  # reached the stub, not the preflight
 
+    def test_portable_commands_do_not_read_the_config(self):
+        def no_config(path):
+            raise AssertionError("config read by a portable command")
+        seen = []
+        with mock.patch.object(cli, "load_config", no_config), \
+                mock.patch.object(cli, "_stub", lambda m: lambda ctx, args: seen.append(ctx.cfg) or 3):
+            for argv in (["list"], ["restore", "path", "/x", "--backup-root", "/m"]):
+                code, _, _ = run_main(["--config", "/nonexistent/bad.toml"] + argv, preflight=refuse)
+                self.assertEqual(code, 3, argv)
+        self.assertEqual(seen, [None, None])
+
+    def test_every_command_has_a_known_profile(self):
+        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE)
+        for argv in (["install"], ["disk", "list"], ["exclude", "add", "/p"], ["capture"], ["list"],
+                     ["restore", "path", "/p"], ["restore", "system", "--backup-root", "/m"]):
+            self.assertTrue(any(cli.build_parser().parse_args(argv).profile is p for p in profiles), argv)
+
+    def test_verbose_and_dry_run_after_a_group(self):
+        args = cli.build_parser().parse_args(["disk", "-v", "list", "--dry-run"])
+        self.assertTrue(args.verbose and args.dry_run)
+
+
+class LockTests(unittest.TestCase):
+    def test_a_second_changing_command_is_refused_and_names_the_first(self):
+        with _LockFile() as path:
+            with lock.exclusive(path, "exclude add"):
+                code, _, err = run_main(["install"], preflight=ok, lock_path=path)
+        self.assertEqual(code, 3)
+        self.assertIn("another smartsnap command is running", err)
+        self.assertIn("exclude add", err)
+
+    def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
+        with _LockFile() as path:
+            with lock.exclusive(path, "send"):
+                for argv in (["disk", "list"], ["--dry-run", "install"]):
+                    code, _, err = run_main(argv, preflight=ok, lock_path=path)
+                    self.assertIn("not implemented", err, argv)
+
+    def test_released_after_the_command(self):
+        with _LockFile() as path:
+            run_main(["install"], preflight=ok, lock_path=path)
+            with lock.exclusive(path, "next"):
+                pass
+
+    def test_the_handler_runs_while_the_lock_is_held(self):
+        held = []
+
+        def handler(ctx, args):
+            with self.assertRaises(errors.PreconditionError):
+                with lock.exclusive(lock.LOCK_PATH, "other"):
+                    pass
+            held.append(True)
+            return 0
+
+        with mock.patch.object(cli, "cmd_capture", handler):
+            code, _, _ = run_main(["capture"], preflight=ok)
+        self.assertEqual((code, held), (0, [True]))
+
+
+class ErrorBoundaryTests(unittest.TestCase):
+    def test_an_unexpected_os_error_is_a_message_and_exit_1(self):
+        def handler(ctx, args):
+            raise PermissionError(13, "Permission denied", "/etc/x")
+        with mock.patch.object(cli, "cmd_capture", handler):
+            code, _, err = run_main(["capture"], preflight=ok)
+        self.assertEqual(code, 1)
+        self.assertIn("Permission denied: '/etc/x'", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_an_invalid_config_is_exit_1_before_anything_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "c.toml")
+            with open(p, "w") as fh:
+                fh.write("pool = 5\n")
+            code, _, err = run_main(["--config", p, "install"], preflight=ok)
+        self.assertEqual(code, 1)
+        self.assertIn("pool must be str", err)
+
+
+class UsageTests(unittest.TestCase):
     def test_usage_errors_exit_2(self):
         for argv in ([], ["bogus"], ["restore"], ["restore", "system"], ["disk"], ["exclude", "add"]):
             code, _, _ = run_main(argv, preflight=ok)

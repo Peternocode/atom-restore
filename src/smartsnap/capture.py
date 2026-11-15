@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from . import __version__
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
+from .files import fsync_dir
 from .parsers import (PasswdEntry, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
                       parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .runner import tail
@@ -245,6 +246,8 @@ def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> b
     if os.path.isdir(bundle_dir):
         os.rename(bundle_dir, old)
     os.rename(new, bundle_dir)
+    fsync_dir(bundle_dir)
+    fsync_dir(parent)  # the renames themselves
     shutil.rmtree(old, ignore_errors=True)
     return True
 

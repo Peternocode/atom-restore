@@ -1,4 +1,5 @@
-"""Command line (spec section 8, E.4): the parser, the context, and the boundary that turns errors into exit codes."""
+"""Command line (spec section 8, E.4, E.10): the parser, the command table, and `main`, the one place
+where errors become exit codes."""
 from __future__ import annotations
 
 import argparse
@@ -7,9 +8,10 @@ import logging
 import os
 import socket
 import sys
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Dict, Optional, Sequence
 
 from . import __version__
+from . import lock as lockmod
 from .capture import DEFAULT_BUNDLE_DIR, cmd_capture
 from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
@@ -17,6 +19,17 @@ from .errors import EXIT_FAILED, EXIT_PRECONDITION, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .preflight import require_preflight
 from .runner import Runner
+
+log = logging.getLogger("smartsnap")
+
+# What `main` does before a command runs. Every command takes one of these profiles; a command that
+# needs a different combination later gets its own dict, not a new mechanism.
+#   preflight: the checks of spec 2.3 (Bazzite layout, root, btrbk)
+#   config:    load and validate config.toml; without it ctx.cfg is None
+#   lock:      hold the smartsnap lock (lock.py), skipped in --dry-run
+READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
+CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the system or its backups
+PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
 
 
 def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
@@ -26,7 +39,6 @@ def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
     return handler
 
 
-# (command name, handler, milestone, needs preflight)
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="smartsnap", description="Snapshots and restore for Bazzite, on top of btrbk.")
     p.add_argument("--version", action="version", version="smartsnap " + __version__)
@@ -38,66 +50,63 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     common.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
+    def group(subparsers: Any, name: str, dest: str, metavar: str, help: str) -> Any:
+        """A command that only holds subcommands (`disk`, `exclude`, `restore`)."""
+        g = subparsers.add_parser(name, help=help, parents=[common])
+        gsub = g.add_subparsers(dest=dest, metavar=metavar)
+        gsub.required = True
+        return gsub
+
+    def command(subparsers: Any, name: str, handler: Callable, profile: Dict[str, bool], help: str,
+                full_name: Optional[str] = None) -> argparse.ArgumentParser:
+        c = subparsers.add_parser(name, help=help, parents=[common])
+        c.set_defaults(handler=handler, profile=profile, command_name=full_name or name)
+        return c
+
     sub = p.add_subparsers(dest="command", metavar="COMMAND")
     sub.required = True
 
-    def add(name: str, handler: Callable, milestone: str, preflight: bool = True, **kw: Any) -> argparse.ArgumentParser:
-        sp = sub.add_parser(name, parents=[common], **kw)
-        sp.set_defaults(handler=handler, milestone=milestone, preflight=preflight, command_name=name)
-        return sp
+    command(sub, "install", _stub("M2"), CHANGES, "install tools, configs and units")
 
-    add("install", _stub("M2"), "M2", help="install tools, configs and units")
-
-    disk = add("disk", _stub("M2"), "M2", help="manage backup disks")
-    dsub = disk.add_subparsers(dest="disk_command", metavar="ACTION")
-    dsub.required = True
+    disk = group(sub, "disk", "disk_command", "ACTION", "manage backup disks")
     for act in ("enroll", "adopt"):
-        d = dsub.add_parser(act, help="%s a backup disk" % act, parents=[common])
-        d.add_argument("device")
-        d.set_defaults(handler=_stub("M2"), milestone="M2", preflight=True, command_name="disk " + act)
-    d = dsub.add_parser("list", help="list enrolled disks", parents=[common])
-    d.set_defaults(handler=_stub("M2"), milestone="M2", preflight=True, command_name="disk list")
+        command(disk, act, _stub("M2"), CHANGES, "%s a backup disk" % act, "disk " + act).add_argument("device")
+    command(disk, "list", _stub("M2"), READS, "list enrolled disks", "disk list")
 
-    excl = add("exclude", _stub("M2"), "M2", help="exclude directories via nested subvolumes")
-    esub = excl.add_subparsers(dest="exclude_command", metavar="ACTION")
-    esub.required = True
-    e = esub.add_parser("add", help="turn a directory into an excluded nested subvolume", parents=[common])
+    excl = group(sub, "exclude", "exclude_command", "ACTION", "exclude directories via nested subvolumes")
+    e = command(excl, "add", cmd_exclude_add, CHANGES, "turn a directory into an excluded nested subvolume",
+                "exclude add")
     e.add_argument("path")
     e.add_argument("--nocow", action="store_true", help="files created later in it are not copy-on-write (VM disks)")
     e.add_argument("--keep-old", action="store_true",
                    help="keep the old directory (renamed) instead of removing it after verification")
     e.add_argument("--yes", action="store_true", help="answer the Steam safeguard question with yes")
-    e.set_defaults(handler=cmd_exclude_add, milestone="M2", preflight=True, command_name="exclude add")
-    e = esub.add_parser("list", help="list exclusions", parents=[common])
-    e.set_defaults(handler=cmd_exclude_list, milestone="M2", preflight=True, command_name="exclude list")
+    command(excl, "list", cmd_exclude_list, READS, "list exclusions", "exclude list")
 
-    cap = add("capture", cmd_capture, "M1", help="write the capture bundle")
+    cap = command(sub, "capture", cmd_capture, CHANGES, "write the capture bundle")
     cap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
-    add("snapshot", _stub("M2"), "M2", help="capture, then take local snapshots")
-    add("send", _stub("M2"), "M2", help="send snapshots to the enrolled backup disk")
-    add("check", _stub("M2"), "M2", help="warn about stale backups and low space")
-    st = add("status", _stub("M3"), "M3", help="show last results")
-    st.add_argument("--json", action="store_true")
-    add("space", _stub("M3"), "M3", help="show space held by snapshots")
+    command(sub, "snapshot", _stub("M2"), CHANGES, "capture, then take local snapshots")
+    command(sub, "send", _stub("M2"), CHANGES, "send snapshots to the enrolled backup disk")
+    command(sub, "check", _stub("M2"), READS, "warn about stale backups and low space")
+    command(sub, "status", _stub("M3"), READS, "show last results").add_argument("--json", action="store_true")
+    command(sub, "space", _stub("M3"), READS, "show space held by snapshots")
 
-    ls = add("list", _stub("M3"), "M3", preflight=False, help="list snapshots")
+    ls = command(sub, "list", _stub("M3"), PORTABLE, "list snapshots")
     ls.add_argument("--backup-root", metavar="DIR")
     ls.add_argument("--json", action="store_true")
 
-    restore = add("restore", _stub("M3"), "M3", preflight=False, help="restore a path or a whole system")
-    rsub = restore.add_subparsers(dest="restore_command", metavar="WHAT")
-    rsub.required = True
-    rp = rsub.add_parser("path", help="restore a file or directory from a snapshot", parents=[common])
+    restore = group(sub, "restore", "restore_command", "WHAT", "restore a path or a whole system")
+    rp = command(restore, "path", _stub("M3"), PORTABLE, "restore a file or directory from a snapshot", "restore path")
     rp.add_argument("path")
     rp.add_argument("--date")
     rp.add_argument("--from", dest="source", choices=("local", "target"))
     rp.add_argument("--to", metavar="DIR")
     rp.add_argument("--backup-root", metavar="DIR")
-    rp.set_defaults(handler=_stub("M3"), milestone="M3", preflight=False, command_name="restore path")
-    rs = rsub.add_parser("system", help="restore a full state onto a fresh installation", parents=[common])
+    rs = command(restore, "system", _stub("M5"), CHANGES, "restore a full state onto a fresh installation",
+                 "restore system")
     rs.add_argument("--backup-root", metavar="DIR", required=True)
     rs.add_argument("--date")
-    rs.set_defaults(handler=_stub("M5"), milestone="M5", preflight=True, command_name="restore system")
     return p
 
 
@@ -105,7 +114,7 @@ def make_context(args: argparse.Namespace) -> Context:
     return Context(
         runner=Runner(dry_run=args.dry_run),
         host=Host("/"),
-        cfg=load_config(args.config),
+        cfg=load_config(args.config) if args.profile["config"] else None,
         euid=os.geteuid(),
         environ=dict(os.environ),
         now=lambda: datetime.datetime.now(datetime.timezone.utc),
@@ -114,19 +123,31 @@ def make_context(args: argparse.Namespace) -> Context:
     )
 
 
+def run_command(args: argparse.Namespace) -> int:
+    ctx = make_context(args)
+    if args.profile["preflight"]:
+        require_preflight(ctx)
+    if args.profile["lock"] and not args.dry_run:
+        with lockmod.exclusive(lockmod.LOCK_PATH, args.command_name):
+            return args.handler(ctx, args)
+    return args.handler(ctx, args)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)  # usage errors exit with 2
     logging.basicConfig(format="smartsnap: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
     try:
-        ctx = make_context(args)
-        if args.preflight:
-            require_preflight(ctx)
-        return args.handler(ctx, args)
+        return run_command(args)
     except SmartsnapError as exc:
         print("smartsnap: error: %s" % exc, file=sys.stderr)
         return exc.exit_code
+    except OSError as exc:
+        # A file operation that no command anticipated. Commands that leave the system between two
+        # states catch errors at those points themselves and say what state it is in (spec E.10).
+        log.debug("unexpected error", exc_info=True)
+        print("smartsnap: error: %s" % exc, file=sys.stderr)
+        return EXIT_FAILED
     except KeyboardInterrupt:
         print("smartsnap: interrupted", file=sys.stderr)
         return EXIT_FAILED
-

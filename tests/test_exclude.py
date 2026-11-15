@@ -200,11 +200,20 @@ class PlanTests(Base):
         with self.assertRaises(errors.Failure):
             self.plan(runner=Failing(self.mount))
 
-    def test_leftover_of_an_earlier_run(self):
+    def test_leftover_copy_of_an_earlier_run(self):
+        os.mkdir(self.target + exclude.NEW_SUFFIX)
+        self.runner.subvols.add(self.target + exclude.NEW_SUFFIX)
+        with self.assertRaises(errors.Failure) as cm:
+            self.plan()
+        self.assertIn("unfinished copy", str(cm.exception))
+        self.assertIn("btrfs subvolume delete", str(cm.exception))
+
+    def test_a_foreign_directory_in_the_way_is_not_called_a_copy(self):
         os.mkdir(self.target + exclude.NEW_SUFFIX)
         with self.assertRaises(errors.Failure) as cm:
             self.plan()
-        self.assertIn("btrfs subvolume delete", str(cm.exception))
+        self.assertIn("not a copy made by smartsnap", str(cm.exception))
+        self.assertNotIn("subvolume delete", str(cm.exception))
 
     def test_busy_directory(self):
         pid = os.path.join(self.proc, "4242")
@@ -546,6 +555,35 @@ class ExecuteTests(Base):
         self.run_add()
         self.assertIsNone(self.plan())  # now it is a subvolume: cmd_exclude_add reports "nothing to do"
 
+    def test_a_config_that_cannot_be_written_after_the_exchange_says_where_the_data_is(self):
+        os.makedirs(os.path.dirname(self.config))
+        with open(self.config, "w") as fh:
+            fh.write("pool = = broken\n")
+        with self.assertRaises(errors.Failure) as cm:
+            self.run_add()
+        msg = str(cm.exception)
+        self.assertIn("is now an excluded subvolume", msg)
+        self.assertIn("old directory, with the original data, is at %s" % (self.target + exclude.NEW_SUFFIX), msg)
+        self.assertIn(self.target, self.runner.subvols)
+        self.assertEqual(exclude.compare_trees(self.ref, self.target + exclude.NEW_SUFFIX), [])  # nothing removed
+        self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
+
+    def test_a_tree_that_changes_during_the_comparison_is_a_verification_error(self):
+        def vanish(dst):
+            orig = exclude._describe
+
+            def describe(path, rel):
+                if rel == "a.txt":
+                    raise FileNotFoundError(2, "No such file or directory", path)
+                return orig(path, rel)
+            exclude._describe = describe
+            self.addCleanup(setattr, exclude, "_describe", orig)
+        self.runner.after_copy = vanish
+        with self.assertRaises(errors.VerificationError) as cm:
+            self.run_add()
+        self.assertIn("could not be compared", str(cm.exception))
+        self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("mv", "rm")])
+
 
 class CommandTests(Base):
     def args(self, *extra):
@@ -572,12 +610,36 @@ class CommandTests(Base):
         self.assertFalse(os.path.exists(self.config))
         self.assertFalse([c for c in runner.calls if c[1] and False])  # nothing executed (all mutating calls skipped)
 
-    def test_already_excluded(self):
+    def test_an_unrecorded_subvolume_is_recorded(self):
         self.runner.subvols.add(self.target)
         code, out = self.run_cmd(["exclude", "add", self.target])
         self.assertEqual(code, 0)
-        self.assertIn("already a subvolume", out)
+        self.assertIn("already a subvolume; recorded it", out)
         self.assertFalse(self.runner.mutating_calls())
+        self.assertEqual([e.path for e in config.load_config(self.config).excludes], [self.target])
+
+    def test_a_recorded_subvolume_is_nothing_to_do(self):
+        self.runner.subvols.add(self.target)
+        ctx = self.ctx(cfg=config.Config(excludes=[config.Exclude(self.target)]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(exclude.cmd_exclude_add(ctx, self.args()), 0)
+        self.assertIn("nothing to do", out.getvalue())
+        self.assertFalse(os.path.exists(self.config))
+
+    def test_dry_run_does_not_record(self):
+        dry = ExcludeRunner(self.mount, dry_run=True)
+        dry.subvols.add(self.target)
+        code, out = self.run_cmd(["--dry-run", "exclude", "add", self.target], dry)
+        self.assertIn("would be recorded", out)
+        self.assertFalse(os.path.exists(self.config))
+
+    def test_the_old_directory_left_after_an_exchange_is_pointed_out(self):
+        self.runner.subvols.add(self.target)
+        os.mkdir(self.target + exclude.NEW_SUFFIX)
+        _, out = self.run_cmd(["exclude", "add", self.target])
+        self.assertIn("probably the old directory", out)
+        self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))  # never removed by smartsnap here
 
     def test_real_run_prints_the_ballast_warning(self):
         make_tree(self.target)
@@ -746,6 +808,29 @@ class ConfigAppendTests(unittest.TestCase):
         config.append_exclude_to_config(self.path, "/h/B", True)
         c = config.load_config(self.path)
         self.assertEqual([(e.path, e.nocow) for e in c.excludes], [(odd, False), ("/h/B", True)])
+
+    def test_replaced_atomically_keeping_the_mode(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as fh:
+            fh.write('# mine\nuser = "pedro"\n')
+        os.chmod(self.path, 0o600)
+        inode = os.stat(self.path).st_ino
+        config.append_exclude_to_config(self.path, "/h/A", False)
+        st = os.stat(self.path)
+        self.assertNotEqual(st.st_ino, inode)  # a new file took the name: no reader sees half an append
+        self.assertEqual(st.st_mode & 0o777, 0o600)
+        self.assertTrue(self.read().startswith('# mine\nuser = "pedro"\n'))
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.toml"])
+
+    def test_an_edit_that_would_make_the_file_invalid_is_not_written(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as fh:
+            fh.write("[retention]\n")  # an open table: appended keys would land in it
+        before = self.read()
+        with self.assertRaises(errors.Failure):
+            config.edit_config(self.path, 'local = "1d"\nbogus = 1\n')
+        self.assertEqual(self.read(), before)
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.toml"])
 
 
 class SteamGuardTests(unittest.TestCase):

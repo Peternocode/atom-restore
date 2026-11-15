@@ -55,7 +55,7 @@ class Host:
 class Context:
     runner: Runner
     host: Host
-    cfg: Config
+    cfg: Optional[Config]  # None for the portable commands (spec D8), which must not depend on config.toml
     euid: int
     environ: Dict[str, str]
     now: Callable[[], datetime.datetime]

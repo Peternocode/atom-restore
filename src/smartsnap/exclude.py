@@ -12,7 +12,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from .config import append_exclude_to_config
 from .context import Context
-from .errors import EXIT_OK, Declined, Failure, VerificationError
+from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
 from .runner import tail
@@ -185,8 +185,11 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
             real, "\n  ".join("%d %s: %s" % b for b in busy[:5])))
     new_path = real + NEW_SUFFIX
     if os.path.lexists(new_path):
-        raise Failure("%s exists, probably left by an interrupted run; inspect it, and if it is the unfinished "
-                      "copy, remove it with: btrfs subvolume delete %s" % (new_path, new_path))
+        if not os.path.islink(new_path) and is_subvolume(ctx.runner, new_path):
+            raise Failure("%s exists and is a subvolume: the unfinished copy of an interrupted run. The original "
+                          "is untouched; remove the copy with: btrfs subvolume delete %s" % (new_path, new_path))
+        raise Failure("%s exists and is not a subvolume, so it is not a copy made by smartsnap; rename or remove "
+                      "it, then run again. Nothing was changed." % new_path)
     copy_bytes = 0
     if nocow:
         # A no-CoW directory cannot share extents with CoW files (cloning into it fails with EINVAL,
@@ -285,7 +288,12 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool) -> None:
         r.run(steps[name], mutating=True)
         if name == "nocow" and not parse_lsattr_nocow(r.run(["lsattr", "-d", plan.new_path]).stdout):
             raise VerificationError("the no-CoW flag was not set on %s; nothing was copied" % plan.new_path)
-    diffs = compare_trees(plan.path, plan.new_path)
+    try:
+        diffs = compare_trees(plan.path, plan.new_path)
+    except OSError as exc:  # a file vanished or became unreadable during the walk
+        raise VerificationError("the copy could not be compared with the original (%s); nothing was exchanged or "
+                                "removed. The copy is the new subvolume %s; remove it with: btrfs subvolume delete %s"
+                                % (exc, plan.new_path, plan.new_path))
     if plan.nocow and not diffs:
         lacking = files_without_nocow(r, plan.new_path)
         if lacking:
@@ -302,10 +310,19 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool) -> None:
     if plan.nocow and not parse_lsattr_nocow(r.run(["lsattr", "-d", plan.path]).stdout):
         raise VerificationError("after the exchange %s has lost the no-CoW flag; the old directory is at %s"
                                 % (plan.path, plan.new_path))
-    r.run(steps["sync"], mutating=True)
-    if append_exclude_to_config(ctx.config_path, plan.path, plan.nocow):
-        log.info("recorded in %s", ctx.config_path)
-    old = plan.new_path  # after the exchange it holds the old directory
+    # From here on the exclusion is in effect and the old directory waits at new_path. A failure must say
+    # so: the next run would otherwise find new_path and take it for an unfinished copy.
+    old = plan.new_path
+    try:
+        r.run(steps["sync"], mutating=True)
+        if append_exclude_to_config(ctx.config_path, plan.path, plan.nocow):
+            log.info("recorded in %s", ctx.config_path)
+    except (SmartsnapError, OSError) as exc:
+        raise Failure("%s\n%s is now an excluded subvolume, but the exclusion is not recorded in %s. "
+                      "The old directory, with the original data, is at %s. Fix the cause, then run "
+                      "`smartsnap exclude add %s` again to record it, and remove the old directory yourself "
+                      "(rm -rf --one-file-system %s) once you are sure the new one is complete."
+                      % (exc, plan.path, ctx.config_path, old, plan.path, old))
     if os.path.islink(old) or not os.path.isdir(old):
         raise VerificationError("%s is not the old directory; not removing anything" % old)
     r.run(steps["finish"], mutating=True)  # remove it, or rename it with --keep-old
@@ -365,11 +382,29 @@ def check_exclusions(ctx: Context) -> List[str]:
     return problems
 
 
+def _already_a_subvolume(ctx: Context, real: str, nocow: bool) -> int:
+    """The directory is a subvolume already: made by hand, or by a run that stopped after the exchange.
+    Record it if it is not recorded, and point at the old directory if one was left behind."""
+    assert ctx.cfg is not None
+    leftover = real + NEW_SUFFIX
+    if os.path.isdir(leftover) and not os.path.islink(leftover) and not is_subvolume(ctx.runner, leftover):
+        print("warning: %s is probably the old directory of an exclusion that stopped after the exchange; it holds "
+              "the original data and is still in the snapshots. Compare it with %s, then remove it yourself "
+              "(rm -rf --one-file-system %s)." % (leftover, real, leftover))
+    if any(e.path == real for e in ctx.cfg.excludes):
+        print("%s is already an excluded subvolume; nothing to do" % real)
+    elif ctx.runner.dry_run:
+        print("%s is already a subvolume; it would be recorded in %s" % (real, ctx.config_path))
+    else:
+        append_exclude_to_config(ctx.config_path, real, nocow)
+        print("%s is already a subvolume; recorded it in %s" % (real, ctx.config_path))
+    return EXIT_OK
+
+
 def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
     plan = plan_exclude(ctx, args.path, args.nocow)
     if plan is None:
-        print("%s is already a subvolume; nothing to do" % os.path.realpath(args.path))
-        return EXIT_OK
+        return _already_a_subvolume(ctx, os.path.realpath(args.path), args.nocow)
     steam = steam_directory_reason(plan.path)
     if steam:
         print("warning: %s; excluding it would take saves and settings out of the backup. "
