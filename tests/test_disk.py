@@ -1,0 +1,518 @@
+import contextlib
+import io
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from helpers import FIXED_NOW, FakeRunner
+from smartsnap import cli, config, context, disk, errors, parsers, render
+
+GIB = 1 << 30
+DEVICE = "/dev/sdb2"
+LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
+BTRFS = "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101"
+PASSPHRASE = "correct horse battery staple"
+PHRASE = "931.5 GiB WDC WD10EZEX-00"
+
+
+def node(path, type_="part", size=1000 * GIB, model=None, fstype=None, label=None, uuid=None, mounts=(), children=()):
+    n = {"name": path.rsplit("/", 1)[-1], "path": path, "size": size, "model": model, "fstype": fstype, "label": label,
+         "uuid": uuid, "mountpoints": list(mounts) or [None], "type": type_, "tran": "usb"}
+    if children:
+        n["children"] = list(children)
+    return n
+
+
+def lsblk_out(*nodes):
+    return json.dumps({"blockdevices": list(nodes)})
+
+
+GOOD_TREE = lsblk_out(node(DEVICE, size=int(931.5 * GIB), fstype="ntfs", label="Old", uuid="AB12CD34"))
+INVERSE = lsblk_out(node(DEVICE, size=int(931.5 * GIB), children=[
+    node("/dev/sdb", "disk", int(931.5 * GIB), model="WDC WD10EZEX-00")]))
+SYSTEM_SOURCE = lsblk_out(node("/dev/mapper/luks-sys", "crypt", children=[node("/dev/nvme0n1p6", "part")]))
+
+
+def rules(**over):
+    r = {
+        "tree": (0, GOOD_TREE, ""),
+        "inverse": (0, INVERSE, ""),
+        "sys": (0, SYSTEM_SOURCE, ""),
+        "source": (0, "/dev/mapper/luks-sys[/root]\n", ""),
+        "luksformat": (0, "", ""),
+        "uuid": (0, LUKS + "\n", ""),
+        "addkey": (0, "", ""),
+        "open": (0, "", ""),
+        "mkfs": (0, "", ""),
+        "mount": (0, "", ""),
+        "btrfsuuid": (0, BTRFS + "\n", ""),
+    }
+    r.update(over)
+    return [
+        (["findmnt", "-n", "-o", "SOURCE", "-M"], *r["source"]),
+        (["findmnt", "-n", "-o", "UUID", "-M"], *r["btrfsuuid"]),
+        (["lsblk", "-J", "-b", "-o", disk.LSBLK_COLUMNS, "-s", "--", "/dev/mapper/luks-sys"], *r["sys"]),
+        (["lsblk", "-J", "-b", "-o", disk.LSBLK_COLUMNS, "-s", "--", DEVICE], *r["inverse"]),
+        (["lsblk", "-J", "-b", "-o", disk.LSBLK_COLUMNS, "--", DEVICE], *r["tree"]),
+        (["cryptsetup", "luksFormat"], *r["luksformat"]),
+        (["cryptsetup", "luksUUID"], *r["uuid"]),
+        (["cryptsetup", "luksAddKey"], *r["addkey"]),
+        (["cryptsetup", "open"], *r["open"]),
+        (["cryptsetup", "close"], 0, "", ""),
+        (["mkfs.btrfs"], *r["mkfs"]),
+        (["mount"], *r["mount"]),
+        (["umount"], 0, "", ""),
+        (["udevadm", "control", "--reload"], 0, "", ""),
+    ]
+
+
+class FakeStdin:
+    def __init__(self, tty=True, text=""):
+        self.tty, self.lines = tty, text.splitlines(True)
+
+    def isatty(self):
+        return self.tty
+
+    def readline(self):
+        return self.lines.pop(0) if self.lines else ""
+
+
+class World(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self._tmp.name)
+        self.config_path = os.path.join(self.root, "etc", "smartsnap", "config.toml")
+        os.makedirs(os.path.dirname(self.config_path))
+        with open(self.config_path, "w") as fh:
+            fh.write('user = "pedro"\n')
+        self.runner = FakeRunner(rules())
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def ctx(self, cfg=None, runner=None):
+        return context.Context(runner or self.runner, context.Host(self.root), cfg or config.Config(user="pedro"), 0, {},
+                               lambda: FIXED_NOW, "bazzite", config_path=self.config_path)
+
+    def path(self, p):
+        return os.path.join(self.root, p.lstrip("/"))
+
+    def args(self, *extra):
+        return cli.build_parser().parse_args(["disk", "enroll", DEVICE] + list(extra))
+
+    def passphrase_file(self, text=PASSPHRASE, mode=0o600):
+        p = os.path.join(self.root, "pass")
+        with open(p, "w") as fh:
+            fh.write(text)
+        os.chmod(p, mode)
+        return p
+
+    def enroll(self, *extra, stdin_text=PHRASE + "\n", runner=None, passphrase=True):
+        extra = list(extra) + (["--passphrase-file", self.passphrase_file()] if passphrase else [])
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", FakeStdin(False, stdin_text)), contextlib.redirect_stdout(out):
+            try:
+                code = disk.cmd_disk_enroll(self.ctx(runner=runner), self.args(*extra))
+            except errors.SmartsnapError as exc:
+                return exc, out.getvalue()
+        return code, out.getvalue()
+
+    def mutating(self, runner=None):
+        return [c for c, m in (runner or self.runner).calls if m]
+
+
+class PlanTests(World):
+    def plan(self, **kw):
+        return disk.plan_enroll(self.ctx(**kw), DEVICE, None)
+
+    def test_the_phrase_is_the_size_and_the_model_of_the_disk(self):
+        p = self.plan()
+        self.assertEqual((p.size_text, p.model, p.phrase), ("931.5 GiB", "WDC WD10EZEX-00", PHRASE))
+
+    def test_a_disk_without_a_model_needs_only_the_size(self):
+        small = lsblk_out(node(DEVICE, size=2 * GIB))
+        self.runner = FakeRunner(rules(tree=(0, small, ""), inverse=(0, small, "")))
+        self.assertEqual(self.plan().phrase, "2.0 GiB")
+
+    def test_terabytes(self):
+        self.assertEqual(disk.human_size(2000 * GIB), "2.0 TiB")
+        self.assertEqual(disk.human_size(512 * 1024 * 1024), "0.5 GiB")
+
+    def test_planning_touches_nothing(self):
+        self.plan()
+        self.assertFalse(self.mutating())
+
+    def test_not_a_block_device(self):
+        self.runner = FakeRunner(rules(tree=(32, "", "lsblk: /dev/sdb2: not a block device")))
+        with self.assertRaises(errors.Failure) as cm:
+            self.plan()
+        self.assertIn("not a block device", str(cm.exception))
+
+    def test_a_mounted_partition_is_refused(self):
+        tree = lsblk_out(node(DEVICE, fstype="ntfs", mounts=["/run/media/pedro/Old"]))
+        self.runner = FakeRunner(rules(tree=(0, tree, "")))
+        with self.assertRaises(errors.PreconditionError) as cm:
+            self.plan()
+        self.assertIn("mounted", str(cm.exception))
+        self.assertIn("/run/media/pedro/Old", str(cm.exception))
+
+    def test_a_mounted_child_of_a_disk_is_refused(self):
+        tree = lsblk_out(node("/dev/sdb", "disk", children=[node("/dev/sdb1", mounts=["/mnt/x"]), node("/dev/sdb2")]))
+        self.runner = FakeRunner(rules(tree=(0, tree, "")))
+        with self.assertRaises(errors.PreconditionError):
+            disk.plan_enroll(self.ctx(), DEVICE, None)
+
+    def test_an_open_encrypted_device_is_refused(self):
+        tree = lsblk_out(node(DEVICE, fstype="crypto_LUKS", children=[node("/dev/mapper/old", "crypt")]))
+        self.runner = FakeRunner(rules(tree=(0, tree, "")))
+        with self.assertRaises(errors.PreconditionError) as cm:
+            self.plan()
+        self.assertIn("close it first", str(cm.exception))
+
+    def test_the_system_disk_is_refused(self):
+        sys_tree = lsblk_out(node("/dev/mapper/luks-sys", "crypt", children=[node(DEVICE, "part")]))
+        self.runner = FakeRunner(rules(sys=(0, sys_tree, "")))
+        with self.assertRaises(errors.PreconditionError) as cm:
+            self.plan()
+        self.assertIn("running system stands on", str(cm.exception))
+
+    def test_an_already_enrolled_disk_is_refused(self):
+        tree = lsblk_out(node(DEVICE, fstype="crypto_LUKS", uuid=LUKS.upper()))
+        self.runner = FakeRunner(rules(tree=(0, tree, "")))
+        cfg = config.Config(targets=[config.Target(LUKS, BTRFS, "disk-a")])
+        with self.assertRaises(errors.PreconditionError) as cm:
+            self.plan(cfg=cfg)
+        self.assertIn("already an enrolled backup disk", str(cm.exception))
+
+    def test_a_name_in_use_is_refused_before_anything_happens(self):
+        cfg = config.Config(targets=[config.Target("11111111-2222-3333-4444-555555555555", BTRFS, "mine")])
+        with self.assertRaises(errors.PreconditionError):
+            disk.plan_enroll(self.ctx(cfg=cfg), DEVICE, "mine")
+
+    def test_every_reason_is_listed(self):
+        tree = lsblk_out(node(DEVICE, mounts=["/mnt/x"], children=[node("/dev/mapper/o", "crypt")]))
+        sys_tree = lsblk_out(node("/dev/mapper/luks-sys", "crypt", children=[node(DEVICE)]))
+        self.runner = FakeRunner(rules(tree=(0, tree, ""), sys=(0, sys_tree, "")))
+        with self.assertRaises(errors.PreconditionError) as cm:
+            self.plan()
+        self.assertEqual(str(cm.exception).count("\n  "), 3)
+
+    def test_a_symlink_to_the_device_is_resolved(self):
+        link = os.path.join(self.root, "disk-link")
+        os.symlink(DEVICE, link)
+        self.assertEqual(disk.plan_enroll(self.ctx(), link, None).device, os.path.realpath(link))
+
+
+class DryRunTests(World):
+    def test_prints_what_is_there_and_what_would_run_and_asks_nothing(self):
+        runner = FakeRunner(rules(), dry_run=True)
+        code, out = self.enroll(runner=runner, stdin_text="", passphrase=False)
+        self.assertEqual(code, 0)
+        self.assertIn("931.5 GiB WDC WD10EZEX-00", out)
+        self.assertIn("all of it will be destroyed", out)
+        self.assertIn("ntfs", out)
+        self.assertIn("cryptsetup luksFormat --type luks2", out)
+        self.assertIn("dry run: nothing was changed", out)
+        self.assertNotIn("type exactly", out)
+
+    def test_nothing_is_written_or_run(self):
+        runner = FakeRunner(rules(), dry_run=True)
+        self.enroll(runner=runner, passphrase=False)
+        self.assertFalse(self.mutating(runner))
+        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
+        self.assertFalse(os.path.exists(self.path(render.UDEV_RULE_PATH)))
+
+
+class ConfirmationTests(World):
+    def test_a_wrong_answer_changes_nothing(self):
+        for typed in ("", "yes\n", "931.5 GiB\n", PHRASE.lower() + "\n", PHRASE + " \nx\n"[:0] + "x\n"):
+            self.runner = FakeRunner(rules())
+            exc, out = self.enroll(stdin_text=typed)
+            self.assertIsInstance(exc, errors.Declined, repr(typed))
+            self.assertEqual(exc.exit_code, 4)
+            self.assertFalse(self.mutating(), repr(typed))
+
+    def test_the_prompt_names_the_phrase(self):
+        _, out = self.enroll(stdin_text="no\n")
+        self.assertIn("type exactly: " + PHRASE, out)
+
+    def test_there_is_no_flag_that_answers_for_the_person(self):
+        with self.assertRaises(SystemExit):
+            with contextlib.redirect_stderr(io.StringIO()):
+                cli.build_parser().parse_args(["disk", "enroll", DEVICE, "--yes"])
+
+    def test_no_input_at_all_is_a_refusal(self):
+        exc, _ = self.enroll(stdin_text="")
+        self.assertIsInstance(exc, errors.Declined)
+
+
+class PassphraseTests(World):
+    def read(self, *extra, tty=False, typed=()):
+        args = self.args(*extra)
+        with mock.patch.object(sys, "stdin", FakeStdin(tty)), mock.patch.object(disk.getpass, "getpass", side_effect=list(typed)):
+            return disk.read_passphrase(args)
+
+    def test_from_a_private_file_without_the_final_newline(self):
+        self.assertEqual(self.read("--passphrase-file", self.passphrase_file(PASSPHRASE + "\n")), PASSPHRASE)
+
+    def test_a_file_others_can_read_is_refused(self):
+        for mode in (0o644, 0o640, 0o604):
+            with self.assertRaises(errors.Failure, msg=oct(mode)):
+                self.read("--passphrase-file", self.passphrase_file(mode=mode))
+
+    def test_too_short(self):
+        with self.assertRaises(errors.Failure) as cm:
+            self.read("--passphrase-file", self.passphrase_file("short"))
+        self.assertIn("at least 8", str(cm.exception))
+
+    def test_typed_twice_on_a_terminal(self):
+        self.assertEqual(self.read(tty=True, typed=[PASSPHRASE, PASSPHRASE]), PASSPHRASE)
+
+    def test_two_different_entries(self):
+        with self.assertRaises(errors.Failure) as cm:
+            self.read(tty=True, typed=[PASSPHRASE, PASSPHRASE + "x"])
+        self.assertIn("differ", str(cm.exception))
+
+    def test_no_terminal_and_no_file(self):
+        with self.assertRaises(errors.PreconditionError):
+            self.read(tty=False)
+
+    def test_missing_file(self):
+        with self.assertRaises(errors.Failure):
+            self.read("--passphrase-file", os.path.join(self.root, "nope"))
+
+
+class ExecutionTests(World):
+    def run_ok(self):
+        code, out = self.enroll()
+        self.assertEqual(code, 0, out)
+        return out
+
+    def commands(self):
+        return [c for c in self.mutating()]
+
+    def test_the_commands_in_order(self):
+        self.run_ok()
+        names = [(c[0], c[1]) for c in self.commands()]
+        self.assertEqual(names, [("cryptsetup", "luksFormat"), ("cryptsetup", "luksAddKey"), ("cryptsetup", "open"),
+                                 ("mkfs.btrfs", "-q"), ("mount", "-o"), ("udevadm", "control"),
+                                 ("umount", disk.ENROLL_MOUNT), ("cryptsetup", "close")])
+
+    def test_the_passphrase_goes_through_stdin_and_never_into_a_command_line(self):
+        self.run_ok()
+        for argv, given in zip((c for c, _ in self.runner.calls), self.runner.inputs):
+            self.assertNotIn(PASSPHRASE, " ".join(argv))
+        given = {tuple(c[:2]): i for (c, _), i in zip(self.runner.calls, self.runner.inputs) if i}
+        self.assertEqual(given, {("cryptsetup", "luksFormat"): PASSPHRASE, ("cryptsetup", "luksAddKey"): PASSPHRASE})
+
+    def test_luks2_with_the_label_and_batch_mode(self):
+        self.run_ok()
+        fmt = self.commands()[0]
+        self.assertEqual(fmt, ["cryptsetup", "luksFormat", "--type", "luks2", "--label", "smartsnap-backup",
+                               "--batch-mode", "--key-file=-", DEVICE])
+
+    def test_the_key_file(self):
+        self.run_ok()
+        key = self.path(os.path.join(disk.KEYS_DIR, LUKS + ".key"))
+        self.assertEqual(stat.S_IMODE(os.stat(key).st_mode), 0o400)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(key)).st_mode), 0o700)
+        with open(key, "rb") as fh:
+            self.assertEqual(len(fh.read()), 64)
+        add = self.commands()[1]
+        self.assertEqual(add, ["cryptsetup", "luksAddKey", "--key-file=-", DEVICE, os.path.join(disk.KEYS_DIR, LUKS + ".key")])
+
+    def test_the_disk_is_opened_with_the_key_file_not_the_passphrase(self):
+        self.run_ok()
+        self.assertEqual(self.commands()[2], ["cryptsetup", "open", "--key-file", os.path.join(disk.KEYS_DIR, LUKS + ".key"),
+                                              DEVICE, disk.ENROLL_MAPPING])
+
+    def test_filesystem_and_mount(self):
+        self.run_ok()
+        self.assertEqual(self.commands()[3], ["mkfs.btrfs", "-q", "-L", "smartsnap-backup", "/dev/mapper/smartsnap-enroll"])
+        self.assertEqual(self.commands()[4], ["mount", "-o", "compress=zstd:3,noatime", "/dev/mapper/smartsnap-enroll",
+                                              disk.ENROLL_MOUNT])
+
+    def test_the_layout_marker_and_readme_on_the_disk(self):
+        self.run_ok()
+        mnt = self.path(disk.ENROLL_MOUNT)
+        self.assertEqual(sorted(os.listdir(mnt)), [".smartsnap-target", "README.txt", "bazzite_home", "bazzite_var", "smartsnap"])
+        with open(os.path.join(mnt, disk.MARKER)) as fh:
+            m = json.load(fh)
+        self.assertEqual((m["target_id"], m["luks_uuid"], m["btrfs_uuid"], m["name"], m["tool"], m["format"]),
+                         (LUKS, LUKS, BTRFS, "disk-" + LUKS.replace("-", "")[:8], "smartsnap", 1))
+        self.assertEqual(m["created"], "2026-11-15T10:00:00Z")
+        with open(os.path.join(mnt, "README.txt")) as fh:
+            text = fh.read()
+        self.assertIn("cryptsetup open", text)
+        self.assertIn("luksHeaderBackup", text)
+
+    def test_the_configuration_and_the_udev_rule(self):
+        self.run_ok()
+        cfg = config.load_config(self.config_path)
+        self.assertEqual([(t.luks_uuid, t.btrfs_uuid, t.name) for t in cfg.targets],
+                         [(LUKS, BTRFS, "disk-" + LUKS.replace("-", "")[:8])])
+        self.assertEqual(cfg.user, "pedro")  # what was there is kept
+        with open(self.path(render.UDEV_RULE_PATH)) as fh:
+            rule = fh.read()
+        self.assertIn('ENV{ID_FS_UUID}=="%s"' % LUKS, rule)
+        self.assertIn(["udevadm", "control", "--reload"], self.commands())
+
+    def test_a_given_name(self):
+        code, _ = self.enroll("--name", "cabinet")
+        self.assertEqual(code, 0)
+        self.assertEqual(config.load_config(self.config_path).targets[0].name, "cabinet")
+
+    def test_unmounted_and_closed_at_the_end_in_that_order(self):
+        self.run_ok()
+        tail = self.commands()[-2:]
+        self.assertEqual(tail, [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
+
+    def test_the_summary_tells_what_to_keep(self):
+        out = self.run_ok()
+        self.assertIn("luksHeaderBackup", out)
+        self.assertIn("passphrase", out)
+        self.assertIn("is lost with it", out)
+
+    def test_the_mapping_name_in_use_stops_before_formatting(self):
+        os.makedirs(self.path("/dev/mapper"))
+        open(self.path("/dev/mapper/" + disk.ENROLL_MAPPING), "w").close()
+        exc, _ = self.enroll()
+        self.assertIsInstance(exc, errors.PreconditionError)
+        self.assertFalse(self.mutating())
+
+    def test_a_duplicate_name_found_late_stops_before_the_key_file(self):
+        cfg = config.Config(user="pedro", targets=[config.Target("11111111-2222-3333-4444-555555555555", BTRFS,
+                                                                   "disk-" + LUKS.replace("-", "")[:8])])
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", FakeStdin(False, PHRASE + "\n")), contextlib.redirect_stdout(out):
+            with self.assertRaises(errors.Failure):
+                disk.cmd_disk_enroll(self.ctx(cfg=cfg), self.args("--passphrase-file", self.passphrase_file()))
+        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR + "/" + LUKS + ".key")))
+
+
+class FailureTests(World):
+    def fail_at(self, **over):
+        self.runner = FakeRunner(rules(**over))
+        return self.enroll()
+
+    def test_failing_to_format_changes_nothing_and_says_so_plainly(self):
+        exc, _ = self.fail_at(luksformat=(1, "", "cryptsetup: device is busy"))
+        self.assertIsInstance(exc, errors.Failure)
+        self.assertIn("device is busy", str(exc))
+        self.assertNotIn("State:", str(exc))  # nothing happened to the disk
+        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
+        self.assertEqual([c[:2] for c in self.mutating()], [["cryptsetup", "luksFormat"]])
+
+    def test_failing_after_formatting_says_what_state_the_disk_is_in(self):
+        exc, _ = self.fail_at(addkey=(1, "", "cryptsetup: no free key slot"))
+        self.assertIn("no free key slot", str(exc))
+        self.assertIn("State: the disk is a LUKS container (UUID %s)" % LUKS, str(exc))
+        self.assertIn(os.path.join(disk.KEYS_DIR, LUKS + ".key"), str(exc))
+
+    def test_failing_to_make_the_filesystem_closes_the_device(self):
+        exc, _ = self.fail_at(mkfs=(1, "", "mkfs.btrfs: error"))
+        self.assertIsInstance(exc, errors.Failure)
+        self.assertEqual(self.mutating()[-1], ["cryptsetup", "close", disk.ENROLL_MAPPING])
+        self.assertNotIn(["umount", disk.ENROLL_MOUNT], self.mutating())  # it was never mounted
+
+    def test_failing_to_mount_closes_the_device(self):
+        self.fail_at(mount=(32, "", "mount: wrong fs type"))
+        self.assertEqual(self.mutating()[-1], ["cryptsetup", "close", disk.ENROLL_MAPPING])
+        self.assertNotIn(["umount", disk.ENROLL_MOUNT], self.mutating())
+
+    def test_failing_after_the_layout_unmounts_closes_and_gives_the_block_to_add(self):
+        # a config that makes the edit fail: the target name is taken by an entry the file already holds
+        with open(self.config_path, "w") as fh:
+            fh.write('user = "pedro"\n[[target]]\nluks_uuid = "11111111-2222-3333-4444-555555555555"\n'
+                     'btrfs_uuid = "%s"\nname = "disk-%s"\n' % (BTRFS, LUKS.replace("-", "")[:8]))
+        self.runner = FakeRunner(rules())
+        out = io.StringIO()
+        cfg = config.load_config(self.config_path)
+        cfg.targets = []  # the in-memory config does not know the entry; the file does
+        with mock.patch.object(sys, "stdin", FakeStdin(False, PHRASE + "\n")), contextlib.redirect_stdout(out):
+            with self.assertRaises(errors.Failure) as cm:
+                disk.cmd_disk_enroll(self.ctx(cfg=cfg), self.args("--passphrase-file", self.passphrase_file()))
+        self.assertIn("State: the disk is encrypted and formatted", str(cm.exception))
+        self.assertIn("[[target]]\nluks_uuid = \"%s\"" % LUKS, str(cm.exception))
+        self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
+
+    def test_failing_after_the_config_was_written_does_not_claim_it_was_not(self):
+        os.makedirs(self.path("/etc/udev"))
+        open(self.path(render.UDEV_RULE_PATH.rsplit("/", 1)[0]), "w").close()  # a file where the directory should be
+        exc, _ = self.enroll()
+        self.assertIsInstance(exc, errors.Failure)
+        self.assertIn("recorded in %s" % self.config_path, str(exc))
+        self.assertIn("run `smartsnap install`", str(exc))
+        self.assertNotIn("not recorded", str(exc))
+        self.assertEqual(config.load_config(self.config_path).targets[0].luks_uuid, LUKS)  # it really is recorded
+        self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
+
+    def test_a_bad_uuid_from_cryptsetup_is_not_used(self):
+        exc, _ = self.fail_at(uuid=(0, "not-a-uuid\n", ""))
+        self.assertIn("no usable UUID", str(exc))
+        self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
+
+    def test_a_failing_cleanup_does_not_hide_the_real_error(self):
+        class Flaky(FakeRunner):
+            def run(self, argv, **kw):
+                if list(argv)[:2] == ["cryptsetup", "close"]:
+                    raise errors.Failure("close failed")
+                return super().run(argv, **kw)
+        runner = Flaky(rules(mkfs=(1, "", "mkfs.btrfs: the real error")))
+        exc, _ = self.enroll(runner=runner)
+        self.assertIn("the real error", str(exc))
+
+    def test_the_passphrase_is_checked_before_anything_changes(self):
+        exc, _ = self.enroll(passphrase=False)  # no terminal, no file
+        self.assertIsInstance(exc, errors.PreconditionError)
+        self.assertFalse(self.mutating())
+
+
+class ListTests(World):
+    def run_list(self, cfg, lsblk_out_text, state=None):
+        runner = FakeRunner([(["lsblk", "-J", "-o"], 0, lsblk_out_text, "")])
+        if state:
+            path = self.path("/var/lib/smartsnap/state.json")
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as fh:
+                json.dump(state, fh)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            disk.cmd_disk_list(self.ctx(cfg=cfg, runner=runner), None)
+        return out.getvalue()
+
+    def test_nothing_enrolled(self):
+        self.assertIn("no backup disk is enrolled", self.run_list(config.Config(), lsblk_out()))
+
+    def test_connected_and_not_connected(self):
+        other = "99999999-8888-7777-6666-555555555555"
+        cfg = config.Config(targets=[config.Target(LUKS, BTRFS, "disk-a"), config.Target(other, BTRFS, "disk-b")])
+        text = self.run_list(cfg, lsblk_out(node(DEVICE, fstype="crypto_LUKS", uuid=LUKS.upper())))
+        lines = {l.split()[0]: l for l in text.splitlines()}
+        self.assertIn("connected as /dev/sdb2", lines["disk-a"])
+        self.assertIn("not connected", lines["disk-b"])
+        self.assertIn("last backup: never", lines["disk-a"])
+
+    def test_last_backup_and_free_space_from_the_state(self):
+        cfg = config.Config(targets=[config.Target(LUKS, BTRFS, "disk-a")])
+        state = {"version": 1, "local": {}, "targets": {LUKS: {"last_success": "2026-11-14T10:00:00Z", "free_bytes": 500 * GIB}}}
+        text = self.run_list(cfg, lsblk_out(), state)
+        self.assertIn("last backup: 2026-11-14T10:00:00Z, 500.0 GiB free", text)
+
+    def test_profiles(self):
+        self.assertIs(cli.build_parser().parse_args(["disk", "list"]).profile, cli.READS)
+        self.assertIs(cli.build_parser().parse_args(["disk", "enroll", DEVICE]).profile, cli.CHANGES)
+
+
+class ParserTests(unittest.TestCase):
+    def test_lsblk_fields_for_disks(self):
+        entries = parsers.parse_lsblk(GOOD_TREE)
+        self.assertEqual((entries[0]["path"], entries[0]["type"], entries[0]["tran"]), (DEVICE, "part", "usb"))
+
+
+if __name__ == "__main__":
+    unittest.main()

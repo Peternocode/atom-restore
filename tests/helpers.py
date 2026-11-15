@@ -26,11 +26,13 @@ class FakeRunner:
     def __init__(self, rules, dry_run=False):
         self.rules = [(tuple(p), rc, out, err) for p, rc, out, err in rules]
         self.calls = []
+        self.inputs = []  # what was given on stdin, parallel to `calls` (a secret must go here, never into argv)
         self.dry_run = dry_run
 
     def run(self, argv, *, mutating=False, check=True, input=None, text=True, timeout=None):
         argv = list(argv)
         self.calls.append((argv, mutating))
+        self.inputs.append(input)
         for prefix, rc, out, err in self.rules:
             if tuple(argv[:len(prefix)]) == prefix:
                 if text and isinstance(out, bytes):
@@ -39,7 +41,8 @@ class FakeRunner:
                     out = out.encode()
                 res = runner.CommandResult(argv, rc, out, err)
                 if check and rc != 0:
-                    raise errors.Failure("command failed (exit %d): %s" % (rc, " ".join(argv)))
+                    # like Runner.run: the command, then the end of its stderr
+                    raise errors.Failure("command failed (exit %d): %s\n%s" % (rc, " ".join(argv), runner.tail(err)))
                 return res
         raise AssertionError("unexpected command: %r" % argv)
 

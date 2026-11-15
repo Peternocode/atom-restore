@@ -216,7 +216,8 @@ def parse_snapshot_name(name: str) -> Optional[SnapshotName]:
 
 
 def parse_lsblk(text: str) -> List[Dict[str, Any]]:
-    """Flatten `lsblk -J` into dicts with name, uuid, fstype, label, size, model, mountpoints, parent."""
+    """Flatten `lsblk -J` into dicts with name, path, type, tran, uuid, fstype, label, size, model, mountpoints, parent
+    (a field that lsblk was not asked for is None; the parent comes first, then its children)."""
     try:
         data = json.loads(text)
     except ValueError as exc:
@@ -227,6 +228,9 @@ def parse_lsblk(text: str) -> List[Dict[str, Any]]:
         for n in nodes:
             out.append({
                 "name": n.get("name"),
+                "path": n.get("path"),
+                "type": n.get("type"),
+                "tran": n.get("tran"),
                 "uuid": n.get("uuid"),
                 "fstype": n.get("fstype"),
                 "label": n.get("label"),

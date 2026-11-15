@@ -797,7 +797,7 @@ Six checks, all reported on failure (not only the first): ostree system; root; t
 
 ### E.6 Tests and fixtures
 
-- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11), 396 with `notify` and `check` (E.13): parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
+- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11), 396 with `notify` and `check` (E.13), 449 with `disk` (E.14): parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
 - Recorded fixtures (real output, 2026-11-15): `rpm-ostree-status.json`, `rpm-ostree-kargs.txt`, `flatpak-*.txt`, `lsblk.json`, `findmnt-btrfs.json`, `fstab`, the four account files, `bluetoothctl-list.txt`. `btrfs-subvolume-list.txt` and `ostree-config-diff.txt` were recorded on 2026-11-15 as well (in the second, one Wi-Fi profile name is replaced by `HomeWifi`). Synthetic fixtures in the documented format: `lsattr-*.txt`, and `btrfs-subvolume-list-nested.txt` (a layout with nested subvolumes, used by the nested-subvolume tests; stays synthetic because the real layout has none). See `tests/fixtures/README.md`. The recorded fixtures contain real UUIDs and volume serials of the development machine: keep the repository private.
 - Recorded by the user on 2026-11-15 and checked: a real `capture` run (15 files, 0 warnings), `config-diff` and `subvolume list`. A test bundle written under `/tmp` contains `/etc/shadow` and must be removed afterwards.
 
@@ -1021,6 +1021,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `snapshot` | 5.5, E.12 | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
   | `check` | 5.6, E.13 | core, exclude, state |
+  | `disk` | 5.2, E.14 | core, render, state |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`snapshot` runs `capture`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume`, now in `exclude`).
@@ -1086,4 +1087,33 @@ Module `install.py`. Profile `INSTALL` (E.4): preflight without the btrbk check 
 **On the first live run** (development machine, as a normal user, read-only) `check` reported exactly one problem: no backup disk enrolled.
 
 **argparse note.** `add_parser(name, help=argparse.SUPPRESS)` does not hide a subcommand; Python 3.14 lists it as `==SUPPRESS==`. A hidden command is added without any `help` argument (`command(..., help=None)` in `cli.py`); a test checks that `notify` is absent from `--help`. `pool_usage` moved from `snapshot` to `context` (used by `snapshot` and `check`).
+
+### E.14 `disk enroll` and `disk list` (M2, step 6)
+
+Module `disk.py`. `enroll` is the only command that formats anything (D6). Profile "changes". Two halves: a plan made without touching the disk, and, after the confirmation, the execution.
+
+**Plan (`plan_enroll`, read-only; this is all that `--dry-run` runs).** `lsblk -J -b` on the device (a failure there means "not a block device"). Refused, all reasons listed together: anything on it is mounted; it is open as an encrypted device; it is, or is part of, what the running system stands on (the sources of the pool, `/`, `/boot` and `/var`, followed down through `lsblk -s` to their disks); it is already an enrolled disk (by LUKS UUID); the name is already used. The output shows the device, its size and model, what is on it (every partition with type, size, filesystem, label, UUID), the commands that will run, and that all of it will be destroyed. **Deviation from 5.2:** "used space" is not shown; an unmounted filesystem has none to read without mounting it, and the command never mounts what it has not made.
+
+**Confirmation.** The person types the phrase `<size> <model>` (for example `931.5 GiB WDC WD10EZEX-00`; the model is the disk's, taken from the ancestors of a partition; a loop device has none and needs the size only). Any other input, none at all, or end of input is a refusal (exit 4, nothing changed). There is no `--yes` and no option that answers for the person (a test checks that the parser rejects it). Piping the phrase on stdin works: that is typing it.
+
+**Passphrase.** Asked twice on a terminal, or read from `--passphrase-file` (for tests and scripts): the file must not be readable by group or others, a single trailing newline is dropped. At least 8 characters. It is asked **after** the confirmation and before anything is changed. It reaches cryptsetup only through stdin (`--key-file=-`), never in a command line (test: no argv contains it).
+
+**Execution** (`execute_enroll`), each step checked, cleanup in `finally`:
+
+1. `cryptsetup luksFormat --type luks2 --label smartsnap-backup --batch-mode --key-file=- <device>` (passphrase on stdin). Slot 0.
+2. `cryptsetup luksUUID`; the name is `--name` or `disk-` and the first 8 characters of this UUID (known only now).
+3. A key file of 64 random bytes: `/etc/smartsnap/keys/<luks-uuid>.key`, mode 0400 in a 0700 directory, written atomically. `cryptsetup luksAddKey --key-file=- <device> <keyfile>`: slot 1.
+4. `cryptsetup open --key-file <keyfile> <device> smartsnap-enroll`: opened with the key file, so slot 1 is proved to work. A mapping of that name that already exists stops the command before formatting.
+5. `mkfs.btrfs -q -L smartsnap-backup /dev/mapper/smartsnap-enroll`; mounted at `/run/smartsnap/enroll` with `compress=zstd:3,noatime`.
+6. On it: `smartsnap/`, `bazzite_home/`, `bazzite_var/`, the marker `.smartsnap-target` (JSON: `format`, `tool`, `target_id` = `luks_uuid`, `btrfs_uuid`, `name`, `hostname`, `created`) and `README.txt` (how to open and read the disk without the tool).
+7. `[[target]]` appended to `config.toml` through `config.edit_config` (validated, atomic); the udev rule written again from the new configuration; `udevadm control --reload`.
+8. Always: `umount`, then `cryptsetup close`, only what was mounted or opened. A cleanup that fails is logged and never hides the real error.
+
+**What a failure says.** Every failure after the first change adds `State: ...` to the message: after `luksFormat`, that the disk is a LUKS container, not set up (with the key file path once it exists); after the layout, the exact `[[target]]` block to add to `config.toml` by hand; after the configuration was written, that the disk is recorded and `smartsnap install` writes the missing udev rule. A failure before the first change has no `State:` line, because nothing happened (test). `disk adopt` (a new system recognising a formatted disk) is still a stub; the instructions do not depend on it.
+
+**Closing summary** tells the person to store a copy of the LUKS header off the machine (`luksHeaderBackup`), that the key file is lost with this machine's disk and the passphrase is what opens the backup disk on a new system, and that plugging the disk in again (or `smartsnap send`) makes the first backup.
+
+**`disk list`** (profile "reads"): each enrolled disk with its LUKS UUID, whether a block device with that UUID is connected (and as what), the last successful backup and the free space after it (both from `state.json`, by the disk's own entry).
+
+**Tests:** `test_disk.py` (53): the plan and every refusal, the dry run, the confirmation, the passphrase, the order and shape of every command, where the secret goes, the key file, the layout and marker, the configuration and rule, cleanup order, each failure stage. The fake runner now reports the end of stderr in the error of a failed command, as the real one does (three tests had not been seeing the text of the failure). **Not covered by unit tests, checked by `tools/loop-test.sh`** (`sudo tools/loop-test.sh`, a throw-away loop device, no real disk): that cryptsetup, mkfs.btrfs and mount accept these arguments; the two key slots; that both the passphrase and the key file open the disk; the label; the marker on the real filesystem; that the device is left closed and unmounted; the refusal to enroll the same disk twice. Status: written, **not yet run on the host**.
 

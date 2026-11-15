@@ -16,6 +16,7 @@ from .capture import DEFAULT_BUNDLE_DIR, cmd_capture
 from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
+from .disk import cmd_disk_enroll, cmd_disk_list
 from .errors import EXIT_FAILED, EXIT_PRECONDITION, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
@@ -91,9 +92,14 @@ def build_parser() -> argparse.ArgumentParser:
     inst.add_argument("--yes", action="store_true", help="answer the questions (old timer, large files) with yes")
 
     disk = group(sub, "disk", "disk_command", "ACTION", "manage backup disks")
-    for act in ("enroll", "adopt"):
-        command(disk, act, _stub("M2"), CHANGES, "%s a backup disk" % act, "disk " + act).add_argument("device")
-    command(disk, "list", _stub("M2"), READS, "list enrolled disks", "disk list")
+    enroll = command(disk, "enroll", cmd_disk_enroll, CHANGES, "format a disk as an encrypted backup disk (erases it)",
+                     "disk enroll")
+    enroll.add_argument("device")
+    enroll.add_argument("--name", help="the name in config.toml (default: disk- and the start of the LUKS UUID)")
+    enroll.add_argument("--passphrase-file", metavar="FILE",
+                        help="read the passphrase from this private file instead of asking (for scripts and tests)")
+    command(disk, "adopt", _stub("M2"), CHANGES, "register an already formatted backup disk", "disk adopt").add_argument("device")
+    command(disk, "list", cmd_disk_list, READS, "list enrolled disks", "disk list")
 
     excl = group(sub, "exclude", "exclude_command", "ACTION", "exclude directories via nested subvolumes")
     e = command(excl, "add", cmd_exclude_add, CHANGES, "turn a directory into an excluded nested subvolume",
