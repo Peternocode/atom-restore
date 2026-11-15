@@ -32,6 +32,9 @@ OLD_TIMER = "btrbk.timer"           # the schedule of the first instruction; sma
 LARGE_FILE_BYTES = 1 << 30
 LARGE_FILES_SHOWN = 10
 TIMERS = ("smartsnap-snapshot.timer", "smartsnap-check.timer")
+# The timers whose command exists. A daily timer that runs a command which is not there yet only fails and
+# notifies, which is worse than no timer; `check` joins the list when it is implemented (spec E.11).
+READY_TIMERS = ("smartsnap-snapshot.timer",)
 
 
 @dataclasses.dataclass
@@ -240,9 +243,13 @@ def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
             out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
     for w in plan.warnings:
         out.append("warning: " + w)
-    out.append("timers: %s" % ("to be enabled" if enable_timers else
-                               "written, not enabled (`snapshot` and `check`, which they run, are not implemented "
-                               "yet; enable with --enable-timers)"))
+    pending = [t for t in TIMERS if t not in READY_TIMERS]
+    out.append("timers: %s" % (
+        "to be enabled: %s" % ", ".join(READY_TIMERS) if enable_timers else
+        "written, not enabled; enable with --enable-timers (%s)" % ", ".join(READY_TIMERS)))
+    if pending:
+        out.append("  not yet enabled by --enable-timers, because the command they run is not implemented: %s"
+                   % ", ".join(pending))
     return "\n".join(out)
 
 
@@ -272,9 +279,12 @@ def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: boo
         r.run(["systemctl", "daemon-reload"], mutating=True)
         r.run(["udevadm", "control", "--reload"], mutating=True)
 
+    disabled_old = False
+    enabled_new = False
     if plan.old_timer:
         if confirm("Disable the old %s (%s)? smartsnap replaces it" % (OLD_TIMER, plan.old_timer), yes):
             r.run(["systemctl", "disable", "--now", OLD_TIMER], mutating=True)
+            disabled_old = True
             print("  disabled %s (its files and /etc/btrbk/btrbk.conf are untouched)" % OLD_TIMER)
         else:
             print("warning: %s stays enabled; do not enable the smartsnap timers while it runs" % OLD_TIMER)
@@ -284,8 +294,14 @@ def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: boo
                                             "snapshots anyway?" % len(plan.large_files), yes):
             print("  timers not enabled; exclude the large files first, then run `smartsnap install --enable-timers`")
         else:
-            r.run(["systemctl", "enable", "--now"] + list(TIMERS), mutating=True)
-            print("  enabled %s" % ", ".join(TIMERS))
+            r.run(["systemctl", "enable", "--now"] + list(READY_TIMERS), mutating=True)
+            enabled_new = True
+            print("  enabled %s" % ", ".join(READY_TIMERS))
+    if disabled_old and not enabled_new:
+        # Not "done" without saying it: from here on nothing takes snapshots by itself.
+        print("warning: the old schedule is off and no smartsnap timer is enabled, so nothing takes snapshots "
+              "now. Enable the hourly one with `smartsnap install --enable-timers`, or run `smartsnap snapshot` "
+              "yourself.")
 
     # What was installed has to run.
     for cmd in ([INSTALL_BIN, "--version"], ["btrbk", "--version"]):

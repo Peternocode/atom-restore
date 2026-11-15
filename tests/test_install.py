@@ -326,6 +326,18 @@ class OldTimerTests(World):
         self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
         self.assertIn("btrbk.timer stays enabled", out)
 
+    def test_disabling_the_old_timer_without_enabling_a_new_one_is_said_loudly(self):
+        self.runner = self.enabled()
+        out = self.apply(yes=True)
+        self.assertIn("nothing takes snapshots now", out)
+        self.assertIn("--enable-timers", out)
+
+    def test_no_such_warning_when_the_new_timer_is_enabled_or_the_old_one_stays(self):
+        self.runner = self.enabled()
+        self.assertNotIn("nothing takes snapshots", self.apply(yes=True, enable=True))
+        self.runner = self.enabled()
+        self.assertNotIn("nothing takes snapshots", self.apply())  # nobody answered: the old timer still runs
+
     def test_its_files_are_not_touched(self):
         self.runner = self.enabled()
         self.put("etc/btrbk/btrbk.conf", "old config\n")
@@ -350,8 +362,15 @@ class TimersTests(World):
 
     def test_enabled_on_request(self):
         self.apply(enable=True)
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer",
-                                                "smartsnap-check.timer"]])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer"]])
+
+    def test_only_timers_whose_command_exists_are_enabled(self):
+        self.assertTrue(set(install.READY_TIMERS) <= set(install.TIMERS))
+        self.assertIn("smartsnap-check.timer", set(install.TIMERS) - set(install.READY_TIMERS))  # `check` is a stub
+        out = install.format_plan(self.plan(), True)
+        self.assertIn("to be enabled: smartsnap-snapshot.timer", out)
+        self.assertIn("not yet enabled by --enable-timers", out)
+        self.assertIn("smartsnap-check.timer", out.split("not yet enabled by --enable-timers")[1])
 
     def test_large_files_hold_the_hourly_snapshots_back_until_confirmed(self):
         self.big()
@@ -526,7 +545,7 @@ class CommandTests(World):
         self.assertEqual(code, 0)
         for expected in ("programs:", "/usr/local/bin/smartsnap", "generated files:", "/etc/udev/rules.d/90-smartsnap.rules",
                          "keys to add: pool, snapshot_dir, subvolumes, user", "file is created",
-                         "written, not enabled", "dry run: nothing was changed"):
+                         "written, not enabled; enable with --enable-timers", "dry run: nothing was changed"):
             self.assertIn(expected, out)
         self.assertFalse(self.exists("/etc/smartsnap"))
         self.assertFalse(self.exists("/usr/local/bin/smartsnap"))

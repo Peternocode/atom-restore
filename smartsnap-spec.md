@@ -213,7 +213,7 @@ nocow = false
 3. Write `config.toml` if absent. If it exists (`exclude add` creates it with a single entry), add the keys that are missing, for example `user` taken from `SUDO_USER`, by inserting them before the first table header: a top-level key placed after a table would belong to that table. Existing values, comments and tables are never changed, and an existing file is never taken for a complete one. Generate both btrbk configs, install and enable the units.
 4. Warn if snapper has a config for `/var/home`, and if compression is not active.
 5. If the earlier `btrbk.timer` is enabled, say so and ask before `systemctl disable --now btrbk.timer`; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
-6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. Until `snapshot` and `check` exist, `install` writes the timers but enables none (`--enable-timers`).
+6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11).
 
 `disk enroll <device>`:
 
@@ -1043,7 +1043,7 @@ Module `install.py`. Profile `INSTALL` (E.4): preflight without the btrbk check 
 
 **Warnings only (never fixed by the command):** the pool's fstab line missing, or naming another UUID than the file system there (the LUKS UUID is the usual mistake); no `compress` option on the pool mount (Q9); a snapper configuration for the home directory.
 
-**Timers.** Written, not enabled, until `snapshot` and `check` are implemented; `--enable-timers` enables `smartsnap-snapshot.timer` and `smartsnap-check.timer`.
+**Timers.** All are written; none is enabled by default. `--enable-timers` enables those whose command exists (`READY_TIMERS`: `smartsnap-snapshot.timer` since `snapshot` was implemented; `smartsnap-check.timer` joins when `check` is), because a timer that runs a missing command only fails and notifies. **Gap warning:** when the run disabled the old `btrbk.timer` and enabled no new one, it says in so many words that nothing takes snapshots now and how to change that (found on the first real run on the development machine, where this was the actual state after "done").
 
 **Code moves.** `resolve_user` moved from `capture` to `context` because `install` needs it too (E.10: a helper moves into the core when a second command needs it).
 
