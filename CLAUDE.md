@@ -12,6 +12,13 @@ Run the unit tests (no root, standard library only):
 
     python3 -m unittest discover -s tests -v
 
+Test layout and its rules: spec appendix E.15 (shared doubles in `tests/helpers.py`; a test of `x.py` goes into `tests/test_x.py`;
+expected values come from the spec, a recording, or the test itself, never from the code under test).
+
+Lint (development only, tools live in a venv, see E.15):
+
+    ~/.venvs/smartsnap-dev/bin/ruff check
+
 Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
 Build the single-file tool that gets installed (zipapp, reproducible):
 

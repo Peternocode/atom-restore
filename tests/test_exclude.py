@@ -8,21 +8,23 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import FIXED_NOW
-from smartsnap import cli, config, context, errors, exclude, parsers, runner, ui
+import helpers
+from helpers import FIXED_NOW, FakeStdin
+from smartsnap import cli, config, context, errors, exclude, parsers, runner
 
 STAMP = "20261115T100000"
 
 
-class ExcludeRunner:
-    """Fakes the btrfs-specific commands and runs cp, mv, rm and sync for real on a temporary tree."""
+class ExcludeRunner(runner.Runner):
+    """The real `Runner` on a file system that is not btrfs: the btrfs-specific commands are answered here,
+    while cp, mv, rm and sync run for real on the temporary tree."""
 
     def __init__(self, mount, subvol="home", fstype="btrfs", dry_run=False):
+        super().__init__(dry_run)
         self.mount, self.subvol, self.fstype = mount, subvol, fstype
         self.subvols = set()
         self.nested = {}
         self.calls = []
-        self.dry_run = dry_run
         self.du_bytes = 1000
         self.after_copy = None
         self.show_lies_after_exchange = False
@@ -37,17 +39,17 @@ class ExcludeRunner:
     def mutating_calls(self):
         return [c for c, m in self.calls if m]
 
-    def run(self, argv, *, mutating=False, check=True, input=None, text=True, timeout=None):
-        argv = list(argv)
-        self.calls.append((argv, mutating))
+    def run(self, argv, **kwargs):
+        self.calls.append((list(argv), kwargs.get("mutating", False)))
+        return super().run(argv, **kwargs)
+
+    def _spawn(self, argv, *, input, text, timeout):
         res = runner.CommandResult(argv, 0, "", "")
-        if mutating and self.dry_run:
-            return res
         if argv[:3] == ["findmnt", "-J", "-T"]:
             out = json.dumps({"filesystems": [{"target": self.mount, "source": "/dev/x", "fstype": self.fstype,
                                                "options": "rw,subvolid=257,subvol=/%s" % self.subvol}]})
-            return res._replace(stdout=out)
-        if argv[:3] == ["btrfs", "subvolume", "show"]:
+            res = res._replace(stdout=out)
+        elif argv[:3] == ["btrfs", "subvolume", "show"]:
             is_sv = argv[3] in self.subvols and not (self.show_lies_after_exchange and self.exchanged)
             res = res._replace(returncode=0 if is_sv else 1, stderr="" if is_sv else "ERROR: not a subvolume")
         elif argv[:3] == ["btrfs", "subvolume", "create"]:
@@ -93,9 +95,7 @@ class ExcludeRunner:
                     self.after_exchange(b, a)  # (the path, where the old directory now is)
         else:
             raise AssertionError("unexpected command %r" % argv)
-        if check and res.returncode != 0:
-            raise errors.Failure("command failed: %s\n%s" % (" ".join(argv), res.stderr))
-        return res
+        return res.returncode, res.stdout, res.stderr
 
 
 def make_tree(d):
@@ -111,19 +111,19 @@ def make_tree(d):
     os.utime(os.path.join(d, "a.txt"), ns=(5, 1600000000123456789))
 
 
-class Base(unittest.TestCase):
+class Base(helpers.World):
+    """The temporary root is the mount point of `home`; the commands get real paths (Host("/")), because
+    cp, mv and rm really run."""
+
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.mount = os.path.realpath(self._tmp.name)
+        super().setUp()
+        self.mount = self.root
         self.target = os.path.join(self.mount, "pedro", "VM")
         os.makedirs(self.target)
         self.proc = os.path.join(self.mount, "proc")
         os.makedirs(self.proc)
         self.config = os.path.join(self.mount, "etc", "smartsnap", "config.toml")
         self.runner = ExcludeRunner(self.mount)
-
-    def tearDown(self):
-        self._tmp.cleanup()
 
     def ctx(self, runner=None, cfg=None):
         return context.Context(runner or self.runner, context.Host("/"), cfg or config.Config(), 0, {}, lambda: FIXED_NOW, "h",
@@ -291,7 +291,7 @@ class PlanTests(Base):
         self.assertEqual(self.plan().external_links, ["f"])
 
 
-class OpenFilesTests(unittest.TestCase):
+class OpenFilesTests(helpers.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.proc = self._tmp.name
@@ -359,7 +359,7 @@ class OpenFilesTests(unittest.TestCase):
         self.assertEqual(len(exclude.open_files_under("/d/x", self.proc)), 1)
 
 
-class MountInfoTests(unittest.TestCase):
+class MountInfoTests(helpers.TestCase):
     def test_escaped_names(self):
         with tempfile.NamedTemporaryFile("w", suffix=".mi", delete=False) as fh:
             fh.write("36 35 0:30 / /d/x/my\\040disk rw - ext4 /dev/sdb1 rw\n")
@@ -384,7 +384,7 @@ class MountInfoTests(unittest.TestCase):
         self.assertIsInstance(exclude.mounts_under("/nonexistent-dir-xyz"), list)
 
 
-class HardlinkTests(unittest.TestCase):
+class HardlinkTests(helpers.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.d = os.path.join(self._tmp.name, "d")
@@ -419,7 +419,7 @@ class HardlinkTests(unittest.TestCase):
         self.assertEqual(exclude.external_hardlinks(self.d), [])
 
 
-class LsattrTests(unittest.TestCase):
+class LsattrTests(helpers.TestCase):
     def test_parse_recursive(self):
         text = ("/d/x:\n--------------C------ /d/x/file one\n---------------------- /d/x/sub\n\n"
                 "/d/x/sub:\n--------------C------ /d/x/sub/f\n")
@@ -428,11 +428,9 @@ class LsattrTests(unittest.TestCase):
             ("--------------C------", "/d/x/sub/f")])
 
     def test_unreadable_attributes_are_an_error_not_a_pass(self):
-        class Bad:
-            def run(self, argv, **kw):
-                return runner.CommandResult(list(argv), 1, "", "lsattr: Permission denied")
+        denied = helpers.FakeRunner([(["lsattr"], 1, "", "lsattr: Permission denied")])
         with self.assertRaises(errors.Failure):
-            exclude.files_without_nocow(Bad(), "/d/x")
+            exclude.files_without_nocow(denied, "/d/x")
 
 
 class ExecuteTests(Base):
@@ -750,7 +748,7 @@ class CommandTests(Base):
         self.assertIn("no exclusions", out.getvalue())
 
 
-class CompareTreesTests(unittest.TestCase):
+class CompareTreesTests(helpers.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.a = os.path.join(self._tmp.name, "a")
@@ -819,7 +817,7 @@ class CompareTreesTests(unittest.TestCase):
         self.assertIn("more", d[-1])
 
 
-class ConfigAppendTests(unittest.TestCase):
+class ConfigAppendTests(helpers.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self._tmp.name, "etc", "smartsnap", "config.toml")
@@ -852,7 +850,7 @@ class ConfigAppendTests(unittest.TestCase):
 
     def test_result_is_valid_toml_even_for_odd_names(self):
         try:
-            import tomllib
+            import tomllib  # noqa: F401 (only its presence matters)
         except ImportError:
             self.skipTest("tomllib needs Python 3.11")
         odd = '/h/with "quote" and \\ backslash/ünï'
@@ -885,7 +883,7 @@ class ConfigAppendTests(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.toml"])
 
 
-class SteamGuardTests(unittest.TestCase):
+class SteamGuardTests(helpers.TestCase):
     """Spec 5.7: a Steam directory at or above steamapps must not be excluded by accident."""
 
     def setUp(self):
@@ -959,39 +957,6 @@ class SteamGuardTests(unittest.TestCase):
             self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, "many")))  # gives up, does not hang or fail
         finally:
             exclude.STEAM_SCAN_LIMIT = old
-
-
-class FakeStdin:
-    def __init__(self, tty, line=""):
-        self.tty, self.line = tty, line
-
-    def isatty(self):
-        return self.tty
-
-    def readline(self):
-        return self.line
-
-
-class ConfirmTests(unittest.TestCase):
-    def ask(self, stdin, yes=False):
-        from unittest import mock
-        out = io.StringIO()
-        with mock.patch.object(sys, "stdin", stdin), contextlib.redirect_stdout(out):
-            return ui.confirm("Really?", yes)
-
-    def test_yes_flag(self):
-        self.assertTrue(self.ask(FakeStdin(False), yes=True))
-
-    def test_without_a_terminal_the_answer_is_no(self):
-        self.assertFalse(self.ask(FakeStdin(False, "y\n")))
-
-    def test_answers(self):
-        self.assertTrue(self.ask(FakeStdin(True, "y\n")))
-        self.assertTrue(self.ask(FakeStdin(True, "YES\n")))
-        self.assertFalse(self.ask(FakeStdin(True, "n\n")))
-        self.assertFalse(self.ask(FakeStdin(True, "\n")))
-        self.assertFalse(self.ask(FakeStdin(True, "")))  # end of input
-        self.assertFalse(self.ask(None))
 
 
 class SteamGuardCommandTests(Base):

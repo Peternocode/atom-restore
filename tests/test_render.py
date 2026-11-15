@@ -1,10 +1,8 @@
 import configparser
-import os
-import tempfile
 import unittest
 
 import helpers  # noqa: F401 (puts src/ on sys.path)
-from smartsnap import capture, config, errors, render
+from smartsnap import config, errors, render
 
 LUKS = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
 BTRFS = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
@@ -17,7 +15,7 @@ def cfg_with_target(**over):
     return c
 
 
-class BtrbkConfigTests(unittest.TestCase):
+class BtrbkConfigTests(helpers.TestCase):
     def test_local_config_golden(self):
         self.assertEqual(render.render_btrbk(config.Config(), with_targets=False), (
             render.GENERATED_HEADER + "\n"
@@ -94,7 +92,7 @@ class BtrbkConfigTests(unittest.TestCase):
         self.assertIn("snapshot_dir", str(cm.exception))
 
 
-class UdevTests(unittest.TestCase):
+class UdevTests(helpers.TestCase):
     def test_rule(self):
         t = render.render_udev_rules(cfg_with_target())
         rules = [l for l in t.splitlines() if l.startswith("ACTION")]
@@ -120,7 +118,7 @@ class UdevTests(unittest.TestCase):
                 render.render_udev_rules(config.Config(targets=[t]))
 
 
-class UnitTests(unittest.TestCase):
+class UnitTests(helpers.TestCase):
     def parse(self, text):
         p = configparser.ConfigParser(strict=False, interpolation=None)
         p.optionxform = str
@@ -166,7 +164,7 @@ class UnitTests(unittest.TestCase):
             self.assertTrue(text.endswith("\n") and not text.endswith("\n\n"), name)
 
 
-class RenderAllTests(unittest.TestCase):
+class RenderAllTests(helpers.TestCase):
     def test_paths(self):
         files = render.render_all(cfg_with_target())
         self.assertEqual(sorted(files), sorted([
@@ -182,65 +180,6 @@ class RenderAllTests(unittest.TestCase):
     def test_invalid_config_renders_nothing(self):
         with self.assertRaises(errors.Failure):
             render.render_all(config.Config(pool="bad"))
-
-
-class UnchangedBundleTests(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.dir = os.path.join(self._tmp.name, ".smartsnap", "capture")
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def bundle(self, created="t1", **files):
-        import json
-        import hashlib
-        files = {k: v for k, v in files.items()}
-        manifest = {"format": 1, "created": created, "warnings": [],
-                    "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()}}
-        files["manifest.json"] = (json.dumps(manifest) + "\n").encode()
-        return capture.Bundle(files, [])
-
-    def inode(self, name):
-        return os.stat(os.path.join(self.dir, name)).st_ino
-
-    def test_identical_content_is_not_rewritten(self):
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"1", b=b"2"), self.dir))
-        before = (self.inode("a"), self.inode("manifest.json"))
-        self.assertFalse(capture.write_bundle(self.bundle(created="t2", a=b"1", b=b"2"), self.dir))  # only the timestamp differs
-        self.assertEqual((self.inode("a"), self.inode("manifest.json")), before)
-
-    def test_changed_content_is_written(self):
-        capture.write_bundle(self.bundle(a=b"1"), self.dir)
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"2"), self.dir))
-        with open(os.path.join(self.dir, "a"), "rb") as fh:
-            self.assertEqual(fh.read(), b"2")
-
-    def test_added_file_is_written(self):
-        capture.write_bundle(self.bundle(a=b"1"), self.dir)
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"1", b=b"2"), self.dir))
-
-    def test_damaged_bundle_is_rewritten(self):
-        capture.write_bundle(self.bundle(a=b"1"), self.dir)
-        os.remove(os.path.join(self.dir, "a"))
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"1"), self.dir))
-        self.assertTrue(os.path.exists(os.path.join(self.dir, "a")))
-
-    def test_truncated_file_is_rewritten(self):
-        capture.write_bundle(self.bundle(a=b"12345"), self.dir)
-        with open(os.path.join(self.dir, "a"), "wb") as fh:
-            fh.write(b"1")
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"12345"), self.dir))
-
-    def test_unreadable_manifest_means_write(self):
-        capture.write_bundle(self.bundle(a=b"1"), self.dir)
-        with open(os.path.join(self.dir, "manifest.json"), "w") as fh:
-            fh.write("not json")
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"1"), self.dir))
-
-    def test_dry_run_reports_would_write(self):
-        self.assertTrue(capture.write_bundle(self.bundle(a=b"1"), self.dir, dry_run=True))
-        self.assertFalse(os.path.exists(self.dir))
 
 
 if __name__ == "__main__":

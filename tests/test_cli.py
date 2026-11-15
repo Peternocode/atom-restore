@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-import helpers  # noqa: F401 (puts src/ on sys.path)
+import helpers
+from helpers import FakeRunner, TestCase, World, capture_rules, recorded_ctx
 from smartsnap import capture, cli, errors, lock
 
 
@@ -50,7 +51,7 @@ def refuse(ctx, skip=()):
     raise errors.PreconditionError("nope")
 
 
-class CliTests(unittest.TestCase):
+class CliTests(TestCase):
     def test_every_command_of_the_contract_parses(self):
         for argv in (
             ["install"], ["disk", "enroll", "/dev/sdb"], ["disk", "adopt", "/dev/sdb"], ["disk", "list"],
@@ -101,7 +102,7 @@ class CliTests(unittest.TestCase):
         self.assertTrue(args.verbose and args.dry_run)
 
 
-class LockTests(unittest.TestCase):
+class LockTests(TestCase):
     def test_a_second_changing_command_is_refused_and_names_the_first(self):
         with _LockFile() as path:
             with lock.exclusive(path, "exclude add"):
@@ -138,7 +139,7 @@ class LockTests(unittest.TestCase):
         self.assertEqual((code, held), (0, [True]))
 
 
-class ErrorBoundaryTests(unittest.TestCase):
+class ErrorBoundaryTests(TestCase):
     def test_an_unexpected_os_error_is_a_message_and_exit_1(self):
         def handler(ctx, args):
             raise PermissionError(13, "Permission denied", "/etc/x")
@@ -158,7 +159,7 @@ class ErrorBoundaryTests(unittest.TestCase):
         self.assertIn("pool must be str", err)
 
 
-class UsageTests(unittest.TestCase):
+class UsageTests(TestCase):
     def test_usage_errors_exit_2(self):
         for argv in ([], ["bogus"], ["restore"], ["restore", "system"], ["disk"], ["exclude", "add"]):
             code, _, _ = run_main(argv, preflight=ok)
@@ -174,20 +175,18 @@ class UsageTests(unittest.TestCase):
             [c.exit_code for c in (errors.Failure, errors.PreconditionError, errors.Declined, errors.VerificationError)],
             [1, 3, 4, 5])
 
+
+
+class DryRunTests(World):
     def test_capture_dry_run_writes_nothing(self):
-        import os
-        import tempfile
-        from test_capture import build_host, rules, make_ctx
-        from helpers import FakeRunner
-        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as out:
-            ctx = make_ctx(build_host(tmp), FakeRunner(rules(), dry_run=True))
-            target = os.path.join(out, "x", "capture")
-            ns = cli.build_parser().parse_args(["--dry-run", "capture", "--bundle-dir", target])
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                self.assertEqual(capture.cmd_capture(ctx, ns), 0)
-            self.assertIn("would write", buf.getvalue())
-            self.assertFalse(os.path.exists(os.path.dirname(target)))
+        ctx = recorded_ctx(self, FakeRunner(capture_rules(), dry_run=True))
+        target = self.path("/out/x/capture")
+        args = cli.build_parser().parse_args(["--dry-run", "capture", "--bundle-dir", target])
+        result = helpers.call(capture.cmd_capture, ctx, args)
+        self.assertEqual(result.code, 0)
+        self.assertIn("would write", result.out)
+        self.assertIn("product_uuid", result.err)  # the recorded machine was read as a normal user
+        self.assertFalse(os.path.exists(os.path.dirname(target)))
 
 
 if __name__ == "__main__":

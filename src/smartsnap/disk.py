@@ -7,7 +7,6 @@ typed the confirmation, the execution, which cleans up after itself whatever hap
 from __future__ import annotations
 
 import argparse
-import datetime
 import getpass
 import json
 import logging
@@ -15,7 +14,7 @@ import os
 import re
 import stat as statmod
 import sys
-from typing import Any, Dict, List, NamedTuple, Optional, Set
+from typing import Dict, List, NamedTuple, Optional, Set
 
 from .config import edit_config, load_config, toml_value
 from .context import Context

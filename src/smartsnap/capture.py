@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from .context import Context, resolve_user
-from .errors import EXIT_OK, Failure, PreconditionError
+from .errors import EXIT_OK, Failure
 from .files import fsync_dir
 from .parsers import (PasswdEntry, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
                       parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)

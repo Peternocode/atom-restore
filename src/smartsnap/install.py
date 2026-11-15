@@ -9,7 +9,6 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
-import re
 import sys
 import zipfile
 from typing import List, Optional, Tuple

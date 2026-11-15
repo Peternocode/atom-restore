@@ -1,11 +1,12 @@
 import datetime
 import unittest
 
+import helpers
 from helpers import fixture
 from smartsnap import errors, parsers
 
 
-class ConfigDiff(unittest.TestCase):
+class ConfigDiff(helpers.TestCase):
     def test_recorded(self):
         # Real output from the development machine (2026-11-15); the Wi-Fi profile name is replaced.
         e = parsers.parse_config_diff(fixture("ostree-config-diff.txt"))
@@ -34,7 +35,7 @@ class ConfigDiff(unittest.TestCase):
             parsers.parse_config_diff("error: something\n")
 
 
-class RpmOstree(unittest.TestCase):
+class RpmOstree(helpers.TestCase):
     def test_fixture(self):
         d = parsers.parse_rpm_ostree_status(fixture("rpm-ostree-status.json"))
         self.assertEqual(d["reference"], "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable")
@@ -61,7 +62,7 @@ class RpmOstree(unittest.TestCase):
         self.assertEqual(parsers.image_name("docker://localhost:5000/img"), "localhost:5000/img")
 
 
-class Accounts(unittest.TestCase):
+class Accounts(helpers.TestCase):
     def test_passwd(self):
         p = parsers.parse_passwd(fixture("etc-passwd"))
         self.assertEqual(p["pedro"], parsers.PasswdEntry("pedro", 1000, 1000, "/home/pedro", "/bin/bash"))
@@ -78,7 +79,7 @@ class Accounts(unittest.TestCase):
             parsers.parse_passwd("broken:line\n")
 
 
-class Mounts(unittest.TestCase):
+class Mounts(helpers.TestCase):
     def test_fstab(self):
         e = parsers.parse_fstab(fixture("fstab"))
         by_mp = {x.mountpoint: x for x in e}
@@ -111,7 +112,7 @@ class Mounts(unittest.TestCase):
         self.assertNotIn(None, inner["mountpoints"])
 
 
-class Btrfs(unittest.TestCase):
+class Btrfs(helpers.TestCase):
     def test_subvolume_list_recorded(self):
         # Real output from the development machine (2026-11-15): no nested subvolumes.
         s = parsers.parse_subvolume_list(fixture("btrfs-subvolume-list.txt"))
@@ -154,7 +155,7 @@ class Btrfs(unittest.TestCase):
         self.assertFalse(parsers.parse_lsattr_nocow(""))
 
 
-class Btrbk(unittest.TestCase):
+class Btrbk(helpers.TestCase):
     def test_version(self):
         self.assertEqual(parsers.parse_btrbk_version("btrbk command line client, version 0.32.7\n"), (0, 32, 7))
 
@@ -175,7 +176,7 @@ class Btrbk(unittest.TestCase):
             self.assertIsNone(parsers.parse_snapshot_name(bad), bad)
 
 
-class Bluetooth(unittest.TestCase):
+class Bluetooth(helpers.TestCase):
     def test_list(self):
         self.assertEqual(parsers.parse_bluetoothctl_list(fixture("bluetoothctl-list.txt")), ["B4:0E:DE:96:17:65"])
 

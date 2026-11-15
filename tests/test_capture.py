@@ -4,81 +4,15 @@ import stat
 import tempfile
 import unittest
 
-from helpers import fixture, FakeRunner, FIXED_NOW
-from smartsnap import capture, config, context, errors, parsers, runner
-
-POOL = "/var/mnt/btr_pool"
-
-
-def build_host(tmp, *, crypttab=True, bluetooth_dir=True, product_uuid=False):
-    def put(rel, data):
-        p = os.path.join(tmp, rel)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w") as fh:
-            fh.write(data)
-
-    put("etc/passwd", fixture("etc-passwd"))
-    put("etc/group", fixture("etc-group"))
-    put("etc/fstab", fixture("fstab"))
-    put("usr/lib/passwd", fixture("usr-lib-passwd"))
-    put("usr/lib/group", fixture("usr-lib-group"))
-    if crypttab:
-        put("etc/crypttab", "luks-b9b80d18 UUID=b9b80d18 none discard\n")
-    put("sys/class/dmi/id/sys_vendor", "LENOVO\n")
-    put("sys/class/dmi/id/board_name", "LNVNB161216\n")
-    put("sys/class/dmi/id/product_name", "82B5\n")
-    if product_uuid:
-        put("sys/class/dmi/id/product_uuid", "AAAA-BBBB\n")
-    if bluetooth_dir:
-        os.makedirs(os.path.join(tmp, "var/lib/bluetooth/b4:0e:de:96:17:65"), exist_ok=True)
-        os.makedirs(os.path.join(tmp, "var/lib/bluetooth/mesh"), exist_ok=True)  # not an adapter address
-    for sub in ("home/pedro/.local/share/Steam/steamapps/common", "home/pedro/.cache", "var/lib/machines"):
-        os.makedirs(os.path.join(tmp, POOL.lstrip("/"), sub), exist_ok=True)
-    return context.Host(tmp)
+import helpers
+from helpers import FakeRunner, World, capture_rules as rules, fixture, recorded_ctx
+from smartsnap import capture, errors, parsers, runner
 
 
-def rules(**over):
-    r = {
-        "tar": (0, b"TARDATA", ""),
-        "diff": (0, fixture("ostree-config-diff.txt"), ""),
-        "status": (0, fixture("rpm-ostree-status.json"), ""),
-        "kargs": (0, fixture("rpm-ostree-kargs.txt"), ""),
-        "subvols": (0, fixture("btrfs-subvolume-list-nested.txt"), ""),
-        "fp-system": (0, fixture("flatpak-system.txt"), ""),
-        "fp-user": (0, "", ""),
-    }
-    r.update(over)
-    return [
-        (["tar"], *r["tar"]),
-        (["ostree", "admin", "config-diff"], *r["diff"]),
-        (["rpm-ostree", "status", "--json"], *r["status"]),
-        (["rpm-ostree", "kargs"], *r["kargs"]),
-        (["btrfs", "subvolume", "list"], *r["subvols"]),
-        (["lsattr", "-d", POOL + "/home/pedro/.local/share/Steam/steamapps/common"], 0, fixture("lsattr-nocow.txt"), ""),
-        (["lsattr", "-d"], 0, fixture("lsattr-cow.txt"), ""),
-        (["flatpak", "list", "--system"], *r["fp-system"]),
-        (["runuser", "-u", "pedro", "--", "env"], *r["fp-user"]),
-        (["flatpak", "list", "--user"], *r["fp-user"]),
-        (["bluetoothctl", "list"], 0, fixture("bluetoothctl-list.txt"), ""),
-    ]
-
-
-def make_ctx(host, runner, *, euid=0, user="pedro", environ=None):
-    cfg = config.Config(user=user)
-    return context.Context(runner, host, cfg, euid, environ or {}, lambda: FIXED_NOW, "testhost")
-
-
-class CollectTests(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = self._tmp.name
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
+class CollectTests(World):
     def collect(self, host_kw=None, ctx_kw=None, **over):
         runner = FakeRunner(rules(**over))
-        ctx = make_ctx(build_host(self.tmp, **(host_kw or {})), runner, **(ctx_kw or {}))
+        ctx = recorded_ctx(self, runner, **(host_kw or {}), **(ctx_kw or {}))
         return capture.collect_bundle(ctx), runner
 
     def test_file_set(self):
@@ -101,7 +35,7 @@ class CollectTests(unittest.TestCase):
                      "--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime"):
             self.assertIn(flag, cmd)
         self.assertEqual(cmd[-2:], ["-", "etc"])
-        self.assertEqual(cmd[cmd.index("-C") + 1], self.tmp)
+        self.assertEqual(cmd[cmd.index("-C") + 1], self.root)
 
     def test_etc_tar_content_and_warning_on_exit_1(self):
         b, _ = self.collect(tar=(0, b"TARDATA", ""))
@@ -173,7 +107,7 @@ class CollectTests(unittest.TestCase):
 
     def make_user_apps(self, *names):
         for n in names:
-            os.makedirs(os.path.join(self.tmp, "home", "pedro", ".local", "share", "flatpak", "app", n), exist_ok=True)
+            os.makedirs(os.path.join(self.root, "home", "pedro", ".local", "share", "flatpak", "app", n), exist_ok=True)
 
     def test_empty_user_list_next_to_installed_apps_is_a_warning(self):
         self.make_user_apps("org.example.One", "org.example.Two")
@@ -220,17 +154,17 @@ class CollectTests(unittest.TestCase):
 
     def test_user_from_sudo_user(self):
         runner = FakeRunner(rules())
-        ctx = make_ctx(build_host(self.tmp), runner, user=None, environ={"SUDO_USER": "pedro"})
+        ctx = recorded_ctx(self, runner, user=None, environ={"SUDO_USER": "pedro"})
         self.assertEqual(json.loads(capture.collect_bundle(ctx).files["machine.json"])["user"]["uid"], 1000)
 
     def test_no_user_is_a_precondition_error(self):
         for environ in ({}, {"SUDO_USER": "root"}):
-            ctx = make_ctx(build_host(self.tmp), FakeRunner(rules()), user=None, environ=environ)
+            ctx = recorded_ctx(self, FakeRunner(rules()), user=None, environ=environ)
             with self.assertRaises(errors.PreconditionError):
                 capture.collect_bundle(ctx)
 
     def test_unknown_user(self):
-        ctx = make_ctx(build_host(self.tmp), FakeRunner(rules()), user="nobody-here")
+        ctx = recorded_ctx(self, FakeRunner(rules()), user="nobody-here")
         with self.assertRaises(errors.Failure):
             capture.collect_bundle(ctx)
 
@@ -240,21 +174,14 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(a.files, b.files)
 
 
-class RealTarTests(unittest.TestCase):
+class RealTarTests(World):
     """Runs the real tar with the real command: the archive must be stable (spec 5.4, E.1)."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = self._tmp.name
-        os.makedirs(os.path.join(self.root, "etc", "sub"))
-        os.makedirs(os.path.join(self.root, "etc", "smartsnap", "keys"))
+        super().setUp()
         for rel, data in (("etc/a.conf", "a"), ("etc/sub/b.conf", "b"), ("etc/smartsnap/keys/disk.key", "SECRET")):
-            with open(os.path.join(self.root, rel), "w") as fh:
-                fh.write(data)
-        os.symlink("a.conf", os.path.join(self.root, "etc", "link"))
-
-    def tearDown(self):
-        self._tmp.cleanup()
+            self.put(rel, data)
+        os.symlink("a.conf", self.path("etc/link"))
 
     def archive(self):
         res = runner.Runner().run(capture.etc_tar_command(self.root), check=False, text=False)
@@ -313,13 +240,10 @@ class RealTarTests(unittest.TestCase):
             self.assertFalse(capture.write_bundle(bundle(), d))
 
 
-class WriteBundleTests(unittest.TestCase):
+class WriteBundleTests(World):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.dir = os.path.join(self._tmp.name, ".smartsnap", "capture")
-
-    def tearDown(self):
-        self._tmp.cleanup()
+        super().setUp()
+        self.dir = self.path(".smartsnap/capture")
 
     def mode(self, p):
         return stat.S_IMODE(os.stat(p).st_mode)
@@ -333,7 +257,7 @@ class WriteBundleTests(unittest.TestCase):
 
     def test_existing_parent_is_never_chmodded(self):
         # Regression: capture --bundle-dir /tmp/x once set /tmp to mode 0700.
-        parent = os.path.join(self._tmp.name, "shared")
+        parent = os.path.join(self.root, "shared")
         os.mkdir(parent)
         os.chmod(parent, 0o1777)
         capture.write_bundle(capture.Bundle({"a": b"1"}, []), os.path.join(parent, "capture"))
@@ -361,7 +285,7 @@ class WriteBundleTests(unittest.TestCase):
 
     def test_failure_keeps_old_bundle(self):
         capture.write_bundle(capture.Bundle({"keep": b"1"}, []), self.dir)
-        with self.assertRaises(Exception):
+        with self.assertRaises(OSError):
             capture.write_bundle(capture.Bundle({"bad/name": b"2"}, []), self.dir)  # open() fails: no such directory
         self.assertEqual(os.listdir(self.dir), ["keep"])
 
@@ -370,22 +294,63 @@ class WriteBundleTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.dirname(self.dir)))
 
 
-class HostTests(unittest.TestCase):
-    def test_read_text_missing_is_none(self):
-        self.assertIsNone(context.Host("/").read_text("/nonexistent/file"))
+class UnchangedBundleTests(helpers.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self._tmp.name, ".smartsnap", "capture")
 
-    def test_permission_denied(self):
-        if os.geteuid() == 0:
-            self.skipTest("root can read everything")
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "secret")
-            open(p, "w").write("x")
-            os.chmod(p, 0)
-            h = context.Host("/")
-            with self.assertRaises(errors.Failure):
-                h.read_text(p)
-            self.assertIsNone(h.read_text(p, soft=True))
+    def tearDown(self):
+        self._tmp.cleanup()
 
+    def bundle(self, created="t1", **files):
+        import json
+        import hashlib
+        files = {k: v for k, v in files.items()}
+        manifest = {"format": 1, "created": created, "warnings": [],
+                    "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()}}
+        files["manifest.json"] = (json.dumps(manifest) + "\n").encode()
+        return capture.Bundle(files, [])
+
+    def inode(self, name):
+        return os.stat(os.path.join(self.dir, name)).st_ino
+
+    def test_identical_content_is_not_rewritten(self):
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"1", b=b"2"), self.dir))
+        before = (self.inode("a"), self.inode("manifest.json"))
+        self.assertFalse(capture.write_bundle(self.bundle(created="t2", a=b"1", b=b"2"), self.dir))  # only the timestamp differs
+        self.assertEqual((self.inode("a"), self.inode("manifest.json")), before)
+
+    def test_changed_content_is_written(self):
+        capture.write_bundle(self.bundle(a=b"1"), self.dir)
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"2"), self.dir))
+        with open(os.path.join(self.dir, "a"), "rb") as fh:
+            self.assertEqual(fh.read(), b"2")
+
+    def test_added_file_is_written(self):
+        capture.write_bundle(self.bundle(a=b"1"), self.dir)
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"1", b=b"2"), self.dir))
+
+    def test_damaged_bundle_is_rewritten(self):
+        capture.write_bundle(self.bundle(a=b"1"), self.dir)
+        os.remove(os.path.join(self.dir, "a"))
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"1"), self.dir))
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "a")))
+
+    def test_truncated_file_is_rewritten(self):
+        capture.write_bundle(self.bundle(a=b"12345"), self.dir)
+        with open(os.path.join(self.dir, "a"), "wb") as fh:
+            fh.write(b"1")
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"12345"), self.dir))
+
+    def test_unreadable_manifest_means_write(self):
+        capture.write_bundle(self.bundle(a=b"1"), self.dir)
+        with open(os.path.join(self.dir, "manifest.json"), "w") as fh:
+            fh.write("not json")
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"1"), self.dir))
+
+    def test_dry_run_reports_would_write(self):
+        self.assertTrue(capture.write_bundle(self.bundle(a=b"1"), self.dir, dry_run=True))
+        self.assertFalse(os.path.exists(self.dir))
 
 if __name__ == "__main__":
     unittest.main()

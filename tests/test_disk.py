@@ -4,12 +4,12 @@ import json
 import os
 import stat
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
-from helpers import FIXED_NOW, FakeRunner
-from smartsnap import cli, config, context, disk, errors, parsers, render
+import helpers
+from helpers import FakeRunner, FakeStdin
+from smartsnap import cli, config, disk, errors, parsers, render
 
 GIB = 1 << 30
 DEVICE = "/dev/sdb2"
@@ -70,59 +70,31 @@ def rules(**over):
     ]
 
 
-class FakeStdin:
-    def __init__(self, tty=True, text=""):
-        self.tty, self.lines = tty, text.splitlines(True)
-
-    def isatty(self):
-        return self.tty
-
-    def readline(self):
-        return self.lines.pop(0) if self.lines else ""
-
-
-class World(unittest.TestCase):
+class World(helpers.World):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = os.path.realpath(self._tmp.name)
-        self.config_path = os.path.join(self.root, "etc", "smartsnap", "config.toml")
-        os.makedirs(os.path.dirname(self.config_path))
-        with open(self.config_path, "w") as fh:
-            fh.write('user = "pedro"\n')
+        super().setUp()
+        self.config_path = self.put("/etc/smartsnap/config.toml", 'user = "pedro"\n')
         self.runner = FakeRunner(rules())
 
-    def tearDown(self):
-        self._tmp.cleanup()
-
     def ctx(self, cfg=None, runner=None):
-        return context.Context(runner or self.runner, context.Host(self.root), cfg or config.Config(user="pedro"), 0, {},
-                               lambda: FIXED_NOW, "bazzite", config_path=self.config_path)
-
-    def path(self, p):
-        return os.path.join(self.root, p.lstrip("/"))
+        return self.make_ctx(runner or self.runner, cfg or config.Config(user="pedro"), hostname="bazzite",
+                             config_path=self.config_path)
 
     def args(self, *extra):
         return cli.build_parser().parse_args(["disk", "enroll", DEVICE] + list(extra))
 
     def passphrase_file(self, text=PASSPHRASE, mode=0o600):
-        p = os.path.join(self.root, "pass")
-        with open(p, "w") as fh:
-            fh.write(text)
-        os.chmod(p, mode)
-        return p
+        return self.put("/pass", text, mode)
 
-    def enroll(self, *extra, stdin_text=PHRASE + "\n", runner=None, passphrase=True):
+    def enroll(self, *extra, stdin_text=PHRASE + "\n", runner=None, passphrase=True, cfg=None):
+        """(exit code or the error raised, what was printed)"""
         extra = list(extra) + (["--passphrase-file", self.passphrase_file()] if passphrase else [])
-        out = io.StringIO()
-        with mock.patch.object(sys, "stdin", FakeStdin(False, stdin_text)), contextlib.redirect_stdout(out):
-            try:
-                code = disk.cmd_disk_enroll(self.ctx(runner=runner), self.args(*extra))
-            except errors.SmartsnapError as exc:
-                return exc, out.getvalue()
-        return code, out.getvalue()
+        result = helpers.call(disk.cmd_disk_enroll, self.ctx(cfg=cfg, runner=runner), self.args(*extra),
+                              stdin=FakeStdin(False, stdin_text))
+        return result.code, result.out
 
     def mutating(self, runner=None):
-        return [c for c, m in (runner or self.runner).calls if m]
+        return (runner or self.runner).mutating_calls()
 
 
 class PlanTests(World):
@@ -304,7 +276,7 @@ class ExecutionTests(World):
 
     def test_the_passphrase_goes_through_stdin_and_never_into_a_command_line(self):
         self.run_ok()
-        for argv, given in zip((c for c, _ in self.runner.calls), self.runner.inputs):
+        for argv, _ in self.runner.calls:
             self.assertNotIn(PASSPHRASE, " ".join(argv))
         given = {tuple(c[:2]): i for (c, _), i in zip(self.runner.calls, self.runner.inputs) if i}
         self.assertEqual(given, {("cryptsetup", "luksFormat"): PASSPHRASE, ("cryptsetup", "luksAddKey"): PASSPHRASE})
@@ -387,10 +359,8 @@ class ExecutionTests(World):
     def test_a_duplicate_name_found_late_stops_before_the_key_file(self):
         cfg = config.Config(user="pedro", targets=[config.Target("11111111-2222-3333-4444-555555555555", BTRFS,
                                                                    "disk-" + LUKS.replace("-", "")[:8])])
-        out = io.StringIO()
-        with mock.patch.object(sys, "stdin", FakeStdin(False, PHRASE + "\n")), contextlib.redirect_stdout(out):
-            with self.assertRaises(errors.Failure):
-                disk.cmd_disk_enroll(self.ctx(cfg=cfg), self.args("--passphrase-file", self.passphrase_file()))
+        exc, _ = self.enroll(cfg=cfg)
+        self.assertIsInstance(exc, errors.Failure)
         self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR + "/" + LUKS + ".key")))
 
 
@@ -430,14 +400,12 @@ class FailureTests(World):
             fh.write('user = "pedro"\n[[target]]\nluks_uuid = "11111111-2222-3333-4444-555555555555"\n'
                      'btrfs_uuid = "%s"\nname = "disk-%s"\n' % (BTRFS, LUKS.replace("-", "")[:8]))
         self.runner = FakeRunner(rules())
-        out = io.StringIO()
         cfg = config.load_config(self.config_path)
         cfg.targets = []  # the in-memory config does not know the entry; the file does
-        with mock.patch.object(sys, "stdin", FakeStdin(False, PHRASE + "\n")), contextlib.redirect_stdout(out):
-            with self.assertRaises(errors.Failure) as cm:
-                disk.cmd_disk_enroll(self.ctx(cfg=cfg), self.args("--passphrase-file", self.passphrase_file()))
-        self.assertIn("State: the disk is encrypted and formatted", str(cm.exception))
-        self.assertIn("[[target]]\nluks_uuid = \"%s\"" % LUKS, str(cm.exception))
+        exc, _ = self.enroll(cfg=cfg)
+        self.assertIsInstance(exc, errors.Failure)
+        self.assertIn("State: the disk is encrypted and formatted", str(exc))
+        self.assertIn("[[target]]\nluks_uuid = \"%s\"" % LUKS, str(exc))
         self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
 
     def test_failing_after_the_config_was_written_does_not_claim_it_was_not(self):
@@ -457,14 +425,11 @@ class FailureTests(World):
         self.assertFalse(os.path.exists(self.path(disk.KEYS_DIR)))
 
     def test_a_failing_cleanup_does_not_hide_the_real_error(self):
-        class Flaky(FakeRunner):
-            def run(self, argv, **kw):
-                if list(argv)[:2] == ["cryptsetup", "close"]:
-                    raise errors.Failure("close failed")
-                return super().run(argv, **kw)
-        runner = Flaky(rules(mkfs=(1, "", "mkfs.btrfs: the real error")))
-        exc, _ = self.enroll(runner=runner)
+        runner = FakeRunner([(["cryptsetup", "close"], 1, "", "close failed")] + rules(mkfs=(1, "", "mkfs.btrfs: the real error")))
+        with self.assertLogs("smartsnap", "WARNING") as logs:
+            exc, _ = self.enroll(runner=runner)
         self.assertIn("the real error", str(exc))
+        self.assertIn("close failed", logs.output[0])
 
     def test_the_passphrase_is_checked_before_anything_changes(self):
         exc, _ = self.enroll(passphrase=False)  # no terminal, no file
@@ -508,7 +473,7 @@ class ListTests(World):
         self.assertIs(cli.build_parser().parse_args(["disk", "enroll", DEVICE]).profile, cli.CHANGES)
 
 
-class ParserTests(unittest.TestCase):
+class ParserTests(helpers.TestCase):
     def test_lsblk_fields_for_disks(self):
         entries = parsers.parse_lsblk(GOOD_TREE)
         self.assertEqual((entries[0]["path"], entries[0]["type"], entries[0]["tran"]), (DEVICE, "part", "usb"))

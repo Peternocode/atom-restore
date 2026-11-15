@@ -1,14 +1,14 @@
 """Rules of the code layout that spec E.10 states and that nothing else would notice being broken."""
 import ast
-import inspect
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 import helpers
-from smartsnap import __version__, runner
+from smartsnap import __version__
 
 PACKAGE = os.path.join(helpers.SRC, "smartsnap")
 # Spec D8: what `list` and `restore path` are built from must run on any Linux with Python 3.9.
@@ -26,29 +26,67 @@ def package_imports(name):
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level == 1:
-                found.update([node.module] if node.module else [a.name for a in node.names])
+                found.update([node.module] if node.module else ["__init__" if a.name.startswith("__") else a.name for a in node.names])
             elif node.module and node.module.split(".")[0] == "smartsnap":
                 found.add(node.module.split(".", 1)[1] if "." in node.module else "__init__")
     return found
 
 
-class LayoutTests(unittest.TestCase):
+def spec_module_table():
+    """{module: names it may import, or None for "everything"} from the table of spec E.10."""
+    text = helpers.spec_section("### E.10")
+    core = set(re.findall(r"`(\w+)`", re.search(r'"Core" is ([^.]*)\.', text).group(1)))
+    table = {}
+    for name, uses in re.findall(r"^\s*\| `(\w+)` \|[^|]*\| ([^|]*) \|$", text, re.M):
+        words = [w.strip() for w in uses.split(",") if w.strip() not in ("", "\u2014")]
+        table[name] = None if words == ["everything"] else set().union(*[core if w == "core" else {w} for w in words], set())
+    return table
+
+
+class LayoutTests(helpers.TestCase):
     def test_every_module_is_python_3_9(self):
         for name in modules():
             with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
                 ast.parse(fh.read(), filename=name, feature_version=(3, 9))
 
+    def test_modules_import_only_what_the_table_of_e10_allows(self):
+        table = spec_module_table()
+        self.assertEqual(sorted(table), sorted(set(modules()) - {"__init__", "__main__"}))
+        for name, allowed in table.items():
+            if allowed is not None:
+                self.assertLessEqual(package_imports(name) - {"__init__"}, allowed, name)
+
+    def test_every_module_has_its_test_file(self):
+        """Spec E.15: the tests of `disk.py` are in `test_disk.py`, and nowhere else is searched."""
+        untested = {"__init__", "__main__", "errors"}  # no logic of their own
+        for name in sorted(set(modules()) - untested):
+            self.assertTrue(os.path.exists(os.path.join(helpers.ROOT, "tests", "test_%s.py" % name)), name)
+
     def test_portable_modules_import_only_portable_modules(self):
         for name in sorted(PORTABLE):
             self.assertLessEqual(package_imports(name), PORTABLE, name)
 
-    def test_fake_runner_has_the_signature_of_the_runner(self):
-        def shape(fn):
-            return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
-        self.assertEqual(shape(helpers.FakeRunner.run), shape(runner.Runner.run))
+    def test_every_runner_of_the_tests_is_the_real_runner(self):
+        """Spec E.15: a test double replaces `_spawn` only, so it cannot drift from `Runner.run`."""
+        tests = os.path.join(helpers.ROOT, "tests")
+        for name in sorted(f for f in os.listdir(tests) if f.endswith(".py")):
+            with open(os.path.join(tests, name), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
+                methods = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)}
+                if "_spawn" not in methods and "run" not in methods:
+                    continue
+                if not any(isinstance(n, ast.Name) and n.id == "argv" for m in methods.values() for n in ast.walk(m)) \
+                        and not any(a.arg == "argv" for m in methods.values() for a in m.args.args):
+                    continue  # a `run` that has nothing to do with commands (TestCase.run)
+                bases = [ast.unparse(b) for b in cls.bases]
+                self.assertTrue([b for b in bases if b.endswith("Runner")], "%s: %s must inherit Runner" % (name, cls.name))
+                if "run" in methods:  # only to record the call, passing everything on
+                    self.assertIsNotNone(methods["run"].args.kwarg, "%s: %s.run must take **kwargs" % (name, cls.name))
+                    self.assertEqual([a.arg for a in methods["run"].args.args], ["self", "argv"])
 
 
-class BuildTests(unittest.TestCase):
+class BuildTests(helpers.TestCase):
     def test_zipapp_runs_and_is_reproducible(self):
         sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))
         try:

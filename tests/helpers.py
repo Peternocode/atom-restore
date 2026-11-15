@@ -1,15 +1,35 @@
-"""Shared test helpers: make the package in src/ importable, recorded fixtures, a fake command runner."""
+"""Everything the tests share (spec E.15): the test doubles of the boundaries, the temporary system root,
+the recorded fixtures.
+
+A test double replaces a boundary of the program, never a part of it: `FakeRunner` is the real `Runner` with
+only the start of the process replaced, the system root is a real directory behind the real `Host`, the clock
+is the `now` of the real `Context`. What a test expects comes from the spec, from a recording, or is written
+out in the test. It is never computed by the code under test.
+"""
+import collections
+import contextlib
 import datetime
+import io
+import logging
 import os
 import sys
+import tempfile
+import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 SRC = os.path.join(ROOT, "src")
+SPEC = os.path.join(ROOT, "smartsnap-spec.md")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-from smartsnap import errors, runner  # noqa: E402
+from smartsnap import config, context, errors, runner  # noqa: E402
+
+FIXED_NOW = datetime.datetime(2026, 11, 15, 10, 0, 0, tzinfo=datetime.timezone.utc)
+POOL = "/var/mnt/btr_pool"
+# The smallest /etc/passwd with the user of the tests; the recorded one is the fixture `etc-passwd`.
+PASSWD = "root:x:0:0:root:/root:/bin/bash\npedro:x:1000:1000::/home/pedro:/bin/bash\n"
 
 
 def fixture(name, binary=False):
@@ -17,34 +37,237 @@ def fixture(name, binary=False):
         return fh.read()
 
 
-class FakeRunner:
-    """Answers commands from a list of (argv_prefix, returncode, stdout, stderr). No process is started.
+# --- processes ---------------------------------------------------------------------------------------
 
-    `run` has the signature of `Runner.run`; test_runner_config checks that the two stay the same.
+class FakeRunner(runner.Runner):
+    """The real `Runner`, answering from a list of (argv_prefix, returncode, stdout, stderr) instead of
+    starting a process. The first matching rule wins; a command without a rule fails the test.
+
+    `calls` is every command that was asked for, with its `mutating` flag, also in a dry run (where the
+    real code then does not start it). `missing` names programs that are not installed.
     """
 
-    def __init__(self, rules, dry_run=False):
+    def __init__(self, rules, dry_run=False, missing=()):
+        super().__init__(dry_run)
         self.rules = [(tuple(p), rc, out, err) for p, rc, out, err in rules]
+        self.missing = set(missing)
         self.calls = []
         self.inputs = []  # what was given on stdin, parallel to `calls` (a secret must go here, never into argv)
-        self.dry_run = dry_run
 
-    def run(self, argv, *, mutating=False, check=True, input=None, text=True, timeout=None):
-        argv = list(argv)
-        self.calls.append((argv, mutating))
-        self.inputs.append(input)
+    def run(self, argv, **kwargs):
+        self.calls.append((list(argv), kwargs.get("mutating", False)))
+        self.inputs.append(kwargs.get("input"))
+        return super().run(argv, **kwargs)
+
+    def _spawn(self, argv, *, input, text, timeout):
+        if argv[0] in self.missing:
+            raise FileNotFoundError(argv[0])
         for prefix, rc, out, err in self.rules:
             if tuple(argv[:len(prefix)]) == prefix:
-                if text and isinstance(out, bytes):
-                    out = out.decode()
-                if not text and isinstance(out, str):
-                    out = out.encode()
-                res = runner.CommandResult(argv, rc, out, err)
-                if check and rc != 0:
-                    # like Runner.run: the command, then the end of its stderr
-                    raise errors.Failure("command failed (exit %d): %s\n%s" % (rc, " ".join(argv), runner.tail(err)))
-                return res
+                return rc, _as(out, text), _as(err, text)
         raise AssertionError("unexpected command: %r" % argv)
 
+    def mutating_calls(self):
+        return [argv for argv, mutating in self.calls if mutating]
 
-FIXED_NOW = datetime.datetime(2026, 11, 15, 10, 0, 0, tzinfo=datetime.timezone.utc)
+
+def _as(data, text):
+    if text and isinstance(data, bytes):
+        return data.decode()
+    if not text and isinstance(data, str):
+        return data.encode()
+    return data
+
+
+# --- the terminal ------------------------------------------------------------------------------------
+
+class FakeStdin:
+    """Standard input with the given text; `tty` says whether a person is there to be asked."""
+
+    def __init__(self, tty, text=""):
+        self.tty, self.lines = tty, text.splitlines(True)
+
+    def isatty(self):
+        return self.tty
+
+    def readline(self):
+        return self.lines.pop(0) if self.lines else ""
+
+
+Outcome = collections.namedtuple("Outcome", "code out err")
+
+
+def call(fn, *args, stdin=None, **kwargs):
+    """Call a command handler the way `main` does and return Outcome(code, out, err).
+
+    `code` is what the handler returned, or the SmartsnapError it raised (`main` turns that into an exit code).
+    Without `stdin` nobody is at the terminal.
+    """
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = fn(*args, **kwargs)
+        except errors.SmartsnapError as exc:
+            code = exc
+    return Outcome(code, out.getvalue(), err.getvalue())
+
+
+# --- test cases --------------------------------------------------------------------------------------
+
+class TestCase(unittest.TestCase):
+    """A test must be silent: what the code prints is either captured and checked, or the test fails."""
+
+    def run(self, result=None):
+        self._leak_out, self._leak_err = io.StringIO(), io.StringIO()
+        handlers = logging.root.handlers[:]
+        self.addCleanup(self._nothing_leaked)  # registered first, so it runs after every other cleanup
+        try:
+            with contextlib.redirect_stdout(self._leak_out), contextlib.redirect_stderr(self._leak_err):
+                return super().run(result)
+        finally:
+            logging.root.handlers[:] = handlers  # `main` installs a handler bound to the redirected stderr
+
+    def _nothing_leaked(self):
+        leaked = self._leak_out.getvalue() + self._leak_err.getvalue()
+        if leaked:
+            self.fail("the test let output through; capture it (helpers.call) and check it:\n" + leaked)
+
+
+class World(TestCase):
+    """A temporary system root: real files behind the real `Host`, a fixed clock, no process started.
+
+    Paths are given as the program knows them (`/etc/fstab`); nothing can be written outside the root.
+    """
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.realpath(tmp.name)
+
+    def path(self, p):
+        full = os.path.normpath(os.path.join(self.root, p.lstrip("/")))
+        assert full == self.root or full.startswith(self.root + os.sep), "outside the test root: %r" % p
+        return full
+
+    def put(self, p, text="", mode=None):
+        full = self.path(p)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb" if isinstance(text, bytes) else "w") as fh:
+            fh.write(text)
+        if mode is not None:
+            os.chmod(full, mode)
+        return full
+
+    def mkdir(self, p):
+        os.makedirs(self.path(p), exist_ok=True)
+        return self.path(p)
+
+    def read(self, p):
+        with open(self.path(p)) as fh:
+            return fh.read()
+
+    def exists(self, p):
+        return os.path.lexists(self.path(p))
+
+    def make_ctx(self, runner, cfg=None, *, euid=0, environ=None, hostname="testhost",
+                 config_path=config.DEFAULT_CONFIG_PATH):
+        return context.Context(runner, context.Host(self.root), cfg, euid, dict(environ or {}),
+                               lambda: FIXED_NOW, hostname, config_path=config_path)
+
+
+# --- the recorded machine (what `capture` reads; also used by `snapshot` and the command line) --------
+
+def put_recorded_machine(world, *, crypttab=True, bluetooth_dir=True, product_uuid=False):
+    """Fill the root of `world` with the recorded files of the development machine."""
+    world.put("/etc/passwd", fixture("etc-passwd"))
+    world.put("/etc/group", fixture("etc-group"))
+    world.put("/etc/fstab", fixture("fstab"))
+    world.put("/usr/lib/passwd", fixture("usr-lib-passwd"))
+    world.put("/usr/lib/group", fixture("usr-lib-group"))
+    if crypttab:
+        world.put("/etc/crypttab", "luks-b9b80d18 UUID=b9b80d18 none discard\n")
+    world.put("/sys/class/dmi/id/sys_vendor", "LENOVO\n")
+    world.put("/sys/class/dmi/id/board_name", "LNVNB161216\n")
+    world.put("/sys/class/dmi/id/product_name", "82B5\n")
+    if product_uuid:
+        world.put("/sys/class/dmi/id/product_uuid", "AAAA-BBBB\n")
+    if bluetooth_dir:
+        world.mkdir("/var/lib/bluetooth/b4:0e:de:96:17:65")
+        world.mkdir("/var/lib/bluetooth/mesh")  # not an adapter address
+    for sub in ("home/pedro/.local/share/Steam/steamapps/common", "home/pedro/.cache", "var/lib/machines"):
+        world.mkdir(POOL + "/" + sub)
+
+
+def capture_rules(**over):
+    """Answers of the commands `capture` runs, from the recordings; `over` replaces one by its short name."""
+    r = {
+        "tar": (0, b"TARDATA", ""),
+        "diff": (0, fixture("ostree-config-diff.txt"), ""),
+        "status": (0, fixture("rpm-ostree-status.json"), ""),
+        "kargs": (0, fixture("rpm-ostree-kargs.txt"), ""),
+        "subvols": (0, fixture("btrfs-subvolume-list-nested.txt"), ""),
+        "fp-system": (0, fixture("flatpak-system.txt"), ""),
+        "fp-user": (0, "", ""),
+    }
+    r.update(over)
+    return [
+        (["tar"], *r["tar"]),
+        (["ostree", "admin", "config-diff"], *r["diff"]),
+        (["rpm-ostree", "status", "--json"], *r["status"]),
+        (["rpm-ostree", "kargs"], *r["kargs"]),
+        (["btrfs", "subvolume", "list"], *r["subvols"]),
+        (["lsattr", "-d", POOL + "/home/pedro/.local/share/Steam/steamapps/common"], 0, fixture("lsattr-nocow.txt"), ""),
+        (["lsattr", "-d"], 0, fixture("lsattr-cow.txt"), ""),
+        (["flatpak", "list", "--system"], *r["fp-system"]),
+        (["runuser", "-u", "pedro", "--", "env"], *r["fp-user"]),
+        (["flatpak", "list", "--user"], *r["fp-user"]),
+        (["bluetoothctl", "list"], 0, fixture("bluetoothctl-list.txt"), ""),
+    ]
+
+
+def recorded_ctx(world, runner, *, user="pedro", euid=0, environ=None, **machine):
+    """The context of a command on the recorded machine (see put_recorded_machine for `machine`)."""
+    put_recorded_machine(world, **machine)
+    return world.make_ctx(runner, config.Config(user=user), euid=euid, environ=environ)
+
+
+# --- the spec as the source of what is expected (E.15) ------------------------------------------------
+
+def spec_section(heading):
+    """The text of the spec section whose heading line starts with `heading` (for example "## 8." or
+    "### E.8"), up to the next heading of the same or a higher level. Headings inside code blocks do not count."""
+    level = len(heading) - len(heading.lstrip("#"))
+    out, inside, fenced = [], False, False
+    with open(SPEC, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("```"):
+                fenced = not fenced
+            if not fenced and line.startswith("#"):
+                if inside and len(line) - len(line.lstrip("#")) <= level:
+                    break
+                if line.startswith(heading):
+                    inside = True
+            if inside:
+                out.append(line)
+    if not out:
+        raise AssertionError("the spec has no section %r" % heading)
+    return "".join(out)
+
+
+def code_blocks(text):
+    """The fenced code blocks of a piece of the spec, each with the last non-empty line before it."""
+    blocks, before, current = [], "", None
+    for line in text.splitlines():
+        if line.startswith("```"):
+            if current is None:
+                current = []
+            else:
+                blocks.append((before, "\n".join(current) + "\n"))
+                current = None
+        elif current is not None:
+            current.append(line)
+        elif line.strip():
+            before = line.strip()
+    return blocks

@@ -1,0 +1,72 @@
+import os
+import tempfile
+import unittest
+
+import helpers
+from smartsnap import errors, runner
+
+
+class RunnerTests(helpers.TestCase):
+    def test_success_text(self):
+        r = runner.Runner().run(["echo", "hi"])
+        self.assertEqual((r.returncode, r.stdout), (0, "hi\n"))
+
+    def test_binary(self):
+        r = runner.Runner().run(["printf", "a\\000b"], text=False)
+        self.assertEqual(r.stdout, b"a\x00b")
+
+    def test_failure_raises_with_stderr(self):
+        with self.assertRaises(errors.Failure) as cm:
+            runner.Runner().run(["sh", "-c", "echo boom >&2; exit 3"])
+        self.assertIn("boom", str(cm.exception))
+        self.assertIn("exit 3", str(cm.exception))
+
+    def test_check_false_returns_code(self):
+        self.assertEqual(runner.Runner().run(["false"], check=False).returncode, 1)
+
+    def test_missing_command(self):
+        with self.assertRaises(errors.Failure) as cm:
+            runner.Runner().run(["definitely-not-a-command-xyz"])
+        self.assertIn("not found", str(cm.exception))
+
+    def test_shell_string_rejected(self):
+        with self.assertRaises(TypeError):
+            runner.Runner().run("echo hi")
+
+    def test_no_shell_interpretation(self):
+        r = runner.Runner().run(["echo", "$HOME; rm -rf /"])
+        self.assertEqual(r.stdout, "$HOME; rm -rf /\n")
+
+    def test_dry_run_skips_mutating_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            target = os.path.join(d, "created")
+            r = runner.Runner(dry_run=True)
+            r.run(["touch", target], mutating=True)
+            self.assertFalse(os.path.exists(target))
+            self.assertEqual(r.run(["echo", "x"]).stdout, "x\n")  # read-only still runs
+            runner.Runner(dry_run=False).run(["touch", target], mutating=True)
+            self.assertTrue(os.path.exists(target))
+
+    def test_locale_is_fixed(self):
+        self.assertEqual(runner.Runner().run(["sh", "-c", "echo $LC_ALL"]).stdout, "C\n")
+
+    def test_input_reaches_the_command_on_stdin(self):
+        # the way a passphrase travels (E.14): on stdin, never in the command line
+        self.assertEqual(runner.Runner().run(["cat"], input="secret\n").stdout, "secret\n")
+        self.assertEqual(runner.Runner().run(["cat"], input=b"\x00\xff", text=False).stdout, b"\x00\xff")
+
+    def test_a_timeout_is_a_failure(self):
+        with self.assertRaises(errors.Failure) as cm:
+            runner.Runner().run(["sleep", "5"], timeout=0.05)
+        self.assertIn("timed out", str(cm.exception))
+
+    def test_the_error_of_a_binary_command_shows_the_end_of_its_stderr(self):
+        with self.assertRaises(errors.Failure) as cm:
+            runner.Runner().run(["sh", "-c", "echo boom >&2; exit 1"], text=False)
+        self.assertIn("boom", str(cm.exception))
+
+    def test_stdin_is_not_inherited(self):
+        self.assertEqual(runner.Runner().run(["cat"]).stdout, "")
+
+if __name__ == "__main__":
+    unittest.main()

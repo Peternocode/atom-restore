@@ -1,0 +1,90 @@
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from helpers import TestCase
+from smartsnap import cli, errors, lock
+
+
+class LockWaitTests(TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self._tmp.name, "smartsnap.lock")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_without_waiting_a_busy_lock_is_refused_at_once(self):
+        with lock.exclusive(self.path, "exclude add"):
+            with self.assertRaises(errors.PreconditionError) as cm:
+                with lock.exclusive(self.path, "snapshot"):
+                    pass
+        self.assertIn("exclude add", str(cm.exception))
+        self.assertNotIn("did not finish", str(cm.exception))
+
+    def test_waiting_takes_the_lock_when_it_is_released(self):
+        holder = contextlib.ExitStack()
+        holder.enter_context(lock.exclusive(self.path, "exclude add"))
+        sleeps = []
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            holder.close()  # the first command finishes while the second waits
+
+        now = [0.0]
+        with lock.exclusive(self.path, "snapshot", wait=600, _sleep=sleep, _clock=lambda: now[0]):
+            with open(self.path) as fh:
+                self.assertIn("snapshot", fh.read())  # the file names the new holder
+        self.assertEqual(sleeps, [2.0])
+
+    def test_waiting_gives_up_after_the_time_and_says_so(self):
+        now = [0.0]
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        with lock.exclusive(self.path, "exclude add"):
+            with self.assertRaises(errors.PreconditionError) as cm:
+                with lock.exclusive(self.path, "snapshot", wait=10, _sleep=sleep, _clock=lambda: now[0]):
+                    pass
+        self.assertIn("did not finish within 10 s", str(cm.exception))
+        self.assertIn("exclude add", str(cm.exception))
+        self.assertGreaterEqual(now[0], 10)
+
+    def test_the_wait_is_never_longer_than_what_is_left(self):
+        seen = []
+        now = [0.0]
+
+        def sleep(seconds):
+            seen.append(seconds)
+            now[0] += seconds
+
+        with lock.exclusive(self.path, "x"):
+            with self.assertRaises(errors.PreconditionError):
+                with lock.exclusive(self.path, "y", wait=3, _sleep=sleep, _clock=lambda: now[0]):
+                    pass
+        self.assertEqual(seen, [2.0, 1.0])
+
+    def test_run_command_passes_the_wait_of_the_profile(self):
+        seen = {}
+
+        @contextlib.contextmanager
+        def fake(path, what, wait=0.0):
+            seen["what"], seen["wait"] = what, wait
+            yield
+
+        with mock.patch.object(cli.lockmod, "exclusive", fake), \
+                mock.patch.object(cli, "require_preflight", lambda ctx, skip=(): None), \
+                mock.patch.object(cli, "cmd_snapshot", lambda ctx, args: 0), \
+                mock.patch.object(cli, "cmd_capture", lambda ctx, args: 0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["snapshot"]), 0)
+            self.assertEqual(seen, {"what": "snapshot", "wait": 600})
+            self.assertEqual(cli.main(["capture"]), 0)
+            self.assertEqual(seen, {"what": "capture", "wait": 0})  # the others still refuse at once
+
+if __name__ == "__main__":
+    unittest.main()

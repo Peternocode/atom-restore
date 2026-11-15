@@ -3,60 +3,13 @@ import tempfile
 import unittest
 
 import helpers  # noqa: F401 (puts src/ on sys.path)
-from smartsnap import config, errors, runner
+from smartsnap import config, errors
 
 LUKS = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
 BTRFS = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
 
-class RunnerTests(unittest.TestCase):
-    def test_success_text(self):
-        r = runner.Runner().run(["echo", "hi"])
-        self.assertEqual((r.returncode, r.stdout), (0, "hi\n"))
 
-    def test_binary(self):
-        r = runner.Runner().run(["printf", "a\\000b"], text=False)
-        self.assertEqual(r.stdout, b"a\x00b")
-
-    def test_failure_raises_with_stderr(self):
-        with self.assertRaises(errors.Failure) as cm:
-            runner.Runner().run(["sh", "-c", "echo boom >&2; exit 3"])
-        self.assertIn("boom", str(cm.exception))
-        self.assertIn("exit 3", str(cm.exception))
-
-    def test_check_false_returns_code(self):
-        self.assertEqual(runner.Runner().run(["false"], check=False).returncode, 1)
-
-    def test_missing_command(self):
-        with self.assertRaises(errors.Failure) as cm:
-            runner.Runner().run(["definitely-not-a-command-xyz"])
-        self.assertIn("not found", str(cm.exception))
-
-    def test_shell_string_rejected(self):
-        with self.assertRaises(TypeError):
-            runner.Runner().run("echo hi")
-
-    def test_no_shell_interpretation(self):
-        r = runner.Runner().run(["echo", "$HOME; rm -rf /"])
-        self.assertEqual(r.stdout, "$HOME; rm -rf /\n")
-
-    def test_dry_run_skips_mutating_only(self):
-        with tempfile.TemporaryDirectory() as d:
-            target = os.path.join(d, "created")
-            r = runner.Runner(dry_run=True)
-            r.run(["touch", target], mutating=True)
-            self.assertFalse(os.path.exists(target))
-            self.assertEqual(r.run(["echo", "x"]).stdout, "x\n")  # read-only still runs
-            runner.Runner(dry_run=False).run(["touch", target], mutating=True)
-            self.assertTrue(os.path.exists(target))
-
-    def test_locale_is_fixed(self):
-        self.assertEqual(runner.Runner().run(["sh", "-c", "echo $LC_ALL"]).stdout, "C\n")
-
-    def test_stdin_is_not_inherited(self):
-        self.assertEqual(runner.Runner().run(["cat"]).stdout, "")
-
-
-class ConfigTests(unittest.TestCase):
+class ConfigTests(helpers.TestCase):
     def test_defaults(self):
         c = config.Config()
         self.assertEqual((c.pool, c.subvolumes, c.retention.local), ("/var/mnt/btr_pool", ["home", "var"], "24h 14d 4w"))

@@ -521,8 +521,8 @@ Followed by `restorecon -R /etc`.
 ## 8. Command-line contract
 
 ```
-smartsnap install
-smartsnap disk enroll <device> | disk adopt <device> | disk list
+smartsnap install [--enable-timers] [--yes]
+smartsnap disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> | disk list
 smartsnap exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
 smartsnap capture
 smartsnap snapshot
@@ -789,6 +789,7 @@ The ecosystem treats the OS as reproducible from the image and `/var` as opaque 
 - `-v` and `--dry-run` are accepted before and after the command and subcommand; `--config PATH` only before. `capture` has a hidden `--bundle-dir DIR` for tests.
 - Commands that are not implemented yet run their preflight (where section 2.3 requires it), print "not implemented yet (milestone Mx)" and exit 3.
 - Each command has one of three profiles in `cli.py`, which says what `main` does before the handler runs: **reads** (preflight, config; `disk list`, `exclude list`, `check`, `status`, `space`), **changes** (preflight, config, the lock of E.10; `install`, `disk enroll`, `disk adopt`, `exclude add`, `capture`, `snapshot`, `send`, `restore system`), **portable** (none of these: `list`, `restore path`, which get `ctx.cfg = None`). Whether `restore path --from local` needs the pool path from the config is decided in M3. A command that needs another combination gets its own profile.
+- The process itself is started in one method, `Runner._spawn`; it is the only one a test double replaces (E.15).
 - The runner (`Runner.run`) takes an argument list only (a string is a `TypeError`), starts no shell, sets `LC_ALL=C`, gives no stdin to the child, and skips commands marked `mutating=True` in dry-run mode. A missing command and a timeout are reported as `Failure`.
 
 ### E.5 Preflight
@@ -797,7 +798,7 @@ Six checks, all reported on failure (not only the first): ostree system; root; t
 
 ### E.6 Tests and fixtures
 
-- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11), 396 with `notify` and `check` (E.13), 449 with `disk` (E.14): parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
+- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11), 396 with `notify` and `check` (E.13), 449 with `disk` (E.14), 460 after the test layout of E.15: parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
 - Recorded fixtures (real output, 2026-11-15): `rpm-ostree-status.json`, `rpm-ostree-kargs.txt`, `flatpak-*.txt`, `lsblk.json`, `findmnt-btrfs.json`, `fstab`, the four account files, `bluetoothctl-list.txt`. `btrfs-subvolume-list.txt` and `ostree-config-diff.txt` were recorded on 2026-11-15 as well (in the second, one Wi-Fi profile name is replaced by `HomeWifi`). Synthetic fixtures in the documented format: `lsattr-*.txt`, and `btrfs-subvolume-list-nested.txt` (a layout with nested subvolumes, used by the nested-subvolume tests; stays synthetic because the real layout has none). See `tests/fixtures/README.md`. The recorded fixtures contain real UUIDs and volume serials of the development machine: keep the repository private.
 - Recorded by the user on 2026-11-15 and checked: a real `capture` run (15 files, 0 warnings), `config-diff` and `subvolume list`. A test bundle written under `/tmp` contains `/etc/shadow` and must be removed afterwards.
 
@@ -1015,7 +1016,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `preflight` | the checks of 2.3 | core |
   | `capture` | 5.4 | core |
   | `render` | generated files (E.8) | config |
-  | `exclude` | 5.7 | core, ui |
+  | `exclude` | 5.7 | core, preflight, ui |
   | `install` | 5.2, E.11 | core, preflight, render, ui |
   | `state` | `state.json` (E.12) | files |
   | `snapshot` | 5.5, E.12 | core, capture, render, state |
@@ -1117,3 +1118,39 @@ Module `disk.py`. `enroll` is the only command that formats anything (D6). Profi
 
 **Tests:** `test_disk.py` (53): the plan and every refusal, the dry run, the confirmation, the passphrase, the order and shape of every command, where the secret goes, the key file, the layout and marker, the configuration and rule, cleanup order, each failure stage. The fake runner now reports the end of stderr in the error of a failed command, as the real one does (three tests had not been seeing the text of the failure). **Not covered by unit tests, checked by `tools/loop-test.sh`** (`sudo tools/loop-test.sh`, a throw-away loop device, no real disk): that cryptsetup, mkfs.btrfs and mount accept these arguments; the two key slots; that both the passphrase and the key file open the disk; the label; the marker on the real filesystem; that the device is left closed and unmounted; the refusal to enroll the same disk twice. Status: written, **not yet run on the host**.
 
+### E.15 Test layout (decided 2026-11-16)
+
+The unit tests of level 1 (9.1) had grown to 449 with four private copies of "a temporary system", three fake terminals and two fake runners, one of which did not behave like the real runner in a dry run. The rules below are what keeps the tests cheap to maintain; `tests/helpers.py` holds everything they share, and `test_architecture.py` enforces the rules that can be checked.
+
+**Where the expected value comes from.** A test never computes what it expects with the code it tests. The expected value comes from one of three places:
+
+| Source | Used for | Where |
+|---|---|---|
+| This spec | the command line of section 8 (commands, arguments, options, exit codes), the text of every generated file (E.8), which module may import which (table of E.10) | `test_spec.py`, `test_architecture.py`; they read the spec itself (`helpers.spec_section`, `helpers.code_blocks`) |
+| Recordings of the real system | everything a parser reads | `tests/fixtures/` (E.6) |
+| Written out in the test | behaviour: what was run, what is on disk, the exit code, the state | the test of the module |
+
+A test of the first kind that fails means the code and the spec disagree; one of the two is changed, on purpose. Section 8 and E.8 are therefore always current: an option added to the parser without the spec fails `test_spec` (the first run found `install --enable-timers --yes`, `disk enroll --name --passphrase-file` and the `preflight` import of `exclude` missing from the spec). The code blocks of E.8 are compared byte for byte, so they are edited only together with `render.py`.
+
+**Test doubles replace boundaries, not parts of the program.** The program touches the outside world in four places, each already a parameter of `Context` or one function, and each has exactly one double:
+
+| Boundary | In the program | In the tests |
+|---|---|---|
+| Processes | `Runner._spawn` | `helpers.FakeRunner` (answers from rules; `missing=` for a program that is not installed) and `ExcludeRunner` in `test_exclude.py` (runs `cp`, `mv`, `rm` for real). Both inherit `Runner` and replace `_spawn` only, so the argument check, dry-run and the error text are the real code |
+| Files of the system | `Host(root)` | `helpers.World`: a temporary directory as the root; paths are given as the program knows them, and nothing can be written outside it |
+| Clock | `Context.now` | `helpers.FIXED_NOW` |
+| Terminal | `sys.stdin`, `print` | `helpers.FakeStdin`, `helpers.call` (runs a handler as `main` does and returns the exit code or the error, stdout and stderr) |
+
+A new fake runner that does not inherit `Runner`, or overrides `run` with its own argument list, fails `test_architecture`. Inside the program `mock.patch` is used only where no boundary exists yet (a constant such as `LARGE_FILE_BYTES`, `statvfs` in `pool_usage`); when a second test needs the same patch, the thing becomes a parameter.
+
+**Tests are silent.** `helpers.TestCase`, the base of every test class, fails a test that lets anything through to stdout or stderr. What the code prints or logs is captured and checked (`helpers.call`, `assertLogs`). Introducing this found six tests in which a warning required by the spec (a damaged `state.json`, a notification that could not be delivered, a failed cleanup) was printed and never checked, and passed or not depending on the order of the tests.
+
+**One test file per module.** The tests of `disk.py` are in `test_disk.py`. Every module except `errors`, `__init__` and `__main__` has its file (checked). `test_spec.py` and `test_architecture.py` are the two files that belong to no module.
+
+**What a test asserts, in this order of preference:** the commands that were asked for and their `mutating` flag; the files and their modes; the exit code or the class of the error; the recorded state. The wording of a message is asserted only when the wording is the instruction to the person (a `State:` line, a command to run, the phrase to type). A test reaches a module through its plan function and its `cmd_*` handler, not through its private helpers.
+
+**Safety properties are written out literally and stay that way,** even where the same value could be read from the code, because a change of code and test together would remove the protection unnoticed: the passphrase never appears in a command line; `disk enroll` has no option that answers the confirmation; `etc.tar` excludes the keys; nothing is removed before the verification passed; a dry run asks for no mutating command.
+
+**Levels.** Level 1 never needs root and starts no program that changes the system; real programs are run only on a temporary tree (`tar`, `cp`, `mv`, `rm`, the built zipapp). What needs root or btrfs is a script run by the user (`tools/loop-test.sh`) until the VM of M4 exists, and is listed in the section of its command as "not covered by unit tests".
+
+**Static checks** are development tools, not dependencies: the delivered file stays standard library only, and nothing is installed on the host outside a virtual environment in the home directory (`~/.venvs/smartsnap-dev`, with `ruff` and `mypy`). `ruff check` is configured in `pyproject.toml` with the rules for mistakes only (pyflakes, pycodestyle, bugbear) and passes. `mypy` is not configured yet: its first run (2026-11-16, `--python-version 3.10 --check-untyped-defs src/smartsnap`) reported 51 findings, nearly all of one cause, `Context.cfg` being `Optional` for the portable commands while every other command uses it without a check; that is decided together with the first portable command in M3. Without the virtual environment, `python3 -X dev -W error::ResourceWarning -m unittest discover -s tests` is the strictest run available.

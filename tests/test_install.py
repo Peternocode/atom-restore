@@ -1,5 +1,3 @@
-import contextlib
-import io
 import os
 import sys
 import tempfile
@@ -7,8 +5,9 @@ import unittest
 import zipfile
 from unittest import mock
 
-from helpers import FIXED_NOW, FakeRunner
-from smartsnap import cli, config, context, errors, install, preflight, render
+import helpers
+from helpers import FakeRunner
+from smartsnap import cli, config, errors, install, preflight, render
 
 FS_UUID = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
 LUKS_UUID = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
@@ -56,71 +55,42 @@ LAYOUT_RULES = [(["btrfs", "subvolume", "list"], 0,
                  "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\n", "")]
 
 
-class FakeStdin:
-    def __init__(self, tty, line=""):
-        self.tty, self.line = tty, line
-
-    def isatty(self):
-        return self.tty
-
-    def readline(self):
-        return self.line
-
-
-class World(unittest.TestCase):
+class World(helpers.World):
     """A temporary system root with a built-looking tool next to a btrbk script."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.root = os.path.realpath(self._tmp.name)
-        self.put("etc/passwd", "root:x:0:0:root:/root:/bin/bash\npedro:x:1000:1000::/home/pedro:/bin/bash\n")
-        self.put("etc/fstab", fstab_text())
-        self.dist = os.path.join(self.root, "dist")
-        os.makedirs(self.dist)
-        self.zip = os.path.join(self.dist, "smartsnap")
+        super().setUp()
+        self.put("/etc/passwd", helpers.PASSWD)
+        self.put("/etc/fstab", fstab_text())
+        self.zip = self.path("/dist/smartsnap")
+        self.mkdir("/dist")
         with zipfile.ZipFile(self.zip, "w") as z:
             z.writestr("__main__.py", "print('hi')\n")
-        self.put("dist/btrbk", "#!/usr/bin/perl\n# btrbk 0.32.7\n")
-        os.makedirs(os.path.join(self.root, "var", "mnt", "btr_pool", "home", "pedro"))
-        os.makedirs(os.path.join(self.root, "var", "mnt", "btr_pool", "var"))
+        self.put("/dist/btrbk", "#!/usr/bin/perl\n# btrbk 0.32.7\n")
+        self.mkdir(POOL + "/home/pedro")
+        self.mkdir(POOL + "/var")
         self.runner = FakeRunner(rules())
-        self.old_large = install.LARGE_FILE_BYTES
-
-    def tearDown(self):
-        install.LARGE_FILE_BYTES = self.old_large
-        self._tmp.cleanup()
-
-    def put(self, rel, text):
-        p = os.path.join(self.root, rel.lstrip("/"))  # never outside the temporary root, even for "/etc/..."
-        assert p.startswith(self.root + os.sep), p
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w") as fh:
-            fh.write(text)
-
-    def read(self, path):
-        with open(os.path.join(self.root, path.lstrip("/"))) as fh:
-            return fh.read()
-
-    def exists(self, path):
-        return os.path.exists(os.path.join(self.root, path.lstrip("/")))
+        patcher = mock.patch.object(install, "LARGE_FILE_BYTES", install.LARGE_FILE_BYTES)
+        patcher.start()  # a test may lower the limit; it comes back afterwards
+        self.addCleanup(patcher.stop)
 
     def ctx(self, cfg=None, environ=None, runner=None):
-        return context.Context(runner or self.runner, context.Host(self.root), cfg or config.Config(), 0,
-                               {"SUDO_USER": "pedro"} if environ is None else environ, lambda: FIXED_NOW, "h",
-                               config_path="/etc/smartsnap/config.toml")
+        return self.make_ctx(runner or self.runner, cfg or config.Config(),
+                             environ={"SUDO_USER": "pedro"} if environ is None else environ)
 
     def plan(self, **kw):
         return install.plan_install(self.ctx(**kw), self.zip)
 
     def apply(self, plan=None, yes=False, enable=False, stdin=None, ctx=None):
         ctx = ctx or self.ctx()
-        out = io.StringIO()
-        with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out):
-            install.apply_install(ctx, plan or install.plan_install(ctx, self.zip), yes, enable)
-        return out.getvalue()
+        result = helpers.call(install.apply_install, ctx, plan or install.plan_install(ctx, self.zip), yes, enable,
+                              stdin=stdin)
+        if isinstance(result.code, errors.SmartsnapError):
+            raise result.code
+        return result.out
 
     def mutating(self):
-        return [c for c, m in self.runner.calls if m]
+        return self.runner.mutating_calls()
 
 
 class PlanTests(World):
@@ -167,20 +137,20 @@ class PlanTests(World):
         self.assertEqual(p.binaries[1].data, b"#!/usr/bin/perl\n# btrbk 0.32.7\n")
 
     def test_btrbk_already_installed_is_kept(self):
-        os.remove(os.path.join(self.dist, "btrbk"))
+        os.remove(self.path("/dist/btrbk"))
         p = self.plan()
         self.assertEqual([a.path for a in p.binaries], [render.INSTALL_BIN])
         self.assertTrue([n for n in p.notes if "btrbk" in n and "0.32.7" in n])
 
     def test_no_btrbk_anywhere(self):
-        os.remove(os.path.join(self.dist, "btrbk"))
+        os.remove(self.path("/dist/btrbk"))
         self.runner = FakeRunner(rules(btrbk=(127, "", "")))
         with self.assertRaises(errors.PreconditionError) as cm:
             self.plan()
         self.assertIn("next to the smartsnap file", str(cm.exception))
 
     def test_btrbk_too_old_is_not_accepted_as_installed(self):
-        os.remove(os.path.join(self.dist, "btrbk"))
+        os.remove(self.path("/dist/btrbk"))
         self.runner = FakeRunner(rules(btrbk=(0, "btrbk command line client, version 0.31.0\n", "")))
         with self.assertRaises(errors.PreconditionError):
             self.plan()
@@ -283,7 +253,7 @@ class FileWriteTests(World):
 
     def test_an_interrupted_install_is_repeated_by_running_it_again(self):
         plan = self.plan()
-        install._write(self.ctx(), plan.files[0])  # one file written, then "the power went"
+        helpers.call(install._write, self.ctx(), plan.files[0])  # one file written, then "the power went"
         again = self.plan()
         self.assertEqual([a.kind for a in again.files].count("unchanged"), 1)
         self.apply(again)
@@ -302,12 +272,7 @@ class OldTimerTests(World):
         self.assertIsNone(self.plan().old_timer)
 
     def test_no_systemctl(self):
-        class NoSystemctl(FakeRunner):
-            def run(self, argv, **kw):
-                if list(argv)[0] == "systemctl":
-                    raise errors.Failure("command not found: systemctl")
-                return super().run(argv, **kw)
-        self.runner = NoSystemctl(rules())
+        self.runner = FakeRunner(rules(), missing=["systemctl"])
         self.assertIsNone(self.plan().old_timer)
 
     def test_disabled_after_yes(self):
@@ -317,7 +282,7 @@ class OldTimerTests(World):
 
     def test_disabled_after_an_answer_on_the_terminal(self):
         self.runner = self.enabled()
-        self.apply(stdin=FakeStdin(True, "y\n"))
+        self.apply(stdin=helpers.FakeStdin(True, "y\n"))
         self.assertIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
 
     def test_kept_when_nobody_answers(self):
@@ -390,7 +355,7 @@ class TimersTests(World):
         self.apply(enable=True, yes=True)
         self.assertEqual(len(self.enable_calls()), 1)
         self.runner.calls.clear()
-        self.apply(enable=True, stdin=FakeStdin(True, "yes\n"))
+        self.apply(enable=True, stdin=helpers.FakeStdin(True, "yes\n"))
         self.assertEqual(len(self.enable_calls()), 1)
 
 
@@ -540,11 +505,9 @@ class PreflightSkipTests(World):
 class CommandTests(World):
     def run_cmd(self, *argv):
         args = cli.build_parser().parse_args(["install"] + list(argv))
-        out = io.StringIO()
-        with mock.patch.object(sys, "argv", [self.zip]), mock.patch.object(sys, "stdin", FakeStdin(False)), \
-                contextlib.redirect_stdout(out):
-            code = install.cmd_install(self.ctx(), args)
-        return code, out.getvalue()
+        with mock.patch.object(sys, "argv", [self.zip]):
+            result = helpers.call(install.cmd_install, self.ctx(), args)
+        return result.code, result.out
 
     def test_dry_run_prints_the_plan_and_writes_nothing(self):
         self.runner = FakeRunner(rules(), dry_run=True)
@@ -577,7 +540,7 @@ class CommandTests(World):
         self.assertIs(args.profile, cli.INSTALL)
 
 
-class ConfigKeysTests(unittest.TestCase):
+class ConfigKeysTests(helpers.TestCase):
     WANTED = {"pool": POOL, "subvolumes": ["home", "var"], "user": "pedro"}
 
     def plan(self, text, wanted=None):

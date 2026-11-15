@@ -1,48 +1,30 @@
-import contextlib
-import io
 import json
 import os
-import sys
-import tempfile
 import unittest
 from unittest import mock
 
-from helpers import FakeRunner
-from smartsnap import cli, errors, lock, snapshot, state
-from test_capture import build_host, make_ctx, rules as capture_rules
+import helpers
+from helpers import FakeRunner, World, capture_rules, recorded_ctx
+from smartsnap import cli, errors, snapshot
 
 BTRBK_OK = (0, "snapshot: home.20261115T1100\nsnapshot: var.20261115T1100\n", "")
 
 
-class SnapshotTests(unittest.TestCase):
+class SnapshotTests(World):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = self._tmp.name
-        self.host = build_host(self.tmp)
-        self.conf = os.path.join(self.tmp, "etc", "smartsnap", "btrbk-local.conf")
-        os.makedirs(os.path.dirname(self.conf))
-        with open(self.conf, "w") as fh:
-            fh.write("# generated\n")
-        self.state_path = os.path.join(self.tmp, "var", "lib", "smartsnap", "state.json")
-        self.bundle = os.path.join(self.tmp, "var", "home", ".smartsnap", "capture")
-
-    def tearDown(self):
-        self._tmp.cleanup()
+        super().setUp()
+        self.put("/etc/smartsnap/btrbk-local.conf", "# generated\n")
+        self.state_path = self.path("/var/lib/smartsnap/state.json")
+        self.bundle = self.path("/var/home/.smartsnap/capture")
 
     def runner(self, btrbk=BTRBK_OK, dry=False, **over):
         return FakeRunner(capture_rules(**over) + [(["btrbk", "-c"], *btrbk)], dry_run=dry)
 
     def run_snapshot(self, runner=None, *argv):
         runner = runner or self.runner()
-        ctx = make_ctx(self.host, runner)
         args = cli.build_parser().parse_args(["snapshot"] + list(argv))
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                code = snapshot.cmd_snapshot(ctx, args)
-            except errors.SmartsnapError as exc:
-                return exc, out.getvalue(), err.getvalue(), runner
-        return code, out.getvalue(), err.getvalue(), runner
+        code, out, err = helpers.call(snapshot.cmd_snapshot, recorded_ctx(self, runner), args)
+        return code, out, err, runner
 
     def state(self):
         with open(self.state_path) as fh:
@@ -78,7 +60,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(self.state()["local"]["bundle"], "unchanged")
 
     def test_without_install_nothing_runs(self):
-        os.remove(self.conf)
+        os.remove(self.path("/etc/smartsnap/btrbk-local.conf"))
         exc, _, _, runner = self.run_snapshot()
         self.assertIsInstance(exc, errors.PreconditionError)
         self.assertIn("smartsnap install", str(exc))
@@ -147,129 +129,6 @@ class SnapshotTests(unittest.TestCase):
         self.assertIs(args.profile, cli.SNAPSHOT)
         self.assertEqual(cli.SNAPSHOT["lock_wait"], 600)
         self.assertTrue(cli.SNAPSHOT["lock"] and cli.SNAPSHOT["preflight"] and cli.SNAPSHOT["config"])
-
-
-class StateTests(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self._tmp.name, "var", "lib", "smartsnap", "state.json")
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def test_missing_file_is_an_empty_state(self):
-        self.assertEqual(state.load_state(self.path), {"version": 1, "local": {}, "targets": {}})
-
-    def test_update_creates_directory_and_keeps_other_entries(self):
-        state.update_state(self.path, lambda s: s["local"].update(last_ok=True))
-        state.update_state(self.path, lambda s: s["targets"].update({"uuid-a": {"name": "disk-a"}}))
-        got = state.load_state(self.path)
-        self.assertEqual((got["local"], got["targets"]), ({"last_ok": True}, {"uuid-a": {"name": "disk-a"}}))
-        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["state.json"])  # no temporary file left
-        self.assertEqual(os.stat(self.path).st_mode & 0o7777, 0o644)
-
-    def test_a_damaged_file_is_set_aside_and_a_new_one_started(self):
-        os.makedirs(os.path.dirname(self.path))
-        with open(self.path, "w") as fh:
-            fh.write("{ not json")
-        self.assertEqual(state.load_state(self.path)["local"], {})
-        with open(self.path + ".damaged") as fh:
-            self.assertEqual(fh.read(), "{ not json")
-
-    def test_wrong_shape_or_version_counts_as_damaged(self):
-        os.makedirs(os.path.dirname(self.path))
-        for text in ('[]', '{"version": 99, "local": {}, "targets": {}}', '{"version": 1, "local": 5, "targets": {}}'):
-            with open(self.path, "w") as fh:
-                fh.write(text)
-            self.assertEqual(state.load_state(self.path), state.empty_state(), text)
-
-    def test_a_mutation_that_raises_writes_nothing(self):
-        state.update_state(self.path, lambda s: s["local"].update(a=1))
-
-        def bad(s):
-            s["local"]["a"] = 2
-            raise RuntimeError("no")
-        with self.assertRaises(RuntimeError):
-            state.update_state(self.path, bad)
-        self.assertEqual(state.load_state(self.path)["local"], {"a": 1})
-
-
-class LockWaitTests(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self._tmp.name, "smartsnap.lock")
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def test_without_waiting_a_busy_lock_is_refused_at_once(self):
-        with lock.exclusive(self.path, "exclude add"):
-            with self.assertRaises(errors.PreconditionError) as cm:
-                with lock.exclusive(self.path, "snapshot"):
-                    pass
-        self.assertIn("exclude add", str(cm.exception))
-        self.assertNotIn("did not finish", str(cm.exception))
-
-    def test_waiting_takes_the_lock_when_it_is_released(self):
-        holder = contextlib.ExitStack()
-        holder.enter_context(lock.exclusive(self.path, "exclude add"))
-        sleeps = []
-
-        def sleep(seconds):
-            sleeps.append(seconds)
-            holder.close()  # the first command finishes while the second waits
-
-        now = [0.0]
-        with lock.exclusive(self.path, "snapshot", wait=600, _sleep=sleep, _clock=lambda: now[0]):
-            with open(self.path) as fh:
-                self.assertIn("snapshot", fh.read())  # the file names the new holder
-        self.assertEqual(sleeps, [2.0])
-
-    def test_waiting_gives_up_after_the_time_and_says_so(self):
-        now = [0.0]
-
-        def sleep(seconds):
-            now[0] += seconds
-
-        with lock.exclusive(self.path, "exclude add"):
-            with self.assertRaises(errors.PreconditionError) as cm:
-                with lock.exclusive(self.path, "snapshot", wait=10, _sleep=sleep, _clock=lambda: now[0]):
-                    pass
-        self.assertIn("did not finish within 10 s", str(cm.exception))
-        self.assertIn("exclude add", str(cm.exception))
-        self.assertGreaterEqual(now[0], 10)
-
-    def test_the_wait_is_never_longer_than_what_is_left(self):
-        seen = []
-        now = [0.0]
-
-        def sleep(seconds):
-            seen.append(seconds)
-            now[0] += seconds
-
-        with lock.exclusive(self.path, "x"):
-            with self.assertRaises(errors.PreconditionError):
-                with lock.exclusive(self.path, "y", wait=3, _sleep=sleep, _clock=lambda: now[0]):
-                    pass
-        self.assertEqual(seen, [2.0, 1.0])
-
-    def test_run_command_passes_the_wait_of_the_profile(self):
-        seen = {}
-
-        @contextlib.contextmanager
-        def fake(path, what, wait=0.0):
-            seen["what"], seen["wait"] = what, wait
-            yield
-
-        with mock.patch.object(cli.lockmod, "exclusive", fake), \
-                mock.patch.object(cli, "require_preflight", lambda ctx, skip=(): None), \
-                mock.patch.object(cli, "cmd_snapshot", lambda ctx, args: 0), \
-                mock.patch.object(cli, "cmd_capture", lambda ctx, args: 0), \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(cli.main(["snapshot"]), 0)
-            self.assertEqual(seen, {"what": "snapshot", "wait": 600})
-            self.assertEqual(cli.main(["capture"]), 0)
-            self.assertEqual(seen, {"what": "capture", "wait": 0})  # the others still refuse at once
 
 
 if __name__ == "__main__":

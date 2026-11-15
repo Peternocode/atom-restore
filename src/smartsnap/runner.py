@@ -5,7 +5,7 @@ import logging
 import os
 import shlex
 import subprocess
-from typing import Any, Dict, List, NamedTuple, Optional, Sequence
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .errors import Failure
 
@@ -48,6 +48,23 @@ class Runner:
             empty = "" if text else b""
             return CommandResult(argv, 0, empty, empty)
         log.debug("run: %s", line)
+        try:
+            returncode, stdout, stderr = self._spawn(argv, input=input, text=text, timeout=timeout)
+        except FileNotFoundError:
+            raise Failure("command not found: %s" % argv[0])
+        except subprocess.TimeoutExpired:
+            raise Failure("command timed out after %ss: %s" % (timeout, line))
+        result = CommandResult(argv, returncode, stdout, stderr)
+        if check and returncode != 0:
+            raise Failure("command failed (exit %d): %s\n%s" % (returncode, line, tail(stderr)))
+        return result
+
+    def _spawn(self, argv: List[str], *, input: Any, text: bool, timeout: Optional[float]) -> Tuple[int, Any, Any]:
+        """Start the process and wait for it: (exit status, stdout, stderr).
+
+        This is the only method a test double replaces (spec E.15), so everything `run` does around it
+        (the argument check, dry-run, the errors) is the same code in the tests and on the host.
+        """
         kwargs: Dict[str, Any] = {
             "capture_output": True,
             "timeout": timeout,
@@ -60,16 +77,8 @@ class Runner:
             kwargs["stdin"] = subprocess.DEVNULL
         else:
             kwargs["input"] = input
-        try:
-            proc = subprocess.run(argv, **kwargs)
-        except FileNotFoundError:
-            raise Failure("command not found: %s" % argv[0])
-        except subprocess.TimeoutExpired:
-            raise Failure("command timed out after %ss: %s" % (timeout, line))
-        result = CommandResult(argv, proc.returncode, proc.stdout, proc.stderr)
-        if check and proc.returncode != 0:
-            raise Failure("command failed (exit %d): %s\n%s" % (proc.returncode, line, tail(proc.stderr)))
-        return result
+        proc = subprocess.run(argv, **kwargs)
+        return proc.returncode, proc.stdout, proc.stderr
 
 
 def tail(data: Any, lines: int = 5) -> str:
