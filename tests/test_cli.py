@@ -63,7 +63,7 @@ class CliTests(unittest.TestCase):
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
-        for argv in (["send"], ["check"], ["disk", "list"], ["restore", "system", "--backup-root", "/m"]):
+        for argv in (["send"], ["status"], ["disk", "list"], ["restore", "system", "--backup-root", "/m"]):
             code, _, err = run_main(argv, preflight=ok)
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)

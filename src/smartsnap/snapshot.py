@@ -12,7 +12,7 @@ import sys
 from typing import Any, Dict, Optional
 
 from .capture import capture_bundle
-from .context import Context
+from .context import Context, pool_usage
 from .errors import EXIT_OK, Failure, PreconditionError, SmartsnapError
 from .render import CONFIG_DIR
 from .runner import tail
@@ -25,15 +25,6 @@ LOCAL_CONF = os.path.join(CONFIG_DIR, "btrbk-local.conf")
 
 def _stamp(ctx: Context) -> str:
     return ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def pool_usage(ctx: Context) -> Dict[str, int]:
-    """Used and free bytes of the pool, as the file system reports them (approximate on btrfs)."""
-    try:
-        st = os.statvfs(ctx.host.path(ctx.cfg.pool))
-    except OSError:
-        return {}
-    return {"pool_used_bytes": (st.f_blocks - st.f_bfree) * st.f_frsize, "pool_free_bytes": st.f_bavail * st.f_frsize}
 
 
 def record_local(ctx: Context, started: str, error: Optional[str], bundle: Optional[str], warnings: int) -> None:

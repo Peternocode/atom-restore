@@ -13,11 +13,13 @@ from typing import Any, Callable, Dict, Optional, Sequence
 from . import __version__
 from . import lock as lockmod
 from .capture import DEFAULT_BUNDLE_DIR, cmd_capture
+from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
 from .errors import EXIT_FAILED, EXIT_PRECONDITION, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
+from .notify import cmd_notify
 from .preflight import require_preflight
 from .runner import Runner
 from .snapshot import cmd_snapshot
@@ -39,6 +41,9 @@ INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btr
 # The hourly snapshot waits for a running `exclude add` or `capture` (a copy of a large directory can take
 # minutes) instead of failing and sending a notification about something expected. Spec E.12.
 SNAPSHOT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
+# `notify` is what tells the person that something failed, so it must not depend on anything that may be
+# the thing that failed: no preflight, no lock, and it reads the configuration itself and survives its absence.
+NOTIFY = {"preflight": False, "config": False, "lock": False}
 
 
 def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
@@ -67,9 +72,14 @@ def build_parser() -> argparse.ArgumentParser:
         gsub.required = True
         return gsub
 
-    def command(subparsers: Any, name: str, handler: Callable, profile: Dict[str, bool], help: str,
+    def command(subparsers: Any, name: str, handler: Callable, profile: Dict[str, bool], help: Optional[str],
                 full_name: Optional[str] = None) -> argparse.ArgumentParser:
-        c = subparsers.add_parser(name, help=help, parents=[common])
+        # `help=None` makes a hidden command: argparse lists a subcommand only if `help` is passed at all
+        # (`help=argparse.SUPPRESS` prints "==SUPPRESS==" instead of hiding it).
+        kwargs: Dict[str, Any] = {"parents": [common]}
+        if help is not None:
+            kwargs["help"] = help
+        c = subparsers.add_parser(name, **kwargs)
         c.set_defaults(handler=handler, profile=profile, command_name=full_name or name)
         return c
 
@@ -100,7 +110,9 @@ def build_parser() -> argparse.ArgumentParser:
     snap = command(sub, "snapshot", cmd_snapshot, SNAPSHOT, "capture, then take local snapshots")
     snap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
     command(sub, "send", _stub("M2"), CHANGES, "send snapshots to the enrolled backup disk")
-    command(sub, "check", _stub("M2"), READS, "warn about stale backups and low space")
+    command(sub, "check", cmd_check, READS, "warn about stale backups and low space")
+    notify = command(sub, "notify", cmd_notify, NOTIFY, None)  # hidden: started by the OnFailure= units
+    notify.add_argument("--unit", required=True)
     command(sub, "status", _stub("M3"), READS, "show last results").add_argument("--json", action="store_true")
     command(sub, "space", _stub("M3"), READS, "show space held by snapshots")
 

@@ -72,3 +72,12 @@ def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntr
     if name not in etc_passwd:
         raise Failure("user %r is not in /etc/passwd" % name)
     return etc_passwd[name]
+
+
+def pool_usage(ctx: Context) -> Dict[str, int]:
+    """Used and free bytes of the pool, as the file system reports them (approximate on btrfs)."""
+    try:
+        st = os.statvfs(ctx.host.path(ctx.cfg.pool))
+    except OSError:
+        return {}
+    return {"pool_used_bytes": (st.f_blocks - st.f_bfree) * st.f_frsize, "pool_free_bytes": st.f_bavail * st.f_frsize}

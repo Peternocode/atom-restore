@@ -362,15 +362,22 @@ class TimersTests(World):
 
     def test_enabled_on_request(self):
         self.apply(enable=True)
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer"]])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer",
+                                                "smartsnap-check.timer"]])
 
-    def test_only_timers_whose_command_exists_are_enabled(self):
+    def test_the_ready_timers_are_timers_that_exist(self):
         self.assertTrue(set(install.READY_TIMERS) <= set(install.TIMERS))
-        self.assertIn("smartsnap-check.timer", set(install.TIMERS) - set(install.READY_TIMERS))  # `check` is a stub
         out = install.format_plan(self.plan(), True)
-        self.assertIn("to be enabled: smartsnap-snapshot.timer", out)
+        self.assertIn("to be enabled: smartsnap-snapshot.timer, smartsnap-check.timer", out)
+        self.assertNotIn("not yet enabled", out)  # every timer has its command now
+
+    def test_a_timer_whose_command_is_missing_is_left_out_and_said_so(self):
+        with mock.patch.object(install, "READY_TIMERS", ("smartsnap-snapshot.timer",)):
+            out = install.format_plan(self.plan(), True)
+            self.apply(enable=True, yes=True)
         self.assertIn("not yet enabled by --enable-timers", out)
         self.assertIn("smartsnap-check.timer", out.split("not yet enabled by --enable-timers")[1])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer"]])
 
     def test_large_files_hold_the_hourly_snapshots_back_until_confirmed(self):
         self.big()

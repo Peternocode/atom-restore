@@ -33,8 +33,8 @@ LARGE_FILE_BYTES = 1 << 30
 LARGE_FILES_SHOWN = 10
 TIMERS = ("smartsnap-snapshot.timer", "smartsnap-check.timer")
 # The timers whose command exists. A daily timer that runs a command which is not there yet only fails and
-# notifies, which is worse than no timer; `check` joins the list when it is implemented (spec E.11).
-READY_TIMERS = ("smartsnap-snapshot.timer",)
+# notifies, which is worse than no timer. Both exist now; a new timer joins the list with its command (spec E.11).
+READY_TIMERS = ("smartsnap-snapshot.timer", "smartsnap-check.timer")
 
 
 @dataclasses.dataclass

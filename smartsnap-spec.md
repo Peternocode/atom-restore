@@ -213,7 +213,7 @@ nocow = false
 3. Write `config.toml` if absent. If it exists (`exclude add` creates it with a single entry), add the keys that are missing, for example `user` taken from `SUDO_USER`, by inserting them before the first table header: a top-level key placed after a table would belong to that table. Existing values, comments and tables are never changed, and an existing file is never taken for a complete one. Generate both btrbk configs, install and enable the units.
 4. Warn if snapper has a config for `/var/home`, and if compression is not active.
 5. If the earlier `btrbk.timer` is enabled, say so and ask before `systemctl disable --now btrbk.timer`; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
-6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11).
+6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11; both are, since E.13).
 
 `disk enroll <device>`:
 
@@ -797,7 +797,7 @@ Six checks, all reported on failure (not only the first): ostree system; root; t
 
 ### E.6 Tests and fixtures
 
-- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11), 356 with `snapshot` (E.12): parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
+- Run: `python3 -m unittest discover -s tests -v` (no root, standard library only). 98 tests at the end of M1, 238 after the exclusion safeguards, 264 after the code layout of E.10, 271 after the flatpak and exclusion fixes below, 334 with `install` (E.11), 396 with `notify` and `check` (E.13): parsers, runner, configuration, preflight, capture, bundle writing, command line, lock, layout and build.
 - Recorded fixtures (real output, 2026-11-15): `rpm-ostree-status.json`, `rpm-ostree-kargs.txt`, `flatpak-*.txt`, `lsblk.json`, `findmnt-btrfs.json`, `fstab`, the four account files, `bluetoothctl-list.txt`. `btrfs-subvolume-list.txt` and `ostree-config-diff.txt` were recorded on 2026-11-15 as well (in the second, one Wi-Fi profile name is replaced by `HomeWifi`). Synthetic fixtures in the documented format: `lsattr-*.txt`, and `btrfs-subvolume-list-nested.txt` (a layout with nested subvolumes, used by the nested-subvolume tests; stays synthetic because the real layout has none). See `tests/fixtures/README.md`. The recorded fixtures contain real UUIDs and volume serials of the development machine: keep the repository private.
 - Recorded by the user on 2026-11-15 and checked: a real `capture` run (15 files, 0 warnings), `config-diff` and `subvolume list`. A test bundle written under `/tmp` contains `/etc/shadow` and must be removed afterwards.
 
@@ -1019,6 +1019,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `install` | 5.2, E.11 | core, preflight, render, ui |
   | `state` | `state.json` (E.12) | files |
   | `snapshot` | 5.5, E.12 | core, capture, render, state |
+  | `notify` | 5.6, E.13 | core |
+  | `check` | 5.6, E.13 | core, exclude, state |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`snapshot` runs `capture`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume`, now in `exclude`).
@@ -1060,4 +1062,28 @@ Module `install.py`. Profile `INSTALL` (E.4): preflight without the btrbk check 
 **Waiting for the lock (decides the open item of E.10).** The scheduled `snapshot` waits for the lock for up to 600 seconds (retrying every 2 s, never sleeping longer than what is left), then exits 3 naming the holder and saying how long it waited. Reason: an `exclude add` of a large directory, or a manual `capture`, takes minutes, and an hourly snapshot that fails and notifies about something expected teaches the person to ignore notifications. A snapshot taken in the middle of an exclusion would be wrong, so it must not run, only wait. Every other command that changes the system still refuses at once (the person is there and can retry). The option is the profile key `lock_wait` (E.4); `lock.exclusive(path, what, wait)` takes injectable `_sleep` and `_clock` for the tests.
 
 **Tests** (`test_snapshot.py`, 22 new): order (capture before btrbk), the btrbk command and its `mutating` flag, what is recorded, an unchanged bundle, failures of capture and of btrbk (and that the last success survives), dry run (no bundle, no state, `dryrun` not marked mutating), a failure to record, the profile, the state file (damaged, wrong version, atomic, other entries kept), and the lock waiting with a fake clock.
+
+### E.13 `notify` and `check` (M2, step 5)
+
+**`notify --unit U`** (module `notify.py`, hidden). Started by `OnFailure=smartsnap-notify@%n.service` (E.8). It prints a title (`smartsnap: <unit> failed`) and the last lines of the unit's log (`journalctl -u U -n 12 --no-pager -o cat`, the last 6 lines, at most 600 characters; without log lines a pointer to the `journalctl` command) to the journal, then hands the same to the desktop. It always exits 0: a failed notification must not fail the unit in turn. The unit name is checked (`[A-Za-z0-9_.@:-]+`). **Profile `NOTIFY`: no preflight, no lock, no configuration loaded in advance.** It is what tells the person that something failed, so it must not depend on anything that may be the failure (a broken layout, a damaged config). It reads the configuration itself; a missing or invalid one costs the desktop notification and only that.
+
+**Delivery** (`notify_user`, shared with later commands such as `send`): through the session bus of the configured user, `runuser -u <user> -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus notify-send --app-name=smartsnap --urgency=<u> -- <title> <body>`. The `--` makes text that looks like an option stay text. No session (`/run/user/<uid>/bus` missing), an unknown user, a missing tool or a refusal are logged and mean "not delivered", never an error. Whether `runuser` and the bus work from a system service under SELinux is **T-notify, [test]**: the unit tests use a fake runner, so this is checked by running `sudo smartsnap notify --unit smartsnap-snapshot.service` on the host.
+
+**`check`** (module `check.py`, profile "reads", daily timer). Problems it reports, each as one sentence:
+
+| Problem | Source |
+|---|---|
+| no successful local snapshot recorded, or the last one is older than a day | `state.json` `local.last_success` |
+| the last snapshot attempt failed (with the reason) | `local.last_ok`, `local.last_error` |
+| `smartsnap-snapshot.timer` is not enabled (nothing takes snapshots; the state after `install` disabled the old timer) | `systemctl is-enabled` |
+| free space on the pool below `min_free_local_gib` | live `statvfs` |
+| no backup disk enrolled (the snapshots exist only on this machine) | configuration |
+| per enrolled disk: never backed up; last backup older than `max_backup_age_days`; fewer than `min_free_target_gib` free after the last backup | `targets.<luks-uuid>.last_success`, `.free_bytes` |
+| a recorded exclusion that is missing or a plain directory again | `exclude.check_exclusions` |
+
+**Decision: `check` exits 1 when it finds anything.** The unit then fails and `OnFailure=` starts `notify`, whose text is the last lines of the check's own output, that is, the sentences above. No separate notification path exists for `check`. The cost is that a standing problem (for example the missing disk) is reported every day; that is the intended reminder, and each problem line says what to do. Each disk is judged by its own entry in `state.json` (5.6): a fresh backup on one disk does not hide a stale one in the cabinet (test).
+
+**On the first live run** (development machine, as a normal user, read-only) `check` reported exactly one problem: no backup disk enrolled.
+
+**argparse note.** `add_parser(name, help=argparse.SUPPRESS)` does not hide a subcommand; Python 3.14 lists it as `==SUPPRESS==`. A hidden command is added without any `help` argument (`command(..., help=None)` in `cli.py`); a test checks that `notify` is absent from `--help`. `pool_usage` moved from `snapshot` to `context` (used by `snapshot` and `check`).
 
