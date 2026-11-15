@@ -11,3 +11,8 @@
 Run the unit tests (no root, standard library only):
 
     python3 -m unittest discover -s tests -v
+
+Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
+Build the single-file tool that gets installed (zipapp, reproducible):
+
+    python3 tools/build.py        # -> build/smartsnap
