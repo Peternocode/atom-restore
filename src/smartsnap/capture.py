@@ -82,7 +82,11 @@ def _flatpak_list(ctx: Context, scope: str, user: PasswdEntry) -> Optional[bytes
     cols = "--columns=application,origin,branch"
     cmd = ["flatpak", "list", "--%s" % scope, "--app", cols]
     if scope == "user" and ctx.euid == 0:
-        cmd = ["runuser", "-u", user.name, "--"] + cmd
+        # flatpak finds the user installation through HOME and XDG_DATA_HOME. A wrong HOME does not fail:
+        # the list comes back empty with exit status 0, and a restore would reinstall nothing. So the
+        # environment is set explicitly instead of relying on what runuser or the caller leave in it.
+        cmd = (["runuser", "-u", user.name, "--", "env", "-u", "XDG_DATA_HOME", "-u", "XDG_CONFIG_HOME",
+                "HOME=" + user.home] + cmd)
     res = ctx.runner.run(cmd, check=False)
     if res.returncode != 0:
         return None
@@ -173,6 +177,13 @@ def collect_bundle(ctx: Context) -> Bundle:
             warnings.append("flatpak %s list not available" % scope)
             data = b""
         files["flatpak-%s.txt" % scope] = data
+
+    # Cross-check: an empty user list next to installed user applications means the list is wrong.
+    app_dir = os.path.join(user.home, ".local/share/flatpak/app")
+    installed = ctx.host.listdir(app_dir) or []
+    if installed and not files["flatpak-user.txt"].strip():
+        warnings.append("the flatpak user list is empty, but %d application(s) are installed under %s; "
+                        "the list was not recorded correctly" % (len(installed), app_dir))
 
     files["subvolumes.json"] = _jdump(_collect_subvolumes(ctx, warnings))
 

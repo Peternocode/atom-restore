@@ -1,7 +1,7 @@
 # smartsnap: rules for every session
 
 - Read `smartsnap-spec.md` in full first. It is the only source of decisions.
-- `smart-snap-report.md` is a historical journal. If it disagrees with the spec, the spec is right.
+- `smart-snap-report.en.md` is a historical journal. If it disagrees with the spec, the spec is right.
 - Current stage: see section 10 of the spec (start at 10.1, milestone M1, then in order).
 - Do not use sudo on the host. Commands that need root are run by the user, who pastes the output.
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec.

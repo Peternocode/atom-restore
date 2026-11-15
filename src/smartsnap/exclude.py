@@ -15,6 +15,7 @@ from .context import Context
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
+from .preflight import check_mv_exchange
 from .runner import tail
 from .ui import confirm
 
@@ -152,6 +153,9 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     if not os.path.isdir(p):
         raise Failure("%s is not a directory" % p)
     real = os.path.realpath(p)
+    mv = check_mv_exchange(ctx.runner)
+    if not mv.ok:
+        raise Failure("%s; the exchange of the two directories cannot be done" % mv.detail)
     res = ctx.runner.run(["findmnt", "-J", "-T", real])
     mounts = parse_findmnt(res.stdout)
     if not mounts:
@@ -277,8 +281,13 @@ def compare_trees(a: str, b: str, limit: int = 20) -> List[str]:
     return diffs
 
 
-def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool) -> None:
-    """Create, fill, verify, exchange. The original directory is removed only after every check passed."""
+def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str = "/proc") -> None:
+    """Create, fill, verify, exchange. The original directory is removed only after every check passed.
+
+    The copy of a large directory takes time, and a program may start using the directory meanwhile. Two
+    checks close that window: the directory is checked for use again right before the exchange, and after
+    the exchange the old directory is compared with the new subvolume once more before it is removed.
+    """
     r = ctx.runner
     stamp = ctx.now().strftime("%Y%m%dT%H%M%S")
     steps = exclude_steps(plan, keep_old, stamp)
@@ -303,6 +312,11 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool) -> None:
             "the copy differs from the original, nothing was exchanged or removed.\n"
             "  original: %s\n  copy (a new subvolume): %s\n  differences:\n    %s"
             % (plan.path, plan.new_path, "\n    ".join(diffs)))
+    busy = open_files_under(plan.path, proc)
+    if busy:
+        raise Failure("%s became busy during the copy, so nothing was exchanged or removed:\n  %s\n"
+                      "The copy is the new subvolume %s; remove it with: btrfs subvolume delete %s"
+                      % (plan.path, "\n  ".join("%d %s: %s" % b for b in busy[:5]), plan.new_path, plan.new_path))
     r.run(steps["exchange"], mutating=True)
     if not is_subvolume(r, plan.path) or is_subvolume(r, plan.new_path):
         raise VerificationError("after the exchange %s is not the new subvolume; the old directory is at %s"
@@ -325,6 +339,18 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool) -> None:
                       % (exc, plan.path, ctx.config_path, old, plan.path, old))
     if os.path.islink(old) or not os.path.isdir(old):
         raise VerificationError("%s is not the old directory; not removing anything" % old)
+    if not keep_old:  # nothing is removed with --keep-old, so there is nothing to protect
+        try:
+            changed = compare_trees(old, plan.path)
+        except OSError as exc:
+            changed = ["the comparison itself failed: %s" % exc]
+        if changed:
+            raise VerificationError(
+                "the old directory differs from the new subvolume, so it was not removed: something changed "
+                "between the copy and the exchange. The exclusion is in effect and recorded; the old directory, "
+                "with the original data, is at %s. Copy what is missing into %s, then remove it yourself "
+                "(rm -rf --one-file-system %s).\n  differences:\n    %s"
+                % (old, plan.path, old, "\n    ".join(changed)))
     r.run(steps["finish"], mutating=True)  # remove it, or rename it with --keep-old
 
 

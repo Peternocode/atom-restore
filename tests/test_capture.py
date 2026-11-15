@@ -57,7 +57,7 @@ def rules(**over):
         (["lsattr", "-d", POOL + "/home/pedro/.local/share/Steam/steamapps/common"], 0, fixture("lsattr-nocow.txt"), ""),
         (["lsattr", "-d"], 0, fixture("lsattr-cow.txt"), ""),
         (["flatpak", "list", "--system"], *r["fp-system"]),
-        (["runuser", "-u", "pedro", "--", "flatpak", "list", "--user"], *r["fp-user"]),
+        (["runuser", "-u", "pedro", "--", "env"], *r["fp-user"]),
         (["flatpak", "list", "--user"], *r["fp-user"]),
         (["bluetoothctl", "list"], 0, fixture("bluetoothctl-list.txt"), ""),
     ]
@@ -166,6 +166,31 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(b.files["flatpak-user.txt"], b"")
         user_cmd = [c for c, _ in runner.calls if "--user" in c][0]
         self.assertEqual(user_cmd[:4], ["runuser", "-u", "pedro", "--"])  # root runs it as the user
+        # ... with HOME set explicitly and the XDG overrides removed: a wrong HOME gives an empty list, exit 0
+        self.assertEqual(user_cmd[4:], ["env", "-u", "XDG_DATA_HOME", "-u", "XDG_CONFIG_HOME", "HOME=/home/pedro",
+                                        "flatpak", "list", "--user", "--app",
+                                        "--columns=application,origin,branch"])
+
+    def make_user_apps(self, *names):
+        for n in names:
+            os.makedirs(os.path.join(self.tmp, "home", "pedro", ".local", "share", "flatpak", "app", n), exist_ok=True)
+
+    def test_empty_user_list_next_to_installed_apps_is_a_warning(self):
+        self.make_user_apps("org.example.One", "org.example.Two")
+        b, _ = self.collect()
+        w = [w for w in b.warnings if "flatpak user list is empty" in w]
+        self.assertEqual(len(w), 1)
+        self.assertIn("2 application(s)", w[0])
+
+    def test_no_warning_when_the_user_list_has_content(self):
+        self.make_user_apps("org.example.One")
+        b, _ = self.collect(**{"fp-user": (0, "org.example.One\tflathub\tstable\n", "")})
+        self.assertFalse([w for w in b.warnings if "flatpak user list" in w])
+        self.assertEqual(b.files["flatpak-user.txt"], b"org.example.One\tflathub\tstable\n")
+
+    def test_no_warning_without_user_applications(self):
+        b, _ = self.collect()
+        self.assertFalse([w for w in b.warnings if "flatpak user list" in w])
 
     def test_flatpak_user_direct_when_not_root(self):
         _, runner = self.collect(ctx_kw={"euid": 1000})

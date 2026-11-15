@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import List, NamedTuple
+from typing import Any, List, NamedTuple
 
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
@@ -82,6 +82,15 @@ def _check_btrbk(ctx: Context) -> CheckResult:
     ver = parse_btrbk_version(res.stdout)
     ok = ver[:2] >= MIN_BTRBK
     return CheckResult(name, ok, "found %s" % ".".join(map(str, ver)))
+
+
+def check_mv_exchange(runner: Any) -> CheckResult:
+    """`mv -T --exchange` swaps two names in one step; exclude and restore depend on it. Not part of the
+    general preflight (capture and snapshot do not need it): the commands that do need it ask for it."""
+    name = "mv supports --exchange"
+    res = runner.run(["mv", "--help"], check=False)
+    ok = res.returncode == 0 and "--exchange" in res.stdout
+    return CheckResult(name, ok, "yes" if ok else "this mv has no --exchange option (a recent coreutils is needed)")
 
 
 def run_preflight(ctx: Context) -> List[CheckResult]:

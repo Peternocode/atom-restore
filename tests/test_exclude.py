@@ -31,6 +31,8 @@ class ExcludeRunner:
         self.chattr_works = True
         self.lose_flag_on_exchange = False
         self.files_lacking_nocow = set()  # file names (not paths) that `lsattr -R` reports without C
+        self.after_exchange = None        # called with (path, old directory) right after the exchange
+        self.mv_has_exchange = True
 
     def mutating_calls(self):
         return [c for c, m in self.calls if m]
@@ -67,6 +69,9 @@ class ExcludeRunner:
             res = res._replace(stdout="\n".join(lines) + "\n")
         elif argv[0] == "du":
             res = res._replace(stdout="%s\t%s\n" % (self.du_bytes, argv[-1]))
+        elif argv == ["mv", "--help"]:
+            res = res._replace(stdout="Usage: mv [OPTION]... SOURCE DEST\n" +
+                               ("  -x, --exchange   exchange source and destination\n" if self.mv_has_exchange else ""))
         elif argv[0] in ("cp", "mv", "rm", "sync"):
             for a in argv[1:]:
                 if a.startswith("/"):
@@ -84,6 +89,8 @@ class ExcludeRunner:
                 if self.lose_flag_on_exchange:
                     self.nocow[b] = False
                 self.exchanged = True
+                if self.after_exchange:
+                    self.after_exchange(b, a)  # (the path, where the old directory now is)
         else:
             raise AssertionError("unexpected command %r" % argv)
         if check and res.returncode != 0:
@@ -437,8 +444,53 @@ class ExecuteTests(Base):
 
     def run_add(self, keep_old=False, nocow=False):
         plan = self.plan(nocow=nocow)
-        exclude.execute_exclude(self.ctx(), plan, keep_old)
+        exclude.execute_exclude(self.ctx(), plan, keep_old, proc=self.proc)
         return plan
+
+    def test_a_program_that_starts_using_the_directory_during_the_copy_stops_the_run(self):
+        def start_program(dst):
+            pid = os.path.join(self.proc, "999")
+            os.makedirs(os.path.join(pid, "fd"))
+            os.symlink(os.path.join(self.target, "a.txt"), os.path.join(pid, "fd", "4"))
+            with open(os.path.join(pid, "comm"), "w") as fh:
+                fh.write("steam\n")
+        self.runner.after_copy = start_program
+        with self.assertRaises(errors.Failure) as cm:
+            self.run_add()
+        self.assertIn("became busy during the copy", str(cm.exception))
+        self.assertIn("999 steam", str(cm.exception))
+        self.assertIn("btrfs subvolume delete", str(cm.exception))
+        self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("mv", "rm", "sync")])
+        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
+
+    def test_data_written_between_the_copy_and_the_exchange_is_not_lost(self):
+        def late_write(path, old):
+            with open(os.path.join(old, "late.txt"), "w") as fh:
+                fh.write("written after the copy was verified")
+        self.runner.after_exchange = late_write
+        with self.assertRaises(errors.VerificationError) as cm:
+            self.run_add()
+        self.assertEqual(cm.exception.exit_code, 5)
+        self.assertIn("was not removed", str(cm.exception))
+        self.assertIn("only in the original: late.txt", str(cm.exception))
+        old = self.target + exclude.NEW_SUFFIX
+        self.assertTrue(os.path.exists(os.path.join(old, "late.txt")))  # the late data is still there
+        self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
+        self.assertIn(self.target, self.runner.subvols)  # the exclusion itself is in effect
+        with open(self.config) as fh:
+            self.assertIn(self.target, fh.read())  # and recorded
+
+    def test_the_final_comparison_is_skipped_when_nothing_is_removed(self):
+        self.runner.after_exchange = lambda path, old: open(os.path.join(old, "late.txt"), "w").close()
+        self.run_add(keep_old=True)  # the old directory is kept anyway, so there is nothing to protect
+        self.assertTrue(os.path.isdir(self.target + ".before-exclude." + STAMP))
+
+    def test_mv_without_exchange_is_refused_before_anything_is_created(self):
+        self.runner.mv_has_exchange = False
+        with self.assertRaises(errors.Failure) as cm:
+            self.plan()
+        self.assertIn("no --exchange", str(cm.exception))
+        self.assertFalse(self.runner.mutating_calls())
 
     def test_result_is_a_subvolume_with_identical_content(self):
         plan = self.run_add()
