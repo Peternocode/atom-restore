@@ -1,0 +1,63 @@
+"""What every command gets: the runner, file access to the host, the configuration, the clock."""
+from __future__ import annotations
+
+import dataclasses
+import datetime
+import os
+import stat as statmod
+from typing import Callable, Dict, List, Optional, Tuple
+
+from .config import DEFAULT_CONFIG_PATH, Config
+from .errors import Failure
+from .runner import Runner
+
+
+class Host:
+    def __init__(self, root: str = "/") -> None:
+        self.root = root
+
+    def path(self, p: str) -> str:
+        if self.root == "/":
+            return p
+        return os.path.join(self.root, p.lstrip("/"))
+
+    def exists(self, p: str) -> bool:
+        return os.path.exists(self.path(p))
+
+    def read_text(self, p: str, *, soft: bool = False) -> Optional[str]:
+        """Return file text, or None if missing. With soft=True also None on EACCES."""
+        try:
+            with open(self.path(p), "r", encoding="utf-8", errors="replace") as fh:
+                return fh.read()
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if soft:
+                return None
+            raise Failure("permission denied: %s" % p)
+        except OSError as exc:
+            raise Failure("cannot read %s: %s" % (p, exc))
+
+    def listdir(self, p: str) -> Optional[List[str]]:
+        try:
+            return sorted(os.listdir(self.path(p)))
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        except PermissionError:
+            return None
+
+    def stat_owner(self, p: str) -> Tuple[int, int, int]:
+        st = os.stat(self.path(p))
+        return st.st_uid, st.st_gid, statmod.S_IMODE(st.st_mode)
+
+
+@dataclasses.dataclass
+class Context:
+    runner: Runner
+    host: Host
+    cfg: Config
+    euid: int
+    environ: Dict[str, str]
+    now: Callable[[], datetime.datetime]
+    hostname: str
+    config_path: str = DEFAULT_CONFIG_PATH

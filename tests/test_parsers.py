@@ -1,85 +1,86 @@
 import datetime
 import unittest
 
-from helpers import ss, fixture
+from helpers import fixture
+from smartsnap import errors, parsers
 
 
 class ConfigDiff(unittest.TestCase):
     def test_recorded(self):
         # Real output from the development machine (2026-11-15); the Wi-Fi profile name is replaced.
-        e = ss.parse_config_diff(fixture("ostree-config-diff.txt"))
+        e = parsers.parse_config_diff(fixture("ostree-config-diff.txt"))
         self.assertEqual(len(e), 104)
-        self.assertEqual(e[0], ss.ConfigDiffEntry("M", "group"))
+        self.assertEqual(e[0], parsers.ConfigDiffEntry("M", "group"))
         self.assertEqual({x.flag for x in e}, {"M", "A", "D"})
-        self.assertIn(ss.ConfigDiffEntry("A", "NetworkManager/system-connections/Wired connection 1.nmconnection"), e)
-        self.assertIn(ss.ConfigDiffEntry("A", "btrbk/btrbk.conf"), e)
-        self.assertIn(ss.ConfigDiffEntry("D", "systemd/system/multi-user.target.wants/flatpak-add-fedora-repos.service"), e)
+        self.assertIn(parsers.ConfigDiffEntry("A", "NetworkManager/system-connections/Wired connection 1.nmconnection"), e)
+        self.assertIn(parsers.ConfigDiffEntry("A", "btrbk/btrbk.conf"), e)
+        self.assertIn(parsers.ConfigDiffEntry("D", "systemd/system/multi-user.target.wants/flatpak-add-fedora-repos.service"), e)
 
     def test_recorded_lists_directories_as_entries(self):
         # config-diff names a directory as well as the files inside it; restore must not treat them as equals.
-        paths = [x.path for x in ss.parse_config_diff(fixture("ostree-config-diff.txt"))]
+        paths = [x.path for x in parsers.parse_config_diff(fixture("ostree-config-diff.txt"))]
         self.assertIn("systemd/system.control", paths)
         self.assertIn("systemd/system.control/user.slice.d", paths)
         self.assertIn("btrbk", paths)
 
     def test_empty(self):
-        self.assertEqual(ss.parse_config_diff(""), [])
+        self.assertEqual(parsers.parse_config_diff(""), [])
 
     def test_path_with_space(self):
-        self.assertEqual(ss.parse_config_diff("A    cups/my printer.conf\n")[0].path, "cups/my printer.conf")
+        self.assertEqual(parsers.parse_config_diff("A    cups/my printer.conf\n")[0].path, "cups/my printer.conf")
 
     def test_garbage_is_an_error(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_config_diff("error: something\n")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_config_diff("error: something\n")
 
 
 class RpmOstree(unittest.TestCase):
     def test_fixture(self):
-        d = ss.parse_rpm_ostree_status(fixture("rpm-ostree-status.json"))
+        d = parsers.parse_rpm_ostree_status(fixture("rpm-ostree-status.json"))
         self.assertEqual(d["reference"], "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable")
         self.assertEqual(d["version"], "44.20261012.1")
         self.assertEqual(d["layered_requested"], [])
         self.assertTrue(d["digest"])
 
     def test_no_booted(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_rpm_ostree_status('{"deployments": [{"booted": false}]}')
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_rpm_ostree_status('{"deployments": [{"booted": false}]}')
 
     def test_not_image_based(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_rpm_ostree_status('{"deployments": [{"booted": true}]}')
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_rpm_ostree_status('{"deployments": [{"booted": true}]}')
 
     def test_bad_json(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_rpm_ostree_status("nope")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_rpm_ostree_status("nope")
 
     def test_image_name(self):
-        self.assertEqual(ss.image_name("ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable"),
+        self.assertEqual(parsers.image_name("ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable"),
                          "ghcr.io/ublue-os/bazzite-nvidia-open")
-        self.assertEqual(ss.image_name("ostree-unverified-registry:ghcr.io/x/y@sha256:abc"), "ghcr.io/x/y")
-        self.assertEqual(ss.image_name("docker://localhost:5000/img"), "localhost:5000/img")
+        self.assertEqual(parsers.image_name("ostree-unverified-registry:ghcr.io/x/y@sha256:abc"), "ghcr.io/x/y")
+        self.assertEqual(parsers.image_name("docker://localhost:5000/img"), "localhost:5000/img")
 
 
 class Accounts(unittest.TestCase):
     def test_passwd(self):
-        p = ss.parse_passwd(fixture("etc-passwd"))
-        self.assertEqual(p["pedro"], ss.PasswdEntry("pedro", 1000, 1000, "/home/pedro", "/bin/bash"))
+        p = parsers.parse_passwd(fixture("etc-passwd"))
+        self.assertEqual(p["pedro"], parsers.PasswdEntry("pedro", 1000, 1000, "/home/pedro", "/bin/bash"))
         self.assertEqual(p["root"].uid, 0)
 
     def test_usr_lib_passwd_has_system_users(self):
-        self.assertGreater(len(ss.parse_passwd(fixture("usr-lib-passwd"))), 20)
+        self.assertGreater(len(parsers.parse_passwd(fixture("usr-lib-passwd"))), 20)
 
     def test_group(self):
-        self.assertEqual(ss.parse_group(fixture("etc-group"))["wheel"], 10)
+        self.assertEqual(parsers.parse_group(fixture("etc-group"))["wheel"], 10)
 
     def test_bad_line(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_passwd("broken:line\n")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_passwd("broken:line\n")
 
 
 class Mounts(unittest.TestCase):
     def test_fstab(self):
-        e = ss.parse_fstab(fixture("fstab"))
+        e = parsers.parse_fstab(fixture("fstab"))
         by_mp = {x.mountpoint: x for x in e}
         self.assertEqual(by_mp["/home"].options["subvol"], "home")
         self.assertEqual(by_mp["/var"].options["subvol"], "var")
@@ -88,11 +89,11 @@ class Mounts(unittest.TestCase):
         self.assertEqual(by_mp["/var/mnt/btr_pool"].options["subvolid"], "5")
 
     def test_fstab_short_line(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_fstab("UUID=x /\n")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_fstab("UUID=x /\n")
 
     def test_findmnt_flattens_children(self):
-        m = ss.parse_findmnt(fixture("findmnt-btrfs.json"))
+        m = parsers.parse_findmnt(fixture("findmnt-btrfs.json"))
         targets = [x.target for x in m]
         self.assertIn("/var/mnt/btr_pool", targets)
         self.assertIn("/var/home", targets)
@@ -101,7 +102,7 @@ class Mounts(unittest.TestCase):
         self.assertEqual(pool.fstype, "btrfs")
 
     def test_lsblk(self):
-        devs = ss.parse_lsblk(fixture("lsblk.json"))
+        devs = parsers.parse_lsblk(fixture("lsblk.json"))
         luks = [d for d in devs if d["fstype"] == "crypto_LUKS"]
         self.assertEqual([d["uuid"] for d in luks], ["b9b80d18-072c-45b0-b7c7-df942d5f3c1b"])
         inner = [d for d in devs if d["parent"] == "nvme0n1p6"][0]
@@ -113,30 +114,30 @@ class Mounts(unittest.TestCase):
 class Btrfs(unittest.TestCase):
     def test_subvolume_list_recorded(self):
         # Real output from the development machine (2026-11-15): no nested subvolumes.
-        s = ss.parse_subvolume_list(fixture("btrfs-subvolume-list.txt"))
-        self.assertEqual(s[1], ss.Subvol(257, 1476, 5, "home"))
+        s = parsers.parse_subvolume_list(fixture("btrfs-subvolume-list.txt"))
+        self.assertEqual(s[1], parsers.Subvol(257, 1476, 5, "home"))
         self.assertEqual([x.path for x in s[:3]], ["root", "home", "var"])
-        snaps = [ss.parse_snapshot_name(x.path.split("/")[-1]) for x in s if x.path.startswith("_btrbk_snap/")]
+        snaps = [parsers.parse_snapshot_name(x.path.split("/")[-1]) for x in s if x.path.startswith("_btrbk_snap/")]
         self.assertTrue(snaps)
         self.assertNotIn(None, snaps)
-        self.assertEqual(ss.nested_subvolumes(s, ["home", "var"]), [])
+        self.assertEqual(parsers.nested_subvolumes(s, ["home", "var"]), [])
 
     def test_subvolume_list_synthetic(self):
-        s = ss.parse_subvolume_list(fixture("btrfs-subvolume-list-nested.txt"))
-        self.assertEqual(s[1], ss.Subvol(257, 4023, 5, "home"))
+        s = parsers.parse_subvolume_list(fixture("btrfs-subvolume-list-nested.txt"))
+        self.assertEqual(s[1], parsers.Subvol(257, 4023, 5, "home"))
         self.assertEqual(len(s), 8)
 
     def test_fs_tree_prefix_removed(self):
-        s = ss.parse_subvolume_list("ID 257 gen 9 top level 5 path <FS_TREE>/home\n")
+        s = parsers.parse_subvolume_list("ID 257 gen 9 top level 5 path <FS_TREE>/home\n")
         self.assertEqual(s[0].path, "home")
 
     def test_subvolume_list_garbage(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_subvolume_list("ERROR: not a btrfs filesystem\n")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_subvolume_list("ERROR: not a btrfs filesystem\n")
 
     def test_nested(self):
-        s = ss.parse_subvolume_list(fixture("btrfs-subvolume-list-nested.txt"))
-        n = ss.nested_subvolumes(s, ["home", "var"])
+        s = parsers.parse_subvolume_list(fixture("btrfs-subvolume-list-nested.txt"))
+        n = parsers.nested_subvolumes(s, ["home", "var"])
         self.assertEqual(sorted((p, x.path) for p, x in n), [
             ("home", "home/pedro/.cache"),
             ("home", "home/pedro/.local/share/Steam/steamapps/common"),
@@ -144,42 +145,42 @@ class Btrfs(unittest.TestCase):
         ])
 
     def test_snapshots_are_not_nested(self):
-        s = ss.parse_subvolume_list(fixture("btrfs-subvolume-list-nested.txt"))
-        self.assertFalse([x for p, x in ss.nested_subvolumes(s, ["home", "var"]) if "_btrbk_snap" in x.path])
+        s = parsers.parse_subvolume_list(fixture("btrfs-subvolume-list-nested.txt"))
+        self.assertFalse([x for p, x in parsers.nested_subvolumes(s, ["home", "var"]) if "_btrbk_snap" in x.path])
 
     def test_lsattr(self):
-        self.assertTrue(ss.parse_lsattr_nocow(fixture("lsattr-nocow.txt")))
-        self.assertFalse(ss.parse_lsattr_nocow(fixture("lsattr-cow.txt")))
-        self.assertFalse(ss.parse_lsattr_nocow(""))
+        self.assertTrue(parsers.parse_lsattr_nocow(fixture("lsattr-nocow.txt")))
+        self.assertFalse(parsers.parse_lsattr_nocow(fixture("lsattr-cow.txt")))
+        self.assertFalse(parsers.parse_lsattr_nocow(""))
 
 
 class Btrbk(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ss.parse_btrbk_version("btrbk command line client, version 0.32.7\n"), (0, 32, 7))
+        self.assertEqual(parsers.parse_btrbk_version("btrbk command line client, version 0.32.7\n"), (0, 32, 7))
 
     def test_version_garbage(self):
-        with self.assertRaises(ss.ParseError):
-            ss.parse_btrbk_version("hello")
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_btrbk_version("hello")
 
     def test_snapshot_name(self):
-        n = ss.parse_snapshot_name("home.20261114T1557")
-        self.assertEqual(n, ss.SnapshotName("home", datetime.datetime(2026, 11, 14, 15, 57), 0))
+        n = parsers.parse_snapshot_name("home.20261114T1557")
+        self.assertEqual(n, parsers.SnapshotName("home", datetime.datetime(2026, 11, 14, 15, 57), 0))
 
     def test_snapshot_name_counter_and_dots(self):
-        n = ss.parse_snapshot_name("my.vol.20261114T1557_2")
+        n = parsers.parse_snapshot_name("my.vol.20261114T1557_2")
         self.assertEqual((n.subvolume, n.counter), ("my.vol", 2))
 
     def test_not_a_snapshot(self):
         for bad in ("home", "home.2026", "home.20261114", "home.20261340T9999", ".20261114T1557"):
-            self.assertIsNone(ss.parse_snapshot_name(bad), bad)
+            self.assertIsNone(parsers.parse_snapshot_name(bad), bad)
 
 
 class Bluetooth(unittest.TestCase):
     def test_list(self):
-        self.assertEqual(ss.parse_bluetoothctl_list(fixture("bluetoothctl-list.txt")), ["B4:0E:DE:96:17:65"])
+        self.assertEqual(parsers.parse_bluetoothctl_list(fixture("bluetoothctl-list.txt")), ["B4:0E:DE:96:17:65"])
 
     def test_none(self):
-        self.assertEqual(ss.parse_bluetoothctl_list("No default controller available\n"), [])
+        self.assertEqual(parsers.parse_bluetoothctl_list("No default controller available\n"), [])
 
 
 if __name__ == "__main__":

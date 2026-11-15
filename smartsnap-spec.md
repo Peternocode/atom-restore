@@ -541,7 +541,7 @@ Exit codes: `0` success; `1` operation failed; `2` usage error; `3` precondition
 
 Implementation constraints:
 
-- One Python file, standard library only, Python 3.9 or newer (the image has 3.14 [host]; older systems matter for `list` and `restore path`).
+- Delivered as one executable file, standard library only, Python 3.9 or newer (the image has 3.14 [host]; older systems matter for `list` and `restore path`). The source is a package in `src/smartsnap/`; the delivered file is a zipapp built from it by `tools/build.py` (decided 2026-11-15, see E.10).
 - All external commands go through one runner that logs the command line, supports dry-run, and never uses a shell.
 - No command besides `disk enroll` can format anything; no command deletes a subvolume.
 
@@ -612,7 +612,9 @@ M1, first working session:
 2. Repository layout:
 
    ```
-   smartsnap            the single executable file; unit and README templates are embedded as strings
+   smartsnap            development launcher: runs src/ in place (`sudo ./smartsnap capture`)
+   src/smartsnap/       the package; unit and README templates are embedded as strings (E.10)
+   tools/build.py       builds build/smartsnap, the single-file zipapp that is installed and put on the disk
    tests/               unittest modules (standard library only; nothing to install on the host)
    tests/fixtures/      captured outputs of rpm-ostree, ostree, lsblk, btrfs, findmnt
    smartsnap-spec.md
@@ -989,4 +991,28 @@ ExecStart=/usr/local/bin/smartsnap notify --unit %i
 - **Confirmation** (`confirm`): `--yes` answers yes; on a terminal the answer is read (`y` or `yes`); without a terminal and without `--yes` the answer is no, the command exits with 4 and changes nothing. In `--dry-run` the warning is printed and nothing is asked.
 - **`check_exclusions`** returns one line per recorded exclusion that is missing or has become a plain directory again (a program deleted and recreated it), naming the path and the command that repairs it. It is wired into `smartsnap check` when `check` is implemented; `exclude list` shows the same state.
 - **Not done yet:** `NOT-BACKED-UP.txt` in recreated subvolumes belongs to step B4 of the restore (M5); test T-exclude-guard is complete only then.
+
+### E.10 Code layout (decided 2026-11-15, during M2)
+
+The single file had reached 1600 lines with about a third of the commands written, 440 of them for `exclude` alone. It is now a package that is still delivered as one file.
+
+- **Source and delivery.** `src/smartsnap/` is the source. `tools/build.py` packs the `.py` files into `build/smartsnap`, a zipapp (`#!/usr/bin/env python3` followed by a zip archive). That one file is what `install` copies to `/usr/local/bin/smartsnap` and what goes into `smartsnap/` on the backup disk. The build is reproducible: sorted entries with a fixed timestamp, so the same source gives the same bytes. No bytecode goes into the archive, and none is written when it runs. `./smartsnap` in the checkout is a development launcher that runs `src/` in place and writes no bytecode (under `sudo` that bytecode would be owned by root). Reading the delivered file without the tool: `unzip -l smartsnap`, `unzip -p smartsnap smartsnap/exclude.py`.
+- **Modules and what each may use:**
+
+  | Module | Content | Uses |
+  |---|---|---|
+  | `errors` | exit codes, exception classes | — |
+  | `runner` | `Runner`, `CommandResult`, `tail` | errors |
+  | `parsers` | parsers of command output and system files | errors |
+  | `config` | `Config` and its tables, loading, validation, edits of `config.toml` | errors |
+  | `context` | `Host` (file access with an injectable root), `Context` | errors, runner, config |
+  | `ui` | `confirm` | — |
+  | `preflight` | the checks of 2.3 | core |
+  | `capture` | 5.4 | core |
+  | `render` | generated files (E.8) | config |
+  | `exclude` | 5.7 | core, ui |
+  | `cli` | the parser, the command table, `main` | everything |
+
+  "Core" is `errors`, `runner`, `parsers`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`snapshot` runs `capture`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume`, now in `exclude`).
+- **Portable part (D8).** `errors`, `runner` and `parsers` must not import anything else of the package; the future modules of `list` and `restore path` join this group. `test_architecture` checks the imports and that every module parses as Python 3.9.
 

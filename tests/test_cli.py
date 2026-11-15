@@ -3,7 +3,8 @@ import io
 import unittest
 from unittest import mock
 
-from helpers import ss
+import helpers  # noqa: F401 (puts src/ on sys.path)
+from smartsnap import capture, cli, errors
 
 
 def run_main(argv, preflight=None):
@@ -11,10 +12,10 @@ def run_main(argv, preflight=None):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             if preflight is None:
-                code = ss.main(argv)
+                code = cli.main(argv)
             else:
-                with mock.patch.object(ss, "require_preflight", preflight):
-                    code = ss.main(argv)
+                with mock.patch.object(cli, "require_preflight", preflight):
+                    code = cli.main(argv)
         except SystemExit as exc:
             code = exc.code
     return code, out.getvalue(), err.getvalue()
@@ -25,7 +26,7 @@ def ok(ctx):
 
 
 def refuse(ctx):
-    raise ss.PreconditionError("nope")
+    raise errors.PreconditionError("nope")
 
 
 class CliTests(unittest.TestCase):
@@ -37,7 +38,7 @@ class CliTests(unittest.TestCase):
             ["restore", "path", "/p", "--date", "2026-11-01", "--from", "target", "--to", "/d", "--backup-root", "/m"],
             ["restore", "system", "--backup-root", "/m", "--date", "D", "--dry-run"],
         ):
-            args = ss.build_parser().parse_args(argv)
+            args = cli.build_parser().parse_args(argv)
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
@@ -69,7 +70,7 @@ class CliTests(unittest.TestCase):
 
     def test_exit_code_mapping(self):
         self.assertEqual(
-            [c.exit_code for c in (ss.Failure, ss.PreconditionError, ss.Declined, ss.VerificationError)],
+            [c.exit_code for c in (errors.Failure, errors.PreconditionError, errors.Declined, errors.VerificationError)],
             [1, 3, 4, 5])
 
     def test_capture_dry_run_writes_nothing(self):
@@ -80,10 +81,10 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as out:
             ctx = make_ctx(build_host(tmp), FakeRunner(rules(), dry_run=True))
             target = os.path.join(out, "x", "capture")
-            ns = ss.build_parser().parse_args(["--dry-run", "capture", "--bundle-dir", target])
+            ns = cli.build_parser().parse_args(["--dry-run", "capture", "--bundle-dir", target])
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                self.assertEqual(ss.cmd_capture(ctx, ns), 0)
+                self.assertEqual(capture.cmd_capture(ctx, ns), 0)
             self.assertIn("would write", buf.getvalue())
             self.assertFalse(os.path.exists(os.path.dirname(target)))
 

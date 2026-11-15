@@ -1,3 +1,4 @@
+import sys
 import contextlib
 import io
 import json
@@ -7,7 +8,8 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ss, FIXED_NOW
+from helpers import FIXED_NOW
+from smartsnap import cli, config, context, errors, exclude, parsers, runner, ui
 
 STAMP = "20261115T100000"
 
@@ -36,7 +38,7 @@ class ExcludeRunner:
     def run(self, argv, *, mutating=False, check=True, input=None, text=True, timeout=None):
         argv = list(argv)
         self.calls.append((argv, mutating))
-        res = ss.CommandResult(argv, 0, "", "")
+        res = runner.CommandResult(argv, 0, "", "")
         if mutating and self.dry_run:
             return res
         if argv[:3] == ["findmnt", "-J", "-T"]:
@@ -58,7 +60,7 @@ class ExcludeRunner:
             res = res._replace(stdout="--------------%s------ %s\n" % (flag, argv[2]))
         elif argv[:3] == ["lsattr", "-R", "--"]:
             lines = []
-            for rel, full in ss._walk_tree(argv[3]).items():
+            for rel, full in exclude._walk_tree(argv[3]).items():
                 if rel:
                     flag = "-" if os.path.basename(full) in self.files_lacking_nocow else "C"
                     lines.append("--------------%s------ %s" % (flag, full))
@@ -85,7 +87,7 @@ class ExcludeRunner:
         else:
             raise AssertionError("unexpected command %r" % argv)
         if check and res.returncode != 0:
-            raise ss.Failure("command failed: %s\n%s" % (" ".join(argv), res.stderr))
+            raise errors.Failure("command failed: %s\n%s" % (" ".join(argv), res.stderr))
         return res
 
 
@@ -117,18 +119,18 @@ class Base(unittest.TestCase):
         self._tmp.cleanup()
 
     def ctx(self, runner=None, cfg=None):
-        return ss.Context(runner or self.runner, ss.Host("/"), cfg or ss.Config(), 0, {}, lambda: FIXED_NOW, "h",
+        return context.Context(runner or self.runner, context.Host("/"), cfg or config.Config(), 0, {}, lambda: FIXED_NOW, "h",
                           config_path=self.config)
 
     def plan(self, path=None, nocow=False, **kw):
-        return ss.plan_exclude(self.ctx(**kw), path or self.target, nocow, proc=self.proc)
+        return exclude.plan_exclude(self.ctx(**kw), path or self.target, nocow, proc=self.proc)
 
 
 class PlanTests(Base):
     def test_good_plan(self):
         p = self.plan()
         self.assertEqual((p.path, p.subvolume, p.mountpoint, p.new_path, p.nocow),
-                         (self.target, "home", self.mount, self.target + ss.NEW_SUFFIX, False))
+                         (self.target, "home", self.mount, self.target + exclude.NEW_SUFFIX, False))
 
     def test_relative_path_is_resolved(self):
         cwd = os.getcwd()
@@ -139,36 +141,36 @@ class PlanTests(Base):
             os.chdir(cwd)
 
     def test_missing(self):
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.plan(os.path.join(self.mount, "nope"))
 
     def test_file(self):
         f = os.path.join(self.mount, "f")
         open(f, "w").close()
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.plan(f)
 
     def test_symlink(self):
         link = os.path.join(self.mount, "ln")
         os.symlink(self.target, link)
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan(link)
         self.assertIn("symbolic link", str(cm.exception))
 
     def test_outside_backed_up_subvolumes(self):
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan(runner=ExcludeRunner(self.mount, subvol="root"))
         self.assertIn("not inside", str(cm.exception))
 
     def test_not_btrfs(self):
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.plan(runner=ExcludeRunner(self.mount, fstype="ext4"))
 
     def test_var_is_a_configured_subvolume(self):
         self.assertEqual(self.plan(runner=ExcludeRunner(self.mount, subvol="var")).subvolume, "var")
 
     def test_subvolume_root_itself(self):
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.plan(self.mount)
 
     def test_already_a_subvolume_is_not_an_error(self):
@@ -179,13 +181,13 @@ class PlanTests(Base):
         deep = os.path.join(self.mount, "pedro", "VM", "sub", "x")
         os.makedirs(deep)
         self.runner.subvols.add(os.path.join(self.mount, "pedro", "VM"))
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan(deep)
         self.assertIn("nested subvolume", str(cm.exception))
 
     def test_contains_nested_subvolumes(self):
         self.runner.nested[self.target] = "ID 300 gen 9 top level 257 path home/pedro/VM/disk\n"
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan()
         self.assertIn("nested subvolumes", str(cm.exception))
 
@@ -193,14 +195,14 @@ class PlanTests(Base):
         class Failing(ExcludeRunner):
             def run(self, argv, **kw):
                 if list(argv)[:4] == ["btrfs", "subvolume", "list", "-o"]:
-                    return ss.CommandResult(list(argv), 1, "", "ERROR: can't perform the search")
+                    return runner.CommandResult(list(argv), 1, "", "ERROR: can't perform the search")
                 return super().run(argv, **kw)
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.plan(runner=Failing(self.mount))
 
     def test_leftover_of_an_earlier_run(self):
-        os.mkdir(self.target + ss.NEW_SUFFIX)
-        with self.assertRaises(ss.Failure) as cm:
+        os.mkdir(self.target + exclude.NEW_SUFFIX)
+        with self.assertRaises(errors.Failure) as cm:
             self.plan()
         self.assertIn("btrfs subvolume delete", str(cm.exception))
 
@@ -210,13 +212,13 @@ class PlanTests(Base):
         os.symlink(os.path.join(self.target, "disk.img"), os.path.join(pid, "fd", "5"))
         with open(os.path.join(pid, "comm"), "w") as fh:
             fh.write("qemu\n")
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan()
         self.assertIn("4242 qemu", str(cm.exception))
 
     def test_nocow_needs_space_for_a_real_copy(self):
         self.runner.du_bytes = 1 << 60
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan(nocow=True)
         self.assertIn("MiB free", str(cm.exception))
 
@@ -226,7 +228,7 @@ class PlanTests(Base):
 
     def test_nocow_unreadable_du(self):
         self.runner.du_bytes = "junk"
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.plan(nocow=True)
 
     def test_plain_exclusion_does_not_run_du(self):
@@ -242,18 +244,18 @@ class PlanTests(Base):
 
     def test_mount_point_inside_is_refused(self):
         mi = self.mountinfo("/", self.target + "/storage/overlay")
-        with self.assertRaises(ss.Failure) as cm:
-            ss.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi)
+        with self.assertRaises(errors.Failure) as cm:
+            exclude.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi)
         self.assertIn("mount points", str(cm.exception))
         self.assertIn("overlay", str(cm.exception))
 
     def test_unrelated_and_sibling_mounts_do_not_matter(self):
         mi = self.mountinfo("/", self.target + "2", "/run/user/1000")
-        self.assertIsNotNone(ss.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi))
+        self.assertIsNotNone(exclude.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi))
 
     def test_unreadable_mountinfo_is_refused_not_ignored(self):
-        with self.assertRaises(ss.Failure):
-            ss.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo="/nonexistent/mountinfo")
+        with self.assertRaises(errors.Failure):
+            exclude.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo="/nonexistent/mountinfo")
 
     def test_mapped_file_counts_as_use(self):
         pid = os.path.join(self.proc, "777")
@@ -262,7 +264,7 @@ class PlanTests(Base):
             fh.write("7f0000000000-7f0000001000 r-xp 00000000 00:2a 1234    %s/lib/libgame.so\n" % self.target)
         with open(os.path.join(pid, "comm"), "w") as fh:
             fh.write("steam\n")
-        with self.assertRaises(ss.Failure) as cm:
+        with self.assertRaises(errors.Failure) as cm:
             self.plan()
         self.assertIn("777 steam", str(cm.exception))
 
@@ -294,31 +296,31 @@ class OpenFilesTests(unittest.TestCase):
         self.proc_entry(10, cwd="/d/x/sub")
         self.proc_entry(11, exe="/d/x/run")
         self.proc_entry(12, fd3="/d/x/file")
-        self.assertEqual([p for p, _, _ in ss.open_files_under("/d/x", self.proc)], [10, 11, 12])
+        self.assertEqual([p for p, _, _ in exclude.open_files_under("/d/x", self.proc)], [10, 11, 12])
 
     def test_prefix_needs_a_slash(self):
         self.proc_entry(20, cwd="/d/x2/sub")
-        self.assertEqual(ss.open_files_under("/d/x", self.proc), [])
+        self.assertEqual(exclude.open_files_under("/d/x", self.proc), [])
 
     def test_deleted_files_still_count(self):
         self.proc_entry(30, fd4="/d/x/gone (deleted)")
-        self.assertEqual([p for p, _, _ in ss.open_files_under("/d/x", self.proc)], [30])
+        self.assertEqual([p for p, _, _ in exclude.open_files_under("/d/x", self.proc)], [30])
 
     def test_unrelated_and_non_numeric(self):
         self.proc_entry(40, cwd="/elsewhere")
         os.makedirs(os.path.join(self.proc, "self"))
-        self.assertEqual(ss.open_files_under("/d/x", self.proc), [])
+        self.assertEqual(exclude.open_files_under("/d/x", self.proc), [])
 
     def test_the_path_itself(self):
         self.proc_entry(50, cwd="/d/x")
-        self.assertEqual(len(ss.open_files_under("/d/x", self.proc)), 1)
+        self.assertEqual(len(exclude.open_files_under("/d/x", self.proc)), 1)
 
     def test_one_entry_per_process(self):
         self.proc_entry(60, cwd="/d/x/a", fd3="/d/x/b")
-        self.assertEqual(len(ss.open_files_under("/d/x", self.proc)), 1)
+        self.assertEqual(len(exclude.open_files_under("/d/x", self.proc)), 1)
 
     def test_missing_proc(self):
-        self.assertEqual(ss.open_files_under("/d/x", "/nonexistent-proc"), [])
+        self.assertEqual(exclude.open_files_under("/d/x", "/nonexistent-proc"), [])
 
     def maps(self, pid, text):
         self.proc_entry(pid)
@@ -332,13 +334,13 @@ class OpenFilesTests(unittest.TestCase):
                       "7f00-7f01 rw-p 00000000 00:00 0\n"
                       "7ffc-7fff rw-p 00000000 00:00 0   [stack]\n")
         self.maps(73, "7f00-7f01 r--p 00000000 00:2a 1  /d/x/with space/lib.so\n")
-        self.assertEqual([p for p, _, _ in ss.open_files_under("/d/x", self.proc)], [70, 71, 73])
+        self.assertEqual([p for p, _, _ in exclude.open_files_under("/d/x", self.proc)], [70, 71, 73])
 
     def test_a_process_is_listed_once(self):
         self.proc_entry(80, cwd="/d/x/a")
         with open(os.path.join(self.proc, "80", "maps"), "w") as fh:
             fh.write("7f00-7f01 r-xp 00000000 00:2a 1  /d/x/lib.so\n")
-        self.assertEqual(len(ss.open_files_under("/d/x", self.proc)), 1)
+        self.assertEqual(len(exclude.open_files_under("/d/x", self.proc)), 1)
 
 
 class MountInfoTests(unittest.TestCase):
@@ -348,8 +350,8 @@ class MountInfoTests(unittest.TestCase):
             fh.write("37 35 0:31 / /d/x/tab\\011dir rw - ext4 /dev/sdb2 rw\n")
             name = fh.name
         try:
-            self.assertEqual(ss.mounts_under("/d/x", name), ["/d/x/my disk", "/d/x/tab\tdir"])
-            self.assertEqual(ss.mounts_under("/d/y", name), [])
+            self.assertEqual(exclude.mounts_under("/d/x", name), ["/d/x/my disk", "/d/x/tab\tdir"])
+            self.assertEqual(exclude.mounts_under("/d/y", name), [])
         finally:
             os.remove(name)
 
@@ -358,12 +360,12 @@ class MountInfoTests(unittest.TestCase):
             fh.write("garbage\n36 35 0:30 / /d/x rw - ext4 /dev/sdb1 rw\n")
             name = fh.name
         try:
-            self.assertEqual(ss.mounts_under("/d/x", name), ["/d/x"])
+            self.assertEqual(exclude.mounts_under("/d/x", name), ["/d/x"])
         finally:
             os.remove(name)
 
     def test_the_real_mountinfo_is_readable(self):
-        self.assertIsInstance(ss.mounts_under("/nonexistent-dir-xyz"), list)
+        self.assertIsInstance(exclude.mounts_under("/nonexistent-dir-xyz"), list)
 
 
 class HardlinkTests(unittest.TestCase):
@@ -382,39 +384,39 @@ class HardlinkTests(unittest.TestCase):
     def test_links_inside_are_fine(self):
         self.put("a")
         os.link(os.path.join(self.d, "a"), os.path.join(self.d, "b"))
-        self.assertEqual(ss.external_hardlinks(self.d), [])
+        self.assertEqual(exclude.external_hardlinks(self.d), [])
 
     def test_link_to_the_outside(self):
         self.put("a")
         os.link(os.path.join(self.d, "a"), os.path.join(self._tmp.name, "outside"))
-        self.assertEqual(ss.external_hardlinks(self.d), ["a"])
+        self.assertEqual(exclude.external_hardlinks(self.d), ["a"])
 
     def test_one_of_two_inside_names_is_reported_once(self):
         self.put("a")
         os.link(os.path.join(self.d, "a"), os.path.join(self.d, "b"))
         os.link(os.path.join(self.d, "a"), os.path.join(self._tmp.name, "outside"))
-        self.assertEqual(ss.external_hardlinks(self.d), ["a"])
+        self.assertEqual(exclude.external_hardlinks(self.d), ["a"])
 
     def test_plain_files_and_symlinks_are_ignored(self):
         self.put("a")
         os.symlink("a", os.path.join(self.d, "s"))
-        self.assertEqual(ss.external_hardlinks(self.d), [])
+        self.assertEqual(exclude.external_hardlinks(self.d), [])
 
 
 class LsattrTests(unittest.TestCase):
     def test_parse_recursive(self):
         text = ("/d/x:\n--------------C------ /d/x/file one\n---------------------- /d/x/sub\n\n"
                 "/d/x/sub:\n--------------C------ /d/x/sub/f\n")
-        self.assertEqual(ss.parse_lsattr_recursive(text), [
+        self.assertEqual(parsers.parse_lsattr_recursive(text), [
             ("--------------C------", "/d/x/file one"), ("----------------------", "/d/x/sub"),
             ("--------------C------", "/d/x/sub/f")])
 
     def test_unreadable_attributes_are_an_error_not_a_pass(self):
         class Bad:
             def run(self, argv, **kw):
-                return ss.CommandResult(list(argv), 1, "", "lsattr: Permission denied")
-        with self.assertRaises(ss.Failure):
-            ss.files_without_nocow(Bad(), "/d/x")
+                return runner.CommandResult(list(argv), 1, "", "lsattr: Permission denied")
+        with self.assertRaises(errors.Failure):
+            exclude.files_without_nocow(Bad(), "/d/x")
 
 
 class ExecuteTests(Base):
@@ -426,12 +428,12 @@ class ExecuteTests(Base):
 
     def run_add(self, keep_old=False, nocow=False):
         plan = self.plan(nocow=nocow)
-        ss.execute_exclude(self.ctx(), plan, keep_old)
+        exclude.execute_exclude(self.ctx(), plan, keep_old)
         return plan
 
     def test_result_is_a_subvolume_with_identical_content(self):
         plan = self.run_add()
-        self.assertEqual(ss.compare_trees(self.ref, self.target), [])
+        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
         self.assertIn(self.target, self.runner.subvols)
         self.assertNotIn(plan.new_path, self.runner.subvols)
         self.assertFalse(os.path.lexists(plan.new_path))  # the old directory is gone
@@ -445,15 +447,15 @@ class ExecuteTests(Base):
         self.run_add()
         cp = [c for c in self.runner.mutating_calls() if c[0] == "cp"][0]
         self.assertIn("--reflink=always", cp)
-        self.assertEqual(cp[-2:], [self.target + "/.", self.target + ss.NEW_SUFFIX + "/"])
+        self.assertEqual(cp[-2:], [self.target + "/.", self.target + exclude.NEW_SUFFIX + "/"])
         rm = [c for c in self.runner.mutating_calls() if c[0] == "rm"][0]
-        self.assertEqual(rm, ["rm", "-rf", "--one-file-system", "--", self.target + ss.NEW_SUFFIX])
+        self.assertEqual(rm, ["rm", "-rf", "--one-file-system", "--", self.target + exclude.NEW_SUFFIX])
 
     def test_nocow_sets_the_flag_before_copying_and_copies_for_real(self):
         self.run_add(nocow=True)
         names = [c[0] for c in self.runner.mutating_calls()]
         self.assertLess(names.index("chattr"), names.index("cp"))
-        self.assertIn(["chattr", "+C", self.target + ss.NEW_SUFFIX], self.runner.mutating_calls())
+        self.assertIn(["chattr", "+C", self.target + exclude.NEW_SUFFIX], self.runner.mutating_calls())
         cp = [c for c in self.runner.mutating_calls() if c[0] == "cp"][0]
         self.assertIn("--reflink=never", cp)
         self.assertNotIn("--reflink=always", cp)
@@ -470,14 +472,14 @@ class ExecuteTests(Base):
 
     def test_the_flag_that_did_not_stick_stops_before_any_copy(self):
         self.runner.chattr_works = False
-        with self.assertRaises(ss.VerificationError) as cm:
+        with self.assertRaises(errors.VerificationError) as cm:
             self.run_add(nocow=True)
         self.assertIn("no-CoW flag was not set", str(cm.exception))
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("cp", "mv", "rm")])
 
     def test_a_copied_file_without_the_flag_is_noticed_before_the_exchange(self):
         self.runner.files_lacking_nocow = {"b.bin"}
-        with self.assertRaises(ss.VerificationError) as cm:
+        with self.assertRaises(errors.VerificationError) as cm:
             self.run_add(nocow=True)
         self.assertIn("not no-CoW", str(cm.exception))
         self.assertIn("b.bin", str(cm.exception))
@@ -485,19 +487,19 @@ class ExecuteTests(Base):
 
     def test_a_flag_lost_in_the_exchange_keeps_the_old_directory(self):
         self.runner.lose_flag_on_exchange = True
-        with self.assertRaises(ss.VerificationError) as cm:
+        with self.assertRaises(errors.VerificationError) as cm:
             self.run_add(nocow=True)
         self.assertIn("lost the no-CoW flag", str(cm.exception))
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
-        self.assertTrue(os.path.isdir(self.target + ss.NEW_SUFFIX))
+        self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))
 
     def test_keep_old_renames_instead_of_removing(self):
         self.run_add(keep_old=True)
         kept = self.target + ".before-exclude." + STAMP
         self.assertTrue(os.path.isdir(kept))
-        self.assertEqual(ss.compare_trees(self.ref, kept), [])
+        self.assertEqual(exclude.compare_trees(self.ref, kept), [])
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
-        self.assertFalse(os.path.lexists(self.target + ss.NEW_SUFFIX))
+        self.assertFalse(os.path.lexists(self.target + exclude.NEW_SUFFIX))
 
     def test_config_is_updated(self):
         self.run_add(nocow=True)
@@ -509,36 +511,36 @@ class ExecuteTests(Base):
         class FailingCp(ExcludeRunner):
             def run(self, argv, **kw):
                 if list(argv)[0] == "cp":
-                    raise ss.Failure("cp: failed to clone")
+                    raise errors.Failure("cp: failed to clone")
                 return super().run(argv, **kw)
         r = FailingCp(self.mount)
-        with self.assertRaises(ss.Failure):
-            ss.execute_exclude(self.ctx(r), self.plan(runner=r), False)
-        self.assertEqual(ss.compare_trees(self.ref, self.target), [])
-        self.assertTrue(os.path.isdir(self.target + ss.NEW_SUFFIX))  # the unfinished copy is kept for inspection
+        with self.assertRaises(errors.Failure):
+            exclude.execute_exclude(self.ctx(r), self.plan(runner=r), False)
+        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
+        self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))  # the unfinished copy is kept for inspection
         self.assertFalse([c for c in r.mutating_calls() if c[0] in ("mv", "rm")])
 
     def test_a_copy_that_differs_is_never_exchanged(self):
         self.runner.after_copy = lambda dst: os.remove(os.path.join(dst, "deep", "b.bin"))
-        with self.assertRaises(ss.VerificationError) as cm:
+        with self.assertRaises(errors.VerificationError) as cm:
             self.run_add()
         self.assertEqual(cm.exception.exit_code, 5)
         self.assertIn("only in the original: deep/b.bin", str(cm.exception))
-        self.assertEqual(ss.compare_trees(self.ref, self.target), [])
+        self.assertEqual(exclude.compare_trees(self.ref, self.target), [])
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("mv", "rm", "sync")])
         self.assertFalse(os.path.exists(self.config))
 
     def test_a_changed_mode_is_noticed(self):
         self.runner.after_copy = lambda dst: os.chmod(os.path.join(dst, "a.txt"), 0o777)
-        with self.assertRaises(ss.VerificationError):
+        with self.assertRaises(errors.VerificationError):
             self.run_add()
 
     def test_a_wrong_exchange_does_not_remove_anything(self):
         self.runner.show_lies_after_exchange = True
-        with self.assertRaises(ss.VerificationError):
+        with self.assertRaises(errors.VerificationError):
             self.run_add()
         self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
-        self.assertTrue(os.path.isdir(self.target + ss.NEW_SUFFIX))
+        self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))
 
     def test_the_run_can_be_repeated(self):
         self.run_add()
@@ -547,11 +549,11 @@ class ExecuteTests(Base):
 
 class CommandTests(Base):
     def args(self, *extra):
-        return ss.build_parser().parse_args(["exclude", "add", self.target] + list(extra))
+        return cli.build_parser().parse_args(["exclude", "add", self.target] + list(extra))
 
     def run_cmd(self, argv, runner=None):
         ctx = self.ctx(runner)
-        args = ss.build_parser().parse_args(argv)
+        args = cli.build_parser().parse_args(argv)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = args.handler(ctx, args)
@@ -566,7 +568,7 @@ class CommandTests(Base):
         self.assertIn("btrfs subvolume create", out)
         self.assertIn("mv -T --exchange", out)
         self.assertIn("dry run: nothing was changed", out)
-        self.assertFalse(os.path.lexists(self.target + ss.NEW_SUFFIX))
+        self.assertFalse(os.path.lexists(self.target + exclude.NEW_SUFFIX))
         self.assertFalse(os.path.exists(self.config))
         self.assertFalse([c for c in runner.calls if c[1] and False])  # nothing executed (all mutating calls skipped)
 
@@ -604,8 +606,8 @@ class CommandTests(Base):
         self.assertIn("copies 5 MiB for real", out)
 
     def test_steps_golden(self):
-        plan = ss.ExcludePlan("/h/VM", "home", "/h", "/h/VM.smartsnap-new", False)
-        self.assertEqual(ss.exclude_steps(plan, False, STAMP), {
+        plan = exclude.ExcludePlan("/h/VM", "home", "/h", "/h/VM.smartsnap-new", False)
+        self.assertEqual(exclude.exclude_steps(plan, False, STAMP), {
             "create": ["btrfs", "subvolume", "create", "/h/VM.smartsnap-new"],
             "copy": ["cp", "-a", "--reflink=always", "--", "/h/VM/.", "/h/VM.smartsnap-new/"],
             "exchange": ["mv", "-T", "--exchange", "/h/VM.smartsnap-new", "/h/VM"],
@@ -615,22 +617,22 @@ class CommandTests(Base):
     def test_list_shows_unrecorded_subvolumes(self):
         pool = os.path.join(self.mount, "pool")
         os.makedirs(os.path.join(pool, "home", "pedro", "VM"))
-        self.runner.run = (lambda orig: lambda argv, **kw: ss.CommandResult(
+        self.runner.run = (lambda orig: lambda argv, **kw: runner.CommandResult(
             list(argv), 0, "ID 256 gen 1 top level 5 path home\nID 300 gen 9 top level 257 path home/pedro/VM\n", "")
             if list(argv)[:3] == ["btrfs", "subvolume", "list"] else orig(argv, **kw))(self.runner.run)
-        cfg = ss.Config(pool=pool)
+        cfg = config.Config(pool=pool)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            ss.cmd_exclude_list(self.ctx(cfg=cfg), None)
+            exclude.cmd_exclude_list(self.ctx(cfg=cfg), None)
         self.assertIn("not recorded", out.getvalue())
         self.assertIn(os.path.join(pool, "home", "pedro", "VM"), out.getvalue())
 
     def test_list_with_nothing(self):
-        self.runner.run = (lambda orig: lambda argv, **kw: ss.CommandResult(list(argv), 0, "", "")
+        self.runner.run = (lambda orig: lambda argv, **kw: runner.CommandResult(list(argv), 0, "", "")
                            if list(argv)[:3] == ["btrfs", "subvolume", "list"] else orig(argv, **kw))(self.runner.run)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            ss.cmd_exclude_list(self.ctx(), None)
+            exclude.cmd_exclude_list(self.ctx(), None)
         self.assertIn("no exclusions", out.getvalue())
 
 
@@ -647,12 +649,12 @@ class CompareTreesTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_equal(self):
-        self.assertEqual(ss.compare_trees(self.a, self.b), [])
+        self.assertEqual(exclude.compare_trees(self.a, self.b), [])
 
     def test_missing_and_extra(self):
         os.remove(os.path.join(self.b, "deep", "er", "c"))
         open(os.path.join(self.b, "extra"), "w").close()
-        d = ss.compare_trees(self.a, self.b)
+        d = exclude.compare_trees(self.a, self.b)
         self.assertIn("only in the original: deep/er/c", d)
         self.assertIn("only in the copy: extra", d)
 
@@ -660,45 +662,45 @@ class CompareTreesTests(unittest.TestCase):
         p = os.path.join(self.b, "a.txt")
         with open(p, "w") as fh:
             fh.write("hello!")
-        self.assertIn("a.txt: size differs", ss.compare_trees(self.a, self.b))
+        self.assertIn("a.txt: size differs", exclude.compare_trees(self.a, self.b))
         shutil.copytree(self.a, self.b + "2", symlinks=True)
         os.utime(os.path.join(self.b + "2", "a.txt"), ns=(5, 1700000000000000000))
-        self.assertIn("a.txt: mtime_ns differs", ss.compare_trees(self.a, self.b + "2"))
+        self.assertIn("a.txt: mtime_ns differs", exclude.compare_trees(self.a, self.b + "2"))
         os.chmod(os.path.join(self.b + "2", "deep", "b.bin"), 0o644)
-        self.assertIn("deep/b.bin: mode differs", ss.compare_trees(self.a, self.b + "2"))
+        self.assertIn("deep/b.bin: mode differs", exclude.compare_trees(self.a, self.b + "2"))
 
     def test_symlink_target(self):
         os.remove(os.path.join(self.b, "link"))
         os.symlink("deep", os.path.join(self.b, "link"))
-        self.assertIn("link: target differs", ss.compare_trees(self.a, self.b))
+        self.assertIn("link: target differs", exclude.compare_trees(self.a, self.b))
 
     def test_type_change(self):
         p = os.path.join(self.b, "empty")
         os.rmdir(p)
         open(p, "w").close()
-        self.assertIn("empty: type differs", ss.compare_trees(self.a, self.b))
+        self.assertIn("empty: type differs", exclude.compare_trees(self.a, self.b))
 
     def test_top_directory_mode_and_not_its_time(self):
         os.utime(self.b, ns=(5, 1))
-        self.assertEqual(ss.compare_trees(self.a, self.b), [])
+        self.assertEqual(exclude.compare_trees(self.a, self.b), [])
         os.chmod(self.b, 0o700)
-        self.assertIn(". : mode differs".replace(" :", ":"), ss.compare_trees(self.a, self.b))
+        self.assertIn(". : mode differs".replace(" :", ":"), exclude.compare_trees(self.a, self.b))
 
     def test_xattr_difference(self):
         try:
             os.setxattr(os.path.join(self.a, "a.txt"), "user.t", b"1")
         except OSError:
             self.skipTest("no user xattrs on this filesystem")
-        self.assertIn("a.txt: xattrs differs", ss.compare_trees(self.a, self.b))
+        self.assertIn("a.txt: xattrs differs", exclude.compare_trees(self.a, self.b))
 
     def test_symlink_time_is_ignored(self):
         os.utime(os.path.join(self.b, "link"), ns=(1, 1), follow_symlinks=False)
-        self.assertEqual(ss.compare_trees(self.a, self.b), [])
+        self.assertEqual(exclude.compare_trees(self.a, self.b), [])
 
     def test_output_is_limited(self):
         for i in range(30):
             open(os.path.join(self.b, "x%d" % i), "w").close()
-        d = ss.compare_trees(self.a, self.b, limit=5)
+        d = exclude.compare_trees(self.a, self.b, limit=5)
         self.assertEqual(len(d), 6)
         self.assertIn("more", d[-1])
 
@@ -716,20 +718,20 @@ class ConfigAppendTests(unittest.TestCase):
             return fh.read()
 
     def test_creates_file_and_directory(self):
-        self.assertTrue(ss.append_exclude_to_config(self.path, "/h/VM", True))
+        self.assertTrue(config.append_exclude_to_config(self.path, "/h/VM", True))
         self.assertIn('path = "/h/VM"\nnocow = true', self.read())
 
     def test_is_idempotent(self):
-        ss.append_exclude_to_config(self.path, "/h/VM", False)
-        self.assertFalse(ss.append_exclude_to_config(self.path, "/h/VM", False))
+        config.append_exclude_to_config(self.path, "/h/VM", False)
+        self.assertFalse(config.append_exclude_to_config(self.path, "/h/VM", False))
         self.assertEqual(self.read().count("[[exclude]]"), 1)
 
     def test_keeps_existing_content_and_adds_a_missing_newline(self):
         os.makedirs(os.path.dirname(self.path))
         with open(self.path, "w") as fh:
             fh.write('user = "pedro"')  # no trailing newline
-        ss.append_exclude_to_config(self.path, "/h/A", False)
-        ss.append_exclude_to_config(self.path, "/h/B", True)
+        config.append_exclude_to_config(self.path, "/h/A", False)
+        config.append_exclude_to_config(self.path, "/h/B", True)
         text = self.read()
         self.assertTrue(text.startswith('user = "pedro"\n'))
         self.assertEqual(text.count("[[exclude]]"), 2)
@@ -740,9 +742,9 @@ class ConfigAppendTests(unittest.TestCase):
         except ImportError:
             self.skipTest("tomllib needs Python 3.11")
         odd = '/h/with "quote" and \\ backslash/ünï'
-        ss.append_exclude_to_config(self.path, odd, False)
-        ss.append_exclude_to_config(self.path, "/h/B", True)
-        c = ss.load_config(self.path)
+        config.append_exclude_to_config(self.path, odd, False)
+        config.append_exclude_to_config(self.path, "/h/B", True)
+        c = config.load_config(self.path)
         self.assertEqual([(e.path, e.nocow) for e in c.excludes], [(odd, False), ("/h/B", True)])
 
 
@@ -763,63 +765,63 @@ class SteamGuardTests(unittest.TestCase):
 
     def test_steamapps_itself(self):
         p = self.mk("Steam", "steamapps")
-        self.assertIn("steamapps directory", ss.steam_directory_reason(p))
+        self.assertIn("steamapps directory", exclude.steam_directory_reason(p))
 
     def test_a_steam_installation_before_the_first_game(self):
         # The real situation on the development machine: Steam is installed, steamapps does not exist yet.
         steam = self.mk(".local", "share", "Steam", "config")
         open(os.path.join(steam, "..", "steam.sh"), "w").close()
         d = os.path.join(self.t, ".local", "share", "Steam")
-        self.assertIn("Steam installation", ss.steam_directory_reason(d))
-        self.assertIn("Steam installation", ss.steam_directory_reason(os.path.join(self.t, ".local", "share")))
-        self.assertIsNone(ss.steam_directory_reason(os.path.join(d, "config")))  # below the installation root
+        self.assertIn("Steam installation", exclude.steam_directory_reason(d))
+        self.assertIn("Steam installation", exclude.steam_directory_reason(os.path.join(self.t, ".local", "share")))
+        self.assertIsNone(exclude.steam_directory_reason(os.path.join(d, "config")))  # below the installation root
 
     def test_the_directory_above(self):
         self.mk("Steam", "steamapps", "common")
-        self.assertIn("Steam library", ss.steam_directory_reason(os.path.join(self.t, "Steam")))
+        self.assertIn("Steam library", exclude.steam_directory_reason(os.path.join(self.t, "Steam")))
 
     def test_further_above(self):
         self.mk(".local", "share", "Steam", "steamapps")
-        self.assertIsNotNone(ss.steam_directory_reason(os.path.join(self.t, ".local", "share")))
+        self.assertIsNotNone(exclude.steam_directory_reason(os.path.join(self.t, ".local", "share")))
 
     def test_flatpak_layout(self):
         self.mk("app", "com.valvesoftware.Steam", ".local", "share", "Steam", "steamapps")
-        self.assertIsNotNone(ss.steam_directory_reason(os.path.join(self.t, "app", "com.valvesoftware.Steam")))
+        self.assertIsNotNone(exclude.steam_directory_reason(os.path.join(self.t, "app", "com.valvesoftware.Steam")))
 
     def test_the_directories_meant_for_exclusion_are_fine(self):
         for sub in ("common", "shadercache"):
             p = self.mk("Steam", "steamapps", sub, "game", "data")
-            self.assertIsNone(ss.steam_directory_reason(p), sub)
-        self.assertIsNone(ss.steam_directory_reason(os.path.join(self.t, "Steam", "steamapps", "common")))
+            self.assertIsNone(exclude.steam_directory_reason(p), sub)
+        self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, "Steam", "steamapps", "common")))
 
     def test_compatdata_is_not_excluded_by_the_rule_but_would_be_caught_one_level_up(self):
         self.mk("Steam", "steamapps", "compatdata", "123")
-        self.assertIsNone(ss.steam_directory_reason(os.path.join(self.t, "Steam", "steamapps", "compatdata")))
+        self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, "Steam", "steamapps", "compatdata")))
 
     def test_unrelated_directories(self):
         self.mk(".cache", "mesa", "x")
         self.mk("NoBackup", "iso")
-        self.assertIsNone(ss.steam_directory_reason(os.path.join(self.t, ".cache")))
-        self.assertIsNone(ss.steam_directory_reason(os.path.join(self.t, "NoBackup")))
+        self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, ".cache")))
+        self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, "NoBackup")))
 
     def test_a_symlinked_steamapps_counts(self):
         elsewhere = self.mk("bigdisk", "steamapps")
         self.mk("Steam")
         os.symlink(elsewhere, os.path.join(self.t, "Steam", "steamapps"))
-        self.assertIsNotNone(ss.steam_directory_reason(os.path.join(self.t, "Steam")))
+        self.assertIsNotNone(exclude.steam_directory_reason(os.path.join(self.t, "Steam")))
 
     def test_too_deep_is_not_searched(self):
         self.mk("a", "b", "c", "d", "e", "f", "steamapps")
-        self.assertIsNone(ss.steam_directory_reason(os.path.join(self.t, "a")))
+        self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, "a")))
 
     def test_the_scan_is_bounded(self):
         self.mk("many", "zz", "steamapps")  # two levels down: found only if more than one directory is scanned
-        old = ss.STEAM_SCAN_LIMIT
-        ss.STEAM_SCAN_LIMIT = 1
+        old = exclude.STEAM_SCAN_LIMIT
+        exclude.STEAM_SCAN_LIMIT = 1
         try:
-            self.assertIsNone(ss.steam_directory_reason(os.path.join(self.t, "many")))  # gives up, does not hang or fail
+            self.assertIsNone(exclude.steam_directory_reason(os.path.join(self.t, "many")))  # gives up, does not hang or fail
         finally:
-            ss.STEAM_SCAN_LIMIT = old
+            exclude.STEAM_SCAN_LIMIT = old
 
 
 class FakeStdin:
@@ -837,8 +839,8 @@ class ConfirmTests(unittest.TestCase):
     def ask(self, stdin, yes=False):
         from unittest import mock
         out = io.StringIO()
-        with mock.patch.object(ss.sys, "stdin", stdin), contextlib.redirect_stdout(out):
-            return ss.confirm("Really?", yes)
+        with mock.patch.object(sys, "stdin", stdin), contextlib.redirect_stdout(out):
+            return ui.confirm("Really?", yes)
 
     def test_yes_flag(self):
         self.assertTrue(self.ask(FakeStdin(False), yes=True))
@@ -864,12 +866,12 @@ class SteamGuardCommandTests(Base):
 
     def run_add(self, path, *extra, stdin=None):
         from unittest import mock
-        args = ss.build_parser().parse_args(["exclude", "add", path] + list(extra))
+        args = cli.build_parser().parse_args(["exclude", "add", path] + list(extra))
         out = io.StringIO()
-        with mock.patch.object(ss.sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out):
+        with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out):
             try:
-                code = ss.cmd_exclude_add(self.ctx(), args)
-            except ss.SmartsnapError as exc:
+                code = exclude.cmd_exclude_add(self.ctx(), args)
+            except errors.SmartsnapError as exc:
                 return exc.exit_code, out.getvalue()
         return code, out.getvalue()
 
@@ -878,7 +880,7 @@ class SteamGuardCommandTests(Base):
         self.assertEqual(code, 4)
         self.assertIn("take saves and settings out of the backup", out)
         self.assertFalse(self.runner.mutating_calls())
-        self.assertFalse(os.path.lexists(self.steam + ss.NEW_SUFFIX))
+        self.assertFalse(os.path.lexists(self.steam + exclude.NEW_SUFFIX))
 
     def test_confirmed_on_the_terminal(self):
         code, _ = self.run_add(self.steam, stdin=FakeStdin(True, "y\n"))
@@ -915,11 +917,11 @@ class SteamGuardCommandTests(Base):
 
 class CheckExclusionsTests(Base):
     def cfg(self, *paths):
-        return ss.Config(excludes=[ss.Exclude(p) for p in paths])
+        return config.Config(excludes=[config.Exclude(p) for p in paths])
 
     def check(self, *paths):
         ctx = self.ctx(cfg=self.cfg(*paths))
-        return ss.check_exclusions(ctx)
+        return exclude.check_exclusions(ctx)
 
     def test_nothing_recorded(self):
         self.assertEqual(self.check(), [])

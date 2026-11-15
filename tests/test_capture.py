@@ -4,7 +4,8 @@ import stat
 import tempfile
 import unittest
 
-from helpers import ss, fixture, FakeRunner, FIXED_NOW
+from helpers import fixture, FakeRunner, FIXED_NOW
+from smartsnap import capture, config, context, errors, parsers, runner
 
 POOL = "/var/mnt/btr_pool"
 
@@ -33,7 +34,7 @@ def build_host(tmp, *, crypttab=True, bluetooth_dir=True, product_uuid=False):
         os.makedirs(os.path.join(tmp, "var/lib/bluetooth/mesh"), exist_ok=True)  # not an adapter address
     for sub in ("home/pedro/.local/share/Steam/steamapps/common", "home/pedro/.cache", "var/lib/machines"):
         os.makedirs(os.path.join(tmp, POOL.lstrip("/"), sub), exist_ok=True)
-    return ss.Host(tmp)
+    return context.Host(tmp)
 
 
 def rules(**over):
@@ -63,8 +64,8 @@ def rules(**over):
 
 
 def make_ctx(host, runner, *, euid=0, user="pedro", environ=None):
-    cfg = ss.Config(user=user)
-    return ss.Context(runner, host, cfg, euid, environ or {}, lambda: FIXED_NOW, "testhost")
+    cfg = config.Config(user=user)
+    return context.Context(runner, host, cfg, euid, environ or {}, lambda: FIXED_NOW, "testhost")
 
 
 class CollectTests(unittest.TestCase):
@@ -78,7 +79,7 @@ class CollectTests(unittest.TestCase):
     def collect(self, host_kw=None, ctx_kw=None, **over):
         runner = FakeRunner(rules(**over))
         ctx = make_ctx(build_host(self.tmp, **(host_kw or {})), runner, **(ctx_kw or {}))
-        return ss.collect_bundle(ctx), runner
+        return capture.collect_bundle(ctx), runner
 
     def test_file_set(self):
         b, _ = self.collect()
@@ -110,19 +111,19 @@ class CollectTests(unittest.TestCase):
         self.assertTrue([w for w in b.warnings if "tar" in w])
 
     def test_tar_hard_failure(self):
-        with self.assertRaises(ss.Failure):
+        with self.assertRaises(errors.Failure):
             self.collect(tar=(2, b"", "Cannot open: Permission denied"))
 
     def test_image_json(self):
         b, _ = self.collect()
         img = json.loads(b.files["image.json"])
         self.assertEqual(img["version"], "44.20261012.1")
-        self.assertEqual(ss.image_name(img["reference"]), "ghcr.io/ublue-os/bazzite-nvidia-open")
+        self.assertEqual(parsers.image_name(img["reference"]), "ghcr.io/ublue-os/bazzite-nvidia-open")
 
     def test_config_diff_stored_verbatim_and_validated(self):
         b, _ = self.collect()
         self.assertEqual(b.files["etc-diff.txt"].decode(), fixture("ostree-config-diff.txt"))
-        with self.assertRaises(ss.ParseError):
+        with self.assertRaises(errors.ParseError):
             self.collect(diff=(0, "garbage line\n", ""))
 
     def test_machine_json(self):
@@ -195,18 +196,18 @@ class CollectTests(unittest.TestCase):
     def test_user_from_sudo_user(self):
         runner = FakeRunner(rules())
         ctx = make_ctx(build_host(self.tmp), runner, user=None, environ={"SUDO_USER": "pedro"})
-        self.assertEqual(json.loads(ss.collect_bundle(ctx).files["machine.json"])["user"]["uid"], 1000)
+        self.assertEqual(json.loads(capture.collect_bundle(ctx).files["machine.json"])["user"]["uid"], 1000)
 
     def test_no_user_is_a_precondition_error(self):
         for environ in ({}, {"SUDO_USER": "root"}):
             ctx = make_ctx(build_host(self.tmp), FakeRunner(rules()), user=None, environ=environ)
-            with self.assertRaises(ss.PreconditionError):
-                ss.collect_bundle(ctx)
+            with self.assertRaises(errors.PreconditionError):
+                capture.collect_bundle(ctx)
 
     def test_unknown_user(self):
         ctx = make_ctx(build_host(self.tmp), FakeRunner(rules()), user="nobody-here")
-        with self.assertRaises(ss.Failure):
-            ss.collect_bundle(ctx)
+        with self.assertRaises(errors.Failure):
+            capture.collect_bundle(ctx)
 
     def test_output_is_deterministic(self):
         a, _ = self.collect()
@@ -231,7 +232,7 @@ class RealTarTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def archive(self):
-        res = ss.Runner().run(ss.etc_tar_command(self.root), check=False, text=False)
+        res = runner.Runner().run(capture.etc_tar_command(self.root), check=False, text=False)
         if res.returncode not in (0, 1):
             self.skipTest("tar here cannot use these options: %s" % res.stderr.decode(errors="replace")[:200])
         return res.stdout
@@ -278,13 +279,13 @@ class RealTarTests(unittest.TestCase):
             manifest = {"format": 1, "created": "x", "warnings": [],
                         "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()}}
             files["manifest.json"] = json.dumps(manifest).encode()
-            return ss.Bundle(files, [])
+            return capture.Bundle(files, [])
         with tempfile.TemporaryDirectory() as out:
             d = os.path.join(out, ".smartsnap", "capture")
-            self.assertTrue(ss.write_bundle(bundle(), d))
+            self.assertTrue(capture.write_bundle(bundle(), d))
             b = os.path.join(self.root, "etc", "sub", "b.conf")
             os.utime(b, ns=(10**9, os.stat(b).st_mtime_ns))  # somebody read the file: atime and ctime move
-            self.assertFalse(ss.write_bundle(bundle(), d))
+            self.assertFalse(capture.write_bundle(bundle(), d))
 
 
 class WriteBundleTests(unittest.TestCase):
@@ -299,7 +300,7 @@ class WriteBundleTests(unittest.TestCase):
         return stat.S_IMODE(os.stat(p).st_mode)
 
     def test_write_permissions(self):
-        ss.write_bundle(ss.Bundle({"a": b"1", "b": b"2"}, []), self.dir)
+        capture.write_bundle(capture.Bundle({"a": b"1", "b": b"2"}, []), self.dir)
         self.assertEqual(sorted(os.listdir(self.dir)), ["a", "b"])
         self.assertEqual(self.mode(self.dir), 0o700)
         self.assertEqual(self.mode(os.path.dirname(self.dir)), 0o700)
@@ -310,13 +311,13 @@ class WriteBundleTests(unittest.TestCase):
         parent = os.path.join(self._tmp.name, "shared")
         os.mkdir(parent)
         os.chmod(parent, 0o1777)
-        ss.write_bundle(ss.Bundle({"a": b"1"}, []), os.path.join(parent, "capture"))
+        capture.write_bundle(capture.Bundle({"a": b"1"}, []), os.path.join(parent, "capture"))
         self.assertEqual(self.mode(parent), 0o1777)
         self.assertEqual(self.mode(os.path.join(parent, "capture")), 0o700)  # the bundle itself stays private
 
     def test_replaces_old_content_completely(self):
-        ss.write_bundle(ss.Bundle({"old": b"1"}, []), self.dir)
-        ss.write_bundle(ss.Bundle({"new": b"2"}, []), self.dir)
+        capture.write_bundle(capture.Bundle({"old": b"1"}, []), self.dir)
+        capture.write_bundle(capture.Bundle({"new": b"2"}, []), self.dir)
         self.assertEqual(os.listdir(self.dir), ["new"])
         self.assertEqual(sorted(os.listdir(os.path.dirname(self.dir))), ["capture"])  # no .new/.old left
 
@@ -324,29 +325,29 @@ class WriteBundleTests(unittest.TestCase):
         os.makedirs(self.dir + ".new")
         open(os.path.join(self.dir + ".new", "junk"), "w").close()
         os.makedirs(self.dir + ".old")
-        ss.write_bundle(ss.Bundle({"a": b"1"}, []), self.dir)
+        capture.write_bundle(capture.Bundle({"a": b"1"}, []), self.dir)
         self.assertEqual(sorted(os.listdir(os.path.dirname(self.dir))), ["capture"])
 
     def test_refuses_symlink_leftover(self):
         os.makedirs(os.path.dirname(self.dir))
         os.symlink("/", self.dir + ".new")
-        with self.assertRaises(ss.Failure):
-            ss.write_bundle(ss.Bundle({"a": b"1"}, []), self.dir)
+        with self.assertRaises(errors.Failure):
+            capture.write_bundle(capture.Bundle({"a": b"1"}, []), self.dir)
 
     def test_failure_keeps_old_bundle(self):
-        ss.write_bundle(ss.Bundle({"keep": b"1"}, []), self.dir)
+        capture.write_bundle(capture.Bundle({"keep": b"1"}, []), self.dir)
         with self.assertRaises(Exception):
-            ss.write_bundle(ss.Bundle({"bad/name": b"2"}, []), self.dir)  # open() fails: no such directory
+            capture.write_bundle(capture.Bundle({"bad/name": b"2"}, []), self.dir)  # open() fails: no such directory
         self.assertEqual(os.listdir(self.dir), ["keep"])
 
     def test_dry_run_writes_nothing(self):
-        ss.write_bundle(ss.Bundle({"a": b"1"}, []), self.dir, dry_run=True)
+        capture.write_bundle(capture.Bundle({"a": b"1"}, []), self.dir, dry_run=True)
         self.assertFalse(os.path.exists(os.path.dirname(self.dir)))
 
 
 class HostTests(unittest.TestCase):
     def test_read_text_missing_is_none(self):
-        self.assertIsNone(ss.Host("/").read_text("/nonexistent/file"))
+        self.assertIsNone(context.Host("/").read_text("/nonexistent/file"))
 
     def test_permission_denied(self):
         if os.geteuid() == 0:
@@ -355,8 +356,8 @@ class HostTests(unittest.TestCase):
             p = os.path.join(d, "secret")
             open(p, "w").write("x")
             os.chmod(p, 0)
-            h = ss.Host("/")
-            with self.assertRaises(ss.Failure):
+            h = context.Host("/")
+            with self.assertRaises(errors.Failure):
                 h.read_text(p)
             self.assertIsNone(h.read_text(p, soft=True))
 

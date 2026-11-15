@@ -1,25 +1,15 @@
-"""Shared test helpers: load the single-file program, recorded fixtures, a fake command runner."""
+"""Shared test helpers: make the package in src/ importable, recorded fixtures, a fake command runner."""
 import datetime
-import importlib.machinery
-import importlib.util
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+SRC = os.path.join(ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
 
-
-def load_module():
-    path = os.path.join(ROOT, "smartsnap")
-    loader = importlib.machinery.SourceFileLoader("smartsnap", path)
-    spec = importlib.util.spec_from_loader("smartsnap", loader)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["smartsnap"] = mod
-    loader.exec_module(mod)
-    return mod
-
-
-ss = load_module()
+from smartsnap import errors, runner  # noqa: E402
 
 
 def fixture(name, binary=False):
@@ -28,7 +18,10 @@ def fixture(name, binary=False):
 
 
 class FakeRunner:
-    """Answers commands from a list of (argv_prefix, returncode, stdout, stderr). No process is started."""
+    """Answers commands from a list of (argv_prefix, returncode, stdout, stderr). No process is started.
+
+    `run` has the signature of `Runner.run`; test_runner_config checks that the two stay the same.
+    """
 
     def __init__(self, rules, dry_run=False):
         self.rules = [(tuple(p), rc, out, err) for p, rc, out, err in rules]
@@ -44,9 +37,9 @@ class FakeRunner:
                     out = out.decode()
                 if not text and isinstance(out, str):
                     out = out.encode()
-                res = ss.CommandResult(argv, rc, out, err)
+                res = runner.CommandResult(argv, rc, out, err)
                 if check and rc != 0:
-                    raise ss.Failure("command failed (exit %d): %s" % (rc, " ".join(argv)))
+                    raise errors.Failure("command failed (exit %d): %s" % (rc, " ".join(argv)))
                 return res
         raise AssertionError("unexpected command: %r" % argv)
 

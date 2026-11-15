@@ -1,0 +1,264 @@
+"""The capture bundle: system state outside the snapshotted subvolumes (spec 5.4, E.1, E.2)."""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import sys
+from typing import Any, Dict, List, Optional
+
+from . import __version__
+from .context import Context
+from .errors import EXIT_OK, Failure, PreconditionError
+from .parsers import (PasswdEntry, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
+                      parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
+from .runner import tail
+
+log = logging.getLogger("smartsnap")
+
+DEFAULT_BUNDLE_DIR = "/var/home/.smartsnap/capture"
+BUNDLE_FORMAT = 1
+
+# Excluded from etc.tar: the key files for backup disks are meant to be lost
+# together with the system disk (spec D5, appendix B) and have no use in a backup.
+ETC_TAR_EXCLUDES = ("etc/smartsnap/keys",)
+
+
+@dataclasses.dataclass
+class Bundle:
+    files: Dict[str, bytes]
+    warnings: List[str]
+
+
+def _jdump(obj: Any) -> bytes:
+    return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
+
+
+def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntry:
+    name = ctx.cfg.user or ctx.environ.get("SUDO_USER")
+    if not name or name == "root":
+        raise PreconditionError("no user to record: set 'user' in %s or run through sudo" % ctx.config_path)
+    if name not in etc_passwd:
+        raise Failure("user %r is not in /etc/passwd" % name)
+    return etc_passwd[name]
+
+
+def _collect_machine(ctx: Context, user: PasswdEntry, warnings: List[str]) -> Dict[str, Any]:
+    def dmi(field: str) -> Optional[str]:
+        val = ctx.host.read_text("/sys/class/dmi/id/" + field, soft=True)
+        if val is None:
+            warnings.append("DMI field %s not readable" % field)
+            return None
+        return val.strip()
+
+    bluetooth: List[str] = []
+    entries = ctx.host.listdir("/var/lib/bluetooth")
+    if entries is not None:
+        bluetooth = sorted(e.upper() for e in entries if re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", e))
+    else:
+        res = ctx.runner.run(["bluetoothctl", "list"], check=False)
+        if res.returncode == 0:
+            bluetooth = parse_bluetoothctl_list(res.stdout)
+        else:
+            warnings.append("Bluetooth adapter addresses not available")
+    return {
+        "hostname": ctx.hostname,
+        "sys_vendor": dmi("sys_vendor"),
+        "board_name": dmi("board_name"),
+        "product_name": dmi("product_name"),
+        "product_uuid": dmi("product_uuid"),
+        "bluetooth_adapters": bluetooth,
+        "user": {"name": user.name, "uid": user.uid, "gid": user.gid, "home": user.home},
+    }
+
+
+def _flatpak_list(ctx: Context, scope: str, user: PasswdEntry) -> Optional[bytes]:
+    cols = "--columns=application,origin,branch"
+    cmd = ["flatpak", "list", "--%s" % scope, "--app", cols]
+    if scope == "user" and ctx.euid == 0:
+        cmd = ["runuser", "-u", user.name, "--"] + cmd
+    res = ctx.runner.run(cmd, check=False)
+    if res.returncode != 0:
+        return None
+    return res.stdout.encode()
+
+
+def _collect_subvolumes(ctx: Context, warnings: List[str]) -> List[Dict[str, Any]]:
+    res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool])
+    out = []
+    for parent, sv in nested_subvolumes(parse_subvolume_list(res.stdout), ctx.cfg.subvolumes):
+        full = os.path.join(ctx.cfg.pool, sv.path)
+        attr = ctx.runner.run(["lsattr", "-d", full], check=False)
+        nocow = parse_lsattr_nocow(attr.stdout) if attr.returncode == 0 else False
+        if attr.returncode != 0:
+            warnings.append("lsattr failed for %s; no-CoW flag recorded as false" % sv.path)
+        try:
+            uid, gid, mode = ctx.host.stat_owner(full)
+        except OSError as exc:
+            raise Failure("cannot stat nested subvolume %s: %s" % (full, exc))
+        out.append({
+            "subvolume": parent,
+            "path": sv.path[len(parent) + 1:],
+            "id": sv.id,
+            "nocow": nocow,
+            "uid": uid,
+            "gid": gid,
+            "mode": mode,
+        })
+    return sorted(out, key=lambda e: (e["subvolume"], e["path"]))
+
+
+def etc_tar_command(root: str = "/") -> List[str]:
+    """The command that writes /etc as a tar stream to stdout.
+
+    The stream must not change unless /etc does, otherwise the hourly bundle is never "unchanged":
+    pax headers would carry atime and ctime, which move when a file is merely read (relatime) or its
+    metadata is touched, and the directory order is that of the filesystem. Hence posix format with
+    atime and ctime removed, and entries sorted by name. mtime, owner, mode, SELinux label, ACLs and
+    other xattrs stay.
+    """
+    cmd = ["tar", "--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*",
+           "--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime"]
+    cmd += ["--exclude=%s" % e for e in ETC_TAR_EXCLUDES]
+    cmd += ["-C", root, "-c", "-f", "-", "etc"]
+    return cmd
+
+
+def collect_bundle(ctx: Context) -> Bundle:
+    """Gather everything of spec 5.4 in memory. Only read-only commands are run."""
+    warnings: List[str] = []
+    files: Dict[str, bytes] = {}
+
+    etc_passwd_text = ctx.host.read_text("/etc/passwd")
+    if etc_passwd_text is None:
+        raise Failure("/etc/passwd not found")
+    user = resolve_user(ctx, parse_passwd(etc_passwd_text))
+
+    # /etc as a tar stream. Exit status 1 only means a file changed while read.
+    res = ctx.runner.run(etc_tar_command(ctx.host.root), check=False, text=False)
+    if res.returncode not in (0, 1):
+        raise Failure("tar of /etc failed (exit %d): %s" % (res.returncode, tail(res.stderr)))
+    if res.returncode == 1:
+        warnings.append("tar: some /etc files changed while being read")
+    files["etc.tar"] = res.stdout
+
+    res = ctx.runner.run(["ostree", "admin", "config-diff"])
+    parse_config_diff(res.stdout)  # validate the format before storing it
+    files["etc-diff.txt"] = res.stdout.encode()
+
+    res = ctx.runner.run(["rpm-ostree", "status", "--json"])
+    files["image.json"] = _jdump(parse_rpm_ostree_status(res.stdout))
+
+    res = ctx.runner.run(["rpm-ostree", "kargs"])
+    files["kargs.txt"] = res.stdout.encode()
+
+    files["machine.json"] = _jdump(_collect_machine(ctx, user, warnings))
+
+    for fname, src in (("usr-lib-passwd", "/usr/lib/passwd"), ("usr-lib-group", "/usr/lib/group"),
+                       ("etc-passwd", "/etc/passwd"), ("etc-group", "/etc/group")):
+        text = ctx.host.read_text(src)
+        if text is None:
+            raise Failure("%s not found" % src)
+        files[fname] = text.encode()
+
+    for scope in ("system", "user"):
+        data = _flatpak_list(ctx, scope, user)
+        if data is None:
+            warnings.append("flatpak %s list not available" % scope)
+            data = b""
+        files["flatpak-%s.txt" % scope] = data
+
+    files["subvolumes.json"] = _jdump(_collect_subvolumes(ctx, warnings))
+
+    for fname, src in (("fstab", "/etc/fstab"), ("crypttab", "/etc/crypttab")):
+        text = ctx.host.read_text(src, soft=True)
+        if text is None:
+            warnings.append("%s not readable or missing; not recorded" % src)
+        else:
+            files[fname] = text.encode()
+
+    manifest = {
+        "format": BUNDLE_FORMAT,
+        "smartsnap_version": __version__,
+        "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "hostname": ctx.hostname,
+        "warnings": warnings,
+        "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())},
+    }
+    files["manifest.json"] = _jdump(manifest)
+    return Bundle(files, warnings)
+
+
+def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:
+    """True if bundle_dir already holds the same files (by the sha256 list of its manifest).
+
+    The manifest's own timestamp and warnings are ignored: an hourly capture that finds nothing new
+    must leave `home` unchanged, so that btrbk's `snapshot_create onchange` can skip the snapshot.
+    """
+    try:
+        with open(os.path.join(bundle_dir, "manifest.json"), "rb") as fh:
+            old = json.load(fh)
+        new = json.loads(bundle.files["manifest.json"])
+        if old.get("format") != new.get("format") or old.get("files") != new.get("files"):
+            return False
+        for name, info in new["files"].items():
+            if os.path.getsize(os.path.join(bundle_dir, name)) != info["size"]:
+                return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> bool:
+    """Replace bundle_dir with the new content; return False if it was already identical.
+
+    The old bundle stays until the new one is complete.
+    """
+    if dry_run:
+        log.info("dry-run, would write %d files to %s", len(bundle.files), bundle_dir)
+        return True
+    if bundle_unchanged(bundle, bundle_dir):
+        log.info("capture bundle unchanged, nothing written")
+        return False
+    parent = os.path.dirname(bundle_dir.rstrip("/"))
+    if not os.path.isdir(parent):
+        os.makedirs(parent, mode=0o700)
+        os.chmod(parent, 0o700)  # only a directory created here; an existing parent (e.g. /tmp) is never touched
+    new, old = bundle_dir + ".new", bundle_dir + ".old"
+    for stale in (new, old):  # leftovers of an interrupted run; ordinary directories only
+        if os.path.islink(stale):
+            raise Failure("refusing to remove symlink %s" % stale)
+        if os.path.isdir(stale):
+            shutil.rmtree(stale)
+    os.mkdir(new, 0o700)
+    for name, data in bundle.files.items():
+        fd = os.open(os.path.join(new, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    if os.path.isdir(bundle_dir):
+        os.rename(bundle_dir, old)
+    os.rename(new, bundle_dir)
+    shutil.rmtree(old, ignore_errors=True)
+    return True
+
+
+def cmd_capture(ctx: Context, args: argparse.Namespace) -> int:
+    bundle = collect_bundle(ctx)
+    written = write_bundle(bundle, args.bundle_dir, dry_run=ctx.runner.dry_run)
+    for name, data in sorted(bundle.files.items()):
+        print("%-18s %10d bytes" % (name, len(data)))
+    for w in bundle.warnings:
+        print("warning: %s" % w, file=sys.stderr)
+    if ctx.runner.dry_run:
+        verb = "would write"
+    else:
+        verb = "wrote" if written else "unchanged, kept"
+    print("%s capture bundle: %s (%d files, %d warnings)" % (verb, args.bundle_dir, len(bundle.files), len(bundle.warnings)))
+    return EXIT_OK

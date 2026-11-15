@@ -3,20 +3,21 @@ import os
 import tempfile
 import unittest
 
-from helpers import ss, fixture, FakeRunner, FIXED_NOW
+from helpers import fixture, FakeRunner, FIXED_NOW
+from smartsnap import config, context, errors, preflight
 
 GOOD_FINDMNT = '{"filesystems":[{"target":"/var/mnt/btr_pool","source":"/dev/x","fstype":"btrfs","options":"rw,subvolid=5,subvol=/"}]}'
 
 
 def make_ctx(tmp, runner, euid=0, ostree=True, fstab=None):
-    host = ss.Host(tmp)
+    host = context.Host(tmp)
     os.makedirs(os.path.join(tmp, "run"), exist_ok=True)
     os.makedirs(os.path.join(tmp, "etc"), exist_ok=True)
     if ostree:
         open(os.path.join(tmp, "run", "ostree-booted"), "w").close()
     with open(os.path.join(tmp, "etc", "fstab"), "w") as fh:
         fh.write(fixture("fstab") if fstab is None else fstab)
-    return ss.Context(runner, host, ss.Config(), euid, {}, lambda: FIXED_NOW, "testhost")
+    return context.Context(runner, host, config.Config(), euid, {}, lambda: FIXED_NOW, "testhost")
 
 
 def good_rules():
@@ -36,12 +37,12 @@ class PreflightTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def failures(self, ctx):
-        return [r.name for r in ss.run_preflight(ctx) if not r.ok]
+        return [r.name for r in preflight.run_preflight(ctx) if not r.ok]
 
     def test_all_good(self):
         ctx = make_ctx(self.tmp, FakeRunner(good_rules()))
         self.assertEqual(self.failures(ctx), [])
-        ss.require_preflight(ctx)
+        preflight.require_preflight(ctx)
 
     def test_not_root_does_not_run_btrfs(self):
         r = FakeRunner(good_rules())
@@ -49,8 +50,8 @@ class PreflightTests(unittest.TestCase):
         fails = self.failures(ctx)
         self.assertEqual(len(fails), 2)  # root, and layout which needs root
         self.assertFalse([c for c, _ in r.calls if c[:2] == ["btrfs", "subvolume"]])
-        with self.assertRaises(ss.PreconditionError) as cm:
-            ss.require_preflight(ctx)
+        with self.assertRaises(errors.PreconditionError) as cm:
+            preflight.require_preflight(ctx)
         self.assertEqual(cm.exception.exit_code, 3)
 
     def test_not_ostree(self):
@@ -95,7 +96,7 @@ class PreflightTests(unittest.TestCase):
         class Missing(FakeRunner):
             def run(self, argv, **kw):
                 if argv[0] == "btrbk":
-                    raise ss.Failure("command not found: btrbk")
+                    raise errors.Failure("command not found: btrbk")
                 return super().run(argv, **kw)
         fails = self.failures(make_ctx(self.tmp, Missing(good_rules())))
         self.assertEqual(len(fails), 1)
