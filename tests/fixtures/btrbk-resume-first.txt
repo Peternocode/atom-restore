@@ -1,0 +1,24 @@
+--------------------------------------------------------------------------------
+Backup Summary (btrbk command line client, version 0.32.7)
+
+    Date:   Mon Nov 16 01:11:54 2026
+    Config: /etc/smartsnap/btrbk-send.conf
+
+Options:
+    resume: No snapshots created
+
+Legend:
+    ===  up-to-date subvolume (source snapshot)
+    +++  created subvolume (source snapshot)
+    ---  deleted subvolume
+    ***  received subvolume (non-incremental)
+    >>>  received subvolume (incremental)
+--------------------------------------------------------------------------------
+/var/mnt/btr_pool/home
+*** /run/smartsnap/target/bazzite_home/home.20261114T1557
+>>> /run/smartsnap/target/bazzite_home/home.20261115T0002
+>>> /run/smartsnap/target/bazzite_home/home.20261116T0001
+
+/var/mnt/btr_pool/var
+*** /run/smartsnap/target/bazzite_var/var.20261115T1312
+>>> /run/smartsnap/target/bazzite_var/var.20261116T0001

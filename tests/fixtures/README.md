@@ -10,4 +10,5 @@ Synthetic, written by hand in the documented output format (the commands need ro
 replace with a recording when the user supplies one):
 `btrfs-subvolume-list-nested.txt` (a layout
 with nested subvolumes, for tests; stays synthetic), `lsattr-*.txt`, `btrbk-summary.txt` (the "Backup Summary" of
-`btrbk resume`, written from the btrbk 0.32.7 source; replace with a recording from the first real `send`).
+`btrbk resume` with deleted subvolumes, written from the btrbk 0.32.7 source; no real run has deleted one yet).
+Recorded on 2026-11-16, the first real `send`: `btrbk-resume-first.txt`, `btrbk-resume-noaction.txt`.

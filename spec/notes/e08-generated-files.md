@@ -4,7 +4,7 @@ Produced by `render_all` (`smartsnap`); the code is authoritative for the exact 
 
 Details fixed while writing them:
 
-- `snapshot_preserve_min` is a constant `2d`; `snapshot_preserve` is `retention.local`; the send config adds `incremental yes`, `target_preserve_min no` and `target_preserve` from `retention.target`. Both share the lock file and the log.
+- `snapshot_preserve_min` is a constant `2d`; `snapshot_preserve` is `retention.local`; the send config adds `incremental yes`, `target_preserve_min latest` (see 5.3: without it the newest snapshot of a day is not sent) and `target_preserve` from `retention.target`. Both share the lock file and the log.
 - All enrolled disks are mounted at the same path, so one send config serves every disk; targets are `<mount>/bazzite_<subvolume>`.
 - The udev rule matches `ACTION=="add"` only (not `change`), so a stream of change events does not start repeated runs; `send` is idempotent and takes a lock anyway. The UUID is written in lower case, as udev reports it.
 - `smartsnap-send.service` has no `[Install]` section and `TimeoutStartSec=infinity` (the first transfer is long). The units that take part in a backup run with `Nice=10` and idle I/O class.
@@ -39,7 +39,7 @@ snapshot_create         onchange
 snapshot_preserve_min   2d
 snapshot_preserve       24h 14d 4w
 incremental             yes
-target_preserve_min     no
+target_preserve_min     latest
 target_preserve         14d 8w 6m
 
 volume /var/mnt/btr_pool

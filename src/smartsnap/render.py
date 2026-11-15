@@ -32,7 +32,7 @@ def render_btrbk(cfg: Config, *, with_targets: bool) -> str:
     if with_targets:
         lines += [
             "incremental             yes",
-            "target_preserve_min     no",
+            "target_preserve_min     latest",
             "target_preserve         %s" % cfg.retention.target,
         ]
     lines += ["", "volume %s" % cfg.pool, "  snapshot_dir %s" % cfg.snapshot_dir]

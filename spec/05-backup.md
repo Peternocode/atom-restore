@@ -79,7 +79,7 @@ volume /var/mnt/btr_pool
 
 ```
 incremental             yes
-target_preserve_min     no
+target_preserve_min     latest
 target_preserve         14d 8w 6m
 
   subvolume home
@@ -87,6 +87,8 @@ target_preserve         14d 8w 6m
   subvolume var
     target /run/smartsnap/target/bazzite_var
 ```
+
+What the target keeps: `target_preserve 14d 8w 6m` keeps the **first** snapshot of every day, week and month, and `resume` sends only the snapshots that this schedule would keep. With `target_preserve_min no` (the first version of this spec) a disk plugged in at 18:00 received the snapshot of 00:01 and not the newest one: found on the first real `send` (E.16), where the snapshots of 01:11 and 01:23 were left out because the day already had its first. `target_preserve_min latest` also keeps the newest backup, so every `send` ends with the disk holding the latest state; the one that was newest before is removed by the retention when a newer arrives, unless it is the first of its day.
 
 Why two files: with a single file and the disk absent, btrbk skips local cleanup (section 3.4). With two files, local cleanup always runs. The cost is that the local config does not know which snapshot is the common parent, so the incremental chain survives only while local retention covers the time since the last send. With `4w` of weekly snapshots, a disk absent for more than four weeks causes one full transfer and no data loss. `smartsnap check` warns long before that. **[test T-chain-absence]**
 

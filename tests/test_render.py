@@ -41,7 +41,7 @@ class BtrbkConfigTests(helpers.TestCase):
             "snapshot_preserve_min   2d\n"
             "snapshot_preserve       24h 14d 4w\n"
             "incremental             yes\n"
-            "target_preserve_min     no\n"
+            "target_preserve_min     latest\n"
             "target_preserve         14d 8w 6m\n"
             "\n"
             "volume /var/mnt/btr_pool\n"

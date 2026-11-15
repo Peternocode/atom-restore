@@ -67,6 +67,15 @@ class BtrbkSummary(helpers.TestCase):
         s = parsers.parse_btrbk_summary(fixture("btrbk-summary.txt"))
         self.assertEqual((s.full, s.incremental, s.deleted, s.errors), (1, 2, 1, []))
 
+    def test_the_first_real_send_is_counted(self):
+        # recorded 2026-11-16 on the host: home had three snapshots to send, var two; the first of each was full
+        s = parsers.parse_btrbk_summary(fixture("btrbk-resume-first.txt"))
+        self.assertEqual((s.full, s.incremental, s.deleted, s.errors), (2, 3, 0, []))
+
+    def test_a_run_with_nothing_to_send_counts_nothing(self):
+        s = parsers.parse_btrbk_summary(fixture("btrbk-resume-noaction.txt"))
+        self.assertEqual(s, parsers.BtrbkSummary(0, 0, 0, []))
+
     def test_errors_are_returned_with_their_text(self):
         s = parsers.parse_btrbk_summary('>>> /t/var.1\n!!! Target "/t/bazzite_var" aborted: no space left\n')
         self.assertEqual((s.incremental, s.errors), (1, ['Target "/t/bazzite_var" aborted: no space left']))
