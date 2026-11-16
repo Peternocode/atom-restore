@@ -64,7 +64,7 @@ class CliTests(TestCase):
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
-        for argv in (["status"], ["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
+        for argv in (["space"], ["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
             code, _, err = run_main(argv, preflight=ok)
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)
@@ -74,21 +74,19 @@ class CliTests(TestCase):
         self.assertEqual(code, 3)
         self.assertIn("nope", err)
 
-    def test_portable_commands_skip_preflight(self):
-        for argv in (["list"], ["restore", "path", "/x", "--backup-root", "/m"]):
-            code, _, err = run_main(argv, preflight=refuse)
-            self.assertEqual(code, 3, argv)
-            self.assertIn("not implemented", err)  # reached the stub, not the preflight
-
-    def test_portable_commands_do_not_read_the_config(self):
+    def test_portable_commands_skip_preflight_and_do_not_read_the_config(self):
         def no_config(path):
             raise AssertionError("config read by a portable command")
         seen = []
-        with mock.patch.object(cli, "load_config", no_config), \
-                mock.patch.object(cli, "_stub", lambda m: lambda ctx, args: seen.append(ctx.cfg) or 3):
+
+        def handler(ctx, args):
+            seen.append(ctx.cfg)
+            return 0
+        with mock.patch.object(cli, "load_config", no_config), mock.patch.object(cli, "cmd_list", handler), \
+                mock.patch.object(cli, "cmd_restore_path", handler):
             for argv in (["list"], ["restore", "path", "/x", "--backup-root", "/m"]):
                 code, _, _ = run_main(["--config", "/nonexistent/bad.toml"] + argv, preflight=refuse)
-                self.assertEqual(code, 3, argv)
+                self.assertEqual(code, 0, argv)  # the preflight that would have refused did not run
         self.assertEqual(seen, [None, None])
 
     def test_every_command_has_a_known_profile(self):
@@ -114,7 +112,7 @@ class LockTests(TestCase):
     def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
         with _LockFile() as path:
             with lock.exclusive(path, "send"):
-                for argv in (["status"], ["--dry-run", "disk", "adopt", "/dev/x"]):
+                for argv in (["space"], ["--dry-run", "disk", "adopt", "/dev/x"]):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
                     self.assertIn("not implemented", err, argv)
 

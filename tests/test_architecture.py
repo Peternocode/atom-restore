@@ -12,7 +12,7 @@ from smartsnap import __version__
 
 PACKAGE = os.path.join(helpers.SRC, "smartsnap")
 # Spec D8: what `list` and `restore path` are built from must run on any Linux with Python 3.9.
-PORTABLE = {"errors", "runner", "parsers"}
+PORTABLE = {"errors", "runner", "parsers", "config", "context", "snapshots", "restore_path"}
 
 
 def modules():

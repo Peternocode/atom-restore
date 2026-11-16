@@ -13,6 +13,7 @@ import io
 import json
 import logging
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -78,6 +79,25 @@ def _as(data, text):
     if not text and isinstance(data, str):
         return data.encode()
     return data
+
+
+class FsRunner(FakeRunner):
+    """`FakeRunner`, except that `cp`, `mv` and `mkdir` really run, on the temporary tree of `root`. A path
+    outside it fails the test: a restore must never reach the real system from a test."""
+
+    REAL = ("cp", "mv", "mkdir")
+
+    def __init__(self, root, rules, **kwargs):
+        super().__init__(rules, **kwargs)
+        self.root = root
+
+    def _spawn(self, argv, *, input, text, timeout):
+        if argv[0] not in self.REAL:
+            return super()._spawn(argv, input=input, text=text, timeout=timeout)
+        for a in argv[1:]:
+            assert not a.startswith("/") or a == self.root or a.startswith(self.root + os.sep), "outside the test tree: %r" % argv
+        proc = subprocess.run(argv, capture_output=True, text=True)
+        return proc.returncode, proc.stdout, proc.stderr
 
 
 # --- the terminal ------------------------------------------------------------------------------------

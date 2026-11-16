@@ -24,7 +24,10 @@ from .notify import cmd_notify
 from .preflight import require_preflight
 from .runner import Runner
 from .send import cmd_send
+from .restore_path import cmd_restore_path
 from .snapshot import cmd_snapshot
+from .snapshots import cmd_list
+from .status import cmd_status
 
 log = logging.getLogger("smartsnap")
 
@@ -123,15 +126,15 @@ def build_parser() -> argparse.ArgumentParser:
     command(sub, "check", cmd_check, READS, "warn about stale backups and low space")
     notify = command(sub, "notify", cmd_notify, NOTIFY, None)  # hidden: started by the OnFailure= units
     notify.add_argument("--unit", required=True)
-    command(sub, "status", _stub("M3"), READS, "show last results").add_argument("--json", action="store_true")
-    command(sub, "space", _stub("M3"), READS, "show space held by snapshots")
+    command(sub, "status", cmd_status, READS, "show last results").add_argument("--json", action="store_true")
+    command(sub, "space", _stub("later, with the budget of 5.8"), READS, "show space held by snapshots")
 
-    ls = command(sub, "list", _stub("M3"), PORTABLE, "list snapshots")
+    ls = command(sub, "list", cmd_list, PORTABLE, "list snapshots")
     ls.add_argument("--backup-root", metavar="DIR")
     ls.add_argument("--json", action="store_true")
 
     restore = group(sub, "restore", "restore_command", "WHAT", "restore a path or a whole system")
-    rp = command(restore, "path", _stub("M3"), PORTABLE, "restore a file or directory from a snapshot", "restore path")
+    rp = command(restore, "path", cmd_restore_path, PORTABLE, "restore a file or directory from a snapshot", "restore path")
     rp.add_argument("path")
     rp.add_argument("--date")
     rp.add_argument("--from", dest="source", choices=("local", "target"))

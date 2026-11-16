@@ -1,6 +1,6 @@
 ## 6. Restoring a path
 
-`smartsnap list [--backup-root DIR]` prints snapshots with date, subvolume, image version from the bundle, and location (local or target).
+`smartsnap list [--backup-root DIR]` prints snapshots with date, subvolume, image version from the bundle, and location (local or target). Details and decisions of M3 (where snapshots are looked for, the date forms, what is renamed and how): E.17.
 
 `smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]`:
 

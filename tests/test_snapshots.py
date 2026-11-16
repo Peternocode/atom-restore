@@ -1,0 +1,216 @@
+import datetime
+import json
+import unittest
+
+import helpers
+from helpers import FakeRunner
+from smartsnap import cli, errors, snapshots
+
+POOL = "/var/mnt/btr_pool"
+LOCAL_DIR = POOL + "/_btrbk_snap"
+DISK = "/mnt/disk"
+
+
+def dt(text):
+    return datetime.datetime.strptime(text, "%Y%m%dT%H%M")
+
+
+class SnapWorld(helpers.World):
+    """The files of a machine that has local snapshots and, mounted by hand, a backup disk."""
+
+    def setUp(self):
+        super().setUp()
+        self.config_path = self.path("/etc/smartsnap/config.toml")
+
+    def ctx(self, euid=0):
+        return self.make_ctx(FakeRunner([]), None, euid=euid, config_path=self.config_path)
+
+    def snap(self, where, name, files=None):
+        self.mkdir(where + "/" + name)
+        for rel, text in (files or {}).items():
+            self.put("%s/%s/%s" % (where, name, rel), text)
+
+    def machine(self):
+        self.snap(LOCAL_DIR, "home.20261114T1557", {"pedro/a.txt": "old"})
+        self.snap(LOCAL_DIR, "home.20261116T0123", {"pedro/a.txt": "new"})
+        self.snap(LOCAL_DIR, "var.20261116T0123", {"lib/x": "x"})
+
+    def disk(self):
+        self.snap(DISK + "/bazzite_home", "home.20261115T0002", {"pedro/a.txt": "mid"})
+        self.snap(DISK + "/bazzite_var", "var.20261115T0002", {"lib/x": "mid"})
+        self.mkdir(DISK + "/smartsnap")
+
+
+class DiscoveryTests(SnapWorld):
+    def test_local_snapshots_by_time_and_what_is_not_a_snapshot_is_ignored(self):
+        self.machine()
+        self.mkdir(LOCAL_DIR + "/not-a-snapshot")
+        self.mkdir(LOCAL_DIR + "/home.2026")
+        self.put(LOCAL_DIR + "/home.20261117T0000", "a file, not a subvolume")
+        found = snapshots.find_snapshots(self.ctx(), None, None)
+        self.assertEqual([(s.name, s.location) for s in found], [
+            ("home.20261114T1557", "local"), ("home.20261116T0123", "local"), ("var.20261116T0123", "local")])
+        self.assertEqual(found[0].taken, dt("20261114T1557"))
+        self.assertEqual(found[0].path, LOCAL_DIR + "/home.20261114T1557")  # the path as the program knows it
+
+    def test_the_pool_comes_from_the_configuration_when_there_is_one(self):
+        self.put("/etc/smartsnap/config.toml", 'pool = "/srv/pool"\nsnapshot_dir = "snaps"\n')
+        self.snap("/srv/pool/snaps", "home.20261114T1557")
+        self.assertEqual([s.name for s in snapshots.find_snapshots(self.ctx(), None, None)], ["home.20261114T1557"])
+
+    def test_no_snapshots_is_an_empty_list(self):
+        self.assertEqual(snapshots.find_snapshots(self.ctx(), None, None), [])
+
+    def test_a_disk_opened_by_hand(self):
+        self.disk()
+        found = snapshots.find_snapshots(self.ctx(), DISK, None)
+        self.assertEqual([(s.name, s.location) for s in found], [("home.20261115T0002", "target"), ("var.20261115T0002", "target")])
+
+    def test_with_a_disk_the_configuration_is_never_read_and_the_local_pool_is_not_looked_at(self):
+        self.disk()
+        self.machine()
+        self.put("/etc/smartsnap/config.toml", "this is = = not toml\n")  # on a Python without tomllib this would fail
+        found = snapshots.find_snapshots(self.ctx(), DISK, None)
+        self.assertEqual({s.location for s in found}, {"target"})
+
+    def test_from_local_wins_over_a_disk(self):
+        self.disk()
+        self.machine()
+        found = snapshots.find_snapshots(self.ctx(), DISK, "local")
+        self.assertEqual({s.location for s in found}, {"local"})
+
+    def test_from_target_needs_the_disk(self):
+        with self.assertRaises(errors.PreconditionError) as cm:
+            snapshots.find_snapshots(self.ctx(), None, "target")
+        self.assertIn("--backup-root", str(cm.exception))
+
+    def test_a_backup_root_that_is_not_a_directory(self):
+        with self.assertRaises(errors.PreconditionError) as cm:
+            snapshots.find_snapshots(self.ctx(), "/mnt/nothing", None)
+        self.assertIn("/mnt/nothing is not a directory", str(cm.exception))
+
+
+class ImageVersionTests(SnapWorld):
+    IMAGE = ".smartsnap/capture/image.json"
+
+    def versions(self):
+        return snapshots.image_versions(self.ctx(), snapshots.find_snapshots(self.ctx(), None, None))
+
+    def test_the_version_of_the_bundle_in_a_home_snapshot_and_its_var_partner(self):
+        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"version": "44.20261012.1"})})
+        self.snap(LOCAL_DIR, "var.20261116T0123")
+        self.assertEqual(self.versions(), {dt("20261116T0123"): "44.20261012.1"})
+
+    def test_a_snapshot_without_a_bundle_or_with_a_broken_one_has_no_version(self):
+        self.snap(LOCAL_DIR, "home.20261114T1557")
+        self.snap(LOCAL_DIR, "home.20261115T0002", {self.IMAGE: "not json"})
+        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"version": 5})})
+        self.assertEqual(self.versions(), {})
+
+
+class DateTests(unittest.TestCase):
+    def test_the_forms(self):
+        self.assertEqual(snapshots.parse_date("2026-11-14 15:30"), dt("20261114T1530"))
+        self.assertEqual(snapshots.parse_date("2026-11-14T15:30"), dt("20261114T1530"))
+        self.assertEqual(snapshots.parse_date("20261114T1530"), dt("20261114T1530"))
+
+    def test_a_day_alone_is_the_end_of_that_day(self):
+        self.assertEqual(snapshots.parse_date("2026-11-14"), datetime.datetime(2026, 11, 14, 23, 59, 59))
+
+    def test_anything_else_is_refused(self):
+        for bad in ("yesterday", "2026-13-01", "14.11.2026", ""):
+            with self.assertRaises(errors.Failure, msg=bad):
+                snapshots.parse_date(bad)
+
+
+class ChooseTests(unittest.TestCase):
+    def snaps(self, *specs):
+        return [snapshots.Snapshot(sv, dt(t), n, "%s.%s" % (sv, t), loc, "/p/%s.%s-%s" % (sv, t, loc)) for sv, t, n, loc in specs]
+
+    def test_the_newest_when_no_date_is_given(self):
+        s = self.snaps(("home", "20261114T1557", 0, "local"), ("home", "20261116T0123", 0, "local"), ("var", "20261117T0000", 0, "local"))
+        self.assertEqual(snapshots.choose_snapshot(s, "home", None).name, "home.20261116T0123")
+
+    def test_the_nearest_at_or_before_the_date(self):
+        s = self.snaps(("home", "20261114T1557", 0, "local"), ("home", "20261115T0002", 0, "local"), ("home", "20261116T0123", 0, "local"))
+        self.assertEqual(snapshots.choose_snapshot(s, "home", dt("20261115T0002")).name, "home.20261115T0002")
+        self.assertEqual(snapshots.choose_snapshot(s, "home", snapshots.parse_date("2026-11-15")).name, "home.20261115T0002")
+        self.assertEqual(snapshots.choose_snapshot(s, "home", dt("20261115T0001")).name, "home.20261114T1557")
+
+    def test_a_date_before_the_first_snapshot_says_how_far_back_they_go(self):
+        s = self.snaps(("home", "20261114T1557", 0, "local"))
+        with self.assertRaises(errors.Failure) as cm:
+            snapshots.choose_snapshot(s, "home", dt("20261001T0000"))
+        self.assertIn("the oldest is from 2026-11-14 15:57", str(cm.exception))
+
+    def test_no_snapshot_of_the_subvolume_at_all(self):
+        with self.assertRaises(errors.Failure) as cm:
+            snapshots.choose_snapshot(self.snaps(("var", "20261114T1557", 0, "local")), "home", None)
+        self.assertIn("no snapshot of home", str(cm.exception))
+
+    def test_a_second_snapshot_in_the_same_minute_is_newer(self):
+        s = self.snaps(("home", "20261114T1557", 0, "local"), ("home", "20261114T1557", 2, "local"), ("home", "20261114T1557", 1, "local"))
+        self.assertEqual(snapshots.choose_snapshot(s, "home", None).counter, 2)
+
+    def test_at_the_same_moment_the_local_copy_is_preferred(self):
+        s = self.snaps(("home", "20261114T1557", 0, "target"), ("home", "20261114T1557", 0, "local"))
+        self.assertEqual(snapshots.choose_snapshot(s, "home", None).location, "local")
+
+
+class ResolvePathTests(unittest.TestCase):
+    def test_home_is_var_home(self):
+        for path in ("/home/pedro/Documents/a.txt", "/var/home/pedro/Documents/a.txt"):
+            self.assertEqual(snapshots.resolve_path(path), ("home", "pedro/Documents/a.txt", "/var/home/pedro/Documents/a.txt"), path)
+
+    def test_the_root_of_a_subvolume_has_an_empty_path_inside(self):
+        self.assertEqual(snapshots.resolve_path("/home"), ("home", "", "/var/home"))
+        self.assertEqual(snapshots.resolve_path("/var"), ("var", "", "/var"))
+
+    def test_the_rest_of_var_is_var(self):
+        self.assertEqual(snapshots.resolve_path("/var/lib/flatpak/app"), ("var", "lib/flatpak/app", "/var/lib/flatpak/app"))
+        self.assertEqual(snapshots.resolve_path("/var/homework/x"), ("var", "homework/x", "/var/homework/x"))  # not under /var/home
+
+    def test_dots_are_resolved_and_anything_outside_is_refused(self):
+        self.assertEqual(snapshots.resolve_path("/home/pedro/../pedro/a")[1], "pedro/a")
+        for path in ("/etc/fstab", "/usr/bin/x", "/homes/x", "/"):
+            with self.assertRaises(errors.Failure, msg=path):
+                snapshots.resolve_path(path)
+
+
+class ListCommandTests(SnapWorld):
+    def run_list(self, *argv):
+        args = cli.build_parser().parse_args(["list"] + list(argv))
+        return helpers.call(snapshots.cmd_list, self.ctx(), args)
+
+    def test_a_table_with_the_image_version_and_the_location(self):
+        self.snap(LOCAL_DIR, "home.20261116T0123", {".smartsnap/capture/image.json": json.dumps({"version": "44.1"})})
+        self.snap(LOCAL_DIR, "var.20261116T0123")
+        result = self.run_list()
+        self.assertEqual(result.code, 0)
+        lines = result.out.splitlines()
+        self.assertEqual(lines[0].split(), ["DATE", "SUBVOLUME", "IMAGE", "LOCATION"])
+        self.assertEqual(lines[1].split(), ["2026-11-16", "01:23", "home", "44.1", "local"])
+        self.assertEqual(lines[2].split(), ["2026-11-16", "01:23", "var", "44.1", "local"])  # the var partner takes it
+
+    def test_a_missing_version_is_a_dash(self):
+        self.snap(LOCAL_DIR, "home.20261116T0123")
+        self.assertEqual(self.run_list().out.splitlines()[1].split()[-2:], ["-", "local"])
+
+    def test_json(self):
+        self.disk()
+        result = self.run_list("--backup-root", DISK, "--json")
+        rows = json.loads(result.out)
+        self.assertEqual([(r["date"], r["subvolume"], r["location"], r["image_version"]) for r in rows],
+                         [("2026-11-15T00:02", "home", "target", None), ("2026-11-15T00:02", "var", "target", None)])
+        self.assertEqual(rows[0]["path"], DISK + "/bazzite_home/home.20261115T0002")
+
+    def test_nothing_found(self):
+        self.assertEqual(self.run_list().out.strip(), "no snapshots found")
+        self.assertEqual(json.loads(self.run_list("--json").out), [])
+
+    def test_the_profile_is_the_portable_one(self):
+        self.assertIs(cli.build_parser().parse_args(["list"]).profile, cli.PORTABLE)
+
+
+if __name__ == "__main__":
+    unittest.main()
