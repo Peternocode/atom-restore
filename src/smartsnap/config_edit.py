@@ -63,11 +63,10 @@ def append_exclude_to_config(config_path: str, path: str, nocow: bool) -> bool:
 # text, comments and tables are not touched.
 
 NEW_CONFIG_TEMPLATE = (
-    "\n# Retention, checks and the change-rate budget have defaults. To change one, uncomment it:\n"
-    "# [retention]\n# local  = \"24h 14d 4w\"   # must cover the longest expected absence of the backup disk\n"
-    "# target = \"14d 8w 6m\"\n"
-    "# [check]\n# max_backup_age_days = 7\n# min_free_local_gib  = 30\n# min_free_target_gib = 30\n"
-    "# [budget]\n# local_history_gib = 100\n# spike_days = 1\n")
+    "\n# What the disk keeps and the checks have defaults. To change one, uncomment it:\n"
+    "# [mirror]\n# target_keep = \"1d\"      # besides the newest: the first backup of today and yesterday; \"latest\": newest only\n"
+    "# send_every  = \"daily\"   # how often a disk that stays plugged in is backed up\n"
+    "# [check]\n# max_backup_age_days = 7\n# min_free_local_gib  = 30\n# min_free_target_gib = 30\n")
 
 _TABLE_HEADER_RE = re.compile(r"^\s*\[")
 

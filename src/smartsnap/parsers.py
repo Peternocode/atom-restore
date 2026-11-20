@@ -225,6 +225,20 @@ class SnapshotName(NamedTuple):
     counter: int
 
 
+def parse_btrfs_du(text: str) -> int:
+    """The exclusive bytes of `btrfs filesystem du -s --raw <path>`: a header `Total Exclusive Set shared Filename`
+    and one line of numbers (recorded on the host, tests/fixtures/btrfs-du-savepoint.txt). The exclusive part is what
+    deleting that subvolume frees, without quotas."""
+    for line in reversed(text.splitlines()):
+        fields = line.split()
+        if len(fields) >= 4 and fields[0].isdigit() and fields[1].isdigit():
+            return int(fields[1])
+    raise ParseError("no sizes in the output of btrfs filesystem du: %r" % text.strip()[:80])
+
+
+SAVEPOINT_SUFFIX = "-savepoint"  # the snapshot_name of a savepoint: home-savepoint.<ts> (spec 5.3, 5.9)
+
+
 def parse_snapshot_name(name: str) -> Optional[SnapshotName]:
     """btrbk `timestamp_format long`: <subvol>.YYYYMMDDTHHMM[_N]."""
     m = re.match(r"^(?P<sub>.+)\.(?P<ts>\d{8}T\d{4})(?:_(?P<n>\d+))?$", name)

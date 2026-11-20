@@ -1,9 +1,11 @@
-"""`smartsnap send` (spec 5.5, E.16): move the snapshots to every enrolled backup disk that is connected.
+"""`smartsnap send` (spec 5.5, D9, E.16): mirror the current state to every enrolled backup disk that is connected.
 
-Started by udev when an enrolled disk appears (E.8), or by hand. For each connected enrolled disk, in one process
-and with the cleanup in `finally`: open it with its key file, mount it read-only, check that it is the disk that
-was enrolled, only then make it writable, let btrbk remove incomplete backups and send what is missing, refresh the
-copy of the tool on the disk, record the result, unmount, close, tell the person it is safe to unplug.
+Started by udev when an enrolled disk appears and by the daily timer (E.8), or by hand. For each connected enrolled
+disk, in one process and with the cleanup in `finally`: open it with its key file, mount it read-only, check that
+it is the disk that was enrolled, only then make it writable; remove the savepoints the user removed since the last
+send; let btrbk remove incomplete backups; capture, take the mirror snapshot and send it (btrbk prunes both sides);
+send the savepoints the disk lacks; refresh the copy of the tool on the disk; record the result, unmount, close,
+tell the person it is safe to unplug.
 """
 from __future__ import annotations
 
@@ -19,16 +21,17 @@ from .context import Context, fs_usage
 from .errors import EXIT_OK, Failure, PreconditionError, SmartsnapError
 from .files import atomic_write
 from .notify import notify_user
-from .parsers import parse_btrbk_summary
-from .render import BTRBK_BIN, CONFIG_DIR, INSTALL_BIN, TARGET_MOUNT, render_all
+from .parsers import SAVEPOINT_SUFFIX, parse_btrbk_summary, parse_snapshot_name
+from .render import BTRBK_BIN, BTRBK_CONF, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_GROUP, TARGET_MOUNT, render_all, target_dir
 from .runner import tail
-from .state import STATE_PATH, update_state
+from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf, stamp
+from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
+from .state import STATE_PATH, load_state, update_state
 from .target import MARKER, MOUNT_OPTIONS, TOOL_DIR, check_marker, directories, key_path
 from .ui import human_size
 
 log = logging.getLogger("smartsnap")
 
-SEND_CONF = os.path.join(CONFIG_DIR, "btrbk-send.conf")
 MAPPING = "smartsnap-target"  # /dev/mapper/<this>: the opened backup disk (`disk enroll` uses its own name)
 GENERATED_DIR = "generated"   # under smartsnap/ on the disk: the btrbk configs, the units, the udev rule
 
@@ -40,14 +43,14 @@ class Sent:
     deleted: int = 0
     usage: Dict[str, int] = dataclasses.field(default_factory=dict)  # used_bytes, free_bytes after the transfer
     warnings: List[str] = dataclasses.field(default_factory=list)
+    savepoints: List[str] = dataclasses.field(default_factory=list)  # the savepoints on the disk afterwards
+    removed: List[str] = dataclasses.field(default_factory=list)     # savepoints removed from it in this run
+    bundle: str = ""                                                  # "written" or "unchanged"
+    capture_warnings: int = 0
 
     @property
     def total(self) -> int:
         return self.full + self.incremental
-
-
-def _stamp(ctx: Context) -> str:
-    return ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _soft(ctx: Context, cmd: List[str]) -> bool:
@@ -113,19 +116,45 @@ def refresh_tool(ctx: Context, mount_dir: str) -> List[str]:
             warnings.append("%s is not there, so its copy on the disk was not refreshed" % src)
             continue
         _put(os.path.join(dest, name), data, mode)
+    try:  # the savepoint labels (5.9); none yet is normal
+        with open(ctx.host.path(SAVEPOINTS_PATH), "rb") as fh:
+            _put(os.path.join(mount_dir, SAVEPOINTS_ON_DISK), fh.read(), 0o644)
+    except FileNotFoundError:
+        pass
     for path, text in sorted(render_all(ctx.cfg).items()):
         _put(os.path.join(dest, GENERATED_DIR, os.path.basename(path)), text.encode("utf-8"), 0o644)
     return warnings
 
 
-def _btrbk(ctx: Context, verb: str) -> str:
-    """One btrbk command on the send configuration; its output is shown, a failure is an error."""
-    res = ctx.runner.run(["btrbk", "-c", SEND_CONF, verb], mutating=True, check=False)
-    if res.stdout.strip():
-        print(res.stdout.rstrip())
-    if res.returncode != 0:
-        raise Failure("btrbk %s failed (exit %d):\n%s" % (verb, res.returncode, tail(res.stderr or res.stdout, 8)))
-    return res.stdout
+def pending_removals(ctx: Context, target: Target) -> List[str]:
+    """The savepoints `savepoint remove` removed from this machine while this disk was away (5.9)."""
+    entry = load_state(ctx.host.path(STATE_PATH))["targets"].get(target.luks_uuid, {})
+    names = entry.get("savepoints_to_remove", [])
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+
+
+def remove_savepoints(ctx: Context, names: List[str], subvolumes: List[str]) -> List[str]:
+    """Delete the copies of these savepoints on the mounted disk; what is already gone is fine."""
+    removed = []
+    for name in names:
+        for sv in subvolumes:
+            path = os.path.join(target_dir(sv), "%s%s.%s" % (sv, SAVEPOINT_SUFFIX, name))
+            if ctx.host.exists(path):
+                ctx.runner.run(["btrfs", "subvolume", "delete", path], mutating=True)
+                print("removed %s from the disk (savepoint remove %s)" % (path, name))
+        removed.append(name)
+    return removed
+
+
+def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:
+    """The savepoint timestamps present on the mounted disk."""
+    found = set()
+    for sv in subvolumes:
+        for entry in ctx.host.listdir(target_dir(sv)) or []:
+            parsed = parse_snapshot_name(entry)
+            if parsed is not None and parsed.subvolume == sv + SAVEPOINT_SUFFIX:
+                found.add(entry.split(".", 1)[1])
+    return sorted(found)
 
 
 def send_one(ctx: Context, target: Target, device: str) -> Sent:
@@ -154,11 +183,18 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
             raise Failure("the disk %s lacks %s; it was not made by `disk enroll` for these subvolumes"
                           % (target.name, ", ".join(missing)))
         r.run(["mount", "-o", "remount,rw", TARGET_MOUNT], mutating=True)
-        _btrbk(ctx, "clean")  # incomplete backups of an interrupted run
-        summary = parse_btrbk_summary(_btrbk(ctx, "resume"))
-        if summary.errors:
-            raise Failure("btrbk reported errors:\n%s" % "\n".join(summary.errors[:5]))
-        sent = Sent(summary.full, summary.incremental, summary.deleted)
+        sent = Sent()
+        sent.removed = remove_savepoints(ctx, pending_removals(ctx, target), cfg.subvolumes)
+        btrbk(ctx, "clean")  # incomplete backups of an interrupted run
+        sent.bundle, sent.capture_warnings = capture_now(ctx)
+        for verb, group in (("run", MIRROR_GROUP), ("resume", SAVEPOINT_GROUP)):
+            summary = parse_btrbk_summary(btrbk(ctx, verb, group))
+            if summary.errors:
+                raise Failure("btrbk reported errors:\n%s" % "\n".join(summary.errors[:5]))
+            sent.full += summary.full
+            sent.incremental += summary.incremental
+            sent.deleted += summary.deleted
+        sent.savepoints = disk_savepoints(ctx, cfg.subvolumes)
         sent.warnings = refresh_tool(ctx, mount_dir)
         sent.usage = fs_usage(ctx, TARGET_MOUNT)
         return sent
@@ -181,6 +217,8 @@ def record_target(ctx: Context, target: Target, started: str, error: Optional[st
             entry["snapshots_full"] = sent.full
             entry["snapshots_deleted"] = sent.deleted
             entry["warnings"] = len(sent.warnings)
+            entry["savepoints"] = sent.savepoints
+            entry["savepoints_to_remove"] = [n for n in entry.get("savepoints_to_remove", []) if n not in sent.removed]
             entry.update(sent.usage)
     update_state(ctx.host.path(STATE_PATH), mutate)
 
@@ -196,8 +234,11 @@ def planned_commands(target: Target, device: str) -> List[str]:
         "cryptsetup open --key-file %s %s %s" % (key, device, MAPPING),
         "mount -o ro,%s /dev/mapper/%s %s   (read-only until the marker has been checked)" % (MOUNT_OPTIONS, MAPPING, TARGET_MOUNT),
         "mount -o remount,rw %s" % TARGET_MOUNT,
-        "btrbk -c %s clean" % SEND_CONF,
-        "btrbk -c %s resume" % SEND_CONF,
+        "btrfs subvolume delete: the savepoints removed since the last send to this disk, if any",
+        "btrbk -c %s clean" % BTRBK_CONF,
+        "smartsnap capture",
+        "btrbk -c %s run %s     (the mirror snapshot, its transfer, the retention on both sides)" % (BTRBK_CONF, MIRROR_GROUP),
+        "btrbk -c %s resume %s  (the savepoints the disk lacks)" % (BTRBK_CONF, SAVEPOINT_GROUP),
         "copy the tool, btrbk, the configuration and the generated files to %s/%s/" % (TARGET_MOUNT, TOOL_DIR),
         "umount %s; cryptsetup close %s" % (TARGET_MOUNT, MAPPING),
     ]
@@ -213,12 +254,16 @@ def _summary_line(sent: Sent) -> str:
 
 def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
     cfg = ctx.cfg
+    # The timer (and udev) run `send --if-connected`: no disk there is the usual case, not a failure (5.5, 8).
     if not cfg.targets:
+        if args.if_connected:
+            return EXIT_OK
         raise PreconditionError("no backup disk is enrolled; run `smartsnap disk enroll <device>` first")
-    if not ctx.host.exists(SEND_CONF):
-        raise PreconditionError("%s does not exist; run `smartsnap install` first" % SEND_CONF)
+    require_btrbk_conf(ctx)
     connected = _connected(ctx)
     if not connected:
+        if args.if_connected:
+            return EXIT_OK
         raise PreconditionError("no enrolled backup disk is connected (enrolled: %s)" % ", ".join(t.name for t in cfg.targets))
     if ctx.runner.dry_run:
         for target, device in connected:
@@ -230,7 +275,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
     release_stale(ctx)
     failures: List[str] = []
     for target, device in connected:
-        started = _stamp(ctx)
+        started = stamp(ctx)
         print("%s: sending to %s" % (target.name, device))
         try:
             sent = send_one(ctx, target, device)
@@ -242,6 +287,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
                 log.warning("could not record the failure in %s: %s", STATE_PATH, record_exc)
             continue
         record_target(ctx, target, started, None, sent)
+        record_local(ctx, started, sent.bundle, sent.capture_warnings)
         for w in sent.warnings:
             print("warning: %s" % w)
         print("%s: %s" % (target.name, _summary_line(sent)))

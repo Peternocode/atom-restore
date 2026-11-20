@@ -1,52 +1,55 @@
-### E.8 Generated files (M2, step 1)
+### E.8 Generated files (M2, step 1; rewritten for the mirror model, M3.5)
 
-Produced by `render_all` (`smartsnap`); the code is authoritative for the exact text, this section is the rendering with the default configuration and one enrolled disk. All values are validated before rendering (plain paths and names, retention of the form `24h 14d 4w`, UUIDs), so a value cannot add a line or an option. Checked with the real tools on 2026-11-15: `systemd-analyze verify` (no findings), `udevadm verify` (success), `btrbk -c <file> list config` (both configs parse, a bad option is rejected).
+Produced by `render_all` (`smartsnap`); the code is authoritative for the exact text, this section is the rendering with the default configuration and one enrolled disk. All values are validated before rendering (plain paths and names, `target_keep` as `latest` or a btrbk schedule such as `2d`, `send_every` as one line of calendar characters, UUIDs), so a value cannot add a line or an option. Checked with the real tools: `systemd-analyze verify` (no findings; 2026-11-15, the new send timer 2026-11-20), `udevadm verify` (success, 2026-11-15), `btrbk -c <file> list config` (2026-11-20: the four sections parse, `list config mirror` and `list config savepoint` select two each).
 
 Details fixed while writing them:
 
-- `snapshot_preserve_min` is a constant `2d`; `snapshot_preserve` is `retention.local`; the send config adds `incremental yes`, `target_preserve_min latest` (see 5.3: without it the newest snapshot of a day is not sent) and `target_preserve` from `retention.target`. Both share the lock file and the log.
-- All enrolled disks are mounted at the same path, so one send config serves every disk; targets are `<mount>/bazzite_<subvolume>`.
+- **One btrbk config since D9** (5.3). Every option is written in the subvolume context, because a section's options are what tells the mirror from the savepoints; the global part holds only the log, the lock, the timestamp format and `incremental yes`. `snapshot_create always`: a send always ends with a snapshot of the moment, named by it. `target_keep = "latest"` renders `target_preserve no`, which btrbk itself recommends with `target_preserve_min latest` for "only the newest backup". A savepoint section has no `snapshot_create`: it is the default (`always`), and `btrbk snapshot savepoint` is the only command that runs it to create; `send` runs `resume savepoint`, which creates nothing.
+- Before D9 there were `btrbk-local.conf` (hourly, `snapshot_preserve_min 2d`, `snapshot_preserve 24h 14d 4w`) and `btrbk-send.conf`, and the units `smartsnap-snapshot.service` and `.timer`. `install` disables that timer and removes those four files (E.11).
+- All enrolled disks are mounted at the same path, so one config serves every disk; targets are `<mount>/bazzite_<subvolume>`.
 - The udev rule matches `ACTION=="add"` only (not `change`), so a stream of change events does not start repeated runs; `send` is idempotent and takes a lock anyway. The UUID is written in lower case, as udev reports it.
-- `smartsnap-send.service` has no `[Install]` section and `TimeoutStartSec=infinity` (the first transfer is long). The units that take part in a backup run with `Nice=10` and idle I/O class.
-- `OnFailure=smartsnap-notify@%n.service` is set on the three services but not on the notify unit itself. The notify unit calls a **hidden command `smartsnap notify --unit <unit>`**, which is not part of the contract of section 8 (it exists for the unit only) and is implemented with the notifications.
-- `capture` writes nothing when every file of the bundle is identical to the one already there (sha256 list of the manifest; the timestamp and warnings are ignored; sizes on disk are checked). Without this, `etc.tar` (49 MiB) would be rewritten every hour as new extents, and `snapshot_create onchange` could never skip a snapshot. On a working desktop `home` and `var` change every hour by themselves (browser, journal), so `onchange` rarely skips a snapshot there; the saving is that 49 MiB per hour does not enter the history.
+- `smartsnap-send.service` has no `[Install]` section and `TimeoutStartSec=infinity` (the first transfer is long), runs with `Nice=10` and idle I/O class, and is started by both the udev rule and `smartsnap-send.timer` (a timer starts the service of its own name). It runs `send --if-connected` in both cases: from udev the disk is there anyway, and from the timer its absence is the normal case (5.5).
+- `OnFailure=smartsnap-notify@%n.service` is set on the two services but not on the notify unit itself. The notify unit calls a **hidden command `smartsnap notify --unit <unit>`**, which is not part of the contract of section 8 (it exists for the unit only) and is implemented with the notifications.
+- `capture` writes nothing when every file of the bundle is identical to the one already there (sha256 list of the manifest; the timestamp and warnings are ignored; sizes on disk are checked). Without this, `etc.tar` (49 MiB) would be rewritten at every snapshot as new extents.
 
-`/etc/smartsnap/btrbk-local.conf`:
-
-```
-# Generated by smartsnap. Do not edit: `smartsnap install` overwrites this file.
-transaction_log         /var/log/btrbk.log
-lockfile                /run/lock/btrbk.lock
-timestamp_format        long
-snapshot_create         onchange
-snapshot_preserve_min   2d
-snapshot_preserve       24h 14d 4w
-
-volume /var/mnt/btr_pool
-  snapshot_dir _btrbk_snap
-  subvolume home
-  subvolume var
-```
-
-`/etc/smartsnap/btrbk-send.conf`:
+`/etc/smartsnap/btrbk.conf`:
 
 ```
 # Generated by smartsnap. Do not edit: `smartsnap install` overwrites this file.
 transaction_log         /var/log/btrbk.log
 lockfile                /run/lock/btrbk.lock
 timestamp_format        long
-snapshot_create         onchange
-snapshot_preserve_min   2d
-snapshot_preserve       24h 14d 4w
 incremental             yes
-target_preserve_min     latest
-target_preserve         14d 8w 6m
 
 volume /var/mnt/btr_pool
   snapshot_dir _btrbk_snap
   subvolume home
+    group                   mirror
+    snapshot_create         always
+    snapshot_preserve_min   latest
+    snapshot_preserve       no
+    target_preserve_min     latest
+    target_preserve         1d
     target /run/smartsnap/target/bazzite_home
   subvolume var
+    group                   mirror
+    snapshot_create         always
+    snapshot_preserve_min   latest
+    snapshot_preserve       no
+    target_preserve_min     latest
+    target_preserve         1d
+    target /run/smartsnap/target/bazzite_var
+  subvolume home
+    group                   savepoint
+    snapshot_name           home-savepoint
+    snapshot_preserve_min   all
+    target_preserve_min     all
+    target /run/smartsnap/target/bazzite_home
+  subvolume var
+    group                   savepoint
+    snapshot_name           var-savepoint
+    snapshot_preserve_min   all
+    target_preserve_min     all
     target /run/smartsnap/target/bazzite_var
 ```
 
@@ -59,49 +62,36 @@ volume /var/mnt/btr_pool
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="b9b80d18-072c-45b0-b7c7-df942d5f3c1b", TAG+="systemd", ENV{SYSTEMD_WANTS}+="smartsnap-send.service"
 ```
 
-`/etc/systemd/system/smartsnap-snapshot.service`:
-
-```
-[Unit]
-Description=smartsnap: capture system state and take local snapshots
-OnFailure=smartsnap-notify@%n.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/smartsnap snapshot
-Nice=10
-IOSchedulingClass=idle
-```
-
-`/etc/systemd/system/smartsnap-snapshot.timer`:
-
-```
-[Unit]
-Description=smartsnap: hourly snapshot
-
-[Timer]
-OnCalendar=hourly
-Persistent=true
-AccuracySec=1min
-
-[Install]
-WantedBy=timers.target
-```
-
 `/etc/systemd/system/smartsnap-send.service`:
 
 ```
 [Unit]
-Description=smartsnap: send snapshots to the backup disk
+Description=smartsnap: back up to the connected backup disk
 OnFailure=smartsnap-notify@%n.service
 
-# No [Install] section: the udev rule starts this unit when an enrolled disk appears.
+# No [Install] section: the udev rule starts this unit when an enrolled disk appears, and
+# smartsnap-send.timer starts it for a disk that stays plugged in.
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/smartsnap send
+ExecStart=/usr/local/bin/smartsnap send --if-connected
 TimeoutStartSec=infinity
 Nice=10
 IOSchedulingClass=idle
+```
+
+`/etc/systemd/system/smartsnap-send.timer`:
+
+```
+[Unit]
+Description=smartsnap: back up a backup disk that stays plugged in
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+AccuracySec=10min
+
+[Install]
+WantedBy=timers.target
 ```
 
 `/etc/systemd/system/smartsnap-check.service`:
@@ -141,4 +131,3 @@ Description=smartsnap: notify about the failure of %i
 Type=oneshot
 ExecStart=/usr/local/bin/smartsnap notify --unit %i
 ```
-

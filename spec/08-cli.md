@@ -5,7 +5,7 @@ smartsnap install [--enable-timers] [--yes]
 smartsnap disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> | disk list
 smartsnap exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
 smartsnap capture
-smartsnap savepoint create [LABEL] | savepoint list | savepoint remove <name>
+smartsnap savepoint create [<label>] | savepoint list | savepoint remove <name>
 smartsnap send [--if-connected]
 smartsnap check
 smartsnap status [--json]

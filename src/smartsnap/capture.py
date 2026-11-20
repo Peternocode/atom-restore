@@ -112,7 +112,7 @@ def _collect_subvolumes(ctx: Context, warnings: List[str]) -> List[Dict[str, Any
 def etc_tar_command(root: str = "/") -> List[str]:
     """The command that writes /etc as a tar stream to stdout.
 
-    The stream must not change unless /etc does, otherwise the hourly bundle is never "unchanged":
+    The stream must not change unless /etc does, otherwise the bundle of a snapshot is never "unchanged":
     pax headers would carry atime and ctime, which move when a file is merely read (relatime) or its
     metadata is touched, and the directory order is that of the filesystem. Hence posix format with
     atime and ctime removed, and entries sorted by name. mtime, owner, mode, SELinux label, ACLs and
@@ -200,8 +200,8 @@ def collect_bundle(ctx: Context) -> Bundle:
 def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:
     """True if bundle_dir already holds the same files (by the sha256 list of its manifest).
 
-    The manifest's own timestamp and warnings are ignored: an hourly capture that finds nothing new
-    must leave `home` unchanged, so that btrbk's `snapshot_create onchange` can skip the snapshot.
+    The manifest's own timestamp and warnings are ignored: a capture that finds nothing new must leave `home`
+    unchanged, so that 49 MiB of `etc.tar` do not become new extents held by the snapshot (E.8).
     """
     try:
         with open(os.path.join(bundle_dir, "manifest.json"), "rb") as fh:

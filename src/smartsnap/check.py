@@ -13,11 +13,10 @@ from typing import List, Optional
 from .context import Context, pool_usage, unit_enabled
 from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
+from .render import SEND_TIMER
 from .state import STATE_PATH, load_state
 
 GIB = 1 << 30
-SNAPSHOT_TIMER = "smartsnap-snapshot.timer"
-LOCAL_MAX_AGE = datetime.timedelta(days=1)  # the snapshot is hourly; a day without a success is a problem
 
 
 def _parse(stamp: Optional[str]) -> Optional[datetime.datetime]:
@@ -35,11 +34,11 @@ def _age(delta: datetime.timedelta) -> str:
 
 
 def timer_problem(ctx: Context) -> Optional[str]:
-    """The hourly timer is not enabled: nothing takes snapshots (the state after `install` disabled the old one)."""
-    state = unit_enabled(ctx, SNAPSHOT_TIMER)
+    """The send timer is not enabled: a backup disk that stays plugged in is never backed up (Q17)."""
+    state = unit_enabled(ctx, SEND_TIMER)
     if state == "":  # None: no systemctl, cannot tell
-        return "%s is not enabled, so nothing takes the hourly snapshots (smartsnap install --enable-timers)" \
-            % SNAPSHOT_TIMER
+        return "%s is not enabled, so a backup disk that stays plugged in is not backed up (smartsnap install " \
+            "--enable-timers)" % SEND_TIMER
     return None
 
 
@@ -49,14 +48,7 @@ def check_problems(ctx: Context) -> List[str]:
     state = load_state(ctx.host.path(STATE_PATH))
     problems: List[str] = []
 
-    local = state["local"]
-    last = _parse(local.get("last_success"))
-    if last is None:
-        problems.append("no successful local snapshot is recorded yet")
-    elif now - last > LOCAL_MAX_AGE:
-        problems.append("the last successful local snapshot is %s old; the hourly one is expected" % _age(now - last))
-    if local.get("last_ok") is False:
-        problems.append("the last snapshot attempt failed: %s" % (local.get("last_error") or "no reason recorded"))
+    # A snapshot is taken only by `send` (D9), so its age is the age of the backup, judged per disk below.
     timer = timer_problem(ctx)
     if timer:
         problems.append(timer)

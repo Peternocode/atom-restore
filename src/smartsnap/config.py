@@ -15,9 +15,10 @@ DEFAULT_CONFIG_PATH = "/etc/smartsnap/config.toml"
 
 
 @dataclasses.dataclass
-class Retention:
-    local: str = "24h 14d 4w"
-    target: str = "14d 8w 6m"
+class Mirror:
+    """D9, spec 5.3: what the disk keeps besides the newest snapshot, and how often the timer looks for it."""
+    target_keep: str = "1d"     # a btrbk schedule: "1d" keeps the first of today and of yesterday; "latest" the newest only
+    send_every: str = "daily"   # systemd OnCalendar= of smartsnap-send.timer
 
 
 @dataclasses.dataclass
@@ -25,12 +26,6 @@ class CheckCfg:
     max_backup_age_days: int = 7
     min_free_local_gib: int = 30
     min_free_target_gib: int = 30
-
-
-@dataclasses.dataclass
-class Budget:
-    local_history_gib: int = 100
-    spike_days: int = 1
 
 
 @dataclasses.dataclass
@@ -52,9 +47,8 @@ class Config:
     snapshot_dir: str = "_btrbk_snap"
     subvolumes: List[str] = dataclasses.field(default_factory=lambda: ["home", "var"])
     user: Optional[str] = None
-    retention: Retention = dataclasses.field(default_factory=Retention)
+    mirror: Mirror = dataclasses.field(default_factory=Mirror)
     check: CheckCfg = dataclasses.field(default_factory=CheckCfg)
-    budget: Budget = dataclasses.field(default_factory=Budget)
     targets: List[Target] = dataclasses.field(default_factory=list)
     excludes: List[Exclude] = dataclasses.field(default_factory=list)
 
@@ -81,8 +75,12 @@ def _tables(data: Any, key: str) -> List[Any]:
 def config_from_dict(data: Dict[str, Any]) -> Config:
     """Build and validate a Config; every command gets a configuration that passed validate_config."""
     data = dict(data)
+    removed = sorted(k for k in REMOVED_TABLES if k in data)
+    if removed:
+        raise Failure("config: [%s] no longer exists since the mirror model (spec D9, 5.3); remove it from the file "
+                      "(what the disk keeps is [mirror] target_keep)" % "], [".join(removed))
     kwargs: Dict[str, Any] = {}
-    for key, cls in (("retention", Retention), ("check", CheckCfg), ("budget", Budget)):
+    for key, cls in (("mirror", Mirror), ("check", CheckCfg)):
         if key in data:
             kwargs[key] = _build(cls, data.pop(key), key)
     if "target" in data:
@@ -115,7 +113,11 @@ def load_config(path: str) -> Config:
     return config_from_dict(data)
 
 
+REMOVED_TABLES = ("retention", "budget")  # the history of the archive model, before D9
+
 _RETENTION_RE = re.compile(r"^\d+[hdwmy](?: \d+[hdwmy])*$")
+# OnCalendar= values: "daily", "*-*-* 12:00:00", "Mon..Fri 18:00"; one line, no `%` (a unit specifier).
+_CALENDAR_RE = re.compile(r"^[A-Za-z0-9*:,./ ~-]+$")
 _ABS_PATH_RE = re.compile(r"^/[A-Za-z0-9_.@+/-]+$")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.@+-]+$")
 _USER_RE = re.compile(r"^[a-z_][a-z0-9_-]*\$?$")
@@ -137,7 +139,7 @@ def _type_problems(obj: Any, where: str) -> List[str]:
     for f in dataclasses.fields(obj):
         value = getattr(obj, f.name)
         name = "%s.%s" % (where, f.name) if where else f.name
-        if f.type in ("Retention", "CheckCfg", "Budget"):
+        if f.type in ("Mirror", "CheckCfg"):
             if dataclasses.is_dataclass(value):
                 problems += _type_problems(value, name)
             else:
@@ -162,7 +164,7 @@ def _plain_abs_path(value: str) -> bool:
 
 def validate_config(cfg: Config) -> None:
     """Reject a configuration that is malformed or whose values could add a line or an option to a
-    generated file (btrbk configs, udev rule): plain names and paths, retention like '24h 14d 4w', UUIDs."""
+    generated file (btrbk config, units, udev rule): plain names and paths, a btrbk schedule, UUIDs."""
     problems = _type_problems(cfg, "")
     if problems:  # the value checks below assume the types
         raise Failure("invalid configuration:\n  " + "\n  ".join(problems))
@@ -177,13 +179,13 @@ def validate_config(cfg: Config) -> None:
             problems.append("subvolume name must be plain: %r" % sv)
     if cfg.user is not None and not _USER_RE.match(cfg.user):
         problems.append("user must be a user name: %r" % cfg.user)
-    for what, value in (("retention.local", cfg.retention.local), ("retention.target", cfg.retention.target)):
-        if not _RETENTION_RE.match(value):
-            problems.append("%s must look like '24h 14d 4w': %r" % (what, value))
-    for section in (cfg.check, cfg.budget):
-        for f in dataclasses.fields(section):
-            if getattr(section, f.name) < 0:
-                problems.append("%s must not be negative" % f.name)
+    if cfg.mirror.target_keep != "latest" and not _RETENTION_RE.match(cfg.mirror.target_keep):
+        problems.append("mirror.target_keep must be \"latest\" or look like '1d' or '7d 4w': %r" % cfg.mirror.target_keep)
+    if not _CALENDAR_RE.match(cfg.mirror.send_every):
+        problems.append("mirror.send_every must be a systemd calendar value such as \"daily\": %r" % cfg.mirror.send_every)
+    for f in dataclasses.fields(cfg.check):
+        if getattr(cfg.check, f.name) < 0:
+            problems.append("%s must not be negative" % f.name)
     names = [t.name for t in cfg.targets]
     for t in cfg.targets:
         if not _UUID_RE.match(t.luks_uuid):

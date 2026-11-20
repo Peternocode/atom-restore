@@ -38,7 +38,7 @@ class CheckBase(helpers.Machine):
         self.addCleanup(patcher.stop)
 
     def runner(self, enabled=True):
-        return FakeRunner([(["systemctl", "is-enabled", "smartsnap-snapshot.timer"],
+        return FakeRunner([(["systemctl", "is-enabled", "smartsnap-send.timer"],
                             0 if enabled else 1, "enabled\n" if enabled else "disabled\n", "")])
 
     def set_state(self, local=None, targets=None):
@@ -66,30 +66,20 @@ class CheckTests(CheckBase):
         self.healthy()
         self.assertEqual(self.problems(), [])
 
-    def test_no_state_yet(self):
-        self.assertTrue([p for p in self.problems() if "no successful local snapshot" in p])
+    def test_the_local_snapshot_is_not_judged_by_its_age(self):
+        # D9: a snapshot is taken only by `send`, so its age is the age of the backup, judged per disk
+        self.set_state({}, {LUKS: {"last_success": stamp(2 * HOUR), "free_bytes": 500 << 30}})
+        self.assertEqual(self.problems(), [])
 
-    def test_the_local_snapshot_is_too_old(self):
-        self.healthy(last_success=stamp(30 * HOUR))
-        p = self.problems()
-        self.assertEqual(len(p), 1)
-        self.assertIn("30 hour(s) old", p[0])
-
-    def test_age_in_days_for_long_periods(self):
-        self.healthy(last_success=stamp(72 * HOUR))
-        self.assertIn("3 day(s) old", self.problems()[0])
-
-    def test_a_failed_last_attempt_names_the_reason(self):
-        self.healthy(last_ok=False, last_error="btrbk failed (exit 2): no space")
-        p = self.problems()
-        self.assertEqual(len(p), 1)
-        self.assertIn("the last snapshot attempt failed: btrbk failed (exit 2): no space", p[0])
+    def test_the_state_of_the_hourly_snapshot_is_ignored(self):
+        self.healthy(last_ok=False, last_error="old error", last_success=stamp(30 * 24 * HOUR))
+        self.assertEqual(self.problems(), [])
 
     def test_the_timer_that_is_not_enabled(self):
         self.healthy()
         p = self.problems(runner=self.runner(enabled=False))
         self.assertEqual(len(p), 1)
-        self.assertIn("nothing takes the hourly snapshots", p[0])
+        self.assertIn("a backup disk that stays plugged in is not backed up", p[0])  # Q17
         self.assertIn("--enable-timers", p[0])
 
     def test_no_systemctl_is_not_a_problem_of_its_own(self):
@@ -151,7 +141,7 @@ class CheckTests(CheckBase):
         plain = os.path.join(self.root, "excluded")
         os.makedirs(plain)
 
-        runner = FakeRunner([(["systemctl", "is-enabled", "smartsnap-snapshot.timer"], 0, "enabled\n", ""),
+        runner = FakeRunner([(["systemctl", "is-enabled", "smartsnap-send.timer"], 0, "enabled\n", ""),
                              (["btrfs", "subvolume", "show"], 1, "", "not a subvolume")])
         cfg = config.Config(targets=[DISK], excludes=[config.Exclude(plain)])
         p = check.check_problems(self.ctx(runner, cfg))
@@ -159,8 +149,8 @@ class CheckTests(CheckBase):
         self.assertIn("plain directory again", p[0])
 
     def test_a_malformed_stamp_counts_as_missing(self):
-        self.healthy(last_success="yesterday")
-        self.assertTrue([p for p in self.problems() if "no successful local snapshot" in p])
+        self.set_state({}, {LUKS: {"last_success": "yesterday", "free_bytes": 500 << 30}})
+        self.assertTrue([p for p in self.problems() if "never been backed up" in p])
 
 
 
@@ -176,14 +166,14 @@ class CheckCommandTests(CheckBase):
         self.assertEqual((code, out.strip()), (0, "check: nothing to report"))
 
     def test_a_problem_makes_the_unit_fail_so_that_the_notification_goes_out(self):
-        self.healthy(last_success=stamp(40 * HOUR))
+        self.set_state({}, {LUKS: {"last_success": stamp(10 * 24 * HOUR), "free_bytes": 500 << 30}})
         code, out = self.run_cmd()
         self.assertEqual(code, errors.EXIT_FAILED)
-        self.assertIn("problem: the last successful local snapshot is 40 hour(s) old", out)
+        self.assertIn("problem: backup disk disk-a: the last backup is 10 day(s) old", out)
         self.assertTrue(out.strip().splitlines()[-1].startswith("check: 1 problem"))
 
     def test_the_last_lines_of_the_output_are_what_the_notification_shows(self):
-        self.healthy(last_success=stamp(40 * HOUR))
+        self.set_state({}, {LUKS: {"last_success": stamp(10 * 24 * HOUR), "free_bytes": 500 << 30}})
         _, out = self.run_cmd()
         shown = out.strip().splitlines()[-notify.BODY_LINES:]
         self.assertTrue([l for l in shown if l.startswith("problem:")])

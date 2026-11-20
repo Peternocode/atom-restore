@@ -12,3 +12,4 @@ replace with a recording when the user supplies one):
 with nested subvolumes, for tests; stays synthetic), `lsattr-*.txt`, `btrbk-summary.txt` (the "Backup Summary" of
 `btrbk resume` with deleted subvolumes, written from the btrbk 0.32.7 source; no real run has deleted one yet).
 Recorded on 2026-11-16, the first real `send`: `btrbk-resume-first.txt`, `btrbk-resume-noaction.txt`.
+Recorded on 2026-11-20 (M3.5): `btrfs-du-savepoint.txt`, `btrfs filesystem du -s --raw` of a savepoint ten minutes old.

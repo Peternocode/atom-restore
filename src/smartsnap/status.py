@@ -1,7 +1,6 @@
 """`smartsnap status` (spec 5.6, E.17): what the last runs did, and which backup disks are where.
 
-Reads `state.json`, the configuration and what is connected; changes nothing. The change-rate budget of 5.8
-(rates, the date a tier fills up) comes with the measurement of T-ballast.
+Reads `state.json`, the savepoint labels, the configuration and what is connected; changes nothing.
 """
 from __future__ import annotations
 
@@ -12,10 +11,12 @@ from typing import Any, Dict, List
 from .blockdev import luks_devices
 from .context import Context, unit_enabled
 from .errors import EXIT_OK
+from .render import CHECK_TIMER, SEND_TIMER
+from .snapshots import SAVEPOINT, local_snapshots
 from .state import STATE_PATH, load_state
 from .ui import human_size
 
-TIMERS = ("smartsnap-snapshot.timer", "smartsnap-check.timer")
+TIMERS = (SEND_TIMER, CHECK_TIMER)
 
 
 def build_report(ctx: Context) -> Dict[str, Any]:
@@ -30,7 +31,8 @@ def build_report(ctx: Context) -> Dict[str, Any]:
         entry = dict(state["targets"].get(t.luks_uuid, {}))
         entry.update({"name": t.name, "luks_uuid": t.luks_uuid, "connected_as": present.get(t.luks_uuid.lower())})
         disks.append(entry)
-    return {"local": state["local"], "timers": timers, "disks": disks}
+    savepoints = sorted({s.stamp for s in local_snapshots(ctx) if s.kind == SAVEPOINT})
+    return {"local": state["local"], "savepoints": savepoints, "timers": timers, "disks": disks}
 
 
 def _gib(entry: Dict[str, Any], key: str) -> str:
@@ -39,13 +41,12 @@ def _gib(entry: Dict[str, Any], key: str) -> str:
 
 def render_report(report: Dict[str, Any]) -> List[str]:
     local = report["local"]
-    lines = ["snapshots on this machine:"]
+    lines = ["this machine:"]
     if local.get("last_success"):
-        lines.append("  last success   %s (bundle %s)" % (local["last_success"], local.get("bundle", "?")))
+        lines.append("  last snapshot  %s, taken by send (bundle %s)" % (local["last_success"], local.get("bundle", "?")))
     else:
-        lines.append("  no successful snapshot recorded yet")
-    if local.get("last_ok") is False:
-        lines.append("  last attempt   %s FAILED: %s" % (local.get("last_attempt"), local.get("last_error")))
+        lines.append("  no snapshot taken by send yet")
+    lines.append("  savepoints     %s" % (", ".join(report["savepoints"]) if report["savepoints"] else "none"))
     if "pool_used_bytes" in local:
         lines.append("  pool           %s used, %s free" % (_gib(local, "pool_used_bytes"), _gib(local, "pool_free_bytes")))
     lines.append("timers:")

@@ -66,10 +66,10 @@ class ConfigAppendTests(helpers.TestCase):
     def test_an_edit_that_would_make_the_file_invalid_is_not_written(self):
         os.makedirs(os.path.dirname(self.path))
         with open(self.path, "w") as fh:
-            fh.write("[retention]\n")  # an open table: appended keys would land in it
+            fh.write("[check]\n")  # an open table: appended keys would land in it
         before = self.read()
         with self.assertRaises(errors.Failure):
-            config_edit.edit_config(self.path, 'local = "1d"\nbogus = 1\n')
+            config_edit.edit_config(self.path, 'min_free_local_gib = 1\nbogus = 1\n')
         self.assertEqual(self.read(), before)
         self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.toml"])
 
@@ -86,17 +86,18 @@ class ConfigKeysTests(helpers.TestCase):
         self.assertEqual(added, ["pool", "subvolumes", "user"])
         self.assertTrue(text.startswith("# smartsnap configuration."))
         self.assertIn('subvolumes = ["home", "var"]', text)
-        self.assertIn("# [budget]", text)
+        self.assertIn("# [mirror]", text)
+        self.assertNotIn("[budget]", text)
 
     def test_nothing_missing(self):
         self.assertEqual(self.plan('pool = "/x"\nsubvolumes = ["a"]\nuser = "u"\n'), (None, []))
 
     def test_inserted_before_the_first_table_and_comments_kept(self):
-        text, added = self.plan('# top\n\n# about the table\n[retention]\nlocal = "1d"\n')
+        text, added = self.plan('# top\n\n# about the table\n[check]\nmin_free_local_gib = 10\n')
         self.assertEqual(added, ["pool", "subvolumes", "user"])
         self.assertTrue(text.startswith("# top\n"))
-        self.assertLess(text.index('user = "pedro"'), text.index("[retention]"))
-        self.assertIn('[retention]\nlocal = "1d"\n', text)
+        self.assertLess(text.index('user = "pedro"'), text.index("[check]"))
+        self.assertIn('[check]\nmin_free_local_gib = 10\n', text)
 
     def test_appended_when_there_is_no_table(self):
         text, _ = self.plan('user = "pedro"')  # no trailing newline

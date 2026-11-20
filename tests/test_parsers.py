@@ -187,6 +187,23 @@ class Btrfs(helpers.TestCase):
         self.assertFalse(parsers.parse_lsattr_nocow(""))
 
 
+class BtrfsDu(helpers.TestCase):
+    def test_the_exclusive_bytes(self):
+        # recorded on the host, 2026-11-20: a savepoint ten minutes old
+        self.assertEqual(parsers.parse_btrfs_du(fixture("btrfs-du-savepoint.txt")), 147456)
+
+    def test_no_numbers_is_a_parse_error(self):
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_btrfs_du("ERROR: not a btrfs filesystem\n")
+
+
+class SavepointNames(helpers.TestCase):
+    def test_a_savepoint_name_parses_with_its_snapshot_name(self):
+        # 5.3: btrbk names a savepoint <subvolume>-savepoint.<timestamp>
+        parsed = parsers.parse_snapshot_name("home" + parsers.SAVEPOINT_SUFFIX + ".20261120T1200_1")
+        self.assertEqual((parsed.subvolume, parsed.counter), ("home-savepoint", 1))
+
+
 class Btrbk(helpers.TestCase):
     def test_version(self):
         self.assertEqual(parsers.parse_btrbk_version("btrbk command line client, version 0.32.7\n"), (0, 32, 7))

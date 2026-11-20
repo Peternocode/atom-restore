@@ -8,9 +8,7 @@
 
 | Problem | Source |
 |---|---|
-| no successful local snapshot recorded, or the last one is older than a day | `state.json` `local.last_success` |
-| the last snapshot attempt failed (with the reason) | `local.last_ok`, `local.last_error` |
-| `smartsnap-snapshot.timer` is not enabled (nothing takes snapshots; the state after `install` disabled the old timer) | `systemctl is-enabled` |
+| `smartsnap-send.timer` is not enabled (a disk that stays plugged in is not backed up, Q17). Until D9 (M3.5) this row named `smartsnap-snapshot.timer`, and two more rows judged the age and the last failure of the hourly local snapshot; a snapshot is now taken only by `send`, so its age is that of the backup, judged per disk | `systemctl is-enabled` |
 | free space on the pool below `min_free_local_gib` | live `statvfs` |
 | no backup disk enrolled (the snapshots exist only on this machine) | configuration |
 | per enrolled disk: never backed up; last backup older than `max_backup_age_days`; fewer than `min_free_target_gib` free after the last backup | `targets.<luks-uuid>.last_success`, `.free_bytes` |

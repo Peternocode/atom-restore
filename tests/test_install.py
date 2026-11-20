@@ -31,6 +31,7 @@ def rules(**over):
         "mount": (0, GOOD_MOUNT, ""),
         "snapper": (127, "", "not configured"),
         "enabled": (1, "disabled\n", ""),
+        "hourly": (1, "disabled\n", ""),
         "active": (3, "inactive\n", ""),
         "version": (0, "smartsnap 0.1.0-m2\n", ""),
     }
@@ -41,6 +42,8 @@ def rules(**over):
         (["findmnt", "-J", "-M"], *r["mount"]),
         (["snapper", "list-configs"], *r["snapper"]),
         (["systemctl", "is-enabled", "btrbk.timer"], *r["enabled"]),
+        (["systemctl", "is-enabled", "smartsnap-snapshot.timer"], *r["hourly"]),
+        (["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], 0, "", ""),
         (["systemctl", "is-active", "btrbk.timer"], *r["active"]),
         (["systemctl", "daemon-reload"], 0, "", ""),
         (["udevadm", "control", "--reload"], 0, "", ""),
@@ -99,7 +102,7 @@ class PlanTests(World):
                          [(render.INSTALL_BIN, "new"), (render.BTRBK_BIN, "new")])
         self.assertEqual(p.config_kind, "new")
         self.assertEqual(p.config_added, ["pool", "snapshot_dir", "subvolumes", "user"])
-        self.assertEqual(len(p.files), 9)
+        self.assertEqual(len(p.files), 7)  # E.8: btrbk.conf, the udev rule, five units
         self.assertTrue(all(a.kind == "new" and a.mode == 0o644 for a in p.files))
         self.assertEqual(p.warnings, [])
         self.assertIsNone(p.old_timer)
@@ -163,7 +166,7 @@ class PlanTests(World):
 
     def test_a_changed_generated_file_is_found_and_restored(self):
         self.apply()
-        path = "/etc/smartsnap/btrbk-send.conf"
+        path = "/etc/smartsnap/btrbk.conf"
         self.put(path, "edited by hand\n")
         p = self.plan()
         self.assertEqual({a.path: a.kind for a in p.files}[path], "changed")
@@ -172,8 +175,8 @@ class PlanTests(World):
 
     def test_a_changed_mode_counts_as_a_change(self):
         self.apply()
-        os.chmod(os.path.join(self.root, "etc/smartsnap/btrbk-local.conf"), 0o600)
-        self.assertEqual({a.path: a.kind for a in self.plan().files}["/etc/smartsnap/btrbk-local.conf"], "changed")
+        os.chmod(os.path.join(self.root, "etc/smartsnap/btrbk.conf"), 0o600)
+        self.assertEqual({a.path: a.kind for a in self.plan().files}["/etc/smartsnap/btrbk.conf"], "changed")
 
 
 class ConfigPlanTests(World):
@@ -218,9 +221,9 @@ class FileWriteTests(World):
         for a in self.plan().binaries + self.plan().files:
             self.assertEqual(a.kind, "unchanged", a.path)
         self.assertEqual(os.stat(os.path.join(self.root, "usr/local/bin/smartsnap")).st_mode & 0o7777, 0o755)
-        self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/btrbk-local.conf")).st_mode & 0o7777, 0o644)
+        self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/btrbk.conf")).st_mode & 0o7777, 0o644)
         self.assertIn('user = "pedro"', self.read("/etc/smartsnap/config.toml"))
-        self.assertIn("# [retention]", self.read("/etc/smartsnap/config.toml"))  # the commented template of a new file
+        self.assertIn("# [mirror]", self.read("/etc/smartsnap/config.toml"))  # the commented template of a new file
 
     def test_the_new_config_loads(self):
         self.apply()
@@ -240,7 +243,7 @@ class FileWriteTests(World):
 
     def test_unchanged_files_are_not_rewritten(self):
         self.apply()
-        p = os.path.join(self.root, "etc/smartsnap/btrbk-local.conf")
+        p = os.path.join(self.root, "etc/smartsnap/btrbk.conf")
         before = os.stat(p).st_ino
         self.apply()
         self.assertEqual(os.stat(p).st_ino, before)
@@ -293,14 +296,14 @@ class OldTimerTests(World):
     def test_disabling_the_old_timer_without_enabling_a_new_one_is_said_loudly(self):
         self.runner = self.enabled()
         out = self.apply(yes=True)
-        self.assertIn("nothing takes snapshots now", out)
+        self.assertIn("only plugging in the backup disk backs up now", out)
         self.assertIn("--enable-timers", out)
 
     def test_no_such_warning_when_the_new_timer_is_enabled_or_the_old_one_stays(self):
         self.runner = self.enabled()
-        self.assertNotIn("nothing takes snapshots", self.apply(yes=True, enable=True))
+        self.assertNotIn("only plugging in", self.apply(yes=True, enable=True))
         self.runner = self.enabled()
-        self.assertNotIn("nothing takes snapshots", self.apply())  # nobody answered: the old timer still runs
+        self.assertNotIn("only plugging in", self.apply())  # nobody answered: the old timer still runs
 
     def test_its_files_are_not_touched(self):
         self.runner = self.enabled()
@@ -309,6 +312,46 @@ class OldTimerTests(World):
         self.apply(yes=True)
         self.assertEqual(self.read("/etc/btrbk/btrbk.conf"), "old config\n")
         self.assertEqual(self.read("/etc/systemd/system/btrbk.timer"), "old timer\n")
+
+
+class ArchiveModelTests(World):
+    """M3.5: a machine installed before D9 has the hourly timer and two btrbk configs; they go."""
+
+    OLD = ("/etc/smartsnap/btrbk-local.conf", "/etc/smartsnap/btrbk-send.conf",
+           "/etc/systemd/system/smartsnap-snapshot.service", "/etc/systemd/system/smartsnap-snapshot.timer")
+
+    def old_machine(self, hourly_enabled=True):
+        for p in self.OLD:
+            self.put(p, "# Generated by smartsnap.\n")
+        self.runner = FakeRunner(rules(hourly=(0, "enabled\n", "") if hourly_enabled else (1, "disabled\n", "")))
+
+    def test_the_plan_names_them(self):
+        self.old_machine()
+        out = install.format_plan(self.plan(), False)
+        self.assertIn("from before the mirror model (spec D9), removed:", out)
+        self.assertIn("smartsnap-snapshot.timer is enabled; it is disabled", out)
+        for p in self.OLD:
+            self.assertIn(p, out)
+
+    def test_the_hourly_timer_is_disabled_and_the_files_removed(self):
+        self.old_machine()
+        self.apply()
+        self.assertIn(["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], self.mutating())
+        for p in self.OLD:
+            self.assertFalse(self.exists(p), p)
+        self.assertTrue(self.exists("/etc/smartsnap/btrbk.conf"))
+        calls = self.mutating()
+        self.assertLess(calls.index(["systemctl", "disable", "--now", "smartsnap-snapshot.timer"]),
+                        calls.index(["systemctl", "daemon-reload"]))
+
+    def test_a_disabled_hourly_timer_is_left_alone_but_its_files_go(self):
+        self.old_machine(hourly_enabled=False)
+        self.apply()
+        self.assertNotIn(["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], self.mutating())
+        self.assertFalse(self.exists("/etc/systemd/system/smartsnap-snapshot.timer"))
+
+    def test_nothing_of_it_on_a_new_machine(self):
+        self.assertNotIn("from before the mirror model", install.format_plan(self.plan(), False))
 
 
 class TimersTests(World):
@@ -326,24 +369,24 @@ class TimersTests(World):
 
     def test_enabled_on_request(self):
         self.apply(enable=True)
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer",
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer",
                                                 "smartsnap-check.timer"]])
 
     def test_the_ready_timers_are_timers_that_exist(self):
         self.assertTrue(set(install.READY_TIMERS) <= set(install.TIMERS))
         out = install.format_plan(self.plan(), True)
-        self.assertIn("to be enabled: smartsnap-snapshot.timer, smartsnap-check.timer", out)
+        self.assertIn("to be enabled: smartsnap-send.timer, smartsnap-check.timer", out)
         self.assertNotIn("not yet enabled", out)  # every timer has its command now
 
     def test_a_timer_whose_command_is_missing_is_left_out_and_said_so(self):
-        with mock.patch.object(install, "READY_TIMERS", ("smartsnap-snapshot.timer",)):
+        with mock.patch.object(install, "READY_TIMERS", ("smartsnap-send.timer",)):
             out = install.format_plan(self.plan(), True)
             self.apply(enable=True, yes=True)
         self.assertIn("not yet enabled by --enable-timers", out)
         self.assertIn("smartsnap-check.timer", out.split("not yet enabled by --enable-timers")[1])
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-snapshot.timer"]])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer"]])
 
-    def test_large_files_hold_the_hourly_snapshots_back_until_confirmed(self):
+    def test_large_files_hold_the_timers_back_until_confirmed(self):
         self.big()
         out = self.apply(enable=True)
         self.assertFalse(self.enable_calls())
@@ -524,7 +567,7 @@ class CommandTests(World):
         code, out = self.run_cmd()
         self.assertEqual(code, 0)
         self.assertIn("installing:", out)
-        self.assertIn("wrote /etc/smartsnap/btrbk-send.conf", out)
+        self.assertIn("wrote /etc/smartsnap/btrbk.conf", out)
         self.assertTrue(self.exists("/etc/smartsnap/config.toml"))
 
     def test_the_second_run_says_so_and_writes_nothing(self):

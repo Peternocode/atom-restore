@@ -15,57 +15,61 @@ def cfg_with_target(**over):
     return c
 
 
+def sections(text):
+    """[(subvolume, {option: value}, target)] of a rendered btrbk.conf, and the global options."""
+    found, glob = [], {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        words = line.split(None, 1)
+        if line.startswith("  subvolume "):
+            found.append([words[1], {}, None])
+        elif line.startswith("    target "):
+            found[-1][2] = words[1]
+        elif line.startswith("    "):
+            found[-1][1][words[0]] = words[1].strip()
+        elif not line.startswith(" "):
+            glob[words[0]] = words[1].strip()
+    return [tuple(f) for f in found], glob
+
+
 class BtrbkConfigTests(helpers.TestCase):
-    def test_local_config_golden(self):
-        self.assertEqual(render.render_btrbk(config.Config(), with_targets=False), (
-            render.GENERATED_HEADER + "\n"
-            "transaction_log         /var/log/btrbk.log\n"
-            "lockfile                /run/lock/btrbk.lock\n"
-            "timestamp_format        long\n"
-            "snapshot_create         onchange\n"
-            "snapshot_preserve_min   2d\n"
-            "snapshot_preserve       24h 14d 4w\n"
-            "\n"
-            "volume /var/mnt/btr_pool\n"
-            "  snapshot_dir _btrbk_snap\n"
-            "  subvolume home\n"
-            "  subvolume var\n"))
+    """spec 5.3: a mirror and a savepoint section per subvolume, both sent to the disk."""
 
-    def test_send_config_golden(self):
-        self.assertEqual(render.render_btrbk(config.Config(), with_targets=True), (
-            render.GENERATED_HEADER + "\n"
-            "transaction_log         /var/log/btrbk.log\n"
-            "lockfile                /run/lock/btrbk.lock\n"
-            "timestamp_format        long\n"
-            "snapshot_create         onchange\n"
-            "snapshot_preserve_min   2d\n"
-            "snapshot_preserve       24h 14d 4w\n"
-            "incremental             yes\n"
-            "target_preserve_min     latest\n"
-            "target_preserve         14d 8w 6m\n"
-            "\n"
-            "volume /var/mnt/btr_pool\n"
-            "  snapshot_dir _btrbk_snap\n"
-            "  subvolume home\n"
-            "    target /run/smartsnap/target/bazzite_home\n"
-            "  subvolume var\n"
-            "    target /run/smartsnap/target/bazzite_var\n"))
+    def test_the_mirror_keeps_the_newest_here_and_target_keep_days_on_the_disk(self):
+        found, _ = sections(render.render_btrbk(config.Config()))
+        mirror = [f for f in found if f[1]["group"] == "mirror"]
+        self.assertEqual([(sv, target) for sv, _, target in mirror],
+                         [("home", "/run/smartsnap/target/bazzite_home"), ("var", "/run/smartsnap/target/bazzite_var")])
+        for _, opts, _ in mirror:
+            self.assertEqual(opts, {"group": "mirror", "snapshot_create": "always", "snapshot_preserve_min": "latest",
+                                    "snapshot_preserve": "no", "target_preserve_min": "latest", "target_preserve": "1d"})
 
-    def test_local_config_has_no_target(self):
-        self.assertNotIn("target", render.render_btrbk(config.Config(), with_targets=False))
+    def test_savepoints_have_their_own_name_and_are_kept_until_removed(self):
+        found, _ = sections(render.render_btrbk(config.Config()))
+        saves = [f for f in found if f[1]["group"] == "savepoint"]
+        self.assertEqual([(sv, opts["snapshot_name"], target) for sv, opts, target in saves], [
+            ("home", "home-savepoint", "/run/smartsnap/target/bazzite_home"),
+            ("var", "var-savepoint", "/run/smartsnap/target/bazzite_var")])
+        for _, opts, _ in saves:
+            self.assertEqual((opts["snapshot_preserve_min"], opts["target_preserve_min"]), ("all", "all"))
+            self.assertNotIn("snapshot_preserve", opts)
 
-    def test_both_configs_share_snapshot_settings(self):
-        def snap_lines(t):
-            return [l for l in t.splitlines() if l.startswith(("snapshot_", "timestamp_", "transaction_", "lockfile"))]
-        self.assertEqual(snap_lines(render.render_btrbk(config.Config(), with_targets=False)),
-                         snap_lines(render.render_btrbk(config.Config(), with_targets=True)))
+    def test_the_global_part_is_shared_by_both(self):
+        _, glob = sections(render.render_btrbk(config.Config()))
+        self.assertEqual(glob, {"transaction_log": "/var/log/btrbk.log", "lockfile": "/run/lock/btrbk.lock",
+                                "timestamp_format": "long", "incremental": "yes", "volume": "/var/mnt/btr_pool"})
+
+    def test_target_keep_latest_keeps_only_the_newest(self):
+        found, _ = sections(render.render_btrbk(config.Config(mirror=config.Mirror(target_keep="latest"))))
+        self.assertEqual({f[1]["target_preserve"] for f in found if f[1]["group"] == "mirror"}, {"no"})
 
     def test_custom_values(self):
         c = config.Config(pool="/mnt/pool", snapshot_dir="snaps", subvolumes=["home"],
-                      retention=config.Retention(local="1d", target="3m"))
-        t = render.render_btrbk(c, with_targets=True)
-        for expected in ("volume /mnt/pool", "snapshot_dir snaps", "snapshot_preserve       1d",
-                         "target_preserve         3m", "target /run/smartsnap/target/bazzite_home"):
+                          mirror=config.Mirror(target_keep="7d 4w"))
+        t = render.render_btrbk(c)
+        for expected in ("volume /mnt/pool", "snapshot_dir snaps", "target_preserve         7d 4w",
+                         "target /run/smartsnap/target/bazzite_home"):
             self.assertIn(expected, t)
         self.assertNotIn("var", t.replace("/var/log", "").replace("/run", ""))
 
@@ -77,17 +81,17 @@ class BtrbkConfigTests(helpers.TestCase):
             config.Config(snapshot_dir="a/b"),
             config.Config(subvolumes=["home\n  target /x"]),
             config.Config(subvolumes=[]),
-            config.Config(retention=config.Retention(local="24h\nsnapshot_create always")),
-            config.Config(retention=config.Retention(target="forever")),
-            config.Config(retention=config.Retention(local="")),
+            config.Config(mirror=config.Mirror(target_keep="2d\nsnapshot_create no")),
+            config.Config(mirror=config.Mirror(target_keep="forever")),
+            config.Config(mirror=config.Mirror(target_keep="")),
         ]
         for c in bad:
             with self.assertRaises(errors.Failure, msg=repr(c)):
-                render.render_btrbk(c, with_targets=True)
+                render.render_btrbk(c)
 
     def test_error_lists_every_problem(self):
         with self.assertRaises(errors.Failure) as cm:
-            render.render_btrbk(config.Config(pool="x", snapshot_dir="a/b"), with_targets=False)
+            render.render_btrbk(config.Config(pool="x", snapshot_dir="a/b"))
         self.assertIn("pool", str(cm.exception))
         self.assertIn("snapshot_dir", str(cm.exception))
 
@@ -126,12 +130,12 @@ class UnitTests(helpers.TestCase):
         return p
 
     def test_names(self):
-        self.assertEqual(sorted(render.render_units()), [
+        self.assertEqual(sorted(render.render_units(config.Config())), [
             "smartsnap-check.service", "smartsnap-check.timer", "smartsnap-notify@.service",
-            "smartsnap-send.service", "smartsnap-snapshot.service", "smartsnap-snapshot.timer"])
+            "smartsnap-send.service", "smartsnap-send.timer"])
 
     def test_services(self):
-        for name, text in render.render_units().items():
+        for name, text in render.render_units(config.Config()).items():
             if not name.endswith(".service"):
                 continue
             p = self.parse(text)
@@ -143,24 +147,30 @@ class UnitTests(helpers.TestCase):
                 self.assertEqual(p["Unit"]["OnFailure"], "smartsnap-notify@%n.service", name)
 
     def test_notify_does_not_notify_about_itself(self):
-        self.assertNotIn("OnFailure", render.render_units()["smartsnap-notify@.service"])
+        self.assertNotIn("OnFailure", render.render_units(config.Config())["smartsnap-notify@.service"])
 
     def test_timers(self):
-        u = render.render_units()
-        p = self.parse(u["smartsnap-snapshot.timer"])
-        self.assertEqual((p["Timer"]["OnCalendar"], p["Timer"]["Persistent"]), ("hourly", "true"))
+        u = render.render_units(config.Config())
+        p = self.parse(u["smartsnap-send.timer"])
+        self.assertEqual((p["Timer"]["OnCalendar"], p["Timer"]["Persistent"]), ("daily", "true"))  # send_every, 5.1
         p = self.parse(u["smartsnap-check.timer"])
         self.assertEqual(p["Timer"]["OnCalendar"], "daily")
-        for name in ("smartsnap-snapshot.timer", "smartsnap-check.timer"):
+        for name in ("smartsnap-send.timer", "smartsnap-check.timer"):
             self.assertEqual(self.parse(u[name])["Install"]["WantedBy"], "timers.target")
 
-    def test_send_unit_is_started_only_by_udev(self):
-        text = render.render_units()["smartsnap-send.service"]
+    def test_send_every_is_the_calendar_of_the_send_timer(self):
+        u = render.render_units(config.Config(mirror=config.Mirror(send_every="*-*-* 12:00:00")))
+        self.assertEqual(self.parse(u["smartsnap-send.timer"])["Timer"]["OnCalendar"], "*-*-* 12:00:00")
+
+    def test_send_unit_is_started_by_udev_and_its_timer_and_says_if_connected(self):
+        text = render.render_units(config.Config())["smartsnap-send.service"]
         self.assertNotIn("[Install]\n", text)  # the only mention is the comment, which has no newline after it
-        self.assertEqual(self.parse(text)["Service"]["TimeoutStartSec"], "infinity")
+        service = self.parse(text)["Service"]
+        self.assertEqual(service["TimeoutStartSec"], "infinity")
+        self.assertEqual(service["ExecStart"], "/usr/local/bin/smartsnap send --if-connected")  # 5.5
 
     def test_ends_with_newline(self):
-        for name, text in render.render_units().items():
+        for name, text in render.render_units(config.Config()).items():
             self.assertTrue(text.endswith("\n") and not text.endswith("\n\n"), name)
 
 
@@ -168,11 +178,15 @@ class RenderAllTests(helpers.TestCase):
     def test_paths(self):
         files = render.render_all(cfg_with_target())
         self.assertEqual(sorted(files), sorted([
-            "/etc/smartsnap/btrbk-local.conf", "/etc/smartsnap/btrbk-send.conf",
-            "/etc/udev/rules.d/90-smartsnap.rules",
+            "/etc/smartsnap/btrbk.conf", "/etc/udev/rules.d/90-smartsnap.rules",
             "/etc/systemd/system/smartsnap-check.service", "/etc/systemd/system/smartsnap-check.timer",
             "/etc/systemd/system/smartsnap-notify@.service", "/etc/systemd/system/smartsnap-send.service",
-            "/etc/systemd/system/smartsnap-snapshot.service", "/etc/systemd/system/smartsnap-snapshot.timer"]))
+            "/etc/systemd/system/smartsnap-send.timer"]))
+
+    def test_the_files_of_the_archive_model_are_not_written(self):
+        files = render.render_all(config.Config())
+        for path in render.OBSOLETE_FILES:
+            self.assertNotIn(path, files)
 
     def test_deterministic(self):
         self.assertEqual(render.render_all(config.Config()), render.render_all(config.Config()))

@@ -3,7 +3,7 @@ import os
 import unittest
 
 import helpers
-from helpers import FakeRunner, fixture
+from helpers import FakeRunner, capture_rules, fixture, put_recorded_machine
 from smartsnap import cli, config, errors, send
 
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
@@ -12,7 +12,7 @@ OTHER_LUKS = "aaaaaaaa-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 OTHER_BTRFS = "bbbbbbbb-5b6a-7988-97a6-b5c4d3e2f101"
 DEVICE = "/dev/sdb2"
 MOUNT = "/run/smartsnap/target"
-SEND_CONF = "/etc/smartsnap/btrbk-send.conf"
+CONF = "/etc/smartsnap/btrbk.conf"
 KEY = "/etc/smartsnap/keys/%s.key" % LUKS
 DISK_A = config.Target(LUKS, BTRFS, "disk-a")
 DISK_B = config.Target(OTHER_LUKS, OTHER_BTRFS, "disk-b")
@@ -39,11 +39,13 @@ def rules(**over):
         "open": (0, "", ""),
         "close": (0, "", ""),
         "clean": (0, "", ""),
-        "resume": (0, fixture("btrbk-summary.txt"), ""),
+        "run": (0, fixture("btrbk-summary.txt"), ""),
+        "resume": (0, "", ""),
+        "delete": (0, "", ""),
         "notify": (0, "", ""),
     }
     r.update(over)
-    return [
+    return capture_rules() + [
         (["lsblk", "-J", "-o", "NAME,PATH,UUID,FSTYPE"], *r["lsblk"]),
         (["findmnt", "-n", "-o", "UUID", "-M"], *r["fs"]),
         (["findmnt", "-n", "-M"], *r["mounted"]),
@@ -52,8 +54,10 @@ def rules(**over):
         (["mount"], *r["mount"]),
         (["umount", "-l"], 0, "", ""),
         (["umount"], *r["umount"]),
-        (["btrbk", "-c", SEND_CONF, "clean"], *r["clean"]),
-        (["btrbk", "-c", SEND_CONF, "resume"], *r["resume"]),
+        (["btrbk", "-c", CONF, "clean"], *r["clean"]),
+        (["btrbk", "-c", CONF, "run", "mirror"], *r["run"]),
+        (["btrbk", "-c", CONF, "resume", "savepoint"], *r["resume"]),
+        (["btrfs", "subvolume", "delete"], *r["delete"]),
         (["runuser"], *r["notify"]),
     ]
 
@@ -61,7 +65,8 @@ def rules(**over):
 class SendWorld(helpers.Machine):
     def setUp(self):
         super().setUp()
-        self.put(SEND_CONF, "# generated\n")
+        put_recorded_machine(self)  # `send` runs `capture` before the mirror snapshot
+        self.put(CONF, "# generated\n")
         self.put("/etc/smartsnap/config.toml", 'user = "pedro"\n')
         self.put(KEY, "key", 0o400)
         self.put("/usr/local/bin/smartsnap", "TOOL", 0o755)
@@ -100,8 +105,9 @@ class HappyPathTests(SendWorld):
             ["cryptsetup", "open", "--key-file", KEY, DEVICE, "smartsnap-target"],
             ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-target", MOUNT],
             ["mount", "-o", "remount,rw", MOUNT],
-            ["btrbk", "-c", SEND_CONF, "clean"],
-            ["btrbk", "-c", SEND_CONF, "resume"],
+            ["btrbk", "-c", CONF, "clean"],
+            ["btrbk", "-c", CONF, "run", "mirror"],
+            ["btrbk", "-c", CONF, "resume", "savepoint"],
             ["umount", MOUNT],
             ["cryptsetup", "close", "smartsnap-target"],
         ])
@@ -119,7 +125,7 @@ class HappyPathTests(SendWorld):
 
     def test_the_person_is_told_it_is_safe_to_unplug(self):
         _, _, _, runner = self.send()
-        sent = [c for c, _ in runner.calls if c[0] == "runuser"]
+        sent = [c for c, _ in runner.calls if c[0] == "runuser" and "notify-send" in c]
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][-2], "smartsnap: disk-a is backed up")
         self.assertIn("Safe to unplug", sent[0][-1])
@@ -128,7 +134,21 @@ class HappyPathTests(SendWorld):
     def test_no_notification_without_a_configured_user(self):
         cfg = config.Config(targets=[DISK_A])
         _, _, _, runner = self.send(cfg=cfg)
-        self.assertFalse([c for c, _ in runner.calls if c[0] == "runuser"])
+        self.assertFalse([c for c, _ in runner.calls if c[0] == "runuser" and "notify-send" in c])
+
+    def test_the_bundle_is_captured_after_the_cleanup_and_before_the_mirror_snapshot(self):
+        _, _, _, runner = self.send()
+        names = [" ".join(c[:4]) if c[0] == "btrbk" else c[0] for c, _ in runner.calls]
+        self.assertLess(names.index("btrbk -c %s clean" % CONF), names.index("tar"))
+        self.assertLess(names.index("tar"), names.index("btrbk -c %s run" % CONF))
+        self.assertTrue(self.exists("/var/home/.smartsnap/capture/manifest.json"))
+
+    def test_the_mirror_snapshot_is_recorded_for_this_machine(self):
+        self.send()
+        with open(self.state_path) as fh:
+            local = json.load(fh)["local"]
+        self.assertEqual((local["last_success"], local["bundle"]), ("2026-11-15T10:00:00Z", "written"))
+        self.assertIn("pool_free_bytes", local)
 
     def test_the_disk_is_made_writable_only_after_the_marker_was_checked(self):
         _, _, _, runner = self.send()
@@ -149,7 +169,7 @@ class RefreshTests(SendWorld):
     def test_the_generated_files_are_copied_too(self):
         self.send()
         names = sorted(os.listdir(self.path(MOUNT + "/smartsnap/generated")))
-        self.assertIn("btrbk-send.conf", names)
+        self.assertIn("btrbk.conf", names)
         self.assertIn("90-smartsnap.rules", names)
         self.assertIn("smartsnap-send.service", names)
 
@@ -223,25 +243,25 @@ class ForeignDiskTests(SendWorld):
 
 
 class FailureTests(SendWorld):
-    def test_btrbk_clean_failing_stops_before_resume_and_cleans_up(self):
+    def test_btrbk_clean_failing_stops_before_the_snapshot_and_cleans_up(self):
         runner = FakeRunner(rules(clean=(1, "", "ERROR: cannot read the target")))
         code, _, _, runner = self.send(runner)
         self.assertIsInstance(code, errors.Failure)
         self.assertIn("btrbk clean failed (exit 1)", str(code))
         self.assertIn("cannot read the target", str(code))
-        self.assertFalse([c for c in runner.mutating_calls() if c[-1] == "resume"])
+        self.assertFalse([c for c in runner.mutating_calls() if c[0] == "btrbk" and c[3] != "clean"])
         self.assertEqual(runner.mutating_calls()[-2:], [["umount", MOUNT], ["cryptsetup", "close", "smartsnap-target"]])
 
     def test_a_partial_btrbk_run_is_a_failure(self):
         # btrbk exits with 10 when a task aborted, and prints what it did
-        runner = FakeRunner(rules(resume=(10, ">>> /t/home.1\n!!! Target \"/t/bazzite_var\" aborted: no space left\n", "")))
+        runner = FakeRunner(rules(run=(10, ">>> /t/home.1\n!!! Target \"/t/bazzite_var\" aborted: no space left\n", "")))
         code, _, _, _ = self.send(runner)
         self.assertIsInstance(code, errors.Failure)
-        self.assertIn("btrbk resume failed (exit 10)", str(code))
+        self.assertIn("btrbk run mirror failed (exit 10)", str(code))
         self.assertFalse(self.state()[LUKS]["last_ok"])
 
     def test_errors_in_the_summary_are_a_failure_even_when_btrbk_exits_0(self):
-        runner = FakeRunner(rules(resume=(0, "!!! Aborted: something\n", "")))
+        runner = FakeRunner(rules(resume=(0, "!!! Aborted: something\n", "")))  # in the savepoint transfer
         code, _, _, _ = self.send(runner)
         self.assertIn("btrbk reported errors", str(code))
 
@@ -253,7 +273,7 @@ class FailureTests(SendWorld):
         self.assertFalse(runner.mutating_calls())
 
     def test_a_cleanup_that_fails_does_not_hide_the_real_error(self):
-        runner = FakeRunner(rules(resume=(1, "", "the real error"), umount=(32, "", "target is busy"),
+        runner = FakeRunner(rules(run=(1, "", "the real error"), umount=(32, "", "target is busy"),
                                   close=(5, "", "device is in use")))
         with self.assertLogs("smartsnap", "WARNING") as logs:
             code, _, _, runner = self.send(runner)
@@ -301,7 +321,7 @@ class PreconditionTests(SendWorld):
         self.assertFalse(runner.calls)
 
     def test_not_installed(self):
-        os.remove(self.path(SEND_CONF))
+        os.remove(self.path(CONF))
         code, _, _, runner = self.send()
         self.assertIsInstance(code, errors.PreconditionError)
         self.assertIn("smartsnap install", str(code))
@@ -315,10 +335,66 @@ class PreconditionTests(SendWorld):
         self.assertIn("no enrolled backup disk is connected (enrolled: disk-a)", str(code))
         self.assertFalse(runner.mutating_calls())
 
-    def test_the_profile_waits_for_the_lock_like_the_scheduled_snapshot(self):
+    def test_the_timer_finds_no_disk_and_says_nothing(self):
+        runner = FakeRunner(rules(lsblk=(0, lsblk_luks(("/dev/sdc2", OTHER_LUKS)), "")))
+        code, out, err, runner = self.send(runner, None, "--if-connected")  # 5.5, section 8
+        self.assertEqual((code, out, err), (0, "", ""))
+        self.assertFalse(runner.mutating_calls())
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_the_timer_on_a_machine_without_an_enrolled_disk_is_not_a_failure(self):
+        code, out, _, runner = self.send(None, config.Config(user="pedro"), "--if-connected")
+        self.assertEqual((code, out), (0, ""))
+        self.assertFalse(runner.calls)
+
+    def test_the_timer_with_the_disk_plugged_in_backs_up(self):
+        code, out, _, _ = self.send(None, None, "--if-connected")
+        self.assertEqual(code, 0)
+        self.assertIn("disk-a: done, safe to unplug", out)
+
+    def test_the_profile_waits_for_the_lock(self):
         profile = cli.build_parser().parse_args(["send"]).profile
         self.assertIs(profile, cli.SEND)
         self.assertEqual((profile["preflight"], profile["lock"], profile["lock_wait"]), (True, True, 600))
+
+
+class SavepointTests(SendWorld):
+    """5.9: savepoints go to the disk with the mirror, and those removed since the last send leave it."""
+
+    def disk_savepoint(self, stamp):
+        for sv in ("home", "var"):
+            self.mkdir("%s/bazzite_%s/%s-savepoint.%s" % (MOUNT, sv, sv, stamp))
+
+    def test_savepoints_removed_here_are_removed_from_the_disk_first(self):
+        self.disk_savepoint("20261101T1000")
+        self.put("/var/lib/smartsnap/state.json", json.dumps({"version": 1, "local": {}, "targets": {
+            LUKS: {"savepoints_to_remove": ["20261101T1000", "20261105T0900"]}}}))  # the second is already gone
+        _, out, _, runner = self.send()
+        self.assertIn("removed %s/bazzite_home/home-savepoint.20261101T1000 from the disk" % MOUNT, out)  # in the journal
+        calls = runner.mutating_calls()
+        deletes = [c for c in calls if c[:3] == ["btrfs", "subvolume", "delete"]]
+        self.assertEqual(deletes, [["btrfs", "subvolume", "delete", MOUNT + "/bazzite_home/home-savepoint.20261101T1000"],
+                                   ["btrfs", "subvolume", "delete", MOUNT + "/bazzite_var/var-savepoint.20261101T1000"]])
+        self.assertLess(calls.index(["mount", "-o", "remount,rw", MOUNT]), calls.index(deletes[0]))
+        self.assertLess(calls.index(deletes[-1]), calls.index(["btrbk", "-c", CONF, "clean"]))
+        self.assertEqual(self.state()[LUKS]["savepoints_to_remove"], [])
+
+    def test_a_failed_send_keeps_the_removals_for_the_next(self):
+        self.put("/var/lib/smartsnap/state.json", json.dumps({"version": 1, "local": {}, "targets": {
+            LUKS: {"savepoints_to_remove": ["20261101T1000"]}}}))
+        self.send(FakeRunner(rules(run=(1, "", "boom"))))
+        self.assertEqual(self.state()[LUKS]["savepoints_to_remove"], ["20261101T1000"])
+
+    def test_the_savepoints_on_the_disk_are_recorded(self):
+        self.disk_savepoint("20261118T0800")
+        self.mkdir(MOUNT + "/bazzite_home/home.20261120T0900")  # a mirror snapshot is not one
+        self.send()
+        self.assertEqual(self.state()[LUKS]["savepoints"], ["20261118T0800"])
+
+    def test_the_labels_go_to_the_disk(self):
+        self.put("/var/lib/smartsnap/savepoints.json", '{"version": 1, "savepoints": {"20261118T0800": "x"}}')
+        self.send()
+        self.assertEqual(self.read(MOUNT + "/smartsnap/savepoints.json"), '{"version": 1, "savepoints": {"20261118T0800": "x"}}')
 
 
 class DryRunTests(SendWorld):
@@ -328,7 +404,8 @@ class DryRunTests(SendWorld):
         self.assertEqual(code, 0)
         self.assertIn("disk-a (LUKS %s) is connected as %s" % (LUKS, DEVICE), out)
         self.assertIn("cryptsetup open --key-file %s %s smartsnap-target" % (KEY, DEVICE), out)
-        self.assertIn("btrbk -c %s resume" % SEND_CONF, out)
+        self.assertIn("btrbk -c %s run mirror" % CONF, out)
+        self.assertIn("btrbk -c %s resume savepoint" % CONF, out)
         self.assertIn("dry run: nothing was changed", out)
         self.assertFalse(runner.mutating_calls())
         self.assertFalse(os.path.exists(self.state_path))

@@ -78,11 +78,11 @@ class LockWaitTests(TestCase):
 
         with mock.patch.object(cli.lockmod, "exclusive", fake), \
                 mock.patch.object(cli, "require_preflight", lambda ctx, skip=(): None), \
-                mock.patch.object(cli, "cmd_snapshot", lambda ctx, args: 0), \
+                mock.patch.object(cli, "cmd_send", lambda ctx, args: 0), \
                 mock.patch.object(cli, "cmd_capture", lambda ctx, args: 0), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(cli.main(["snapshot"]), 0)
-            self.assertEqual(seen, {"what": "snapshot", "wait": 600})
+            self.assertEqual(cli.main(["send"]), 0)
+            self.assertEqual(seen, {"what": "send", "wait": 600})
             self.assertEqual(cli.main(["capture"]), 0)
             self.assertEqual(seen, {"what": "capture", "wait": 0})  # the others still refuse at once
 

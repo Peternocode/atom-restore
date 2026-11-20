@@ -25,7 +25,7 @@ from .preflight import require_preflight
 from .runner import Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
-from .snapshot import cmd_snapshot
+from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove
 from .snapshots import cmd_list
 from .status import cmd_status
 
@@ -37,18 +37,18 @@ log = logging.getLogger("smartsnap")
 #   config:    load and validate config.toml; without it ctx.cfg is None
 #   lock:      hold the smartsnap lock (lock.py), skipped in --dry-run
 #   skip_checks: names of preflight checks (preflight.CHECKS) this profile does not need
-#   lock_wait: seconds to wait for the lock instead of refusing at once (the scheduled snapshot)
+#   lock_wait: seconds to wait for the lock instead of refusing at once (the scheduled send)
 READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
 CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the system or its backups
 PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
 # `install` puts btrbk on a system that lacks it, so it cannot require it up front; it checks it itself.
 INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btrbk",)}
-# The hourly snapshot waits for a running `exclude add` or `capture` (a copy of a large directory can take
-# minutes) instead of failing and sending a notification about something expected. Spec E.12.
-SNAPSHOT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
-# `send` is started by udev when a disk is plugged in, so a run of the hourly snapshot or an `exclude add` that
-# happens to be going is no reason to fail and notify: it waits for the lock as `snapshot` does. Spec E.16.
+# `send` is started by udev when a disk is plugged in and by the daily timer, so an `exclude add` or a `capture`
+# that happens to be going (a copy of a large directory can take minutes) is no reason to fail and notify: it
+# waits for the lock. Spec E.12, E.16.
 SEND = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
+# `savepoint create` is typed before something risky; a send in progress is waited for, not a refusal (Q16, 5.9).
+SAVEPOINT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
 # `notify` is what tells the person that something failed, so it must not depend on anything that may be
 # the thing that failed: no preflight, no lock, and it reads the configuration itself and survives its absence.
 NOTIFY = {"preflight": False, "config": False, "lock": False}
@@ -95,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.required = True
 
     inst = command(sub, "install", cmd_install, INSTALL, "install tools, configs and units")
-    inst.add_argument("--enable-timers", action="store_true", help="also enable the hourly and daily timers")
+    inst.add_argument("--enable-timers", action="store_true", help="also enable the send and check timers")
     inst.add_argument("--yes", action="store_true", help="answer the questions (old timer, large files) with yes")
 
     disk = group(sub, "disk", "disk_command", "ACTION", "manage backup disks")
@@ -120,14 +120,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     cap = command(sub, "capture", cmd_capture, CHANGES, "write the capture bundle")
     cap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
-    snap = command(sub, "snapshot", cmd_snapshot, SNAPSHOT, "capture, then take local snapshots")
-    snap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
-    command(sub, "send", cmd_send, SEND, "send snapshots to the enrolled backup disk")
+    sp = group(sub, "savepoint", "savepoint_command", "ACTION", "snapshots kept until you remove them")
+    spc = command(sp, "create", cmd_savepoint_create, SAVEPOINT, "take a savepoint now", "savepoint create")
+    spc.add_argument("label", nargs="?", help="why, shown by `savepoint list`")
+    command(sp, "list", cmd_savepoint_list, READS, "list savepoints", "savepoint list")
+    command(sp, "remove", cmd_savepoint_remove, CHANGES, "remove a savepoint here and, at its next send, on the disk",
+            "savepoint remove").add_argument("name")
+    snd = command(sub, "send", cmd_send, SEND, "mirror the current state to the connected backup disk")
+    snd.add_argument("--if-connected", action="store_true", help="no enrolled disk connected is not an error (the timer)")
     command(sub, "check", cmd_check, READS, "warn about stale backups and low space")
     notify = command(sub, "notify", cmd_notify, NOTIFY, None)  # hidden: started by the OnFailure= units
     notify.add_argument("--unit", required=True)
     command(sub, "status", cmd_status, READS, "show last results").add_argument("--json", action="store_true")
-    command(sub, "space", _stub("later, with the budget of 5.8"), READS, "show space held by snapshots")
 
     ls = command(sub, "list", cmd_list, PORTABLE, "list snapshots")
     ls.add_argument("--backup-root", metavar="DIR")

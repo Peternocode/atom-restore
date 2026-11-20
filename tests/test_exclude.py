@@ -691,8 +691,8 @@ class CommandTests(Base):
         make_tree(self.target)
         code, out = self.run_cmd(["exclude", "add", self.target])
         self.assertEqual(code, 0)
-        self.assertIn("keep the old content until they expire", out)
-        self.assertIn("24h 14d 4w", out)
+        self.assertIn("keep the old content: on this machine until the next send", out)  # 5.8
+        self.assertIn("until mirror.target_keep (1d) lets them go", out)
 
     def test_warning_about_hard_links_to_the_outside(self):
         make_tree(self.target)

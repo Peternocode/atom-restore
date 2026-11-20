@@ -130,7 +130,7 @@ class NotifyCommandTests(helpers.Machine):
 
     def test_the_generated_unit_calls_it_the_way_it_is_defined(self):
         from smartsnap import render
-        exec_start = render.render_units()["smartsnap-notify@.service"].split("ExecStart=")[1].split("\n")[0]
+        exec_start = render.render_units(config.Config())["smartsnap-notify@.service"].split("ExecStart=")[1].split("\n")[0]
         self.assertEqual(exec_start, render.INSTALL_BIN + " notify --unit %i")
 
 

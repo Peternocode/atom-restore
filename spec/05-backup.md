@@ -11,7 +11,7 @@ subvolumes = ["home", "var"]
 user = "pedro"                      # receives notifications; owner check on restore
 
 [mirror]                            # D9, section 5.3
-target_keep = "2d"                  # the disk also keeps the sends of the last 2 days; "latest" keeps only the newest
+target_keep = "1d"                  # the disk also keeps the first backup of today and of yesterday; "latest": newest only
 send_every  = "daily"               # the timer that finds a connected disk (5.5); a systemd OnCalendar value
 
 [check]
@@ -69,7 +69,7 @@ volume /var/mnt/btr_pool
   snapshot_preserve_min   latest
   snapshot_preserve       no
   target_preserve_min     latest
-  target_preserve         2d
+  target_preserve         1d
   subvolume home
     target /run/smartsnap/target/bazzite_home
   subvolume var
@@ -91,7 +91,7 @@ The exact placement of the options (global, volume or subvolume context, and whe
 What each side keeps:
 
 - **The SSD keeps one mirror snapshot per subvolume**, the newest, which is also the last one sent: btrbk deletes the older ones after the transfer, and it never deletes the latest snapshot common to source and target (3.4). Its extra cost is what has changed since the last send. Because snapshots are taken only with the disk present, nothing accumulates while the disk is away, and the incremental chain never breaks: the parent is always on both sides.
-- **The disk keeps the newest mirror snapshot and the sends of the last `target_keep` days.** The default `2d` keeps the first send of today and of yesterday besides the newest, so a mistake noticed the next day can still be undone; after a longer absence only the newest remains, because btrbk counts days, not sends. `target_keep = "latest"` renders `target_preserve no` and keeps one copy.
+- **The disk keeps the newest mirror snapshot and the first send of each day of the `target_keep` window.** btrbk's `Nd` keeps the first snapshot of today **and** of the N days before it, N+1 days in all (seen in `btrbk -n -S` on the host, 2026-11-20: `2d` kept the first of the 18th, 19th and 20th). The default `1d` therefore keeps the first send of today and of yesterday besides the newest, so a mistake noticed the next day can still be undone; a later send on the same day replaces the newest, not the first. After a longer absence only the newest remains, because btrbk counts days, not sends. The first version of D9 said `2d` for "today and yesterday", which was one day too many. `target_keep = "latest"` renders `target_preserve no` and keeps one copy.
 - **Savepoints are kept on both sides until the user removes them** (`*_preserve_min all`; 5.9).
 
 Before D9 there were two files, `btrbk-local.conf` for hourly snapshots and `btrbk-send.conf` for the transfer, because btrbk skips local cleanup when the target is absent (3.4); with a snapshot only at send time that case does not arise. The lesson of the first real `send` is kept: `target_preserve_min latest` makes every send end with the newest state on the disk (Appendix B).
@@ -123,8 +123,8 @@ Container recipes (`distrobox assemble` ini files) are user-maintained files in 
 
 | Unit | Trigger | Action |
 |---|---|---|
-| `smartsnap-send.service` | udev: `ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="<uuid>"` sets `SYSTEMD_WANTS` | `smartsnap send` |
-| `smartsnap-send.timer` | `send_every` (default daily), `Persistent=true` | `smartsnap send --if-connected`: exits 0 without a word when no enrolled disk is connected; a disk that stays plugged in and has spun down is woken by the first read |
+| `smartsnap-send.service` | udev: `ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="<uuid>"` sets `SYSTEMD_WANTS`; and the timer below | `smartsnap send --if-connected` |
+| `smartsnap-send.timer` | `send_every` (default daily), `Persistent=true` | starts `smartsnap-send.service`; `--if-connected` exits 0 without a word when no enrolled disk is connected; a disk that stays plugged in and has spun down is woken by the first read |
 | `smartsnap-check.timer` | daily | `smartsnap check` |
 | `smartsnap-notify@.service` | `OnFailure=` of `smartsnap-send.service` and `smartsnap-check.service` | notification with the failed unit's last log lines |
 
@@ -146,7 +146,7 @@ Two details differ from the list above, for reasons in E.16: the disk is mounted
 - Every result is logged to the journal and recorded in `state.json`; `smartsnap status` shows it. Desktop notifications are best effort on top of that.
 - Delivery from a root service: `runuser -u <user> -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus notify-send …`; skipped silently when the user has no session. **[test T-notify]** (SELinux may interfere.)
 - `smartsnap check` warns when: the newest backup **on any enrolled disk** is older than `max_backup_age_days` (each disk is judged by its own last success and named in the message); free space on the pool or, from the last recorded value, on a disk is below the threshold. (The warning about the hourly timer went with that timer, D9.)
-- **State is kept per disk.** `state.json` has a `local` entry (last snapshot, pool usage), a `savepoints` entry (name to label) and `targets.<luks-uuid>` entries (name, last attempt, last success, snapshots sent, used and free bytes after the last send). `check` and `status` read a disk's figures only from its own entry. With two disks used in turn, the one in the cabinet is judged by its own last success, not by the other's; an enrolled disk without an entry is reported as "never backed up", not skipped.
+- **State is kept per disk.** `state.json` has a `local` entry (last snapshot, pool usage) and `targets.<luks-uuid>` entries (name, last attempt, last success, snapshots sent, used and free bytes after the last send, the savepoints on the disk and those to remove from it); the savepoint labels are in their own file (5.9). `check` and `status` read a disk's figures only from its own entry. With two disks used in turn, the one in the cabinet is judged by its own last success, not by the other's; an enrolled disk without an entry is reported as "never backed up", not skipped.
 - btrbk prunes by age, not by size, and btrfs quotas are deliberately not used. The free-space warning is the only guard against a full disk.
 
 ### 5.7 Exclusions
@@ -184,7 +184,7 @@ A snapshot costs only what changed since the previous one, but whatever is delet
 | Disk | what changed during the last `target_keep` days | `target_keep` days later |
 | Both | what the savepoints hold | the user removes the savepoint (5.9) |
 
-So deleting a file frees its space on the SSD at the next send and on the disk within `target_keep` days, unless a savepoint holds it. `status` shows how much each savepoint holds (`btrfs` exclusive size where it is cheap to get, otherwise the pool usage before and after). `check` keeps its free-space thresholds (5.6). Two traps stay real and are named in the user documentation: files rewritten in place (VM images, databases) make the SSD side as large as one day of their writes, and a savepoint kept for months holds everything deleted since it was taken.
+So deleting a file frees its space on the SSD at the next send and on the disk within `target_keep` days, unless a savepoint holds it. `savepoint remove` shows how much a savepoint holds before it is removed (5.9). `check` keeps its free-space thresholds (5.6). Two traps stay real and are named in the user documentation: files rewritten in place (VM images, databases) make the SSD side as large as one day of their writes, and a savepoint kept for months holds everything deleted since it was taken.
 
 Not done, as before: quota-based pruning, editing snapshots (a send parent must stay identical to its copy), deduplication, defragmentation (it breaks sharing with snapshots). Before D9 this section defined a change-rate budget with `find-new` measurement (Q12, T-ballast); a mirror has no long tail for it to watch, so it was dropped.
 
@@ -192,10 +192,10 @@ Not done, as before: quota-based pruning, editing snapshots (a send parent must 
 
 A savepoint is a snapshot the user asks for, kept until the user removes it: the only history under D9.
 
-- `smartsnap savepoint create [LABEL]`: `capture`, then `btrbk snapshot savepoint` (both `home` and `var`, one timestamp). Works with the disk absent; the next `send` copies it to every enrolled disk it is connected to. The label goes into `state.json` and into `smartsnap/savepoints.json` on the disk, never into the name (btrbk names are `<snapshot_name>.<timestamp>`).
-- `smartsnap savepoint list`: the savepoints on the SSD and, from the last send, on each disk, with label and the space each one holds (5.8).
+- `smartsnap savepoint create [<label>]`: `capture`, then `btrbk --preserve snapshot savepoint` (both `home` and `var`, one timestamp; `--preserve` keeps btrbk from reading the targets, which are not mounted, E.18). Works with the disk absent; the next `send` copies it to every enrolled disk it is connected to. The label goes into `/var/lib/smartsnap/savepoints.json` and, with each `send`, into `smartsnap/savepoints.json` on the disk, never into the name (btrbk names are `<snapshot_name>.<timestamp>`; E.18).
+- `smartsnap savepoint list`: the savepoints on the SSD and, from the last send, on each disk, with label. The space one holds is shown by `remove` (measuring it walks every file, E.18).
 - `smartsnap list` and `restore path` see savepoints like any snapshot and mark them (6); `--date` chooses among mirror snapshots and savepoints alike.
-- `smartsnap savepoint remove <name>` (decided 2026-11-20, Q19), the one command that deletes a subvolume (section 8). `<name>` is the timestamp shown by `savepoint list`; it covers the `home` and `var` savepoint of that moment. The command shows the label, the date and the space the removal frees on the SSD (`btrfs filesystem du -s`, exclusive part; no quotas), then asks for `yes` (no `--yes`). It deletes the SSD copies with `btrfs subvolume delete`, and the copies on a connected disk at once; for a disk that is not connected the name is recorded in `state.json` and the next `send` to that disk deletes them there, after the marker check. A savepoint that is the only common parent of a transfer is still removable: the next mirror send takes the mirror snapshot as parent.
+- `smartsnap savepoint remove <name>` (decided 2026-11-20, Q19), the one command that deletes a subvolume (section 8). `<name>` is the timestamp shown by `savepoint list`; it covers the `home` and `var` savepoint of that moment. The command shows the label, the date and the space the removal frees on the SSD (`btrfs filesystem du -s`, exclusive part; no quotas), then asks for `yes` (no `--yes`). It deletes the SSD copies with `btrfs subvolume delete` and records the name in `state.json` for every enrolled disk; the next `send` to a disk deletes its copies there, after the marker check. When a disk is connected, the command says so and gives `smartsnap send` to do that at once (decided in M3.5, E.18). A savepoint that is the only common parent of a transfer is still removable: the next mirror send takes the mirror snapshot as parent.
 
 The mirror's own retention never touches a savepoint, because each section prunes only its own `snapshot_name` (3.4). **[test T-savepoint]**
 

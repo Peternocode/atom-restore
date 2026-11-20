@@ -188,13 +188,34 @@ class ListCommandTests(SnapWorld):
         result = self.run_list()
         self.assertEqual(result.code, 0)
         lines = result.out.splitlines()
-        self.assertEqual(lines[0].split(), ["DATE", "SUBVOLUME", "IMAGE", "LOCATION"])
-        self.assertEqual(lines[1].split(), ["2026-11-16", "01:23", "home", "44.1", "local"])
-        self.assertEqual(lines[2].split(), ["2026-11-16", "01:23", "var", "44.1", "local"])  # the var partner takes it
+        self.assertEqual(lines[0].split(), ["DATE", "SUBVOLUME", "IMAGE", "LOCATION", "KIND"])
+        self.assertEqual(lines[1].split(), ["2026-11-16", "01:23", "home", "44.1", "local", "mirror"])
+        self.assertEqual(lines[2].split(), ["2026-11-16", "01:23", "var", "44.1", "local", "mirror"])  # the var partner takes it
 
     def test_a_missing_version_is_a_dash(self):
         self.snap(LOCAL_DIR, "home.20261116T0123")
-        self.assertEqual(self.run_list().out.splitlines()[1].split()[-2:], ["-", "local"])
+        self.assertEqual(self.run_list().out.splitlines()[1].split()[-3:], ["-", "local", "mirror"])
+
+    def test_savepoints_are_marked_with_their_name_and_label(self):
+        # 5.9, 6: a savepoint is listed like any snapshot, under its subvolume, and says what it is
+        self.snap(LOCAL_DIR, "home-savepoint.20261118T0800")
+        self.put("/var/lib/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "before the update"}}))
+        line = self.run_list().out.splitlines()[1]
+        self.assertEqual(line.split()[:5], ["2026-11-18", "08:00", "home", "-", "local"])
+        self.assertTrue(line.endswith('savepoint 20261118T0800 "before the update"'), line)
+
+    def test_on_a_disk_the_labels_come_from_its_copy(self):
+        self.snap(DISK + "/bazzite_var", "var-savepoint.20261118T0800")
+        self.put(DISK + "/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "on disk"}}))
+        self.put("/var/lib/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "here"}}))
+        rows = json.loads(self.run_list("--backup-root", DISK, "--json").out)
+        self.assertEqual([(r["subvolume"], r["kind"], r["label"]) for r in rows], [("var", "savepoint", "on disk")])
+
+    def test_a_damaged_label_file_only_loses_the_labels(self):
+        self.snap(LOCAL_DIR, "home-savepoint.20261118T0800")
+        self.put("/var/lib/smartsnap/savepoints.json", "{not json")
+        rows = json.loads(self.run_list("--json").out)
+        self.assertEqual([(r["kind"], r["label"]) for r in rows], [("savepoint", None)])
 
     def test_json(self):
         self.disk()

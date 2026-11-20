@@ -55,8 +55,9 @@ class CliTests(TestCase):
     def test_every_command_of_the_contract_parses(self):
         for argv in (
             ["install"], ["disk", "enroll", "/dev/sdb"], ["disk", "adopt", "/dev/sdb"], ["disk", "list"],
-            ["exclude", "add", "/p", "--nocow"], ["exclude", "list"], ["capture"], ["snapshot"], ["send"],
-            ["check"], ["status", "--json"], ["space"], ["list", "--backup-root", "/m", "--json"],
+            ["exclude", "add", "/p", "--nocow"], ["exclude", "list"], ["capture"], ["send", "--if-connected"],
+            ["savepoint", "create", "why"], ["savepoint", "list"], ["savepoint", "remove", "20261120T1200"],
+            ["check"], ["status", "--json"], ["list", "--backup-root", "/m", "--json"],
             ["restore", "path", "/p", "--date", "2026-11-01", "--from", "target", "--to", "/d", "--backup-root", "/m"],
             ["restore", "system", "--backup-root", "/m", "--date", "D", "--dry-run"],
         ):
@@ -64,7 +65,7 @@ class CliTests(TestCase):
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
-        for argv in (["space"], ["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
+        for argv in (["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
             code, _, err = run_main(argv, preflight=ok)
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)
@@ -112,7 +113,7 @@ class LockTests(TestCase):
     def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
         with _LockFile() as path:
             with lock.exclusive(path, "send"):
-                for argv in (["space"], ["--dry-run", "disk", "adopt", "/dev/x"]):
+                for argv in (["--dry-run", "disk", "adopt", "/dev/x"], ["--dry-run", "restore", "system", "--backup-root", "/m"]):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
                     self.assertIn("not implemented", err, argv)
 

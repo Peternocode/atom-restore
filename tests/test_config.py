@@ -12,22 +12,24 @@ BTRFS = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
 class ConfigTests(helpers.TestCase):
     def test_defaults(self):
         c = config.Config()
-        self.assertEqual((c.pool, c.subvolumes, c.retention.local), ("/var/mnt/btr_pool", ["home", "var"], "24h 14d 4w"))
+        # spec 5.1
+        self.assertEqual((c.pool, c.subvolumes, c.mirror.target_keep, c.mirror.send_every),
+                         ("/var/mnt/btr_pool", ["home", "var"], "1d", "daily"))
         self.assertEqual(c.check.max_backup_age_days, 7)
 
     def test_from_dict(self):
         c = config.config_from_dict({
             "pool": "/p", "user": "pedro",
-            "retention": {"local": "1d"},
+            "mirror": {"target_keep": "latest"},
             "target": [{"luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "disk-a"}],
             "exclude": [{"path": "/x", "nocow": True}],
         })
-        self.assertEqual((c.pool, c.user, c.retention.local, c.retention.target), ("/p", "pedro", "1d", "14d 8w 6m"))
+        self.assertEqual((c.pool, c.user, c.mirror.target_keep, c.mirror.send_every), ("/p", "pedro", "latest", "daily"))
         self.assertEqual(c.targets[0].name, "disk-a")
         self.assertTrue(c.excludes[0].nocow)
 
     def test_unknown_keys_rejected(self):
-        for bad in ({"poool": "x"}, {"retention": {"loca": "1d"}}, {"target": [{"name": "x"}]}):
+        for bad in ({"poool": "x"}, {"mirror": {"keep": "1d"}}, {"target": [{"name": "x"}]}):
             with self.assertRaises(errors.Failure, msg=str(bad)):
                 config.config_from_dict(bad)
 
@@ -41,10 +43,10 @@ class ConfigTests(helpers.TestCase):
     def test_wrong_types_are_a_clean_error(self):
         # Each of these used to escape as a TypeError from re.match or a comparison.
         for bad in ({"pool": 5}, {"snapshot_dir": None}, {"subvolumes": ["home", 1]}, {"user": 5},
-                    {"retention": {"local": 24}}, {"check": {"max_backup_age_days": "7"}},
+                    {"mirror": {"target_keep": 2}}, {"check": {"max_backup_age_days": "7"}},
                     {"check": {"min_free_local_gib": True}}, {"exclude": [{"path": "/x", "nocow": "yes"}]},
                     {"target": [{"luks_uuid": 1, "btrfs_uuid": BTRFS, "name": "a"}]},
-                    {"target": {"luks_uuid": LUKS}}, {"retention": 5}):
+                    {"target": {"luks_uuid": LUKS}}, {"mirror": 5}):
             with self.assertRaises(errors.Failure, msg=str(bad)):
                 config.config_from_dict(bad)
 
@@ -56,12 +58,22 @@ class ConfigTests(helpers.TestCase):
                 config.config_from_dict(bad)
 
     def test_other_values(self):
-        for bad in ({"user": "pedro\nroot"}, {"user": "Pe dro"}, {"budget": {"spike_days": -1}},
+        for bad in ({"user": "pedro\nroot"}, {"user": "Pe dro"}, {"check": {"min_free_local_gib": -1}},
+                    {"mirror": {"target_keep": "forever"}}, {"mirror": {"target_keep": "2d\nsnapshot_create no"}},
+                    {"mirror": {"send_every": "daily\nExecStart=/bin/sh"}}, {"mirror": {"send_every": "%h"}},
                     {"exclude": [{"path": "relative"}]},
                     {"target": [{"luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "a"},
                                 {"luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "a"}]}):
             with self.assertRaises(errors.Failure, msg=str(bad)):
                 config.config_from_dict(bad)
+
+    def test_the_tables_of_the_archive_model_are_refused_with_the_reason(self):
+        # D9 removed them; a file that still sets one would otherwise mean something it no longer does
+        for table in ("retention", "budget"):
+            with self.assertRaises(errors.Failure) as cm:
+                config.config_from_dict({table: {}})
+            self.assertIn("[%s] no longer exists" % table, str(cm.exception))
+            self.assertIn("D9", str(cm.exception))
 
     def test_every_field_type_has_a_check(self):
         # A new field of a new type must get a check, otherwise validation rejects every configuration.

@@ -42,6 +42,7 @@ for the exact text; the notes explain why.
 | `e15-test-layout.md` | E.15 Test layout | `tests/` |
 | `e16-send.md` | E.16 `send` and the backup target (the host test T-plug, T-foreign is written there) | `send`, `target` |
 | `e17-m3-commands.md` | E.17 `list`, `restore path`, `status` (M3) | `snapshots`, `restore_path`, `status` |
+| `e18-savepoints.md` | E.18 Savepoints and the move to the mirror (M3.5) | `savepoint`, `snapshot` |
 
 ## Rules for editing
 

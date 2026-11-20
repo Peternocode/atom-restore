@@ -404,8 +404,8 @@ def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
         return EXIT_OK
     execute_exclude(ctx, plan, args.keep_old)
     print("done: %s is now a subvolume and is no longer part of the snapshots." % plan.path)
-    print("Snapshots taken before this keep the old content until they expire "
-          "(local retention %s); the space comes back then." % ctx.cfg.retention.local)
+    print("Snapshots taken before this keep the old content: on this machine until the next send, on the backup "
+          "disk until mirror.target_keep (%s) lets them go, in a savepoint until it is removed." % ctx.cfg.mirror.target_keep)
     return EXIT_OK
 
 

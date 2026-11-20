@@ -1,0 +1,170 @@
+"""`smartsnap savepoint create | list | remove` (spec 5.9, D9, E.18): the only history the mirror keeps.
+
+A savepoint is a btrbk snapshot of every subvolume with the `snapshot_name` `<subvolume>-savepoint`, taken on the
+user's request and kept by btrbk on both sides until the user removes it. Its name is its timestamp. `remove` is
+the one command that deletes a subvolume (section 8, Q19): the copies on this machine at once, those on a disk at
+that disk's next `send`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from typing import Any, Dict, List
+
+from .blockdev import luks_devices
+from .context import Context
+from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
+from .files import atomic_write
+from .parsers import parse_btrfs_du
+from .render import BTRBK_CONF, SAVEPOINT_GROUP
+from .snapshot import btrbk, capture_now, require_btrbk_conf
+from .snapshots import SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
+from .state import STATE_PATH, load_state, update_state
+from .ui import confirm, human_size
+
+MAX_LABEL = 200
+
+
+def local_savepoints(ctx: Context) -> List[Snapshot]:
+    return sorted((s for s in local_snapshots(ctx) if s.kind == SAVEPOINT), key=lambda s: s.key)
+
+
+def write_labels(ctx: Context, labels: Dict[str, str]) -> None:
+    path = ctx.host.path(SAVEPOINTS_PATH)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = {"version": 1, "savepoints": dict(sorted(labels.items()))}
+    atomic_write(path, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o644)
+
+
+def _check_label(label: str) -> None:
+    if len(label) > MAX_LABEL or any(ord(c) < 32 for c in label):
+        raise Failure("a label is one line of at most %d characters" % MAX_LABEL)
+
+
+def cmd_savepoint_create(ctx: Context, args: argparse.Namespace) -> int:
+    require_btrbk_conf(ctx)
+    label = args.label or ""
+    _check_label(label)
+    if ctx.runner.dry_run:
+        print("this would run: smartsnap capture; btrbk -c %s --preserve snapshot %s" % (BTRBK_CONF, SAVEPOINT_GROUP))
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    before = {s.stamp for s in local_savepoints(ctx)}
+    capture_now(ctx)
+    # `--preserve`: without it `btrbk snapshot` also reads the targets and fails (exit 10, after taking the snapshot)
+    # when the disk is not mounted, which is the normal case here; with it btrbk skips them (source read, E.18).
+    btrbk(ctx, "snapshot", SAVEPOINT_GROUP, options=("--preserve",))
+    new = sorted({s.stamp for s in local_savepoints(ctx)} - before)
+    if not new:
+        raise VerificationError("btrbk finished, but no new savepoint is in %s" % os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir))
+    name = new[-1]
+    if label:
+        labels = read_labels(ctx, SAVEPOINTS_PATH)
+        labels[name] = label
+        write_labels(ctx, labels)
+    print("savepoint %s%s taken; it goes to the backup disk with the next send, and stays until "
+          "`smartsnap savepoint remove %s`" % (name, ' "%s"' % label if label else "", name))
+    return EXIT_OK
+
+
+def _disk_savepoints(ctx: Context) -> Dict[str, List[str]]:
+    """{savepoint name: names of the disks that had it after their last send}, from `state.json`."""
+    state = load_state(ctx.host.path(STATE_PATH))
+    found: Dict[str, List[str]] = {}
+    for t in ctx.cfg.targets:
+        entry = state["targets"].get(t.luks_uuid, {})
+        gone = entry.get("savepoints_to_remove", [])
+        for name in entry.get("savepoints", []):
+            if name not in gone:
+                found.setdefault(name, []).append(t.name)
+    return found
+
+
+def savepoint_rows(ctx: Context) -> List[Dict[str, Any]]:
+    local: Dict[str, List[Snapshot]] = {}
+    for s in local_savepoints(ctx):
+        local.setdefault(s.stamp, []).append(s)
+    disks = _disk_savepoints(ctx)
+    labels = read_labels(ctx, SAVEPOINTS_PATH)
+    rows = []
+    for name in sorted(set(local) | set(disks)):
+        snaps = local.get(name, [])
+        rows.append({"name": name, "label": labels.get(name),
+                     "date": snaps[0].taken.strftime("%Y-%m-%d %H:%M") if snaps else None,
+                     "subvolumes": sorted(s.subvolume for s in snaps), "local": bool(snaps), "disks": disks.get(name, [])})
+    return rows
+
+
+def cmd_savepoint_list(ctx: Context, args: argparse.Namespace) -> int:
+    rows = savepoint_rows(ctx)
+    if not rows:
+        print("no savepoints; take one with `smartsnap savepoint create \"why\"`")
+        return EXIT_OK
+    wheres = [", ".join((["this machine"] if r["local"] else []) + r["disks"]) or "-" for r in rows]
+    width = max(len("WHERE"), *(len(w) for w in wheres))
+    print("%-16s  %-16s  %-*s  %s" % ("NAME", "DATE", width, "WHERE", "LABEL"))
+    for r, where in zip(rows, wheres):
+        print(("%-16s  %-16s  %-*s  %s" % (r["name"], r["date"] or "-", width, where, r["label"] or "")).rstrip())
+    return EXIT_OK
+
+
+def exclusive_bytes(ctx: Context, path: str) -> int:
+    """What deleting this subvolume frees on its file system (5.8): the exclusive part, from `btrfs filesystem du`."""
+    return parse_btrfs_du(ctx.runner.run(["btrfs", "filesystem", "du", "-s", "--raw", path]).stdout)
+
+
+def amount(n: int) -> str:
+    """A size that is often tiny (a savepoint taken a minute ago holds next to nothing): KiB, MiB, then GiB."""
+    if n < 1 << 20:
+        return "%d KiB" % (n >> 10)
+    if n < 1 << 30:
+        return "%.1f MiB" % (n / float(1 << 20))
+    return human_size(n)
+
+
+def _frees(ctx: Context, snaps: List[Snapshot]) -> str:
+    try:
+        return amount(sum(exclusive_bytes(ctx, s.path) for s in snaps))
+    except SmartsnapError:
+        return "an unknown amount"  # the size is information, not a reason to refuse
+
+
+def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
+    name = args.name
+    snaps = [s for s in local_savepoints(ctx) if s.stamp == name]
+    disks = _disk_savepoints(ctx).get(name, [])
+    if not snaps and not disks:
+        raise Failure("there is no savepoint %s; `smartsnap savepoint list` shows them" % name)
+    label = read_labels(ctx, SAVEPOINTS_PATH).get(name)
+    print("savepoint %s%s" % (name, ' "%s"' % label if label else ""))
+    if snaps:
+        print("  on this machine: %s (%s); removing it frees %s here"
+              % (", ".join(s.path for s in snaps), snaps[0].taken.strftime("%Y-%m-%d %H:%M"), _frees(ctx, snaps)))
+    for d in disks:
+        print("  on the backup disk %s: removed at its next send" % d)
+    if ctx.runner.dry_run:
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    # Deliberately no --yes: this is the one command that deletes a subvolume (section 8).
+    if not confirm("Remove savepoint %s? What only it holds is gone for good" % name):
+        raise Declined("not confirmed; nothing was changed")
+    for s in snaps:
+        ctx.runner.run(["btrfs", "subvolume", "delete", s.path], mutating=True)
+
+    def mutate(state: Dict[str, Any]) -> None:
+        for t in ctx.cfg.targets:  # every enrolled disk, also one that never had it: `send` skips what is not there
+            entry = state["targets"].setdefault(t.luks_uuid, {})
+            pending = entry.setdefault("savepoints_to_remove", [])
+            if name not in pending:
+                pending.append(name)
+    update_state(ctx.host.path(STATE_PATH), mutate)
+    labels = read_labels(ctx, SAVEPOINTS_PATH)
+    if labels.pop(name, None) is not None:
+        write_labels(ctx, labels)
+    print("removed savepoint %s from this machine" % name)
+    present = luks_devices(ctx)
+    for t in ctx.cfg.targets:
+        if t.luks_uuid.lower() in present:
+            print("%s is connected: run `smartsnap send` to remove its copy now" % t.name)
+    return EXIT_OK

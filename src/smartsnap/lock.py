@@ -1,6 +1,6 @@
 """One smartsnap command that changes the system at a time (spec E.10).
 
-btrbk has its own lock, which covers only btrbk. This one keeps, for example, the hourly `snapshot`
+btrbk has its own lock, which covers only btrbk. This one keeps, for example, the scheduled `send`
 from writing the capture bundle while a manual `capture` writes it, or from snapshotting `home` in the
 middle of an `exclude add`. It is an flock on a file in /run: released by the kernel when the process
 ends, however it ends, so a crash leaves no stale lock. Child processes do not inherit it (the runner

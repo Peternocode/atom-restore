@@ -1,5 +1,11 @@
 ### E.16 `send`, the backup target (M2, step 7)
 
+**Since D9 (M3.5)**, step 5 below is replaced by this, still with the disk writable and verified:
+
+5. Delete from the disk the savepoints listed in `targets.<luks-uuid>.savepoints_to_remove` (put there by `savepoint remove`, E.18): `btrfs subvolume delete <mount>/bazzite_<sv>/<sv>-savepoint.<name>` for each subvolume where it exists; one that is already gone is fine. Then `btrbk clean`; `capture` (the bundle goes into the snapshot about to be taken); `btrbk run mirror` (snapshot of `home` and `var`, transfer, the retention on both sides, 5.3); `btrbk resume savepoint` (the savepoints the disk lacks, nothing created). The summaries of `run` and `resume` are added up into the counts. After the refresh, which now also copies `/var/lib/smartsnap/savepoints.json` to `smartsnap/savepoints.json`, the savepoint names found on the disk are recorded (`savepoints`), the removed ones leave `savepoints_to_remove`, and `local` gets the mirror snapshot (E.12). A failed send keeps `savepoints_to_remove` as it was.
+
+`send --if-connected` (what the unit runs, from udev and from the timer) returns 0 without output when no disk is enrolled or none is connected; without the option both are exit 3 as before. `send` no longer has to wait for an hourly snapshot (there is none), so Q16 is moot; it still waits for the lock (an `exclude add`, a `capture`, a `savepoint create`). The config is `/etc/smartsnap/btrbk.conf`. **Two disks used in turn** (Q21): the SSD keeps one mirror snapshot, the parent of the disk sent to last; the other disk then gets a full transfer, without data loss. The text below is that of M2.
+
 Modules `send.py` (the command), `target.py` (what an enrolled disk looks like and how to recognise it; `disk enroll` writes it, `send` checks it) and `blockdev.luks_devices` (which enrolled disks are connected). Profile `SEND` = "changes" with `lock_wait` 600, the same as the scheduled `snapshot` (E.12).
 
 **Why `send` waits for the lock.** udev starts it when a disk is plugged in, so nobody is there to retry. An hourly snapshot or an `exclude add` that happens to be running is no reason to fail and notify; `send` waits up to 10 minutes, then exits 3 naming the holder.

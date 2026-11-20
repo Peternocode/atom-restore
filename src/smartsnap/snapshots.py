@@ -15,10 +15,16 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from .config import load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
-from .parsers import parse_snapshot_name
+from .parsers import SAVEPOINT_SUFFIX, parse_snapshot_name
 
 LOCAL = "local"
 TARGET = "target"
+MIRROR = "mirror"        # the snapshot `send` takes (D9)
+SAVEPOINT = "savepoint"  # one the user asked for (5.9)
+# The labels of the savepoints, {"version": 1, "savepoints": {"<timestamp>": "<label>"}}: on this machine, and its
+# copy in smartsnap/ on the disk (written by `send`), so that `list --backup-root` shows them anywhere (5.9).
+SAVEPOINTS_PATH = "/var/lib/smartsnap/savepoints.json"
+SAVEPOINTS_ON_DISK = "smartsnap/savepoints.json"
 BUNDLE_IMAGE = ".smartsnap/capture/image.json"  # in a `home` snapshot: the capture bundle of that moment (5.4)
 # Where the subvolumes of the Fedora Atomic layout are mounted (3.1). `/home` is a symlink to `/var/home`.
 SUBVOLUME_MOUNTS = (("home", "/var/home"), ("var", "/var"))
@@ -31,6 +37,12 @@ class Snapshot(NamedTuple):
     name: str
     location: str             # LOCAL or TARGET
     path: str                 # the directory of the snapshot, as the program knows it (see Host)
+    kind: str = MIRROR        # MIRROR or SAVEPOINT
+
+    @property
+    def stamp(self) -> str:
+        """The timestamp part of the name, `20261120T1200` or `20261120T1200_1`: the name of a savepoint (5.9)."""
+        return self.name.split(".", 1)[1]
 
     @property
     def key(self) -> Tuple[datetime.datetime, int, bool]:
@@ -44,7 +56,10 @@ def _scan(ctx: Context, directory: str, location: str) -> List[Snapshot]:
         parsed = parse_snapshot_name(entry)
         full = os.path.join(directory, entry)
         if parsed is not None and os.path.isdir(ctx.host.path(full)):
-            found.append(Snapshot(parsed.subvolume, parsed.time, parsed.counter, entry, location, full))
+            subvolume, kind = parsed.subvolume, MIRROR
+            if subvolume.endswith(SAVEPOINT_SUFFIX):
+                subvolume, kind = subvolume[:-len(SAVEPOINT_SUFFIX)], SAVEPOINT
+            found.append(Snapshot(subvolume, parsed.time, parsed.counter, entry, location, full, kind))
     return found
 
 
@@ -74,6 +89,21 @@ def find_snapshots(ctx: Context, backup_root: Optional[str], source: Optional[st
     if backup_root and source != LOCAL:
         return sorted(target_snapshots(ctx, backup_root), key=lambda s: s.key)
     return sorted(local_snapshots(ctx), key=lambda s: s.key)
+
+
+def read_labels(ctx: Context, path: str) -> Dict[str, str]:
+    """{savepoint timestamp: label} from a savepoints file; a missing or damaged file gives none (labels are a help,
+    not what a restore depends on)."""
+    text = ctx.host.read_text(path, soft=True)
+    try:
+        labels = json.loads(text)["savepoints"] if text else {}
+    except (ValueError, KeyError, TypeError):
+        return {}
+    return {k: v for k, v in labels.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(labels, dict) else {}
+
+
+def savepoint_labels(ctx: Context, backup_root: Optional[str]) -> Dict[str, str]:
+    return read_labels(ctx, os.path.join(backup_root, SAVEPOINTS_ON_DISK) if backup_root else SAVEPOINTS_PATH)
 
 
 def image_versions(ctx: Context, snapshots: List[Snapshot]) -> Dict[datetime.datetime, str]:
@@ -132,21 +162,30 @@ def resolve_path(path: str) -> Tuple[str, str, str]:
     raise Failure("%s is not in a backed-up subvolume: only /home (that is /var/home) and /var are" % full)
 
 
-def _row(snap: Snapshot, versions: Dict[datetime.datetime, str]) -> Dict[str, Any]:
+def _row(snap: Snapshot, versions: Dict[datetime.datetime, str], labels: Dict[str, str]) -> Dict[str, Any]:
     return {"date": snap.taken.strftime("%Y-%m-%dT%H:%M"), "subvolume": snap.subvolume, "name": snap.name,
-            "image_version": versions.get(snap.taken), "location": snap.location, "path": snap.path}
+            "image_version": versions.get(snap.taken), "location": snap.location, "path": snap.path,
+            "kind": snap.kind, "label": labels.get(snap.stamp) if snap.kind == SAVEPOINT else None}
+
+
+def _kind(row: Dict[str, Any]) -> str:
+    if row["kind"] != SAVEPOINT:
+        return row["kind"]
+    return "savepoint %s" % row["name"].split(".", 1)[1] + (" \"%s\"" % row["label"] if row["label"] else "")
 
 
 def cmd_list(ctx: Context, args: argparse.Namespace) -> int:
     snapshots = find_snapshots(ctx, args.backup_root, None)
     versions = image_versions(ctx, snapshots)
-    rows = [_row(s, versions) for s in snapshots]
+    labels = savepoint_labels(ctx, args.backup_root)
+    rows = [_row(s, versions, labels) for s in snapshots]
     if args.json:
         print(json.dumps(rows, indent=2, sort_keys=True))
     elif not rows:
         print("no snapshots found")
     else:
-        print("%-16s  %-9s  %-15s  %s" % ("DATE", "SUBVOLUME", "IMAGE", "LOCATION"))
+        print("%-16s  %-9s  %-15s  %-8s  %s" % ("DATE", "SUBVOLUME", "IMAGE", "LOCATION", "KIND"))
         for r in rows:
-            print("%-16s  %-9s  %-15s  %s" % (r["date"].replace("T", " "), r["subvolume"], r["image_version"] or "-", r["location"]))
+            print("%-16s  %-9s  %-15s  %-8s  %s" % (r["date"].replace("T", " "), r["subvolume"], r["image_version"] or "-",
+                                                  r["location"], _kind(r)))
     return EXIT_OK
