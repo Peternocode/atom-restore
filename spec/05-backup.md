@@ -10,18 +10,14 @@ snapshot_dir = "_btrbk_snap"
 subvolumes = ["home", "var"]
 user = "pedro"                      # receives notifications; owner check on restore
 
-[retention]
-local  = "24h 14d 4w"               # must cover the longest expected disk absence
-target = "14d 8w 6m"
+[mirror]                            # D9, section 5.3
+target_keep = "2d"                  # the disk also keeps the sends of the last 2 days; "latest" keeps only the newest
+send_every  = "daily"               # the timer that finds a connected disk (5.5); a systemd OnCalendar value
 
 [check]
 max_backup_age_days = 7
 min_free_local_gib  = 30
 min_free_target_gib = 30
-
-[budget]                            # section 5.8
-local_history_gib = 100             # space on the SSD that snapshots may hold
-spike_days        = 1               # notify when one interval uses this many days of allowance
 
 [[target]]
 luks_uuid = "…"
@@ -39,10 +35,10 @@ nocow = false
 
 1. Run the checks of section 2.3, except the one for btrbk (the command that puts btrbk on a system cannot require it first; it checks btrbk itself, see 2). Report, but do not silently fix, a wrong UUID in the pool's fstab line.
 2. Copy `smartsnap` and `btrbk` to `/usr/local/bin`: the running single file (the command must be started from the built file, not from the sources), and the `btrbk` script found next to it (on the backup disk); without one next to it, an installed btrbk of at least 0.32 is kept. Details: Appendix E.11.
-3. Write `config.toml` if absent. If it exists (`exclude add` creates it with a single entry), add the keys that are missing, for example `user` taken from `SUDO_USER`, by inserting them before the first table header: a top-level key placed after a table would belong to that table. Existing values, comments and tables are never changed, and an existing file is never taken for a complete one. Generate both btrbk configs, install and enable the units.
+3. Write `config.toml` if absent. If it exists (`exclude add` creates it with a single entry), add the keys that are missing, for example `user` taken from `SUDO_USER`, by inserting them before the first table header: a top-level key placed after a table would belong to that table. Existing values, comments and tables are never changed, and an existing file is never taken for a complete one. Generate the btrbk config, install and enable the units.
 4. Warn if snapper has a config for `/var/home`, and if compression is not active.
 5. If the earlier `btrbk.timer` is enabled, say so and ask before `systemctl disable --now btrbk.timer`; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
-6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The hourly timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11; both are, since E.13).
+6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`. The send timer is enabled only after the user confirms; `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11; both are, since E.13).
 
 `disk enroll <device>`:
 
@@ -57,46 +53,54 @@ A disk that was never enrolled is ignored, whatever it contains.
 
 ### 5.3 btrbk configuration
 
-Two generated files share everything except targets.
-
-`btrbk-local.conf` (hourly; snapshots and local cleanup, no target):
+One generated file, `btrbk.conf`, used only by `send` (5.5), with the disk mounted. Two sections per subvolume: the **mirror** (`home.<ts>`, `var.<ts>`) and the **savepoints** (`home-savepoint.<ts>`, `var-savepoint.<ts>`, 5.9).
 
 ```
 transaction_log         /var/log/btrbk.log
 lockfile                /run/lock/btrbk.lock
 timestamp_format        long
-snapshot_create         onchange
-snapshot_preserve_min   2d
-snapshot_preserve       24h 14d 4w
+incremental             yes
 
 volume /var/mnt/btr_pool
   snapshot_dir _btrbk_snap
-  subvolume home
-  subvolume var
-```
 
-`btrbk-send.conf` (on plug-in; adds):
-
-```
-incremental             yes
-target_preserve_min     latest
-target_preserve         14d 8w 6m
-
+  group mirror
+  snapshot_create         always
+  snapshot_preserve_min   latest
+  snapshot_preserve       no
+  target_preserve_min     latest
+  target_preserve         2d
   subvolume home
     target /run/smartsnap/target/bazzite_home
   subvolume var
     target /run/smartsnap/target/bazzite_var
+
+  group savepoint
+  snapshot_preserve_min   all
+  target_preserve_min     all
+  subvolume home
+    snapshot_name home-savepoint
+    target /run/smartsnap/target/bazzite_home
+  subvolume var
+    snapshot_name var-savepoint
+    target /run/smartsnap/target/bazzite_var
 ```
 
-What the target keeps: `target_preserve 14d 8w 6m` keeps the **first** snapshot of every day, week and month, and `resume` sends only the snapshots that this schedule would keep. With `target_preserve_min no` (the first version of this spec) a disk plugged in at 18:00 received the snapshot of 00:01 and not the newest one: found on the first real `send` (E.16), where the snapshots of 01:11 and 01:23 were left out because the day already had its first. `target_preserve_min latest` also keeps the newest backup, so every `send` ends with the disk holding the latest state; the one that was newest before is removed by the retention when a newer arrives, unless it is the first of its day.
+The exact placement of the options (global, volume or subvolume context, and whether `group` belongs on each subvolume) is fixed when the file is generated and checked with `btrbk -c … config print`; the text above states what each part must do (E.8).
 
-Why two files: with a single file and the disk absent, btrbk skips local cleanup (section 3.4). With two files, local cleanup always runs. The cost is that the local config does not know which snapshot is the common parent, so the incremental chain survives only while local retention covers the time since the last send. With `4w` of weekly snapshots, a disk absent for more than four weeks causes one full transfer and no data loss. `smartsnap check` warns long before that. **[test T-chain-absence]**
+What each side keeps:
+
+- **The SSD keeps one mirror snapshot per subvolume**, the newest, which is also the last one sent: btrbk deletes the older ones after the transfer, and it never deletes the latest snapshot common to source and target (3.4). Its extra cost is what has changed since the last send. Because snapshots are taken only with the disk present, nothing accumulates while the disk is away, and the incremental chain never breaks: the parent is always on both sides.
+- **The disk keeps the newest mirror snapshot and the sends of the last `target_keep` days.** The default `2d` keeps the first send of today and of yesterday besides the newest, so a mistake noticed the next day can still be undone; after a longer absence only the newest remains, because btrbk counts days, not sends. `target_keep = "latest"` renders `target_preserve no` and keeps one copy.
+- **Savepoints are kept on both sides until the user removes them** (`*_preserve_min all`; 5.9).
+
+Before D9 there were two files, `btrbk-local.conf` for hourly snapshots and `btrbk-send.conf` for the transfer, because btrbk skips local cleanup when the target is absent (3.4); with a snapshot only at send time that case does not arise. The lesson of the first real `send` is kept: `target_preserve_min latest` makes every send end with the newest state on the disk (Appendix B).
 
 Open detail: btrbk 0.32.7 has `send_compressed_data`; whether to enable it instead of recompressing on the target is decided after reading `btrbk.conf(5)` and measuring in the VM.
 
 ### 5.4 Capture bundle
 
-`smartsnap capture` runs immediately before each local snapshot and rewrites `/var/home/.smartsnap/capture/`:
+`smartsnap capture` runs immediately before each snapshot (the mirror snapshot of `send` and every savepoint) and rewrites `/var/home/.smartsnap/capture/`:
 
 | File | Content |
 |---|---|
@@ -119,17 +123,17 @@ Container recipes (`distrobox assemble` ini files) are user-maintained files in 
 
 | Unit | Trigger | Action |
 |---|---|---|
-| `smartsnap-snapshot.timer` | hourly, `Persistent=true` | `smartsnap snapshot` = `capture` + `btrbk -c btrbk-local.conf run` |
 | `smartsnap-send.service` | udev: `ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="<uuid>"` sets `SYSTEMD_WANTS` | `smartsnap send` |
+| `smartsnap-send.timer` | `send_every` (default daily), `Persistent=true` | `smartsnap send --if-connected`: exits 0 without a word when no enrolled disk is connected; a disk that stays plugged in and has spun down is woken by the first read |
 | `smartsnap-check.timer` | daily | `smartsnap check` |
-| `smartsnap-notify@.service` | `OnFailure=` of the three above | notification with the failed unit's last log lines |
+| `smartsnap-notify@.service` | `OnFailure=` of `smartsnap-send.service` and `smartsnap-check.service` | notification with the failed unit's last log lines |
 
 `smartsnap send`, in one process with cleanup in `finally`:
 
 1. Take the lock; find the enrolled device by UUID.
 2. `cryptsetup open --key-file`; mount at `/run/smartsnap/target` with `compress=zstd:3,noatime`.
 3. Verify the marker file matches the enrolled target; abort if not.
-4. `btrbk -c btrbk-send.conf clean` (remove incomplete backups from an interrupted run), then `resume`.
+4. `btrbk clean` (remove incomplete backups from an interrupted run); `capture`; `btrbk run mirror` (snapshot, transfer, cleanup on both sides); `btrbk resume savepoint` (send the savepoints the disk lacks, create nothing).
 5. Refresh `smartsnap/` on the disk; write the result to `state.json`.
 6. Unmount, `cryptsetup close`, notify ("safe to unplug" or the error).
 
@@ -141,8 +145,8 @@ Two details differ from the list above, for reasons in E.16: the disk is mounted
 
 - Every result is logged to the journal and recorded in `state.json`; `smartsnap status` shows it. Desktop notifications are best effort on top of that.
 - Delivery from a root service: `runuser -u <user> -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus notify-send …`; skipped silently when the user has no session. **[test T-notify]** (SELinux may interfere.)
-- `smartsnap check` warns when: the newest backup **on any enrolled disk** is older than `max_backup_age_days` (each disk is judged by its own last success and named in the message); free space on the pool or, from the last recorded value, on a disk is below the threshold; the hourly timer has not succeeded for a day.
-- **State is kept per disk.** `state.json` has a `local` entry (last snapshot, pool usage and rate) and `targets.<luks-uuid>` entries (name, last attempt, last success, snapshots sent, used and free bytes after the last send, recorded rate of change). `check`, `status` and the budget of 5.8 read a disk's figures only from its own entry. With two disks used in turn, the one in the cabinet is judged by its own last success, not by the other's; an enrolled disk without an entry is reported as "never backed up", not skipped.
+- `smartsnap check` warns when: the newest backup **on any enrolled disk** is older than `max_backup_age_days` (each disk is judged by its own last success and named in the message); free space on the pool or, from the last recorded value, on a disk is below the threshold. (The warning about the hourly timer went with that timer, D9.)
+- **State is kept per disk.** `state.json` has a `local` entry (last snapshot, pool usage), a `savepoints` entry (name to label) and `targets.<luks-uuid>` entries (name, last attempt, last success, snapshots sent, used and free bytes after the last send). `check` and `status` read a disk's figures only from its own entry. With two disks used in turn, the one in the cabinet is judged by its own last success, not by the other's; an enrolled disk without an entry is reported as "never backed up", not skipped.
 - btrbk prunes by age, not by size, and btrfs quotas are deliberately not used. The free-space warning is the only guard against a full disk.
 
 ### 5.7 Exclusions
@@ -168,16 +172,34 @@ Safeguards that are part of version 1:
 - `exclude add` warns and asks for confirmation when the path is a Steam directory at or above `steamapps` (it would take `compatdata` and `userdata` out of the backup). This is one hard-coded rule, not a catalog.
 - `check` verifies that every recorded exclusion is still a subvolume. A program that deletes and recreates its directory turns it back into a plain directory, which silently returns to the snapshots; `check` warns and names the path.
 - A restore puts a short `NOT-BACKED-UP.txt` into every recreated empty subvolume (step B4), so an empty directory is not mistaken for lost data.
-- Anything not excluded in advance is caught by measurement: the change-rate notice of 5.8 names the files, and one `exclude add` deals with them.
+- Anything not excluded in advance goes to the disk with the next send and costs space there, not history: it leaves the disk within `target_keep` days of being deleted.
 
 ### 5.8 Retained data ("ballast")
 
-A snapshot costs only what changed since the previous one, but everything deleted or overwritten stays allocated until the last snapshot referencing it expires. A large file therefore has inertia equal to the retention window: up to 4 weeks locally and 6 months on the target with the defaults, even if it existed for one hour. Files rewritten in place (VM images, databases) add new ballast with every snapshot.
+A snapshot costs only what changed since the previous one, but whatever is deleted or overwritten stays allocated until the last snapshot that holds it is gone. Under D9 that bounds the retained data on each side without any budget:
 
-btrfs snapshots have no exclude patterns; the subvolume is the only unit of exclusion [doc]. The available counter-measures, and what smartsnap does with each:
-
-| Measure | Effect | In smartsnap |
+| Where | Held besides the live data | Gone when |
 |---|---|---|
+| SSD | what changed since the last send | the next send |
+| Disk | what changed during the last `target_keep` days | `target_keep` days later |
+| Both | what the savepoints hold | the user removes the savepoint (5.9) |
+
+So deleting a file frees its space on the SSD at the next send and on the disk within `target_keep` days, unless a savepoint holds it. `status` shows how much each savepoint holds (`btrfs` exclusive size where it is cheap to get, otherwise the pool usage before and after). `check` keeps its free-space thresholds (5.6). Two traps stay real and are named in the user documentation: files rewritten in place (VM images, databases) make the SSD side as large as one day of their writes, and a savepoint kept for months holds everything deleted since it was taken.
+
+Not done, as before: quota-based pruning, editing snapshots (a send parent must stay identical to its copy), deduplication, defragmentation (it breaks sharing with snapshots). Before D9 this section defined a change-rate budget with `find-new` measurement (Q12, T-ballast); a mirror has no long tail for it to watch, so it was dropped.
+
+### 5.9 Savepoints
+
+A savepoint is a snapshot the user asks for, kept until the user removes it: the only history under D9.
+
+- `smartsnap savepoint create [LABEL]`: `capture`, then `btrbk snapshot savepoint` (both `home` and `var`, one timestamp). Works with the disk absent; the next `send` copies it to every enrolled disk it is connected to. The label goes into `state.json` and into `smartsnap/savepoints.json` on the disk, never into the name (btrbk names are `<snapshot_name>.<timestamp>`).
+- `smartsnap savepoint list`: the savepoints on the SSD and, from the last send, on each disk, with label and the space each one holds (5.8).
+- `smartsnap list` and `restore path` see savepoints like any snapshot and mark them (6); `--date` chooses among mirror snapshots and savepoints alike.
+- `smartsnap savepoint remove <name>` (decided 2026-11-20, Q19), the one command that deletes a subvolume (section 8). `<name>` is the timestamp shown by `savepoint list`; it covers the `home` and `var` savepoint of that moment. The command shows the label, the date and the space the removal frees on the SSD (`btrfs filesystem du -s`, exclusive part; no quotas), then asks for `yes` (no `--yes`). It deletes the SSD copies with `btrfs subvolume delete`, and the copies on a connected disk at once; for a disk that is not connected the name is recorded in `state.json` and the next `send` to that disk deletes them there, after the marker check. A savepoint that is the only common parent of a transfer is still removable: the next mirror send takes the mirror snapshot as parent.
+
+The mirror's own retention never touches a savepoint, because each section prunes only its own `snapshot_name` (3.4). **[test T-savepoint]**
+
+---|---|---|
 | Nested subvolume for bulky, low-value data | keeps ballast out entirely | `exclude add` (5.7): known program directories in place, `~/NoBackup` for the user's own bulky files, a separate no-CoW directory for VM disks |
 | Retention length | bounds how long ballast stays | `[retention]` in `config.toml`; documented as the inertia setting |
 | Change-rate budget | turns "space for history" and "retention" into one allowed rate, and warns when the measured rate exceeds it | see "Budget" below |

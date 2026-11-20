@@ -10,8 +10,8 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 | File | Sections | Read when |
 |---|---|---|
 | `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always |
-| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q15 | always: what is done, what is next |
-| `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk configs, capture, units, notifications, exclusions, ballast | working on `install`, `disk`, `capture`, `snapshot`, `send`, `check`, `exclude` |
+| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q20 | always: what is done, what is next |
+| `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` |
 | `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` |
 | `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option (`test_spec.py` compares it with the parser) |
 | `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test |

@@ -16,7 +16,7 @@ Every factual claim below carries one of three marks:
 smartsnap is a thin command-line wrapper around btrbk. btrbk stays the engine for snapshots, incremental transfer and retention. smartsnap adds what btrbk does not do:
 
 1. capture system state that lives outside the snapshotted subvolumes (`/etc`, image reference, kernel arguments, package and Flatpak lists);
-2. run backups on events (hourly timer, backup disk plugged in) and report results and problems;
+2. run backups on events (the backup disk plugged in, a daily timer that finds it connected) and report results and problems;
 3. restore single paths from any snapshot, on any Linux system;
 4. restore a full working state onto a freshly installed Bazzite.
 
@@ -32,6 +32,7 @@ Decisions that shape everything else:
 | D6 | Disks are identified only by UUID after an explicit enrollment step. smartsnap never formats or writes to a disk it was not told to enroll. |
 | D7 | Nothing is ever deleted automatically during a restore. Every destructive step is planned, shown, confirmed, verified, and leaves the previous state in place under a new name. |
 | D8 | `list` and `restore path` run on any Linux with Python 3 and btrfs; the other commands refuse to run outside a supported Bazzite layout. |
+| D9 | **The backup is a mirror, not an archive** (user, 2026-11-20). A snapshot is taken only when a backup disk is connected, just before it is sent. The SSD keeps only the last sent snapshot (the parent of the next incremental transfer) and the disk keeps the current state plus the sends of the last `target_keep` days (default 2). What is deleted is gone from everywhere within days: there is no long tail of deleted data. History beyond that exists only as **savepoints** that the user takes and removes by hand (5.9). Booting and logging in do not depend on old states of `home` or `var` (the image is rolled back by `rpm-ostree`), so a system restore needs only the latest state (section 7). |
 
 ---
 
@@ -116,7 +117,8 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 
 - btrbk has no restore mechanism; restore is manual send/receive plus a writable snapshot.
 - Incremental backups continue after a restore if the received read-only snapshot stays in the snapshot directory on both sides and the working subvolume is created with `btrfs subvolume snapshot`, never with `btrfs property set ro false`.
-- When a configured target is unreachable, btrbk **skips local snapshot cleanup** for that subvolume. With one config and an absent disk, hourly snapshots would accumulate without bound. Section 5.3 handles this with two configs.
+- When a configured target is unreachable, btrbk **skips local snapshot cleanup** for that subvolume. Since D9 btrbk runs only with the disk present, so this never applies (5.3); before D9 it was the reason for two configs.
+- The retention of a subvolume section touches only the snapshots of its own `snapshot_name`, and two sections of the same subvolume may coexist if their `snapshot_name` differ [source read]. Candidates for an incremental parent are found by the `parent_uuid` relationship, not by name [source read], so a savepoint (5.9) is expected to be sent incrementally against the mirror snapshots; to be confirmed by T-savepoint.
 - The latest snapshot common to source and target is always preserved when the target is reachable.
 
 ### 3.5 Other
@@ -130,13 +132,16 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 ## 4. Architecture
 
 ```
-            hourly timer                      udev: enrolled LUKS UUID appears
-                 |                                        |
-        smartsnap snapshot                          smartsnap send
-          |            |                       |          |           |
-       capture   btrbk (local.conf)     unlock+mount   btrbk (send.conf)   notify
-          |            |                                  |
-   /var/home/.smartsnap   <pool>/_btrbk_snap/      <disk>/bazzite_home, bazzite_var
+   udev: enrolled LUKS UUID appears, or the daily timer finds it connected
+                                   |
+                            smartsnap send
+          |                |                 |                        |
+    unlock+mount        capture       btrbk run (mirror)          notify
+                           |           + resume (savepoints)
+                           |                 |
+              /var/home/.smartsnap   <pool>/_btrbk_snap/ -> <disk>/bazzite_home, bazzite_var
+
+   smartsnap savepoint create  ->  btrbk snapshot (savepoint)  ->  sent by the next send
 ```
 
 ### 4.1 Paths on the host
@@ -145,9 +150,9 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 |---|---|
 | `/usr/local/bin/smartsnap`, `/usr/local/bin/btrbk` | executables |
 | `/etc/smartsnap/config.toml` | settings (section 5.1) |
-| `/etc/smartsnap/btrbk-local.conf`, `btrbk-send.conf` | generated, never edited by hand |
+| `/etc/smartsnap/btrbk.conf` | generated, never edited by hand (5.3) |
 | `/etc/smartsnap/keys/<luks-uuid>.key` | key file, root 0400 |
-| `/var/lib/smartsnap/state.json` | last results of `snapshot`, `send` and `check` |
+| `/var/lib/smartsnap/state.json` | last results of `send`, `savepoint` and `check`, the savepoint labels |
 | `<pool>/.smartsnap-restore/` | restore progress, the fresh-system reference of 7.6, markers of the subvolume exchanges; on the pool top level, so it is inside neither `home` nor `var` and stays visible from every version of them; root 0700 |
 | `/var/home/.smartsnap/capture/` | capture bundle, root 0700, inside the `home` subvolume so it travels with every `home` snapshot |
 | `/var/mnt/btr_pool` | pool top level, from fstab |
@@ -161,8 +166,8 @@ LUKS2 (label smartsnap-backup)
    ├─ .smartsnap-target        marker: target id, creation date
    ├─ README.txt               how to open the disk and read snapshots without the tool
    ├─ smartsnap/               smartsnap, btrbk, config.toml, unit templates
-   ├─ bazzite_home/            home.<timestamp> ...
-   └─ bazzite_var/             var.<timestamp> ...
+   ├─ bazzite_home/            home.<timestamp> (mirror), home-savepoint.<timestamp> ...
+   └─ bazzite_var/             var.<timestamp>, var-savepoint.<timestamp> ...
 ```
 
 `smartsnap/` is refreshed at the end of every successful `send`.
