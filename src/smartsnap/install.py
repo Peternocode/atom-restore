@@ -14,7 +14,7 @@ import zipfile
 from typing import List, Optional, Tuple
 
 from .config_edit import plan_missing_keys
-from .context import Context, resolve_user, unit_enabled
+from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
 from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
@@ -92,20 +92,21 @@ def old_timer_state(ctx: Context) -> Optional[str]:
 
 
 def pool_fstab_problem(ctx: Context) -> Optional[str]:
-    """The fstab line of the pool: missing, or naming another UUID than the file system has (reported, never
-    fixed: the usual mistake is the UUID of the LUKS container instead of the btrfs one, and `nofail` hides it)."""
+    """The pool's fstab line (E.5): missing, or not `UUID=` of the system's file system (reported, never fixed: the
+    usual mistake is the UUID of the LUKS container instead of the btrfs one, and `nofail` hides it)."""
     cfg = ctx.cfg
-    text = ctx.host.read_text("/etc/fstab") or ""
-    lines = [e for e in parse_fstab(text) if e.mountpoint == cfg.pool]
-    fs_uuid = ctx.runner.run(["findmnt", "-n", "-o", "UUID", "-M", cfg.pool], check=False).stdout.strip()
-    if not lines:
+    try:
+        uuid: Optional[str] = system_device(ctx.runner)[1]
+    except Failure:
+        uuid = None
+    has_line, wrong = pool_fstab(ctx, uuid or "")
+    if not has_line:
         return ("%s is not in /etc/fstab, so the pool is not mounted after a reboot; add: %s"
-                % (cfg.pool, pool_fstab_line(fs_uuid or "<btrfs UUID>", cfg.pool)))
-    for e in lines:
-        if e.spec.startswith("UUID=") and fs_uuid and e.spec[5:].lower() != fs_uuid.lower():
-            return ("the fstab line for %s names UUID %s, but the file system mounted there has UUID %s (the UUID of "
-                    "the LUKS container instead of the btrfs one is the usual mistake); the mount fails at boot and "
-                    "`nofail` hides it" % (cfg.pool, e.spec[5:], fs_uuid))
+                % (cfg.pool, pool_fstab_line(uuid or "<btrfs UUID>", cfg.pool)))
+    if wrong and uuid:
+        return ("the fstab line for %s mounts %s, but the system's file system has UUID %s (the UUID of the LUKS "
+                "container instead of the btrfs one is the usual mistake); the mount fails at boot and `nofail` hides "
+                "it" % (cfg.pool, wrong, uuid))
     return None
 
 

@@ -77,3 +77,38 @@ class SubvolumeShowTests(helpers.TestCase):
     def test_info_is_none_for_a_plain_directory(self):
         runner = helpers.FakeRunner([(["btrfs", "subvolume", "show", "/x"], 1, "", "ERROR: Not a Btrfs subvolume")])
         self.assertIsNone(context.subvolume_info(runner, "/x"))
+
+
+class SystemDeviceTests(helpers.TestCase):
+    """E.21: the device and the btrfs UUID are read at /sysroot, because / is composefs."""
+    SYSROOT = ["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"]
+
+    def test_the_recorded_answer(self):
+        r = FakeRunner([(self.SYSROOT, 0, helpers.fixture("fresh-findmnt-sysroot.txt"), "")])
+        self.assertEqual(context.system_device(r), ("/dev/mapper/luks-c9cd284e-09eb-4ba3-9c31-8cf1eee785c6",
+                                                    "bc31db78-3db7-4263-a087-d4cf7aaa90d4"))
+
+    def test_no_answer_is_a_failure(self):
+        for rc, out in ((1, ""), (0, "composefs\n")):
+            with self.assertRaises(errors.Failure):
+                context.system_device(FakeRunner([(self.SYSROOT, rc, out, "")]))
+
+
+class PoolFstabTests(helpers.World):
+    """E.5: the pool's line is right only as `UUID=<btrfs uuid of the system>`."""
+    UUID = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
+    REST = " /var/mnt/btr_pool btrfs subvolid=5,nofail 0 0\n"
+
+    def check(self, fstab):
+        self.put("/etc/fstab", "UUID=%s /var btrfs subvol=var 0 0\n%s" % (self.UUID, fstab))
+        return context.pool_fstab(self.make_ctx(FakeRunner([]), config.Config(pool=helpers.POOL)), self.UUID)
+
+    def test_the_right_line_in_any_case(self):
+        self.assertEqual(self.check("UUID=%s%s" % (self.UUID.upper(), self.REST)), (True, None))
+
+    def test_missing(self):
+        self.assertEqual(self.check(""), (False, None))
+
+    def test_another_source_is_named(self):
+        for spec in ("UUID=b9b80d18-072c-45b0-b7c7-df942d5f3c1b", "LABEL=pool", "/dev/mapper/luks-x"):
+            self.assertEqual(self.check(spec + self.REST), (True, spec), spec)

@@ -14,12 +14,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, is_subvolume, subvolume_info
+from .context import Context, is_subvolume, pool_fstab, subvolume_info, system_device
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
-from .parsers import (image_name, parse_findmnt, parse_fstab, parse_passwd, parse_rpm_ostree_status,
+from .parsers import (image_name, parse_fstab, parse_passwd, parse_rpm_ostree_status,
                       parse_subvolume_list)
-from .preflight import CHECKS, require_preflight
+from .preflight import CHECKS, pool_mount_problem, require_preflight
 from .progress import Progress, Step, exchange_step, run_phase
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
@@ -42,53 +42,34 @@ def disk_config(ctx: Context, backup_root: str) -> Config:
     return load_config(ctx.host.path(path))
 
 
-def _root_device(ctx: Context) -> Tuple[str, str]:
-    """(device, btrfs UUID) of the system's file system, read at `/sysroot`: `/` itself is composefs and has
-    neither (recorded on the base VM image, E.21)."""
-    res = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"])
-    fields = res.stdout.split()
-    if len(fields) != 2:
-        raise Failure("cannot tell the device of /sysroot from findmnt: %r" % res.stdout.strip())
-    return fields[0], fields[1]
-
-
-def _pool_mounted(ctx: Context) -> bool:
-    res = ctx.runner.run(["findmnt", "-J", "-M", ctx.cfg.pool], check=False)
-    if res.returncode != 0:
-        return False
-    mounts = parse_findmnt(res.stdout)
-    return bool(mounts) and mounts[0].fstype == "btrfs" and mounts[0].options.get("subvolid") == "5"
-
-
 def plan_pool(ctx: Context) -> Tuple[List[str], Callable[[], None]]:
     """What makes the pool top level mounted and in fstab (7.2, Q22): lines to show and the action; no lines when
     both are in place. A pool line that names another file system stops the run."""
     cfg = ctx.cfg
-    device, uuid = _root_device(ctx)
-    fstab_text = ctx.host.read_text("/etc/fstab") or ""
-    lines = [e for e in parse_fstab(fstab_text) if e.mountpoint == cfg.pool]
-    for e in lines:
-        if e.spec.lower() != ("UUID=%s" % uuid).lower():
-            raise PreconditionError("/etc/fstab mounts %s from %s, but the system is on UUID=%s; correct or remove that line "
-                                    "first" % (cfg.pool, e.spec, uuid))
-    mounted = _pool_mounted(ctx)
+    device, uuid = system_device(ctx.runner)
+    has_line, wrong = pool_fstab(ctx, uuid)
+    if wrong:
+        raise PreconditionError("/etc/fstab mounts %s from %s, but the system is on UUID=%s; correct or remove that line "
+                                "first" % (cfg.pool, wrong, uuid))
+    mounted = pool_mount_problem(ctx) is None
     plan: List[str] = []
     if not mounted:
         plan.append("mount the pool top level: mkdir -p %s; mount -o subvolid=5 %s %s" % (cfg.pool, device, cfg.pool))
     new_line = pool_fstab_line(uuid, cfg.pool)
-    if not lines:
+    if not has_line:
         plan.append("add to /etc/fstab (the old file stays as fstab.before-restore.<time>): %s" % new_line)
 
     def apply() -> None:
         if not mounted:
             ctx.runner.run(["mkdir", "-p", cfg.pool], mutating=True)
             ctx.runner.run(["mount", "-o", "subvolid=5", device, cfg.pool], mutating=True)
-        if not lines and not ctx.runner.dry_run:
+        if not has_line and not ctx.runner.dry_run:
+            fstab_text = ctx.host.read_text("/etc/fstab") or ""
             fstab = ctx.host.path("/etc/fstab")
             shutil.copy2(fstab, "%s.before-restore.%s" % (fstab, ctx.now().strftime("%Y%m%dT%H%M%S")))
             text = fstab_text if fstab_text.endswith("\n") or not fstab_text else fstab_text + "\n"
             atomic_write(fstab, (text + new_line + "\n").encode())
-        if not ctx.runner.dry_run and not _pool_mounted(ctx):
+        if not ctx.runner.dry_run and pool_mount_problem(ctx):
             raise VerificationError("%s is still not the mounted pool top level" % cfg.pool)
     return plan, apply
 

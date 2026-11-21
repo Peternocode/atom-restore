@@ -9,7 +9,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from .config import DEFAULT_CONFIG_PATH, Config
 from .errors import Failure, PreconditionError
-from .parsers import PasswdEntry, parse_subvolume_show
+from .parsers import PasswdEntry, parse_fstab, parse_subvolume_show
 from .runner import Runner
 
 
@@ -83,6 +83,24 @@ def subvolume_info(runner: Runner, path: str) -> Optional[Dict[str, str]]:
     """The fields of `btrfs subvolume show` for the subvolume at `path`, or None when it is not one."""
     res = runner.run(["btrfs", "subvolume", "show", path], check=False)
     return parse_subvolume_show(res.stdout) if res.returncode == 0 else None
+
+
+def system_device(runner: Runner) -> Tuple[str, str]:
+    """(device, btrfs UUID) of the system's file system, read at `/sysroot`: `/` itself is composefs and has
+    neither (E.21). The pool top level is on this file system."""
+    res = runner.run(["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"], check=False)
+    fields = res.stdout.split()
+    if res.returncode != 0 or len(fields) != 2:
+        raise Failure("cannot tell the device of /sysroot from findmnt: %r" % res.stdout.strip())
+    return fields[0], fields[1]
+
+
+def pool_fstab(ctx: Context, uuid: str) -> Tuple[bool, Optional[str]]:
+    """The pool's line in /etc/fstab (E.5): whether there is one, and the source of a line for the pool that is not
+    `UUID=<uuid>` (a LUKS UUID, a label, a device name), or None."""
+    lines = [e for e in parse_fstab(ctx.host.read_text("/etc/fstab") or "") if e.mountpoint == ctx.cfg.pool]
+    wrong = next((e.spec for e in lines if e.spec.lower() != ("UUID=%s" % uuid).lower()), None)
+    return bool(lines), wrong
 
 
 def mv_has_exchange(runner: Runner) -> bool:

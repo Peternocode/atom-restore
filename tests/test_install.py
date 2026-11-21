@@ -27,7 +27,8 @@ def fstab_text(pool_uuid=FS_UUID, with_pool=True):
 def rules(**over):
     r = {
         "btrbk": (0, "btrbk command line client, version 0.32.7\n", ""),
-        "uuid": (0, FS_UUID + "\n", ""),
+        # the shape of fresh-findmnt-sysroot.txt, with the UUIDs of this machine (appendix A)
+        "sysroot": (0, "/dev/mapper/luks-%s %s\n" % (LUKS_UUID, FS_UUID), ""),
         "mount": (0, GOOD_MOUNT, ""),
         "snapper": (127, "", "not configured"),
         "enabled": (1, "disabled\n", ""),
@@ -40,7 +41,7 @@ def rules(**over):
     r.update(over)
     return [
         (["btrbk", "--version"], *r["btrbk"]),
-        (["findmnt", "-n", "-o", "UUID", "-M"], *r["uuid"]),
+        (["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"], *r["sysroot"]),
         (["findmnt", "-J", "-M"], *r["mount"]),
         (["snapper", "list-configs"], *r["snapper"]),
         (["systemctl", "is-enabled", "btrbk.timer"], *r["enabled"]),
@@ -520,6 +521,13 @@ class ProblemTests(World):
         self.assertIn(LUKS_UUID, w[0])
         self.assertIn(FS_UUID, w[0])
         self.assertIn("nofail", w[0])
+
+    def test_a_label_in_the_pool_line(self):
+        self.put("etc/fstab", fstab_text().replace("UUID=%s %s" % (FS_UUID, POOL), "LABEL=pool %s" % POOL))
+        w = self.plan().warnings
+        self.assertEqual(len(w), 1)
+        self.assertIn("mounts LABEL=pool", w[0])
+        self.assertIn(FS_UUID, w[0])
 
     def test_no_pool_line(self):
         self.put("etc/fstab", fstab_text(with_pool=False))

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import List, NamedTuple, Sequence
+from typing import List, NamedTuple, Optional, Sequence
 
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
@@ -57,18 +57,21 @@ def _check_fstab(ctx: Context) -> CheckResult:
     return CheckResult(name, True, "found")
 
 
-def _check_pool_mounted(ctx: Context) -> CheckResult:
-    name = "pool top level mounted at %s" % ctx.cfg.pool
+def pool_mount_problem(ctx: Context) -> Optional[str]:
+    """None when the configured pool path is the mounted btrfs top level (`subvolid=5`), else what is wrong.
+    The one test of this (2.3); `restore system` asks it before and after mounting the pool (E.21)."""
     res = ctx.runner.run(["findmnt", "-J", "-M", ctx.cfg.pool], check=False)
-    if res.returncode != 0:
-        return CheckResult(name, False, "not a mount point")
-    mounts = parse_findmnt(res.stdout)
+    mounts = parse_findmnt(res.stdout) if res.returncode == 0 else []
     if not mounts:
-        return CheckResult(name, False, "not a mount point")
-    m = mounts[0]
-    if m.fstype != "btrfs" or m.options.get("subvolid") != "5":
-        return CheckResult(name, False, "mounted, but not btrfs subvolid=5")
-    return CheckResult(name, True, "subvolid=5")
+        return "not a mount point"
+    if mounts[0].fstype != "btrfs" or mounts[0].options.get("subvolid") != "5":
+        return "mounted, but not btrfs subvolid=5"
+    return None
+
+
+def _check_pool_mounted(ctx: Context) -> CheckResult:
+    problem = pool_mount_problem(ctx)
+    return CheckResult("pool top level mounted at %s" % ctx.cfg.pool, problem is None, problem or "subvolid=5")
 
 
 def _check_btrbk(ctx: Context) -> CheckResult:
