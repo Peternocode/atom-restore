@@ -16,7 +16,18 @@ smartsnap restore system --backup-root DIR [--date D] [--etc-take PATH]... [--et
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
 
-`restore system --etc-take` and `--etc-keep` switch one file of the `/etc` plan (7.6, path relative to `/etc`, repeatable); the switches are kept in the restore's state, so a run after a declined plan or after a crash keeps them (decided 2026-11-21, user).
+**How a command asks: the template of choices** (decided 2026-11-22, user; checked against clig.dev, GNU conventions and the installers apt, dnf, pacman, Anaconda, Calamares). Where a command offers a list of reversible choices, it shows them as one numbered table with a default for every item, and the default is what the command is run for. Then:
+
+- `Take these? [Y/n]`: Enter or `y` accepts the whole template; `n` lets the user change it.
+- Changing: the user types the numbers of the items to toggle (`2 5`); the table is shown again with the change; an empty line ends. Then the final plan and `Apply? [y/n/q]`, where `n` returns to the table and `q` stops without a change (exit 4).
+- An answer that is not one of those offered repeats the question; it is never read as yes or no. Ctrl-C at any question stops without a change (exit 4): nothing is changed before the final confirmation.
+- Every answer can be given in advance by a repeatable flag (below). A command that can be resumed (`restore system`, 7.2) keeps the answers in its state: a later run applies them without asking them again, but shows the resulting plan and asks `Apply?` once more.
+- Without a terminal on stdin nothing is asked and the answer is no (exit 4), and the message names the flags. The questions and messages go to stderr, the plan to stdout, so `--dry-run` output can be redirected.
+- `--dry-run` prints the template with the defaults and the flags applied, and asks nothing.
+- Not a template: an irreversible step is confirmed on its own by typing text (`disk enroll`, 5.2; `savepoint remove`, 5.9), and a single warning with the default no stays one question (`exclude add` on a Steam directory, 5.7). A question that is not yet a template (`install`, 5.2 steps 5 and 6) keeps `[y/N]`.
+- `restore system` deliberately has no `--yes`: it runs once, with reboots, by a person at the console; the VM tests give it a pseudo-terminal (`vmtests/scenario.py`).
+
+`restore system` uses the template in B6 and B7. `--etc-take` and `--etc-keep PATH` preset one file of the `/etc` plan (7.6, path relative to `/etc`); `--var-take` and `--var-keep DIR` preset one directory of the `var` plan (7.5, path relative to `/var`): take it from the backup, or keep this system's. `keep` means the same in both: the new system's version stays.
 
 `send --if-connected` is what the timer runs (5.5): no enrolled disk connected is success, not exit 3. `snapshot` and `space` were removed with D9: a snapshot is taken by `send` or by `savepoint create`, and there is no history budget to analyse.
 

@@ -23,7 +23,7 @@
 ### 7.2 Properties of the procedure
 
 - **Resumable.** Progress is stored in `<pool>/.smartsnap-restore/state.json`, never under `/var`: B7 exchanges `var`, and anything written to `var` after its snapshot would stay in the old version and show stale progress after the reboot. Before an exchange the state records the ids of both subvolumes; after a crash the next run decides whether the exchange happened by looking at which id the name now has, not by trusting a marker, then writes the marker. Rerunning the same command continues after a reboot. The restore needs the pool mounted. A fresh installation has no fstab line for the pool top level (E.19), so when the pool is not mounted, the first plan of the run includes mounting it at the configured path (the device is that of `/sysroot`; `/` is composefs, E.21) and adding its fstab line, by the btrfs UUID (appendix A, finding 1), with the options of the existing lines; confirmed with that plan like any other change (Q22, user, 2026-11-21). This also makes the checks of 2.3 pass for step C4. A pool line that exists but names another device stops the run.
-- **Plan first.** Each phase prints what it will do and waits for confirmation. `--dry-run` prints all phases and changes nothing.
+- **Plan first.** Each phase prints what it will do and waits for confirmation; the steps with a list of choices (B6, B7) ask with the template of section 8. `--dry-run` prints all phases and changes nothing.
 - **Verify each step.** A step whose result cannot be verified stops the run, stating what was done and where the previous state is.
 - **Nothing deleted.** Replaced subvolumes remain as `home.before-restore.<ts>` and `var.before-restore.<ts>`.
 
@@ -50,7 +50,7 @@ Secure Boot key enrollment (`ujust enroll-secure-boot-key`) is printed as a manu
 | B4 | Recreate excluded nested subvolumes from `subvolumes.json` inside `home.restored`, empty, with flags and ownership; place `NOT-BACKED-UP.txt` in each (5.7) | `btrfs subvolume show` |
 | B5 | Exchange `home.restored` and `home` (`mv -T --exchange`), `syncfs`; rename the old one to `home.before-restore.<ts>` | names resolve to the expected subvolume ids |
 | B6 | `/etc`: section 7.6 | listed files present, `restorecon` clean |
-| B7 | `var`: section 7.5; skipped entirely when nothing is selected | as listed there |
+| B7 | `var`: section 7.5; skipped entirely when nothing is taken | as listed there |
 | B8 | Check every fstab line resolves and each `subvol=` exists | — |
 | B9 | Reboot | — |
 
@@ -58,14 +58,14 @@ If `mv -T --exchange` is unavailable or T-swap fails, B5 falls back to two plain
 
 ### 7.5 Directories taken from `var`
 
-Nothing is taken unless selected. The tool offers this list and accepts additional paths:
+By default every offered directory is taken where possible (decided 2026-11-22, user: bringing the system back is what the tool is for), and the choice is made with the template of section 8. Possible means: the directory exists in the backup, the condition of the row below holds, and the SSD has room for all of them, checked in the plan before anything is copied (the copy comes from another disk, so `--reflink` cannot share extents and the whole size is written). `--var-keep DIR` leaves an offered one out; `--var-take DIR` adds a path that is not offered:
 
 | Directory | Offered when |
 |---|---|
 | `lib/flatpak` | always, as an alternative to installing from the list (replaces the directory; followed by `flatpak update`) |
 | `lib/containers` | always; replaces the directory |
 | `lib/bluetooth`, `lib/fprint`, `lib/boltd` | DMI and Bluetooth address in `machine.json` match this machine |
-| `usrlocal` | always |
+| `usrlocal` | always (it brings back the old `/usr/local/bin/smartsnap`; step C4 replaces it) |
 
 Never taken, with or without request: `lib/rpm-ostree`, `lib/rpm-ostree-countme`, `lib/systemd`, the symlinks `lib/rpm` and `lib/selinux`, `cache`, `tmp`, `home`.
 
@@ -100,7 +100,7 @@ Decided 2026-11-15 (Q13, option c). Unlike `var` (D3), `/etc` has a reference to
 | present | identical to the old file (content and mode) | skip: nothing to transfer |
 | present | different | **keep the new file** and list it in the plan; exception: known user settings (`locale.conf`, `vconsole.conf`, `X11/xorg.conf.d/00-keyboard.conf`), where the default is take. Network profiles are deliberately not in this list: a profile that exists on both systems differs in its internal id, so the new one is kept, while a profile that exists only on the old system is taken by the first row. `localtime` is also not in the list: the fresh installation sets its own, and the plan shows the difference |
 
-The plan lists "take" entries, differing entries (with both default and reason) and the never-transferred groups as counts only. **Every file can be switched individually**, not only a group.
+The plan lists "take" entries, differing entries (with both default and reason) and the never-transferred groups as counts only. **Every file can be switched individually**, not only a group, with the template of section 8; only the items with a choice (take or keep) are numbered: identical files and the never-transferred groups are not.
 
 **What the plan shows for a file that differs on both systems** (the case where the default is "keep the new one"):
 
