@@ -91,7 +91,7 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 - Top-level subvolumes `root` (id 256), `home` (257), `var` (258); `/home` is a symlink to `var/home`; fstab mounts `home` at `/home` and `var` at `/var` by `subvol=` [host].
 - `/etc` lives inside each ostree deployment in `root`. It cannot be a subvolume, because every deployment gets its own copy [doc].
 - A snapshot does not descend into nested subvolumes; an empty directory appears in their place [doc].
-- A mount holds a subvolume by id, so renaming a mounted subvolume does not disturb the running system; fstab resolves the name again at next boot [doc]. Exchanging two subvolume names atomically with `renameat2(RENAME_EXCHANGE)` while one is mounted: **[test T-swap]**.
+- A mount holds a subvolume by id, so renaming a mounted subvolume does not disturb the running system; fstab resolves the name again at next boot [doc]. Exchanging two subvolume names atomically with `renameat2(RENAME_EXCHANGE)` while one is mounted: confirmed by T-swap in the VM, 2026-11-21, for `home` and `var` together; the next boot mounted the new subvolumes (E.20).
 
 ### 3.2 Semantics of `/var`
 

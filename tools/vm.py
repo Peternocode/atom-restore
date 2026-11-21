@@ -54,6 +54,7 @@ MEMORY_MIB = 4096
 INSTALL_MEMORY_MIB = 8192  # the live system keeps its changes in RAM; with 4 GiB the installer stalled
 CPUS = 4
 BOOT_TIMEOUT = 600
+HOST_BTRBK = "/var/usrlocal/bin/btrbk"
 
 
 class HarnessError(Exception):
@@ -194,12 +195,15 @@ def format_entry(entry):
     return "%s %s%s: %s\n" % (stamp, ident, "[%s]" % pid if pid else "", entry.get("MESSAGE", ""))
 
 
-def journal_listen(port, out):
+def journal_listen(port, out, pidfile=None):
     """Receive the journal that the guest's journald forwards (credential journal.forward_to_socket). The
     initrd and the booted system connect one after the other; each connection is read by its own thread."""
     server = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
     server.bind((socket.VMADDR_CID_ANY, port))
     server.listen()
+    if pidfile:
+        with open(pidfile, "w") as f:
+            f.write("%d\n" % os.getpid())
     lock = threading.Lock()
     with open(out, "a") as f:
         def receive(conn):
@@ -216,11 +220,15 @@ def journal_listen(port, out):
 class VM:
     """An overlay on the sealed base image, with an empty backup disk, reached over ssh as root."""
 
-    def __init__(self, name="t", port=2222, vnc=2):
-        self.name, self.port, self.vnc = name, port, vnc
+    def __init__(self, name="t", port=2222, vnc=2, backup=None, smbios=None):
+        """`backup` names a backup disk shared between VMs (`<backup>.qcow2`, kept by `discard`, removed by
+        `discard_backup`); without it the VM has its own, removed with the overlay. `smbios`: SMBIOS type 1
+        fields (manufacturer, product, serial, uuid) for another machine (E.20)."""
+        self.name, self.port, self.vnc, self.smbios = name, port, vnc, smbios or {}
         self.container = "smartsnap-vm-" + name
-        self.files = [name + ".qcow2", name + "-vars.qcow2", name + "-backup.qcow2", name + ".serial", name + ".qmp",
-                      name + ".logdir", name + ".listener"]
+        self.owns_backup = backup is None
+        self.files = [name + ".qcow2", name + "-vars.qcow2", (backup or name + "-backup") + ".qcow2", name + ".serial",
+                      name + ".qmp", name + ".logdir", name + ".listener"]
         self.vsock_port = JOURNAL_PORT_BASE + port  # the guest CID is the ssh port: unique per running VM
 
     def __enter__(self):
@@ -252,13 +260,13 @@ class VM:
         return d
 
     def _start_listener(self, log_dir):
+        """Detached with `setsid -f`, so that it outlives a `boot` command and nothing here waits for it;
+        it writes its own pid file, which `_stop_listener` reads."""
         with open(os.path.join(log_dir, "listener.err"), "w") as err:
-            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "journal-listen",
-                                     "--port", str(self.vsock_port), "--out", os.path.join(log_dir, "journal.log")],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
-                                    start_new_session=True)
-        with open(_path(self.files[6]), "w") as f:
-            f.write("%d\n" % proc.pid)
+            subprocess.run(["setsid", "-f", sys.executable, os.path.abspath(__file__), "journal-listen",
+                            "--port", str(self.vsock_port), "--out", os.path.join(log_dir, "journal.log"),
+                            "--pidfile", _path(self.files[6])],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, check=True)
 
     def _stop_listener(self):
         try:
@@ -294,9 +302,12 @@ class VM:
             container(["qemu-img", "create", "-q", "-f", "qcow2", "-b", BASE, "-F", "qcow2", "/vm/" + disk])
             shutil.copyfile(_path(BASE_VARS), _path(vars_file))
             os.chmod(_path(vars_file), 0o644)
+        if not os.path.exists(_path(backup)):
             container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + backup, "%dG" % BACKUP_DISK_GIB])
         extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
                  "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup"] + self.channel_args()
+        if self.smbios:
+            extra += ["-smbios", "type=1," + ",".join("%s=%s" % kv for kv in sorted(self.smbios.items()))]
         self.prepare_run()
         container(qemu_argv(disk, vars_file, self.vnc, extra), name=self.container, detach=True)
         self.wait_ssh(timeout)
@@ -416,9 +427,47 @@ class VM:
         self._stop_listener()
 
     def discard(self):
-        for name in self.files:
+        for i, name in enumerate(self.files):
+            if i == 2 and not self.owns_backup:
+                continue
             if os.path.exists(_path(name)):
                 os.remove(_path(name))
+
+    def discard_backup(self):
+        if os.path.exists(_path(self.files[2])):
+            os.remove(_path(self.files[2]))
+
+    def put(self, local, remote):
+        """Copy a file of the host into the running VM (as root)."""
+        argv = self.ssh_argv("")[:-2]  # without the destination and the command
+        argv = ["scp", "-q"] + [a if a != "-p" else "-P" for a in argv[1:]] + [local, "root@127.0.0.1:" + remote]
+        _run(argv, capture=True, timeout=600)
+
+    def install_build(self, dist="/var/tmp/smartsnap-dist"):
+        """The current build and btrbk next to it in the VM, as on a backup disk; `<dist>/smartsnap install`
+        then places both (E.11, E.20). Returns the path of the tool in the VM."""
+        tool = os.path.join(os.path.dirname(CONTAINERFILE_DIR), "..", "build", "smartsnap")
+        if not os.path.exists(tool):
+            raise HarnessError("no build/smartsnap; run python3 tools/build.py")
+        self.ssh("mkdir -p %s" % dist)
+        self.put(tool, dist + "/smartsnap")
+        self.put(HOST_BTRBK, dist + "/btrbk")
+        self.ssh("chmod 755 %s/smartsnap %s/btrbk" % (dist, dist))
+        return dist + "/smartsnap"
+
+    def boot_id(self):
+        return self.ssh("cat /proc/sys/kernel/random/boot_id", timeout=30).stdout.strip()
+
+    def reboot(self, timeout=BOOT_TIMEOUT):
+        """Reboot the guest in the same QEMU (the credentials stay) and wait for ssh on the new boot."""
+        before = self.boot_id()
+        self.ssh("systemctl reboot", check=False, timeout=30)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(5)
+            if self.ssh("true", check=False, timeout=30).returncode == 0 and self.boot_id() != before:
+                return
+        raise HarnessError("no new boot after %d s; see %s" % (timeout, self.log_dir()))
 
 
 def noop():
@@ -447,6 +496,7 @@ def main(argv=None):
     sp = sub.add_parser("journal-listen", help="internal: started by `boot`")
     sp.add_argument("--port", type=int, required=True)
     sp.add_argument("--out", required=True)
+    sp.add_argument("--pidfile")
     for cmd in ("boot", "ssh", "stop", "screenshot", "click", "keys", "type"):
         sp = sub.add_parser(cmd)
         sp.add_argument("--name", default="t")
@@ -475,7 +525,7 @@ def main(argv=None):
         elif a.cmd == "noop":
             noop()
         elif a.cmd == "journal-listen":
-            journal_listen(a.port, a.out)
+            journal_listen(a.port, a.out, a.pidfile)
         else:
             vm = VM(name=a.name, port=a.port)
             if a.cmd == "boot":

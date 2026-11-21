@@ -121,7 +121,7 @@ This case is real on the development machine: the DNS server `8.8.4.4` that Amne
 
 A list of paths is not enough, because the comparison "equal or different" needs the content, and after a partial write the live files no longer show the original. With the copies, a resumed run builds the same plan, the plan can be shown again, and a single replacement can be undone. The directory is not under `var`, see 7.2. It is kept after the restore (small) and is never deleted by the tool.
 
-**Not known yet [test T-etc-fresh, Q14]:** that the fresh diff contains most of the generated files. Files the system creates only later (on first boot of a service, or at runtime) are absent from it and would be taken. If the measurement on the base VM image shows this, such patterns move into the never-transferred groups.
+**Measured on the base VM image [T-etc-fresh, Q14], 2026-11-21:** the fresh diff contains every generated file of the recorded diff, so no pattern moves into the never-transferred groups. Of the 34 recorded `M`/`A` entries outside those groups, 27 are in the fresh diff (all the generated groups of E.7 and the installer choices `locale.conf`, `vconsole.conf`, `localtime`, `X11/xorg.conf.d/00-keyboard.conf`) and are decided by the content comparison above; the 7 that are absent are all user decisions (the two NetworkManager profiles and the old btrbk files), which the first row takes. The `D` entry is in both. Details in E.20.
 
 Followed by `restorecon -R /etc`.
 

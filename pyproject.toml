@@ -6,7 +6,7 @@
 [tool.ruff]
 line-length = 140
 target-version = "py39"          # the portable part runs on Python 3.9 (spec D8)
-include = ["src/**/*.py", "tests/**/*.py", "tools/*.py", "smartsnap"]
+include = ["src/**/*.py", "tests/**/*.py", "tools/*.py", "vmtests/*.py", "smartsnap"]
 cache-dir = "build/.ruff_cache"
 
 [tool.ruff.lint]

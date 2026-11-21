@@ -1,6 +1,6 @@
 ### E.20 VM scenarios and test data (M5)
 
-Decided 2026-11-21 (user). How the restore tests of 9.2 use the harness of E.19. Nothing here is implemented yet; the sections are filled in as M5 goes.
+Decided 2026-11-21 (user). How the restore tests of 9.2 use the harness of E.19. The sections are filled in as M5 goes.
 
 **Two roles, one base image.** Every machine is an overlay on the sealed base image (E.19): a qcow2 file that holds only the blocks the VM wrote, while everything else is read from `base.qcow2`; the overlay is deleted after the test, so every test starts from the untouched fresh installation.
 
@@ -13,7 +13,18 @@ Decided 2026-11-21 (user). How the restore tests of 9.2 use the harness of E.19.
 
 **Another machine (T-other-machine)** is B with different SMBIOS values (`-smbios type=1,manufacturer=…,product=…,serial=…,uuid=…`); the Bluetooth address of the fake adapter in the data set does not exist on B either.
 
-**Harness additions** (`tools/vm.py`): copy files into a running VM (`scp` with the harness key); attach a named backup disk to an overlay of another name, so that A's disk survives A and goes to B; SMBIOS type 1 values per VM.
+**Harness additions** (`tools/vm.py`, done 2026-11-21): `VM(name, backup=<disk>)` attaches the named backup disk `<disk>.qcow2`, which `discard` keeps (so A's disk survives A and goes to B) and `discard_backup` removes; `VM(name, smbios={...})` sets SMBIOS type 1; `put(local, remote)` copies a file in with `scp`; `install_build()` puts `build/smartsnap` and the host's `btrbk` into `/var/tmp/smartsnap-dist/` of the VM, as they lie on a backup disk; `reboot()` reboots in the same QEMU (the credentials stay) and waits for ssh on a new boot id. The journal receiver detaches with `setsid -f` and writes its own pid file (a `Popen` left running raised `ResourceWarning` in the tests).
+
+**VM tests** live in `vmtests/` (`python3 -m unittest discover -s vmtests -v`), outside `tests/`, so that level 1 never starts a VM; they import `tools/vm.py`.
+
+**Results.**
+
+| Test | Date | Result |
+|---|---|---|
+| T-swap (`vmtests/test_swap.py`) | 2026-11-21 | passed in 88 s: pool top level mounted on tmpfs (`/run/tswap`; a mount point inside `var` would itself be exchanged), writable snapshots `home.restored` and `var.restored` with a marker, `mv -T --exchange` of both while mounted, `sync -f`; the names then pointed to the new ids and the old ones were under `.restored`; the running system still saw no marker; after `reboot()` both markers were visible, `findmnt` showed the new `subvolid`s, and the failed units were exactly those of the fresh system (E.19). Q4 |
+| T-etc-fresh | 2026-11-21 | measured, not a pass/fail test: the fresh `ostree admin config-diff` of an overlay (103 entries) against the recorded one (`tests/fixtures/ostree-config-diff.txt`, 104). The comparison by the rules of 7.6 is in 7.6; Q14. Besides the recorded entries the fresh diff has six `A ssh/ssh_host_*` files: the harness's ssh (E.19) makes sshd generate host keys on the first boot, so a VM's `/etc` is not quite that of an untouched installation in this one place; on a source VM the same keys exist, so 7.6 compares them like any file present on both |
+
+**NetworkManager profiles in the VM.** The fresh system with QEMU's user network keeps its wired connection in memory and writes no `Wired connection 1.nmconnection` (it is absent from the fresh diff). The T-etc case "a profile of the same name on both systems" therefore needs the data script to create the profile on the target too, before the restore, standing for "connected to the same network during the installation".
 
 **Data set of the source** (about 100 MB of own data; each item names what checks it). Written by a script, together with a **manifest of the expected state**: path, type, sha256, size, mode, owner and group by name, xattrs, symlink target, and for every item whether it must be present, absent, or present and empty after the restore. The tests compare the restored system with the manifest, not with what the code says (E.15).
 
