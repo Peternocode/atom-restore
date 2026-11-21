@@ -1,0 +1,89 @@
+"""Steps of the restore scenarios of spec E.20, shared by the VM tests: a source VM that is set up, populated and
+backed up to a shared backup disk, and a target VM, a fresh overlay that the disk is restored onto."""
+import json
+import os
+import shlex
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import vm  # noqa: E402,F401  (the tests import vm after this module put tools/ on the path)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DIST = "/var/tmp/smartsnap-dist"
+TOOL = DIST + "/smartsnap"
+POOL = "/var/mnt/btr_pool"
+HOME = "/var/home/tester"
+PASSPHRASE = "vm-backup-disk-passphrase"  # a test VM only
+MOUNT = "/run/media/backup"               # where the target opens the disk by hand (7.1)
+MAPPER = "smartsnap-backup"
+
+
+def sh(v, command, check=True, timeout=1800):
+    return v.ssh(command, check=check, timeout=timeout)
+
+
+def prepare_source(v):
+    """The tool as on the development machine: the pool mounted and in fstab (appendix A, finding 1 fixed), then
+    `install` from the built file with btrbk beside it (E.11), the user given as sudo would give it."""
+    v.install_build(DIST)
+    sh(v, "mkdir -p {p} && mount -o subvolid=5 $(findmnt -n -o SOURCE --nofsroot /sysroot) {p} && "
+          "echo \"UUID=$(findmnt -n -o UUID --nofsroot /sysroot) {p} btrfs subvolid=5,compress=zstd:1,nofail 0 0\" "
+          ">> /etc/fstab".format(p=POOL))
+    sh(v, "SUDO_USER=tester %s install --yes" % TOOL)
+
+
+def populate(v):
+    v.put(os.path.join(HERE, "populate.sh"), DIST + "/populate.sh")
+    sh(v, "TOOL=%s bash %s/populate.sh" % (TOOL, DIST))
+
+
+def enroll(v):
+    """`disk enroll` of the second virtual disk: the passphrase from a private file, the confirmation phrase read from
+    the refusal and typed back, as tools/loop-test.sh does."""
+    sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(PASSPHRASE))
+    refused = sh(v, "%s disk enroll /dev/vdb --passphrase-file /root/backup-pass --name vm-disk </dev/null" % TOOL,
+                 check=False)
+    phrase = next(line.split("type exactly: ", 1)[1] for line in refused.stdout.splitlines() if "type exactly: " in line)
+    sh(v, "printf '%%s\\n' %s | %s disk enroll /dev/vdb --passphrase-file /root/backup-pass --name vm-disk"
+       % (shlex.quote(phrase), TOOL))
+
+
+def manifest(v, root):
+    sh(v, "mkdir -p %s" % DIST)
+    v.put(os.path.join(HERE, "manifest.py"), DIST + "/manifest.py")
+    return json.loads(sh(v, "python3 -I %s/manifest.py %s" % (DIST, shlex.quote(root))).stdout)
+
+
+def open_disk(v):
+    """What the person does on the fresh system (7.1): open the disk with the passphrase and mount it."""
+    sh(v, "printf %%s %s | cryptsetup open --key-file=- /dev/vdb %s && mkdir -p %s && mount /dev/mapper/%s %s"
+       % (shlex.quote(PASSPHRASE), MAPPER, MOUNT, MAPPER, MOUNT))
+
+
+# A terminal for a command, with the answers piped in: `script` is not in the image, Python's pty is.
+PTY = ("import os, pty, sys; status = pty.spawn(sys.argv[1:]); "
+       "sys.exit(os.waitstatus_to_exitcode(status))")
+
+
+def restore(v, answers, check=False):
+    """`<disk>/smartsnap/smartsnap restore system`, answering the questions in order (`y`/`n`) on a terminal,
+    because without one every question is answered no (ui.confirm). The output ends with `exit=<code>`."""
+    command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT]
+    feed = "".join(a + "\n" for a in answers)
+    return sh(v, "printf %s | python3 -I -c %s %s; echo \"exit=$?\""
+              % (shlex.quote(feed), shlex.quote(PTY), " ".join(shlex.quote(c) for c in command)), check=check)
+
+
+def compare(expected, got, skip=()):
+    """Differences between two manifests as lines; paths under any prefix of `skip` are not compared."""
+    lines = []
+    for path in sorted(set(expected) | set(got)):
+        if any(path == s or path.startswith(s + "/") for s in skip):
+            continue
+        if path not in got:
+            lines.append("missing: %s" % path)
+        elif path not in expected:
+            lines.append("extra: %s" % path)
+        elif expected[path] != got[path]:
+            lines.append("differs: %s: %s != %s" % (path, expected[path], got[path]))
+    return lines

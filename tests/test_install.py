@@ -111,6 +111,13 @@ class PlanTests(World):
         self.assertEqual(p.warnings, [])
         self.assertIsNone(p.old_timer)
         self.assertEqual(p.large_files, [])
+        self.assertEqual(p.snapshot_dir, POOL + "/_btrbk_snap")
+
+    def test_the_snapshot_directory_is_created_once(self):
+        # btrbk does not run without it, and a fresh system has none (spec E.11)
+        self.apply()
+        self.assertTrue(os.path.isdir(self.path(POOL + "/_btrbk_snap")))
+        self.assertIsNone(self.plan().snapshot_dir)
 
     def test_the_plan_changes_nothing(self):
         self.plan()

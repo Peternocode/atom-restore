@@ -56,6 +56,7 @@ class InstallPlan:
     obsolete_timer: bool                  # its hourly timer is still enabled
     timers_enabled: List[str]             # the timers of READY_TIMERS that are enabled already
     large_files: List[Tuple[str, int]]    # (path, allocated bytes), largest first
+    snapshot_dir: Optional[str]           # the snapshot directory on the pool when it does not exist yet
     warnings: List[str]
     notes: List[str]
 
@@ -209,8 +210,11 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     obsolete = [p for p in OBSOLETE_FILES if ctx.host.exists(p)]
     obsolete_timer = bool(unit_enabled(ctx, OBSOLETE_TIMER))
     timers_enabled = [t for t in READY_TIMERS if unit_enabled(ctx, t)]
+    # btrbk refuses to run without the snapshot directory (found on the first send of a fresh VM, E.20)
+    snapdir = os.path.join(cfg.pool, cfg.snapshot_dir)
     return InstallPlan(binaries, ctx.config_path, config_kind, config_text, added, files, old_timer_state(ctx),
-                       obsolete, obsolete_timer, timers_enabled, find_large_files(ctx), warnings, notes)
+                       obsolete, obsolete_timer, timers_enabled, find_large_files(ctx),
+                       None if os.path.isdir(ctx.host.path(snapdir)) else snapdir, warnings, notes)
 
 
 def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
@@ -230,6 +234,8 @@ def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
     out.append("generated files:")
     for a in plan.files:
         out.append("  %-46s %s" % (a.path, a.kind))
+    if plan.snapshot_dir:
+        out.append("snapshot directory:\n  %-46s new" % plan.snapshot_dir)
     if plan.obsolete or plan.obsolete_timer:
         out.append("from before the mirror model (spec D9), removed:")
         if plan.obsolete_timer:
@@ -290,6 +296,9 @@ def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: boo
     changed = [a for a in plan.files if a.kind != "unchanged"]
     for a in changed:
         _write(ctx, a)
+    if plan.snapshot_dir:
+        os.makedirs(ctx.host.path(plan.snapshot_dir), mode=0o755, exist_ok=True)
+        print("  created %s" % plan.snapshot_dir)
     if plan.obsolete_timer:
         r.run(["systemctl", "disable", "--now", OBSOLETE_TIMER], mutating=True)
         print("  disabled %s" % OBSOLETE_TIMER)

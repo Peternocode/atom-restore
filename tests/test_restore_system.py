@@ -129,6 +129,13 @@ class Fresh(helpers.FakeRunner):
             return 0, "", ""
         if argv[0] in ("sync", "chattr", "chown", "chmod"):
             return 0, "", ""
+        if argv[0] == "selinuxenabled":
+            return 0, "", ""
+        if argv[:2] == ["matchpathcon", "-n"]:  # the labels the fresh system's policy gives (recorded 2026-11-21)
+            return 0, {"/var/home/tester/.cache": "system_u:object_r:cache_home_t:s0\n",
+                       "/var/home/tester/VMs": "system_u:object_r:user_home_t:s0\n"}[argv[2]], ""
+        if argv[0] == "chcon":
+            return 0, "", ""
         if argv[:2] == ["blkid", "-U"]:
             return (0, "/dev/x\n", "") if argv[2] in KNOWN_UUIDS else (2, "", "")
         return super()._spawn(argv, input=input, text=text, timeout=timeout)
@@ -372,6 +379,9 @@ class PhaseBTests(RestoreWorld):
         self.assertIn(["chattr", "+C", POOL + "/home.restored/tester/VMs"], calls)
         self.assertNotIn(["chattr", "+C", POOL + "/home.restored/tester/.cache"], calls)
         self.assertIn(["chmod", "700", POOL + "/home.restored/tester/.cache"], calls)
+        # labelled for where they will be, not by the pool path (a new subvolume is unlabeled_t)
+        self.assertIn(["chcon", "-R", "system_u:object_r:cache_home_t:s0", POOL + "/home.restored/tester/.cache"], calls)
+        self.assertIn(["chcon", "-R", "system_u:object_r:user_home_t:s0", POOL + "/home.restored/tester/VMs"], calls)
         self.assertFalse(any("lib/machines" in " ".join(c) for c in calls))
         steps = self.state()["steps"]
         self.assertEqual(sorted(k for k in steps if k.startswith("B")), ["B1", "B2", "B4", "B5", "B8"])
