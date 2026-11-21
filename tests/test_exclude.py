@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers
 from helpers import FIXED_NOW, FakeStdin, make_tree
@@ -260,6 +261,20 @@ class PlanTests(Base):
             exclude.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi)
         self.assertIn("mount points", str(cm.exception))
         self.assertIn("overlay", str(cm.exception))
+
+    def test_the_path_itself_mounted_is_refused(self):
+        mi = self.mountinfo("/", self.target)
+        with self.assertRaises(errors.Failure) as cm:
+            exclude.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi)
+        self.assertIn("mount point", str(cm.exception))
+
+    def test_an_existing_subvolume_is_not_taken_for_a_mount_point(self):
+        # On btrfs a nested subvolume has its own st_dev, so a device comparison calls it a mount point;
+        # only mountinfo says what is mounted (host, 2026-11-21: `exclude add ~/NoBackup` was refused).
+        self.runner.subvols.add(self.target)
+        mi = self.mountinfo("/", self.mount)
+        with mock.patch("os.path.ismount", return_value=True):
+            self.assertIsNone(exclude.plan_exclude(self.ctx(), self.target, False, proc=self.proc, mountinfo=mi))
 
     def test_unrelated_and_sibling_mounts_do_not_matter(self):
         mi = self.mountinfo("/", self.target + "2", "/run/user/1000")

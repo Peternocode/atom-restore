@@ -171,7 +171,9 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     subvol = (mount.options.get("subvol") or "").lstrip("/")
     if mount.fstype != "btrfs" or subvol not in ctx.cfg.subvolumes:
         raise Failure("%s is not inside one of the backed-up subvolumes (%s)" % (real, ", ".join(ctx.cfg.subvolumes)))
-    if real == mount.target or os.path.ismount(real):
+    # Not os.path.ismount(): on btrfs every subvolume root has its own st_dev, so it would call an existing
+    # nested subvolume a mount point and refuse the case below that only records it (seen on the host).
+    if real == mount.target or real in mounts_under(real, mountinfo):
         raise Failure("%s is a mount point or the root of a subvolume" % real)
     if is_subvolume(ctx.runner, real):
         return None
