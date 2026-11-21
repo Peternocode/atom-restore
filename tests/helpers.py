@@ -9,6 +9,7 @@ out in the test. It is never computed by the code under test.
 import collections
 import contextlib
 import datetime
+import hashlib
 import io
 import json
 import logging
@@ -356,3 +357,23 @@ def node(path, type_="part", size=1000 * GIB, model=None, fstype=None, label=Non
 
 def lsblk_out(*nodes):
     return json.dumps({"blockdevices": list(nodes)})
+
+
+# --- a capture bundle as `capture` writes it (spec E.2), for the restore -------------------------------
+
+BUNDLE_REQUIRED = ("image.json", "kargs.txt", "machine.json", "etc-diff.txt", "etc.tar", "subvolumes.json",
+                   "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group")
+
+
+def write_bundle(world, home_snapshot, files, manifest_override=None):
+    """`files` ({name: text}) into `<home_snapshot>/.smartsnap/capture/` with a manifest listing them (E.2)."""
+    directory = home_snapshot + "/.smartsnap/capture"
+    for name, data in files.items():
+        world.put(directory + "/" + name, data)
+    manifest = {"format": 1, "smartsnap_version": "test", "created": "2026-11-20T12:00:00Z", "hostname": "h",
+                "warnings": [],
+                "files": {n: {"size": len(d.encode()), "sha256": hashlib.sha256(d.encode()).hexdigest()}
+                          for n, d in files.items()}}
+    manifest.update(manifest_override or {})
+    world.put(directory + "/manifest.json", json.dumps(manifest))
+    return directory

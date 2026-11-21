@@ -65,7 +65,7 @@ class CliTests(TestCase):
             self.assertTrue(callable(args.handler), argv)
 
     def test_stubs_exit_3_after_preflight(self):
-        for argv in (["disk", "adopt", "/dev/x"], ["restore", "system", "--backup-root", "/m"]):
+        for argv in (["disk", "adopt", "/dev/x"],):
             code, _, err = run_main(argv, preflight=ok)
             self.assertEqual(code, 3, argv)
             self.assertIn("not implemented", err)
@@ -91,7 +91,7 @@ class CliTests(TestCase):
         self.assertEqual(seen, [None, None])
 
     def test_every_command_has_a_known_profile(self):
-        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.INSTALL)
+        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.INSTALL, cli.RESTORE)
         for argv in (["install"], ["disk", "list"], ["exclude", "add", "/p"], ["capture"], ["list"],
                      ["restore", "path", "/p"], ["restore", "system", "--backup-root", "/m"]):
             self.assertTrue(any(cli.build_parser().parse_args(argv).profile is p for p in profiles), argv)
@@ -113,7 +113,7 @@ class LockTests(TestCase):
     def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
         with _LockFile() as path:
             with lock.exclusive(path, "send"):
-                for argv in (["--dry-run", "disk", "adopt", "/dev/x"], ["--dry-run", "restore", "system", "--backup-root", "/m"]):
+                for argv in (["--dry-run", "disk", "adopt", "/dev/x"],):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
                     self.assertIn("not implemented", err, argv)
 

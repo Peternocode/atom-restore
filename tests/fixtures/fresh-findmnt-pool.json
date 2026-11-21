@@ -1,0 +1,10 @@
+{
+   "filesystems": [
+      {
+         "target": "/var/mnt/btr_pool",
+         "source": "/dev/mapper/luks-c9cd284e-09eb-4ba3-9c31-8cf1eee785c6",
+         "fstype": "btrfs",
+         "options": "rw,relatime,seclabel,discard=async,space_cache=v2,subvolid=5,subvol=/"
+      }
+   ]
+}

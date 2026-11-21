@@ -45,6 +45,7 @@ for the exact text; the notes explain why.
 | `e18-savepoints.md` | E.18 Savepoints and the move to the mirror (M3.5) | `savepoint`, `snapshot` |
 | `e19-vm-harness.md` | E.19 VM harness (M4) | `tools/vm.py`, level-2 tests |
 | `e20-vm-scenarios.md` | E.20 VM scenarios and test data (M5) | source and target VMs, data set and manifest of T-full |
+| `e21-restore-system.md` | E.21 `restore system` (M5) | `bundle`, `progress`, `restore_system` |
 
 ## Rules for editing
 

@@ -34,6 +34,9 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `disk` | 5.2, E.14 | core, blockdev, config_edit, render, state, target, ui |
   | `send` | 5.5, E.16 | core, blockdev, notify, render, snapshot, snapshots, state, target, ui |
 | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
+  | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
+  | `progress` | the state of `restore system` and its steps (7.2, E.21) | core |
+  | `restore_system` | `restore system` (7, E.21) | core, bundle, preflight, progress, render, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume`, now in `exclude`).

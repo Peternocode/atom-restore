@@ -141,3 +141,8 @@ def render_all(cfg: Config) -> Dict[str, str]:
     for name, text in render_units(cfg).items():
         files[os.path.join(UNIT_DIR, name)] = text
     return files
+
+
+def pool_fstab_line(btrfs_uuid: str, pool: str) -> str:
+    """The fstab line of the pool top level: proposed by `install`, written by `restore system` (7.2, E.21)."""
+    return "UUID=%s %s btrfs subvolid=5,compress=zstd:1,nofail 0 0" % (btrfs_uuid, pool)

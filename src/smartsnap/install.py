@@ -20,7 +20,7 @@ from .files import atomic_write
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
 from .preflight import check_btrbk
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, SEND_TIMER, UDEV_RULE_PATH,
-                     UNIT_DIR, render_all)
+                     UNIT_DIR, pool_fstab_line, render_all)
 from .runner import tail
 from .ui import confirm
 
@@ -98,8 +98,8 @@ def pool_fstab_problem(ctx: Context) -> Optional[str]:
     lines = [e for e in parse_fstab(text) if e.mountpoint == cfg.pool]
     fs_uuid = ctx.runner.run(["findmnt", "-n", "-o", "UUID", "-M", cfg.pool], check=False).stdout.strip()
     if not lines:
-        return ("%s is not in /etc/fstab, so the pool is not mounted after a reboot; add: UUID=%s %s btrfs "
-                "subvolid=5,compress=zstd:1,nofail 0 0" % (cfg.pool, fs_uuid or "<btrfs UUID>", cfg.pool))
+        return ("%s is not in /etc/fstab, so the pool is not mounted after a reboot; add: %s"
+                % (cfg.pool, pool_fstab_line(fs_uuid or "<btrfs UUID>", cfg.pool)))
     for e in lines:
         if e.spec.startswith("UUID=") and fs_uuid and e.spec[5:].lower() != fs_uuid.lower():
             return ("the fstab line for %s names UUID %s, but the file system mounted there has UUID %s (the UUID of "

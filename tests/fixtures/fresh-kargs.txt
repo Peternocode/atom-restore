@@ -1,0 +1,1 @@
+ostree=/ostree/boot.1/default/a25775e4f37d118b532547ddc8a55317d3f05cf4b14ee4bacce4a9a237bc63a6/0 rd.luks.uuid=luks-c9cd284e-09eb-4ba3-9c31-8cf1eee785c6 rhgb quiet root=UUID=bc31db78-3db7-4263-a087-d4cf7aaa90d4 vconsole.keymap=us rootflags=subvol=root rw bluetooth.disable_ertm=1

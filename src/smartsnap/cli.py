@@ -25,6 +25,7 @@ from .preflight import require_preflight
 from .runner import Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
+from .restore_system import cmd_restore_system
 from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove
 from .snapshots import cmd_list
 from .status import cmd_status
@@ -52,6 +53,9 @@ SAVEPOINT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
 # `notify` is what tells the person that something failed, so it must not depend on anything that may be
 # the thing that failed: no preflight, no lock, and it reads the configuration itself and survives its absence.
 NOTIFY = {"preflight": False, "config": False, "lock": False}
+# `restore system` runs on a fresh installation, which has neither config.toml nor the pool mounted: it reads the old
+# machine's configuration from the backup disk and runs the preflight and the pool step itself (spec E.21, Q22).
+RESTORE = {"preflight": False, "config": False, "lock": True}
 
 
 def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
@@ -144,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--from", dest="source", choices=("local", "target"))
     rp.add_argument("--to", metavar="DIR")
     rp.add_argument("--backup-root", metavar="DIR")
-    rs = command(restore, "system", _stub("M5"), CHANGES, "restore a full state onto a fresh installation",
+    rs = command(restore, "system", cmd_restore_system, RESTORE, "restore a full state onto a fresh installation",
                  "restore system")
     rs.add_argument("--backup-root", metavar="DIR", required=True)
     rs.add_argument("--date")

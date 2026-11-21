@@ -13,3 +13,10 @@ with nested subvolumes, for tests; stays synthetic), `lsattr-*.txt`, `btrbk-summ
 `btrbk resume` with deleted subvolumes, written from the btrbk 0.32.7 source; no real run has deleted one yet).
 Recorded on 2026-11-16, the first real `send`: `btrbk-resume-first.txt`, `btrbk-resume-noaction.txt`.
 Recorded on 2026-11-20 (M3.5): `btrfs-du-savepoint.txt`, `btrfs filesystem du -s --raw` of a savepoint ten minutes old.
+
+Recorded on the base VM image (the fresh installation of E.19) on 2026-11-21, as root over ssh: `fresh-fstab`,
+`fresh-kargs.txt` (`rpm-ostree kargs`), `fresh-rpm-ostree-status.json`, `fresh-config-diff.txt`
+(`ostree admin config-diff`, 103 entries; the `ssh/ssh_host_*` entries come from the harness, E.20),
+`fresh-findmnt-sysroot.txt` (`findmnt -n -o SOURCE,UUID --nofsroot /sysroot`; `/` itself is composefs),
+`fresh-findmnt-pool.json` (`findmnt -J -M /var/mnt/btr_pool` after `mount -o subvolid=5`; unmounted it exits 1
+with no output), `fresh-btrfs-subvolume-list.txt`.

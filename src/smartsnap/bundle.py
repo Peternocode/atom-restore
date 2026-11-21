@@ -1,0 +1,84 @@
+"""A capture bundle as a restore reads it (spec 5.4, E.2, E.21): inside a `home` snapshot, verified before use."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from typing import Any, Dict, List, Optional
+
+from .context import Context
+from .errors import VerificationError
+
+BUNDLE_IN_HOME = ".smartsnap/capture"  # /var/home/.smartsnap/capture, relative to the `home` subvolume (4.1)
+FORMAT = 1
+# What `restore system` reads; the flatpak lists, fstab and crypttab are optional in a bundle (E.1).
+REQUIRED = ("image.json", "kargs.txt", "machine.json", "etc-diff.txt", "etc.tar", "subvolumes.json",
+            "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group")
+
+
+class Bundle:
+    """The verified files of one bundle, read on demand from the snapshot (which is read-only)."""
+
+    def __init__(self, ctx: Context, directory: str, manifest: Dict[str, Any]) -> None:
+        self.ctx, self.directory, self.manifest = ctx, directory, manifest
+
+    def path(self, name: str) -> str:
+        return os.path.join(self.directory, name)
+
+    def has(self, name: str) -> bool:
+        return name in self.manifest["files"]
+
+    def read_bytes(self, name: str) -> bytes:
+        with open(self.ctx.host.path(self.path(name)), "rb") as fh:
+            return fh.read()
+
+    def read_text(self, name: str) -> str:
+        return self.read_bytes(name).decode("utf-8", "replace")
+
+    def read_json(self, name: str) -> Any:
+        return json.loads(self.read_bytes(name))
+
+    @property
+    def warnings(self) -> List[str]:
+        return [w for w in self.manifest.get("warnings", []) if isinstance(w, str)]
+
+
+def _sha256(path: str) -> Optional[str]:
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def open_bundle(ctx: Context, home_snapshot: str) -> Bundle:
+    """The bundle of a `home` snapshot, after checking every file against `manifest.json`. Anything missing,
+    damaged or of another format stops the restore before it changes anything (exit 5)."""
+    directory = os.path.join(home_snapshot, BUNDLE_IN_HOME)
+    where = ctx.host.path(directory)
+    try:
+        with open(os.path.join(where, "manifest.json"), "rb") as fh:
+            manifest = json.loads(fh.read())
+    except FileNotFoundError:
+        raise VerificationError("no capture bundle in %s (expected %s)" % (home_snapshot, directory))
+    except (OSError, ValueError) as exc:
+        raise VerificationError("the manifest of the bundle in %s cannot be read: %s" % (directory, exc))
+    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT or not isinstance(manifest.get("files"), dict):
+        raise VerificationError("the bundle in %s is not of format %d" % (directory, FORMAT))
+    problems = ["%s is not in the manifest" % n for n in REQUIRED if n not in manifest["files"]]
+    for name, info in sorted(manifest["files"].items()):
+        full = os.path.join(where, name)
+        if not isinstance(info, dict) or os.path.basename(name) != name:
+            problems.append("%s: bad manifest entry" % name)
+        elif not os.path.isfile(full):
+            problems.append("%s is missing" % name)
+        elif os.path.getsize(full) != info.get("size"):
+            problems.append("%s has %d bytes, the manifest says %s" % (name, os.path.getsize(full), info.get("size")))
+        elif _sha256(full) != info.get("sha256"):
+            problems.append("%s does not match its sha256" % name)
+    if problems:
+        raise VerificationError("the bundle in %s is damaged: %s" % (directory, "; ".join(problems[:5])))
+    return Bundle(ctx, directory, manifest)
