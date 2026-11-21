@@ -32,6 +32,8 @@ def rules(**over):
         "snapper": (127, "", "not configured"),
         "enabled": (1, "disabled\n", ""),
         "hourly": (1, "disabled\n", ""),
+        "send_timer": (1, "disabled\n", ""),
+        "check_timer": (1, "disabled\n", ""),
         "active": (3, "inactive\n", ""),
         "version": (0, "smartsnap 0.1.0-m2\n", ""),
     }
@@ -43,6 +45,8 @@ def rules(**over):
         (["snapper", "list-configs"], *r["snapper"]),
         (["systemctl", "is-enabled", "btrbk.timer"], *r["enabled"]),
         (["systemctl", "is-enabled", "smartsnap-snapshot.timer"], *r["hourly"]),
+        (["systemctl", "is-enabled", "smartsnap-send.timer"], *r["send_timer"]),
+        (["systemctl", "is-enabled", "smartsnap-check.timer"], *r["check_timer"]),
         (["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], 0, "", ""),
         (["systemctl", "is-active", "btrbk.timer"], *r["active"]),
         (["systemctl", "daemon-reload"], 0, "", ""),
@@ -385,6 +389,24 @@ class TimersTests(World):
         self.assertIn("not yet enabled by --enable-timers", out)
         self.assertIn("smartsnap-check.timer", out.split("not yet enabled by --enable-timers")[1])
         self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer"]])
+
+    def test_timers_that_are_enabled_are_not_called_off(self):
+        # Host, 2026-11-21: a second `install` without --enable-timers said "not enabled" of two enabled timers.
+        self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", ""), check_timer=(0, "enabled\n", "")))
+        out = install.format_plan(self.plan(), False)
+        self.assertIn("timers: enabled: smartsnap-send.timer, smartsnap-check.timer\n", out + "\n")
+        self.assertNotIn("not enabled", out)
+
+    def test_one_enabled_one_not(self):
+        self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", "")))
+        self.assertIn("timers: enabled: smartsnap-send.timer; written, not enabled; enable with --enable-timers "
+                      "(smartsnap-check.timer)", install.format_plan(self.plan(), False))
+        self.assertIn("timers: enabled: smartsnap-send.timer; to be enabled: smartsnap-check.timer",
+                      install.format_plan(self.plan(), True))
+
+    def test_none_enabled_says_how_to_enable(self):
+        self.assertIn("timers: written, not enabled; enable with --enable-timers (smartsnap-send.timer, "
+                      "smartsnap-check.timer)", install.format_plan(self.plan(), False))
 
     def test_large_files_hold_the_timers_back_until_confirmed(self):
         self.big()

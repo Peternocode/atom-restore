@@ -54,6 +54,7 @@ class InstallPlan:
     old_timer: Optional[str]              # state of the old btrbk.timer when it is enabled
     obsolete: List[str]                   # files of the archive model (before D9) that are still there
     obsolete_timer: bool                  # its hourly timer is still enabled
+    timers_enabled: List[str]             # the timers of READY_TIMERS that are enabled already
     large_files: List[Tuple[str, int]]    # (path, allocated bytes), largest first
     warnings: List[str]
     notes: List[str]
@@ -207,8 +208,9 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
             warnings.append(problem)
     obsolete = [p for p in OBSOLETE_FILES if ctx.host.exists(p)]
     obsolete_timer = bool(unit_enabled(ctx, OBSOLETE_TIMER))
+    timers_enabled = [t for t in READY_TIMERS if unit_enabled(ctx, t)]
     return InstallPlan(binaries, ctx.config_path, config_kind, config_text, added, files, old_timer_state(ctx),
-                       obsolete, obsolete_timer, find_large_files(ctx), warnings, notes)
+                       obsolete, obsolete_timer, timers_enabled, find_large_files(ctx), warnings, notes)
 
 
 def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
@@ -248,13 +250,22 @@ def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
     for w in plan.warnings:
         out.append("warning: " + w)
     pending = [t for t in TIMERS if t not in READY_TIMERS]
-    out.append("timers: %s" % (
-        "to be enabled: %s" % ", ".join(READY_TIMERS) if enable_timers else
-        "written, not enabled; enable with --enable-timers (%s)" % ", ".join(READY_TIMERS)))
+    out.append("timers: %s" % timers_line(plan.timers_enabled, enable_timers))
     if pending:
         out.append("  not yet enabled by --enable-timers, because the command they run is not implemented: %s"
                    % ", ".join(pending))
     return "\n".join(out)
+
+
+def timers_line(enabled: List[str], enable_timers: bool) -> str:
+    """What the timers are and will be. Said from their state, not from the flag: a second `install` without
+    --enable-timers leaves enabled timers enabled, and the line must not call them off."""
+    rest = [t for t in READY_TIMERS if t not in enabled]
+    parts = ["enabled: %s" % ", ".join(enabled)] if enabled else []
+    if rest:
+        parts.append("to be enabled: %s" % ", ".join(rest) if enable_timers else
+                     "written, not enabled; enable with --enable-timers (%s)" % ", ".join(rest))
+    return "; ".join(parts)
 
 
 def _write(ctx: Context, action: FileAction) -> None:
