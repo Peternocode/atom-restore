@@ -12,10 +12,11 @@ import sys
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from .context import Context, mv_has_exchange, subvolume_info
-from .errors import Declined, Failure, VerificationError
+from .errors import EXIT_OK, Declined, Failure, VerificationError
 from .files import atomic_write
 
 STATE_DIR = ".smartsnap-restore"
+BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FORMAT = 1
 
 
@@ -155,3 +156,25 @@ def exchange_step(ctx: Context, progress: Progress, step: str, name: str) -> Ste
             ctx.runner.run(["sync", "-f", pool], mutating=True)
         return ex
     return Step(step, plan, apply, verify)
+
+
+# --- reboots (A6, B9; E.21) --------------------------------------------------------------------------------------------------
+
+def boot_id(ctx: Context) -> str:
+    return (ctx.host.read_text(BOOT_ID) or "").strip()
+
+
+def want_reboot(ctx: Context, progress: Progress, phase: str) -> int:
+    if not ctx.runner.dry_run:
+        progress.state["reboot"] = {"after": phase, "boot_id": boot_id(ctx)}
+        progress.save()
+    print("Reboot now, then run the same command again to continue:\n  %s" % progress.state.get("command", ""))
+    return EXIT_OK
+
+
+def waiting_for_reboot(ctx: Context, progress: Progress) -> Optional[str]:
+    """The phase whose reboot has not happened yet, or None."""
+    reboot = progress.state.get("reboot")
+    if reboot and reboot.get("boot_id") == boot_id(ctx):
+        return reboot.get("after")
+    return None

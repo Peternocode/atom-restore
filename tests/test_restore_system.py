@@ -412,12 +412,3 @@ class PhaseBTests(RestoreWorld):
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertIn("recorded as an excluded subvolume", str(out.code))
         self.assertNotIn("B5", self.state()["steps"])
-
-
-class KargsTests(helpers.TestCase):
-    def test_arguments_bound_to_an_installation_are_never_added(self):
-        self.assertEqual(restore_system.missing_kargs("root=UUID=old rd.luks.uuid=luks-old quiet x=1", "root=UUID=new quiet"),
-                         ["x=1"])
-
-    def test_the_tag_of_one_build(self):
-        self.assertEqual(restore_system.version_reference(NVIDIA, "44.20261012.1"), NVIDIA + "-44.20261012.1")

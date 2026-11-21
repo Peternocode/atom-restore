@@ -35,8 +35,9 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `send` | 5.5, E.16 | core, blockdev, notify, render, snapshot, snapshots, state, target, ui |
 | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
-  | `progress` | the state of `restore system`, its steps, and the exchange of a live subvolume with its restored copy (7.2, E.21) | core |
-  | `restore_system` | `restore system` (7, E.21) | core, bundle, preflight, progress, render, snapshots, ui |
+  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the reboots (7.2, E.21) | core |
+  | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_os, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (2.1). `test_architecture` checks both.
