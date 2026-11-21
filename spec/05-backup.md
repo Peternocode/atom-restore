@@ -157,7 +157,7 @@ Two details differ from the list above, for reasons in E.16: the disk is mounted
 
 | Path | When | Note |
 |---|---|---|
-| `~/.local/share/Steam/steamapps/common`, `…/steamapps/shadercache` | before the first game is installed: create the directories empty with Steam closed, then exclude | `steamapps/compatdata` and `userdata` hold saves and settings and stay in the snapshots |
+| `~/.local/share/Steam/steamapps/common`, `…/steamapps/shadercache` | before the first game is installed: create the directories empty with Steam closed, then exclude | `steamapps/compatdata` and `userdata` hold saves and settings and stay in the snapshots; a download in progress (`steamapps/downloading`) is not covered yet, Q23 |
 | `~/.cache` | from a text console without a graphical session | in a running session the directory is always in use and the busy check refuses; this is expected |
 | `~/NoBackup` | at installation | one shared place for the user's own bulky, replaceable files (ISO images, large downloads, drafts). CoW stays on |
 | a directory for VM disk images | when the first VM is created (M4) | separate from `~/NoBackup`, with `--nocow` |
