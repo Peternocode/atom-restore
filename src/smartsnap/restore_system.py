@@ -14,13 +14,13 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, is_subvolume, mv_has_exchange, subvolume_info
+from .context import Context, is_subvolume, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import (image_name, parse_findmnt, parse_fstab, parse_passwd, parse_rpm_ostree_status,
                       parse_subvolume_list)
 from .preflight import CHECKS, require_preflight
-from .progress import Progress, Step, run_phase
+from .progress import Progress, Step, exchange_step, run_phase
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
 from .ui import confirm
@@ -262,20 +262,15 @@ Its earlier content was not in the backup and was not restored.
 """
 
 
-def subvolume_id(ctx: Context, path: str) -> Optional[int]:
-    info = subvolume_info(ctx.runner, path)
-    return int(info["Subvolume ID"]) if info else None
-
-
 class PhaseB:
-    """B1-B5 for `home` and B8. `var` (B7) and `/etc` (B6) are their own modules."""
+    """B1-B5 for `home` and B8; B5 is `progress.exchange_step`, which `var` (B7) uses too. `var` (B7) and `/etc`
+    (B6) are their own modules."""
 
     def __init__(self, ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot) -> None:
         self.ctx, self.progress, self.bundle, self.home = ctx, progress, bundle, home
         pool = ctx.cfg.pool
         self.snapdir = os.path.join(pool, ctx.cfg.snapshot_dir)
         self.received = os.path.join(self.snapdir, home.name)
-        self.live = os.path.join(pool, "home")
         self.restored = os.path.join(pool, "home.restored")
 
     def check_user(self) -> None:
@@ -340,7 +335,7 @@ class PhaseB:
             for e in excluded:
                 self._recreate(e)
 
-        b5 = self._exchange_step()
+        b5 = exchange_step(ctx, self.progress, "B5", "home")
         return [Step("B1", b1_plan, b1_apply, received_ok),
                 Step("B2", lambda: ["a writable copy of it as %s" % self.restored], b2_apply, restored_ok),
                 Step("B4", b4_plan, b4_apply, b4_ok),
@@ -371,44 +366,6 @@ class PhaseB:
             final = os.path.join(HOME_MOUNT, entry["path"])
             label = ctx.runner.run(["matchpathcon", "-n", final]).stdout.strip()
             ctx.runner.run(["chcon", "-R", label, path], mutating=True)
-
-    def _exchange_step(self) -> Step:
-        """B5: exchange `home.restored` and `home`, then the old one becomes `home.before-restore.<time>`. The ids are
-        recorded before the exchange, so a rerun decides by which id the name has now (7.2)."""
-        ctx, progress = self.ctx, self.progress
-
-        def record() -> Dict[str, Any]:
-            ex = progress.state.get("exchange_home")
-            if not ex:
-                ex = {"old": subvolume_id(ctx, self.live), "new": subvolume_id(ctx, self.restored),
-                      "aside": os.path.join(ctx.cfg.pool, "home.before-restore.%s" % ctx.now().strftime("%Y%m%dT%H%M%S"))}
-                progress.state["exchange_home"] = ex
-                progress.save()
-            return ex
-
-        def plan() -> List[str]:
-            return ["exchange %s and %s while mounted (mv -T --exchange); the old one is kept as home.before-restore.<time>"
-                    % (self.restored, self.live)]
-
-        def verify() -> bool:
-            ex = progress.state.get("exchange_home")
-            return bool(ex) and subvolume_id(ctx, self.live) == ex["new"] and subvolume_id(ctx, ex["aside"]) == ex["old"]
-
-        def apply() -> Dict[str, Any]:
-            ex = record()
-            if subvolume_id(ctx, self.live) != ex["new"]:
-                if mv_has_exchange(ctx.runner):
-                    ctx.runner.run(["mv", "-T", "--exchange", self.restored, self.live], mutating=True)
-                else:  # two renames; the moment without `home` is harmless on a running system (7.4)
-                    ctx.runner.run(["mv", "-T", self.live, ex["aside"]], mutating=True)
-                    ctx.runner.run(["sync", "-f", ctx.cfg.pool], mutating=True)
-                    ctx.runner.run(["mv", "-T", self.restored, self.live], mutating=True)
-                ctx.runner.run(["sync", "-f", ctx.cfg.pool], mutating=True)
-            if os.path.lexists(ctx.host.path(self.restored)) and subvolume_id(ctx, self.restored) == ex["old"]:
-                ctx.runner.run(["mv", "-T", self.restored, ex["aside"]], mutating=True)
-                ctx.runner.run(["sync", "-f", ctx.cfg.pool], mutating=True)
-            return ex
-        return Step("B5", plan, apply, verify)
 
 
 def check_fstab(ctx: Context) -> List[str]:

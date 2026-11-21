@@ -35,7 +35,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `send` | 5.5, E.16 | core, blockdev, notify, render, snapshot, snapshots, state, target, ui |
 | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
-  | `progress` | the state of `restore system` and its steps (7.2, E.21) | core |
+  | `progress` | the state of `restore system`, its steps, and the exchange of a live subvolume with its restored copy (7.2, E.21) | core |
   | `restore_system` | `restore system` (7, E.21) | core, bundle, preflight, progress, render, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 

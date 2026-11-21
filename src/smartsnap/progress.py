@@ -11,7 +11,7 @@ import os
 import sys
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
-from .context import Context
+from .context import Context, mv_has_exchange, subvolume_info
 from .errors import Declined, Failure, VerificationError
 from .files import atomic_write
 
@@ -108,3 +108,50 @@ def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
         progress.record(s.name, **recorded)
     sys.stdout.flush()
     return True
+
+
+def subvolume_id(ctx: Context, path: str) -> Optional[int]:
+    info = subvolume_info(ctx.runner, path)
+    return int(info["Subvolume ID"]) if info else None
+
+
+def exchange_step(ctx: Context, progress: Progress, step: str, name: str) -> Step:
+    """Exchange `<pool>/<name>.restored` with the live `<pool>/<name>`, then the old one becomes
+    `<name>.before-restore.<time>`: B5 for `home` (7.4) and the same for `var` (7.5). The ids and the kept name are
+    recorded under `exchange_<name>` before anything moves, so a rerun decides by which id the name has now (7.2)."""
+    pool = ctx.cfg.pool
+    live, restored = os.path.join(pool, name), os.path.join(pool, name + ".restored")
+    key = "exchange_" + name
+
+    def record() -> Dict[str, Any]:
+        ex = progress.state.get(key)
+        if not ex:
+            ex = {"old": subvolume_id(ctx, live), "new": subvolume_id(ctx, restored),
+                  "aside": os.path.join(pool, "%s.before-restore.%s" % (name, ctx.now().strftime("%Y%m%dT%H%M%S")))}
+            progress.state[key] = ex
+            progress.save()
+        return ex
+
+    def plan() -> List[str]:
+        return ["exchange %s and %s while mounted (mv -T --exchange); the old one is kept as %s.before-restore.<time>"
+                % (restored, live, name)]
+
+    def verify() -> bool:
+        ex = progress.state.get(key)
+        return bool(ex) and subvolume_id(ctx, live) == ex["new"] and subvolume_id(ctx, ex["aside"]) == ex["old"]
+
+    def apply() -> Dict[str, Any]:
+        ex = record()
+        if subvolume_id(ctx, live) != ex["new"]:
+            if mv_has_exchange(ctx.runner):
+                ctx.runner.run(["mv", "-T", "--exchange", restored, live], mutating=True)
+            else:  # two renames; the moment without the name is harmless on a running system (7.4)
+                ctx.runner.run(["mv", "-T", live, ex["aside"]], mutating=True)
+                ctx.runner.run(["sync", "-f", pool], mutating=True)
+                ctx.runner.run(["mv", "-T", restored, live], mutating=True)
+            ctx.runner.run(["sync", "-f", pool], mutating=True)
+        if os.path.lexists(ctx.host.path(restored)) and subvolume_id(ctx, restored) == ex["old"]:
+            ctx.runner.run(["mv", "-T", restored, ex["aside"]], mutating=True)
+            ctx.runner.run(["sync", "-f", pool], mutating=True)
+        return ex
+    return Step(step, plan, apply, verify)
