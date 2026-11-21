@@ -54,6 +54,13 @@ def manifest(v, root):
     return json.loads(sh(v, "python3 -I %s/manifest.py %s" % (DIST, shlex.quote(root))).stdout)
 
 
+def prepare_target(v):
+    """What the fresh system has before the restore besides the base image (E.20): the NM profile of the same name,
+    as if the same network had been connected during the installation, without the DNS server and with its own psk."""
+    sh(v, "nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet "
+          "connection.autoconnect no wifi-sec.key-mgmt wpa-psk wifi-sec.psk target-secret-psk >/dev/null")
+
+
 def open_disk(v):
     """What the person does on the fresh system (7.1): open the disk with the passphrase and mount it."""
     sh(v, "printf %%s %s | cryptsetup open --key-file=- /dev/vdb %s && mkdir -p %s && mount /dev/mapper/%s %s"

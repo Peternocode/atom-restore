@@ -3,6 +3,7 @@ fresh overlay of the base image from the shared backup disk. Grows into T-full w
 
     python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 9 minutes)
 """
+import json
 import unittest
 
 import scenario as sc
@@ -29,6 +30,7 @@ class RestoreTest(unittest.TestCase):
 
     def test_phases_a_and_b(self):
         with vm.VM(name="restore-dst", backup=DISK) as v:
+            sc.prepare_target(v)
             sc.open_disk(v)
             out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
             self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
@@ -37,9 +39,11 @@ class RestoreTest(unittest.TestCase):
 
             v.reboot()
             sc.open_disk(v)
-            out = sc.restore(v, ["y"]).stdout  # phase B
+            out = sc.restore(v, ["y", "y"]).stdout  # phase B for home, then /etc
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            self.check_etc_plan(out)
+            self.check_etc(v)
 
             v.reboot()  # B9, by hand until the restore asks for it
             self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
@@ -54,6 +58,45 @@ class RestoreTest(unittest.TestCase):
             self.assertRegex(subvols, r"path _btrbk_snap/home\.\d{8}T\d{4}\n")  # the parent of the next send (3.4)
             failed = sc.sh(v, "systemctl --failed --no-legend --plain").stdout
             self.assertEqual(sorted(line.split()[0] for line in failed.splitlines() if line.strip()), FRESH_FAILED)
+            # after the reboot the transferred /etc is in effect and labelled as the policy says
+            self.assertEqual(sc.sh(v, "sysctl -n vm.swappiness").stdout.strip(), "30")
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R /etc").stdout, "")
+
+    def check_etc_plan(self, out):
+        """T-etc, the plan (7.6): what is taken, the kept profile with its DNS and the psk hidden, never and D."""
+        text = out.replace("\r", "")
+        for path in ("sudoers.d/90-smartsnap-test", "sysctl.d/90-smartsnap-test.conf",
+                     "udev/rules.d/90-smartsnap-test.rules", "smartsnap-test.d/a.conf", "smartsnap-test.d/sub/b.conf"):
+            self.assertIn("take  %s: only the old system changed it" % path, text)
+        self.assertIn("take  locale.conf: a setting the person chose at installation", text)
+        self.assertIn("keep  NetworkManager/system-connections/smartsnap-test.nmconnection", text)
+        self.assertIn("ipv4.dns: 8.8.4.4; → (not set)", text)
+        self.assertIn("wifi-security.psk: <hidden> → <hidden>", text)
+        self.assertNotIn("secret-psk", text)
+        self.assertRegex(text, r"never transferred \(.*install- or machine-bound \d+")
+        self.assertIn("deleted on the old system, not acted on:", text)
+
+    def check_etc(self, v):
+        """T-etc, the files on the target: content, mode, owner; the kept profile; never touched; the reference."""
+        stat = lambda p: sc.sh(v, "stat -c '%%a %%U:%%G' %s" % p).stdout.strip()  # noqa: E731
+        self.assertEqual(stat("/etc/sudoers.d/90-smartsnap-test"), "440 root:root")
+        self.assertEqual(sc.sh(v, "visudo -c -q; echo $?").stdout.strip(), "0")
+        self.assertEqual(stat("/etc/smartsnap-test.d"), "750 root:root")
+        self.assertEqual(stat("/etc/smartsnap-test.d/a.conf"), "640 root:root")
+        self.assertEqual(sc.sh(v, "cat /etc/smartsnap-test.d/sub/b.conf").stdout, "b = 2\n")
+        self.assertIn("LANG=en_GB.UTF-8", sc.sh(v, "cat /etc/locale.conf").stdout)
+        self.assertRegex(sc.sh(v, "ls /etc").stdout, r"locale\.conf\.before-restore\.\d{8}T\d{6}")
+        profile = sc.sh(v, "cat '/etc/NetworkManager/system-connections/smartsnap-test.nmconnection'").stdout
+        self.assertIn("psk=target-secret-psk", profile)
+        self.assertNotIn("8.8.4.4", profile)
+        self.assertNotEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
+        # smartsnap's own generated files wait for C4 (7.6); its config.toml is taken
+        self.assertEqual(sc.sh(v, "ls /etc/systemd/system | grep -c '^smartsnap-' || true").stdout.strip(), "0")
+        self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-smartsnap.rules", check=False).returncode == 0)
+        self.assertIn("[[target]]", sc.sh(v, "cat /etc/smartsnap/config.toml").stdout)
+        sums = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/fresh-etc/sums.json" % sc.POOL).stdout)
+        self.assertIn("locale.conf", sums)  # in the old diff and on the fresh system: in the reference
+        self.assertNotIn("sudoers.d/90-smartsnap-test", sums)  # not on the fresh system: nothing to keep a copy of
 
 
 if __name__ == "__main__":

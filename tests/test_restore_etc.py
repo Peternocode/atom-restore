@@ -107,6 +107,17 @@ class RowTests(helpers.TestCase):
         self.assertEqual(nm.differences, ["ipv4.dns: 8.8.4.4; → (not set)", "wifi-security.psk: <hidden> → <hidden>"])
         self.assertEqual(plan.deleted, ["x.service"])
 
+    def test_smartsnaps_own_files_are_left_to_install_but_its_config_is_taken(self):
+        """7.6: the generated files of 4.1 start a binary and need a key that only step C4 brings."""
+        own = ["smartsnap/btrbk.conf", "smartsnap/btrbk-send.conf", "systemd/system/smartsnap-send.service",
+               "systemd/system/smartsnap-notify@.service", "systemd/system/timers.target.wants/smartsnap-send.timer",
+               "udev/rules.d/90-smartsnap.rules"]
+        items, plan = self.plan([("A", p) for p in own + ["smartsnap/config.toml"]], [],
+                                {p: f("x") for p in own + ["smartsnap/config.toml"]}, {})
+        self.assertEqual(plan.never, {"smartsnap's own generated files": len(own)})
+        self.assertEqual(list(items), ["smartsnap/config.toml"])
+        self.assertEqual(items["smartsnap/config.toml"].action, etc.TAKE)
+
     def test_a_profile_that_differs_only_in_uuid_and_timestamp_is_equal(self):
         same = NM_OLD.replace("uuid=1111", "uuid=3333").replace("timestamp=100", "timestamp=300")
         p = "NetworkManager/system-connections/HomeWifi.nmconnection"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Data of the source VM (spec E.20), run as root inside the guest by vmtests/scenario.py. The part for phases A and B
 # of `restore system`: the user's files with every kind of entry, the excluded subvolumes, a kernel argument.
-# The parts for /etc (T-etc), var (7.5) and the containers follow with their steps.
+# /etc for B6 (T-etc, 7.6). The parts for var (7.5) and the containers follow with their steps.
 set -euo pipefail
 
 TOOL=${TOOL:-/var/tmp/smartsnap-dist/smartsnap}
@@ -38,3 +38,18 @@ as_user sh -c "printf 'disk image\n' > '$H/VMs/disk.qcow2'"
 
 # A kernel argument the fresh system does not have (A5); staged, so capture records it from `rpm-ostree kargs`
 rpm-ostree kargs --append=smartsnap.test=1 >/dev/null
+
+# /etc (T-etc, E.20): one entry per row of 7.6. Only on this system, so taken: a sudoers drop-in, a sysctl drop-in, a
+# udev rule, and a directory with children (mode 0750). A known user setting changed: locale.conf (taken). An NM
+# profile that the target has too, there without the DNS server (kept, the plan shows the DNS and hides the psk).
+# Never: hostname (and fstab, which prepare_source changed). The D entry is in the base image already (E.20).
+install -m 0440 /dev/stdin /etc/sudoers.d/90-smartsnap-test <<<'tester ALL=(root) NOPASSWD: /usr/bin/true'
+install -m 0644 /dev/stdin /etc/sysctl.d/90-smartsnap-test.conf <<<'vm.swappiness = 30'
+install -m 0644 /dev/stdin /etc/udev/rules.d/90-smartsnap-test.rules <<<'# smartsnap T-etc: a rule that matches nothing'
+install -d -m 0750 /etc/smartsnap-test.d /etc/smartsnap-test.d/sub
+install -m 0640 /dev/stdin /etc/smartsnap-test.d/a.conf <<<'a = 1'
+install -m 0644 /dev/stdin /etc/smartsnap-test.d/sub/b.conf <<<'b = 2'
+sed -i 's/^LANG=.*/LANG=en_GB.UTF-8/' /etc/locale.conf
+nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet connection.autoconnect no \
+    wifi-sec.key-mgmt wpa-psk wifi-sec.psk source-secret-psk ipv4.dns 8.8.4.4 >/dev/null
+hostnamectl set-hostname smartsnap-source
