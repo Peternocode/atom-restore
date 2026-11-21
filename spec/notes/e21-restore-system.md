@@ -2,7 +2,7 @@
 
 Section 7 says what the restore does; this note says how the code is arranged and fixes the details section 7 leaves open. Written with the code, phase by phase.
 
-**Modules** (table of E.10): `bundle` reads and verifies a capture bundle; `progress` holds the restore's state, the step mechanism and the exchange step that B5 and the `var` restore of 7.5 share (`exchange_step`, below); `restore_system` is the command, the choice of the backup, the pool, and the phases; `/etc` (7.6) and `var` (7.5) get their own modules when they are written.
+**Modules** (table of E.10): `bundle` reads and verifies a capture bundle; `progress` holds the restore's state, the step mechanism and the exchange step that B5 and the `var` restore of 7.5 share (`exchange_step`, below); `restore_system` is the command, the choice of the backup, the pool, and the phases; `/etc` (7.6) and `var` (7.5) get their own modules when they are written, and phase A (7.3) moves into its own module together with B6, so that `restore_system` stays the command and the order of the phases (decided 2026-11-21 after the architecture review).
 
 **Profile.** `RESTORE` in `cli.py`: the lock, but neither the preflight nor `config.toml` of the running system, because a fresh system has neither the configuration nor the pool mounted (Q22). The command does both itself, in this order:
 

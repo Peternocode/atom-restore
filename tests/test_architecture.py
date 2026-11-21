@@ -43,6 +43,29 @@ def spec_module_table():
     return table
 
 
+def outside_imports(name):
+    """{top-level module: imported at module level (True) or only inside a function (False)} of the imports that
+    are not of the package itself."""
+    with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    found = {}
+
+    def visit(node, top):
+        for child in ast.iter_child_nodes(node):
+            names = []
+            if isinstance(child, ast.Import):
+                names = [a.name.split(".")[0] for a in child.names]
+            elif isinstance(child, ast.ImportFrom) and child.level == 0 and child.module:
+                names = [child.module.split(".")[0]]
+            for n in names:
+                if n != "smartsnap":
+                    found[n] = found.get(n, False) or top
+            inner = isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+            visit(child, top and not inner)
+    visit(tree, True)
+    return found
+
+
 class LayoutTests(helpers.TestCase):
     def test_every_module_is_python_3_9(self):
         for name in modules():
@@ -65,6 +88,21 @@ class LayoutTests(helpers.TestCase):
     def test_portable_modules_import_only_portable_modules(self):
         for name in sorted(PORTABLE):
             self.assertLessEqual(package_imports(name), PORTABLE, name)
+
+    def test_only_the_runner_starts_processes(self):
+        """Spec E.10: `runner` is the one module that imports `subprocess`."""
+        self.assertEqual([n for n in modules() if "subprocess" in outside_imports(n)], ["runner"])
+
+    def test_every_import_is_the_standard_library(self):
+        """Spec 2.1, E.10: nothing to install; `__future__` is the language, not a package."""
+        for name in modules():
+            self.assertLessEqual(set(outside_imports(name)) - {"__future__"}, set(sys.stdlib_module_names), name)
+
+    def test_toml_is_read_only_inside_a_function(self):
+        """Spec E.10: `tomllib` (Python 3.11) is imported only when a function asks for it, so the portable
+        modules load on Python 3.9 (D8)."""
+        for name in modules():
+            self.assertFalse(outside_imports(name).get("tomllib", False), name)
 
     def test_every_runner_of_the_tests_is_the_real_runner(self):
         """Spec E.15: a test double replaces `_spawn` only, so it cannot drift from `Runner.run`."""
