@@ -20,3 +20,6 @@ Recorded on the base VM image (the fresh installation of E.19) on 2026-11-21, as
 `fresh-findmnt-sysroot.txt` (`findmnt -n -o SOURCE,UUID --nofsroot /sysroot`; `/` itself is composefs),
 `fresh-findmnt-pool.json` (`findmnt -J -M /var/mnt/btr_pool` after `mount -o subvolid=5`; unmounted it exits 1
 with no output), `fresh-btrfs-subvolume-list.txt`.
+Also on the base VM image, 2026-11-21: `btrfs-subvolume-show-home.txt` (the `home` subvolume of the fresh
+system) and `btrfs-subvolume-show-received.txt` (a `home` snapshot after `btrfs send | btrfs receive` on the same
+file system, `Received UUID` set, `Flags: readonly`), `btrfs-property-ro.txt` (`btrfs property get -ts … ro`).

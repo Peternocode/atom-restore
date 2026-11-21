@@ -123,15 +123,6 @@ class Base(helpers.World):
         return exclude.plan_exclude(self.ctx(**kw), path or self.target, nocow, proc=self.proc)
 
 
-class MvExchangeTests(helpers.TestCase):
-    def test_the_option_is_looked_for_in_the_help_of_mv(self):
-        help_with = helpers.FakeRunner([(["mv", "--help"], 0, "  -T\n      --exchange  swap\n", "")])
-        help_without = helpers.FakeRunner([(["mv", "--help"], 0, "  -T  no target directory\n", "")])
-        broken = helpers.FakeRunner([(["mv", "--help"], 1, "", "boom")])
-        self.assertEqual([exclude.mv_has_exchange(r) for r in (help_with, help_without, broken)], [True, False, False])
-        self.assertEqual(help_with.calls, [(["mv", "--help"], False)])  # asking changes nothing
-
-
 class PlanTests(Base):
     def test_good_plan(self):
         p = self.plan()

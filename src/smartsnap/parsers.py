@@ -285,6 +285,21 @@ def parse_bluetoothctl_list(text: str) -> List[str]:
     return sorted({m.group(1).upper() for m in re.finditer(r"^Controller ([0-9A-Fa-f:]{17})\b", text, re.M)})
 
 
+def parse_subvolume_show(text: str) -> Dict[str, str]:
+    """`btrfs subvolume show PATH`: {"Name": …, "UUID": …, "Parent UUID": …, "Received UUID": …, "Subvolume ID": …,
+    "Flags": …}; "-" stands for none, as btrfs prints it. The list of snapshots after "Snapshot(s):" is skipped."""
+    fields: Dict[str, str] = {}
+    for line in text.splitlines()[1:]:
+        if line.strip().startswith("Snapshot(s):"):
+            break
+        key, sep, value = line.strip().partition(":")
+        if sep:
+            fields[key.strip()] = value.strip()
+    if "Subvolume ID" not in fields:
+        raise ParseError("not the output of btrfs subvolume show: %r" % text[:80])
+    return fields
+
+
 def parse_lsattr_nocow(text: str) -> bool:
     """`lsattr -d PATH` prints '<flags> <path>'; the C flag means no-CoW."""
     fields = text.split()

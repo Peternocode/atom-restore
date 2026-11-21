@@ -70,6 +70,15 @@ class FakeRunner(runner.Runner):
                 return rc, _as(out, text), _as(err, text)
         raise AssertionError("unexpected command: %r" % argv)
 
+    def pipe(self, first, second, **kwargs):
+        self.calls.append((list(first) + ["|"] + list(second), kwargs.get("mutating", False)))
+        self.inputs.append(None)
+        return super().pipe(first, second, **kwargs)
+
+    def _spawn_pipe(self, first, second, *, timeout):
+        """A pipeline is answered by the rules like one command, `first + ["|"] + second`."""
+        return self._spawn(list(first) + ["|"] + list(second), input=None, text=True, timeout=timeout)
+
     def mutating_calls(self):
         return [argv for argv, mutating in self.calls if mutating]
 

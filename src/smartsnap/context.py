@@ -9,7 +9,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from .config import DEFAULT_CONFIG_PATH, Config
 from .errors import Failure, PreconditionError
-from .parsers import PasswdEntry
+from .parsers import PasswdEntry, parse_subvolume_show
 from .runner import Runner
 
 
@@ -72,6 +72,24 @@ def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntr
     if name not in etc_passwd:
         raise Failure("user %r is not in /etc/passwd" % name)
     return etc_passwd[name]
+
+
+def is_subvolume(runner: Runner, path: str) -> bool:
+    """True for the root of any subvolume (`btrfs subvolume show` succeeds only there)."""
+    return runner.run(["btrfs", "subvolume", "show", path], check=False).returncode == 0
+
+
+def subvolume_info(runner: Runner, path: str) -> Optional[Dict[str, str]]:
+    """The fields of `btrfs subvolume show` for the subvolume at `path`, or None when it is not one."""
+    res = runner.run(["btrfs", "subvolume", "show", path], check=False)
+    return parse_subvolume_show(res.stdout) if res.returncode == 0 else None
+
+
+def mv_has_exchange(runner: Runner) -> bool:
+    """`mv -T --exchange` swaps two names in one step, which `exclude add` and `restore system` (B5) depend on.
+    A feature check, not a version number. Not part of the general preflight: capture and snapshot do not need it."""
+    res = runner.run(["mv", "--help"], check=False)
+    return res.returncode == 0 and "--exchange" in res.stdout
 
 
 def unit_enabled(ctx: Context, unit: str) -> Optional[str]:

@@ -62,3 +62,18 @@ class UnitEnabledTests(helpers.World):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MvExchangeTests(helpers.TestCase):
+    def test_the_option_is_looked_for_in_the_help_of_mv(self):
+        help_with = helpers.FakeRunner([(["mv", "--help"], 0, "  -T\n      --exchange  swap\n", "")])
+        help_without = helpers.FakeRunner([(["mv", "--help"], 0, "  -T  no target directory\n", "")])
+        broken = helpers.FakeRunner([(["mv", "--help"], 1, "", "boom")])
+        self.assertEqual([context.mv_has_exchange(r) for r in (help_with, help_without, broken)], [True, False, False])
+        self.assertEqual(help_with.calls, [(["mv", "--help"], False)])  # asking changes nothing
+
+
+class SubvolumeShowTests(helpers.TestCase):
+    def test_info_is_none_for_a_plain_directory(self):
+        runner = helpers.FakeRunner([(["btrfs", "subvolume", "show", "/x"], 1, "", "ERROR: Not a Btrfs subvolume")])
+        self.assertIsNone(context.subvolume_info(runner, "/x"))

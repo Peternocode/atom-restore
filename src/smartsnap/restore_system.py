@@ -14,10 +14,11 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context
+from .context import Context, is_subvolume, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
-from .parsers import image_name, parse_findmnt, parse_fstab, parse_rpm_ostree_status
+from .parsers import (image_name, parse_findmnt, parse_fstab, parse_passwd, parse_rpm_ostree_status,
+                      parse_subvolume_list)
 from .preflight import CHECKS, require_preflight
 from .progress import Progress, Step, run_phase
 from .render import pool_fstab_line
@@ -251,6 +252,173 @@ def verify_a6(ctx: Context, progress: Progress) -> None:
     progress.record("A6", verified="booted deployment has the changes of phase A")
 
 
+# --- phase B: the data (7.4), `home` -----------------------------------------------------------------------
+
+NOT_BACKED_UP = "NOT-BACKED-UP.txt"
+NOT_BACKED_UP_TEXT = """This directory was excluded from the backups (smartsnap, spec 5.7): it is a subvolume of its own,
+which snapshots do not contain. `smartsnap restore system` recreated it empty on %s.
+Its earlier content was not in the backup and was not restored.
+"""
+
+
+def subvolume_id(ctx: Context, path: str) -> Optional[int]:
+    info = subvolume_info(ctx.runner, path)
+    return int(info["Subvolume ID"]) if info else None
+
+
+class PhaseB:
+    """B1-B5 for `home` and B8. `var` (B7) and `/etc` (B6) are their own modules."""
+
+    def __init__(self, ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot) -> None:
+        self.ctx, self.progress, self.bundle, self.home = ctx, progress, bundle, home
+        pool = ctx.cfg.pool
+        self.snapdir = os.path.join(pool, ctx.cfg.snapshot_dir)
+        self.received = os.path.join(self.snapdir, home.name)
+        self.live = os.path.join(pool, "home")
+        self.restored = os.path.join(pool, "home.restored")
+
+    def check_user(self) -> None:
+        """B3, done before anything is received: the user's directory in the backup must belong to the user of
+        the same name here, by number (7.1: the same name; E.21: checked on the disk, before gigabytes move)."""
+        machine = self.bundle.read_json("machine.json")
+        user = machine.get("user") or {}
+        name, old_home = user.get("name"), user.get("home") or ""
+        passwd = parse_passwd(self.ctx.host.read_text("/etc/passwd") or "")
+        if name not in passwd:
+            raise PreconditionError("the backup belongs to the user %r, who does not exist here; create the user with "
+                                    "that name first (spec 7.1)" % name)
+        rel = os.path.relpath(old_home.replace("/home/", "/var/home/", 1), "/var/home")
+        uid = os.stat(self.ctx.host.path(os.path.join(self.home.path, rel))).st_uid
+        if uid != passwd[name].uid:
+            raise PreconditionError("%s/ in the backup belongs to uid %d, but %s here has uid %d; give the user the "
+                                    "uid %d (usermod -u) before the restore" % (rel, uid, name, passwd[name].uid, uid))
+
+    def excluded(self) -> List[Dict[str, Any]]:
+        return [e for e in self.bundle.read_json("subvolumes.json") if e.get("subvolume") == "home"]
+
+    def steps(self) -> List[Step]:
+        ctx = self.ctx
+
+        def received_ok() -> bool:
+            info = subvolume_info(ctx.runner, self.received)
+            return bool(info) and info.get("Received UUID", "-") != "-"
+
+        def b1_plan() -> List[str]:
+            return ["receive %s into %s/ (btrfs send | btrfs receive)" % (self.home.path, self.snapdir)]
+
+        def b1_apply() -> Dict[str, Any]:
+            ctx.runner.run(["mkdir", "-p", self.snapdir], mutating=True)
+            aside = None
+            if os.path.lexists(ctx.host.path(self.received)):  # an interrupted receive leaves a subvolume without it
+                aside = "%s.interrupted.%s" % (self.received, ctx.now().strftime("%Y%m%dT%H%M%S"))
+                ctx.runner.run(["mv", "-T", self.received, aside], mutating=True)
+            ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True)
+            return {"subvolume": self.received, "interrupted_moved_to": aside}
+
+        def restored_ok() -> bool:
+            info, src = subvolume_info(ctx.runner, self.restored), subvolume_info(ctx.runner, self.received)
+            return bool(info and src) and info.get("Parent UUID") == src.get("UUID") and "readonly" not in info.get("Flags", "")
+
+        def b2_apply() -> None:
+            ctx.runner.run(["btrfs", "subvolume", "snapshot", self.received, self.restored], mutating=True)
+
+        excluded = self.excluded()
+
+        def b4_plan() -> List[str]:
+            if not excluded:
+                return []
+            return ["recreate the excluded subvolumes empty, with %s in each: %s"
+                    % (NOT_BACKED_UP, ", ".join(e["path"] + (" (no-CoW)" if e.get("nocow") else "") for e in excluded))]
+
+        def b4_ok() -> bool:
+            return all(is_subvolume(ctx.runner, os.path.join(self.restored, e["path"]))
+                       and os.path.exists(ctx.host.path(os.path.join(self.restored, e["path"], NOT_BACKED_UP)))
+                       for e in excluded)
+
+        def b4_apply() -> None:
+            for e in excluded:
+                self._recreate(e)
+
+        b5 = self._exchange_step()
+        return [Step("B1", b1_plan, b1_apply, received_ok),
+                Step("B2", lambda: ["a writable copy of it as %s" % self.restored], b2_apply, restored_ok),
+                Step("B4", b4_plan, b4_apply, b4_ok),
+                b5]
+
+    def _recreate(self, entry: Dict[str, Any]) -> None:
+        ctx = self.ctx
+        path = os.path.join(self.restored, entry["path"])
+        if os.path.lexists(ctx.host.path(path)) and not is_subvolume(ctx.runner, path):
+            if os.listdir(ctx.host.path(path)):
+                raise VerificationError("%s is in the backup with content, but was recorded as an excluded subvolume; "
+                                        "nothing was put in its place" % path)
+            ctx.runner.run(["rmdir", path], mutating=True)
+        if not is_subvolume(ctx.runner, path):
+            ctx.runner.run(["btrfs", "subvolume", "create", path], mutating=True)
+        if entry.get("nocow"):
+            ctx.runner.run(["chattr", "+C", path], mutating=True)
+        ctx.runner.run(["chown", "%d:%d" % (entry["uid"], entry["gid"]), path], mutating=True)
+        ctx.runner.run(["chmod", "%o" % entry["mode"], path], mutating=True)
+        if not ctx.runner.dry_run:
+            note = ctx.host.path(os.path.join(path, NOT_BACKED_UP))
+            with open(note, "w") as fh:
+                fh.write(NOT_BACKED_UP_TEXT % ctx.now().strftime("%Y-%m-%d"))
+            os.chown(note, entry["uid"], entry["gid"])
+
+    def _exchange_step(self) -> Step:
+        """B5: exchange `home.restored` and `home`, then the old one becomes `home.before-restore.<time>`. The ids are
+        recorded before the exchange, so a rerun decides by which id the name has now (7.2)."""
+        ctx, progress = self.ctx, self.progress
+
+        def record() -> Dict[str, Any]:
+            ex = progress.state.get("exchange_home")
+            if not ex:
+                ex = {"old": subvolume_id(ctx, self.live), "new": subvolume_id(ctx, self.restored),
+                      "aside": os.path.join(ctx.cfg.pool, "home.before-restore.%s" % ctx.now().strftime("%Y%m%dT%H%M%S"))}
+                progress.state["exchange_home"] = ex
+                progress.save()
+            return ex
+
+        def plan() -> List[str]:
+            return ["exchange %s and %s while mounted (mv -T --exchange); the old one is kept as home.before-restore.<time>"
+                    % (self.restored, self.live)]
+
+        def verify() -> bool:
+            ex = progress.state.get("exchange_home")
+            return bool(ex) and subvolume_id(ctx, self.live) == ex["new"] and subvolume_id(ctx, ex["aside"]) == ex["old"]
+
+        def apply() -> Dict[str, Any]:
+            ex = record()
+            if subvolume_id(ctx, self.live) != ex["new"]:
+                if mv_has_exchange(ctx.runner):
+                    ctx.runner.run(["mv", "-T", "--exchange", self.restored, self.live], mutating=True)
+                else:  # two renames; the moment without `home` is harmless on a running system (7.4)
+                    ctx.runner.run(["mv", "-T", self.live, ex["aside"]], mutating=True)
+                    ctx.runner.run(["sync", "-f", ctx.cfg.pool], mutating=True)
+                    ctx.runner.run(["mv", "-T", self.restored, self.live], mutating=True)
+                ctx.runner.run(["sync", "-f", ctx.cfg.pool], mutating=True)
+            if os.path.lexists(ctx.host.path(self.restored)) and subvolume_id(ctx, self.restored) == ex["old"]:
+                ctx.runner.run(["mv", "-T", self.restored, ex["aside"]], mutating=True)
+                ctx.runner.run(["sync", "-f", ctx.cfg.pool], mutating=True)
+            return ex
+        return Step("B5", plan, apply, verify)
+
+
+def check_fstab(ctx: Context) -> List[str]:
+    """B8: every fstab line can be mounted at the next boot: each `subvol=` exists at the top level, each `UUID=` is
+    a device (`blkid -U`). `findmnt --verify` is not used: it fails on a fresh installation already (E.21)."""
+    res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool])
+    top = {sv.path for sv in parse_subvolume_list(res.stdout) if sv.top_level == 5}
+    problems = []
+    for e in parse_fstab(ctx.host.read_text("/etc/fstab") or ""):
+        sub = e.options.get("subvol")
+        if e.fstype == "btrfs" and sub and sub.strip("/") not in top:
+            problems.append("%s: subvolume %s does not exist" % (e.mountpoint, sub))
+        if e.spec.startswith("UUID=") and ctx.runner.run(["blkid", "-U", e.spec[5:]], check=False).returncode != 0:
+            problems.append("%s: no device with %s" % (e.mountpoint, e.spec))
+    return problems
+
+
 # --- reboots --------------------------------------------------------------------------------------------------
 
 def boot_id(ctx: Context) -> str:
@@ -282,7 +450,8 @@ def _command_line(args: argparse.Namespace) -> str:
     return " ".join(parts)
 
 
-def prepare(ctx: Context, args: argparse.Namespace, ask: Callable[[str], bool]) -> Optional[Tuple[Progress, Bundle]]:
+def prepare(ctx: Context, args: argparse.Namespace,
+            ask: Callable[[str], bool]) -> Optional[Tuple[Progress, Bundle, Snapshot]]:
     """The configuration from the disk, the preflight, the pool, the backup and its bundle, the state. None when
     a dry run stops at the pool, which the later steps need."""
     backup_root = os.path.abspath(args.backup_root)
@@ -318,7 +487,7 @@ def prepare(ctx: Context, args: argparse.Namespace, ask: Callable[[str], bool]) 
     if state is None:
         progress.start(backup, ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
     progress.state["command"] = _command_line(args)
-    return progress, bundle
+    return progress, bundle, home
 
 
 def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool]) -> Optional[int]:
@@ -346,11 +515,26 @@ def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[
     return None
 
 
+def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, ask: Callable[[str], bool]) -> int:
+    phase = PhaseB(ctx, progress, bundle, home)
+    if not progress.done("B1"):
+        phase.check_user()
+    run_phase(ctx, progress, "Phase B, the data", phase.steps(), ask)
+    if ctx.runner.dry_run:
+        return EXIT_OK
+    print("Steps B6 (/etc) and B7 (var) are not implemented yet (milestone M5).")
+    problems = check_fstab(ctx)
+    if problems:
+        raise VerificationError("/etc/fstab would fail at the next boot: %s" % "; ".join(problems))
+    progress.record("B8", checked="every fstab line resolves")
+    return EXIT_OK
+
+
 def cmd_restore_system(ctx: Context, args: argparse.Namespace, ask: Callable[[str], bool] = confirm) -> int:
     prepared = prepare(ctx, args, ask)
     if prepared is None:
         return EXIT_OK
-    progress, bundle = prepared
+    progress, bundle, home = prepared
     waiting = waiting_for_reboot(ctx, progress)
     if waiting:
         print("Phase %s asked for a reboot, and this is still the same boot." % waiting)
@@ -358,5 +542,4 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, ask: Callable[[st
     code = run_phase_a(ctx, progress, bundle, ask)
     if code is not None:
         return code
-    print("Phase B is not implemented yet (milestone M5).")
-    return EXIT_OK
+    return run_phase_b(ctx, progress, bundle, home, ask)

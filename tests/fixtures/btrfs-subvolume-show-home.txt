@@ -1,0 +1,19 @@
+home
+	Name: 			home
+	UUID: 			72ced029-04ad-4941-9c57-da020818d20d
+	Parent UUID: 		-
+	Received UUID: 		-
+	Creation time: 		2026-11-21 05:33:00 +0000
+	Subvolume ID: 		257
+	Generation: 		199
+	Gen at creation: 	10
+	Parent ID: 		5
+	Top level ID: 		5
+	Flags: 			-
+	Send transid: 		0
+	Send time: 		2026-11-21 05:33:00 +0000
+	Receive transid: 	0
+	Receive time: 		-
+	Snapshot(s):
+				_btrbk_snap/home.20261121T1500
+	Quota group:		n/a

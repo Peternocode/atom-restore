@@ -5,6 +5,7 @@ import logging
 import os
 import shlex
 import subprocess
+import tempfile
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from .errors import Failure
@@ -58,6 +59,50 @@ class Runner:
         if check and returncode != 0:
             raise Failure("command failed (exit %d): %s\n%s" % (returncode, line, tail(stderr)))
         return result
+
+    def pipe(self, first: Sequence[str], second: Sequence[str], *, mutating: bool = False,
+             timeout: Optional[float] = None) -> CommandResult:
+        """`first | second` without a shell (`btrfs send | btrfs receive`, spec 7.4): the exit status is the first
+        that is not 0, stdout is that of `second`, stderr is both. Fails like `run` when either fails."""
+        for argv in (first, second):
+            if isinstance(argv, (str, bytes)) or not all(isinstance(a, str) for a in argv):
+                raise TypeError("argv must be a list of str; shell strings are not accepted")
+        first, second = list(first), list(second)
+        line = "%s | %s" % (shlex.join(first), shlex.join(second))
+        if mutating and self.dry_run:
+            log.info("dry-run, not executed: %s", line)
+            return CommandResult(first + ["|"] + second, 0, "", "")
+        log.debug("run: %s", line)
+        try:
+            returncode, stdout, stderr = self._spawn_pipe(first, second, timeout=timeout)
+        except FileNotFoundError as exc:
+            raise Failure("command not found: %s" % (exc.filename or first[0]))
+        except subprocess.TimeoutExpired:
+            raise Failure("command timed out after %ss: %s" % (timeout, line))
+        if returncode != 0:
+            raise Failure("command failed (exit %d): %s\n%s" % (returncode, line, tail(stderr)))
+        return CommandResult(first + ["|"] + second, returncode, stdout, stderr)
+
+    def _spawn_pipe(self, first: List[str], second: List[str], *, timeout: Optional[float]) -> Tuple[int, str, str]:
+        """Start both processes connected by a pipe and wait for them. The second boundary a test double replaces
+        (spec E.15); stderr of the first goes to a temporary file, so that a full pipe can never block it."""
+        env = dict(os.environ, LC_ALL="C")
+        with tempfile.TemporaryFile() as err1:
+            p1 = subprocess.Popen(first, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err1, env=env)
+            try:
+                p2 = subprocess.Popen(second, stdin=p1.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+            except BaseException:
+                p1.kill()
+                p1.wait()
+                raise
+            finally:
+                p1.stdout.close()
+            out2, errout2 = p2.communicate(timeout=timeout)
+            rc1 = p1.wait(timeout=timeout)
+            err1.seek(0)
+            stderr = err1.read() + errout2
+        rc = rc1 or p2.returncode
+        return rc, out2.decode("utf-8", "replace"), stderr.decode("utf-8", "replace")
 
     def _spawn(self, argv: List[str], *, input: Any, text: bool, timeout: Optional[float]) -> Tuple[int, Any, Any]:
         """Start the process and wait for it: (exit status, stdout, stderr).

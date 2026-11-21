@@ -235,3 +235,16 @@ class Bluetooth(helpers.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SubvolumeShowTests(helpers.TestCase):
+    def test_a_subvolume_and_a_received_snapshot_as_recorded(self):
+        home = parsers.parse_subvolume_show(helpers.fixture("btrfs-subvolume-show-home.txt"))
+        self.assertEqual((home["Name"], home["Subvolume ID"], home["Received UUID"], home["Flags"]), ("home", "257", "-", "-"))
+        got = parsers.parse_subvolume_show(helpers.fixture("btrfs-subvolume-show-received.txt"))
+        self.assertEqual(got["Received UUID"], "09db5491-29ea-9a4b-be82-1230309b6cc3")
+        self.assertEqual((got["Subvolume ID"], got["Flags"]), ("261", "readonly"))
+
+    def test_other_output_is_a_parse_error(self):
+        with self.assertRaises(errors.ParseError):
+            parsers.parse_subvolume_show("ERROR: not a subvolume\n")

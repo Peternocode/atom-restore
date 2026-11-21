@@ -16,7 +16,7 @@ A test of the first kind that fails means the code and the spec disagree; one of
 
 | Boundary | In the program | In the tests |
 |---|---|---|
-| Processes | `Runner._spawn` | `helpers.FakeRunner` (answers from rules; `missing=` for a program that is not installed) and `ExcludeRunner` in `test_exclude.py` (runs `cp`, `mv`, `rm` for real). Both inherit `Runner` and replace `_spawn` only, so the argument check, dry-run and the error text are the real code |
+| Processes | `Runner._spawn`, and `Runner._spawn_pipe` for a pipeline of two (E.4) | `helpers.FakeRunner` (a pipeline is answered by the rules as `first + ["|"] + second`) (answers from rules; `missing=` for a program that is not installed) and `ExcludeRunner` in `test_exclude.py` (runs `cp`, `mv`, `rm` for real). Both inherit `Runner` and replace `_spawn` only, so the argument check, dry-run and the error text are the real code |
 | Files of the system | `Host(root)` | `helpers.World`: a temporary directory as the root; paths are given as the program knows them, and nothing can be written outside it |
 | Clock | `Context.now` | `helpers.FIXED_NOW` |
 | Terminal | `sys.stdin`, `print` | `helpers.FakeStdin`, `helpers.call` (runs a handler as `main` does and returns the exit code or the error, stdout and stderr) |

@@ -11,7 +11,7 @@ import stat as statmod
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from .config_edit import append_exclude_to_config
-from .context import Context
+from .context import Context, is_subvolume, mv_has_exchange
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
 from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
@@ -33,11 +33,6 @@ class ExcludePlan:
     nocow: bool
     copy_bytes: int = 0  # data that is really copied (no-CoW only; a reflink copies nothing)
     external_links: List[str] = dataclasses.field(default_factory=list)  # files with a hard link outside
-
-
-def is_subvolume(runner: Any, path: str) -> bool:
-    """True for the root of any subvolume (`btrfs subvolume show` succeeds only there)."""
-    return runner.run(["btrfs", "subvolume", "show", path], check=False).returncode == 0
 
 
 def mounts_under(path: str, mountinfo: str = "/proc/self/mountinfo") -> List[str]:
@@ -140,13 +135,6 @@ def open_files_under(path: str, proc: str = "/proc") -> List[Tuple[int, str, str
                 comm = "?"
             found.append((pid, comm, hit))
     return found
-
-
-def mv_has_exchange(runner: Any) -> bool:
-    """`mv -T --exchange` swaps two names in one step, which `exclude add` depends on (and `restore system` will).
-    A feature check, not a version number. Not part of the general preflight: capture and snapshot do not need it."""
-    res = runner.run(["mv", "--help"], check=False)
-    return res.returncode == 0 and "--exchange" in res.stdout
 
 
 def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",

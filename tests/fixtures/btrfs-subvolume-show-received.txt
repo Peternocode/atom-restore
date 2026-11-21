@@ -1,0 +1,18 @@
+recv/home.20261121T1500
+	Name: 			home.20261121T1500
+	UUID: 			0a192e14-947f-3a4c-9677-5f88a3c3759b
+	Parent UUID: 		-
+	Received UUID: 		09db5491-29ea-9a4b-be82-1230309b6cc3
+	Creation time: 		2026-11-21 07:21:42 +0000
+	Subvolume ID: 		261
+	Generation: 		200
+	Gen at creation: 	200
+	Parent ID: 		5
+	Top level ID: 		5
+	Flags: 			readonly
+	Send transid: 		199
+	Send time: 		2026-11-21 07:21:42 +0000
+	Receive transid: 	200
+	Receive time: 		2026-11-21 07:21:44 +0000
+	Snapshot(s):
+	Quota group:		n/a
