@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""VM harness for the tests of level 2 (spec 9.1, note E.19). Standard library only, no root.
+
+QEMU runs in a rootless podman container (tools/vm/Containerfile); the host needs podman, ssh and
+/dev/kvm. Disk images live in the VM directory ($SMARTSNAP_VM_DIR, default ~/VMs/smartsnap), which is
+an excluded no-CoW subvolume (5.7).
+
+    python3 tools/vm.py build                 # the QEMU container image
+    python3 tools/vm.py install --iso PATH    # once: the real installer, by hand over VNC -> base.qcow2
+    python3 tools/vm.py seal                  # once, after the first boot: base.qcow2 becomes read-only
+    python3 tools/vm.py noop                  # boot an overlay, run a command over ssh, power off, discard
+    python3 tools/vm.py boot [--name N]       # boot an overlay and leave it running
+    python3 tools/vm.py ssh  [--name N] -- CMD
+    python3 tools/vm.py stop [--name N] [--keep]
+
+The guest is never changed to make it testable: the LUKS passphrase, the ssh listener and root's
+authorized key reach it as systemd credentials in SMBIOS type 11, read anew at every boot (E.19).
+"""
+import argparse
+import base64
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+IMAGE = "localhost/smartsnap-vm"
+CONTAINERFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vm")
+FIRMWARE_CODE = "/usr/share/edk2/ovmf/OVMF_CODE_4M.qcow2"
+FIRMWARE_VARS = "/usr/share/edk2/ovmf/OVMF_VARS_4M.qcow2"
+
+# What the person types into the installer (E.19). A test VM only: these are not secrets.
+GUEST_USER = "tester"
+GUEST_PASSWORD = "tester"
+LUKS_PASSPHRASE = "smartsnap-vm"
+
+BASE = "base.qcow2"
+BASE_VARS = "base-vars.qcow2"
+SYSTEM_DISK_GIB = 64
+BACKUP_DISK_GIB = 48
+MEMORY_MIB = 4096
+CPUS = 4
+BOOT_TIMEOUT = 600
+
+
+class HarnessError(Exception):
+    pass
+
+
+def vm_dir():
+    return os.environ.get("SMARTSNAP_VM_DIR") or os.path.expanduser("~/VMs/smartsnap")
+
+
+def _run(argv, check=True, capture=False, timeout=None):
+    result = subprocess.run(argv, check=False, timeout=timeout, text=True,
+                            stdout=subprocess.PIPE if capture else None,
+                            stderr=subprocess.PIPE if capture else None)
+    if check and result.returncode != 0:
+        detail = (result.stderr or "").strip() if capture else ""
+        raise HarnessError("%s exited with %d%s" % (argv[0], result.returncode, (": " + detail) if detail else ""))
+    return result
+
+
+def container(argv, name=None, detach=False, iso_dir=None):
+    """Run argv inside the QEMU image with the VM directory at /vm (and the ISO's directory at /iso)."""
+    cmd = ["podman", "run", "--rm", "--userns=keep-id", "--security-opt", "label=disable",
+           "--device", "/dev/kvm", "--network", "host", "-v", "%s:/vm" % vm_dir(), "-w", "/vm"]
+    if iso_dir:
+        cmd += ["-v", "%s:/iso:ro" % iso_dir]
+    if name:
+        cmd += ["--name", name]
+    if detach:
+        cmd.append("-d")
+    return _run(cmd + [IMAGE] + list(argv), capture=detach)
+
+
+def build():
+    _run(["podman", "build", "-t", IMAGE, CONTAINERFILE_DIR])
+
+
+def _path(name):
+    return os.path.join(vm_dir(), name)
+
+
+def _check_vm_dir():
+    d = vm_dir()
+    if not os.path.isdir(d):
+        raise HarnessError("%s does not exist. Create it inside an excluded no-CoW subvolume (E.19)" % d)
+
+
+def qemu_argv(disk, vars_file, vnc, extra=()):
+    return ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", str(CPUS),
+            "-m", str(MEMORY_MIB),
+            "-drive", "if=pflash,format=qcow2,unit=0,readonly=on,file=" + FIRMWARE_CODE,
+            "-drive", "if=pflash,format=qcow2,unit=1,file=/vm/" + vars_file,
+            "-drive", "if=none,id=system,format=qcow2,discard=unmap,file=/vm/" + disk,
+            "-device", "virtio-blk-pci,drive=system,serial=smartsnap-system,bootindex=0",
+            "-vga", "virtio", "-device", "qemu-xhci", "-device", "usb-tablet",
+            "-display", "none", "-vnc", "127.0.0.1:%d" % vnc] + list(extra)
+
+
+def install(iso, vnc=1):
+    """Boot the installer with an empty system disk. The person installs by hand over VNC (E.19)."""
+    _check_vm_dir()
+    if os.path.exists(_path(BASE)):
+        raise HarnessError("%s exists; remove it to install again" % _path(BASE))
+    iso = os.path.abspath(iso)
+    if not os.path.isfile(iso):
+        raise HarnessError("no such ISO: %s" % iso)
+    container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + BASE, "%dG" % SYSTEM_DISK_GIB])
+    container(["cp", FIRMWARE_VARS, "/vm/" + BASE_VARS])
+    print("Installer on VNC 127.0.0.1:%d (krdc vnc://127.0.0.1:%d). In the installer:" % (vnc, 5900 + vnc))
+    print("  whole disk, encryption on, passphrase %r; user %r, password %r" % (LUKS_PASSPHRASE, GUEST_USER, GUEST_PASSWORD))
+    print("When it is done, let it reboot from the disk, log in once, wait for the first-boot setup,")
+    print("then shut down from the desktop. QEMU exits with the VM. Then: python3 tools/vm.py seal")
+    extra = ["-drive", "if=none,id=cd,media=cdrom,readonly=on,file=/iso/" + os.path.basename(iso),
+             "-device", "ide-cd,drive=cd,bus=ide.0,bootindex=1",
+             "-nic", "user,model=virtio-net-pci"]
+    container(qemu_argv(BASE, BASE_VARS, vnc, extra), iso_dir=os.path.dirname(iso))
+
+
+def seal():
+    for name in (BASE, BASE_VARS):
+        os.chmod(_path(name), 0o444)
+    print("sealed: %s" % ", ".join(_path(n) for n in (BASE, BASE_VARS)))
+
+
+def _credential(name, value):
+    encoded = base64.b64encode(value.encode()).decode()
+    return ["-smbios", "type=11,value=io.systemd.credential.binary:%s=%s" % (name, encoded)]
+
+
+class VM:
+    """An overlay on the sealed base image, with an empty backup disk, reached over ssh as root."""
+
+    def __init__(self, name="t", port=2222, vnc=2):
+        self.name, self.port, self.vnc = name, port, vnc
+        self.container = "smartsnap-vm-" + name
+        self.files = [name + ".qcow2", name + "-vars.qcow2", name + "-backup.qcow2", name + ".serial", name + ".qmp"]
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop()
+        self.discard()
+
+    def key(self):
+        key = _path("id_ed25519")
+        if not os.path.exists(key):
+            _run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "smartsnap-vm", "-f", key])
+        return key
+
+    def running(self):
+        return _run(["podman", "container", "exists", self.container], check=False).returncode == 0
+
+    def start(self, timeout=BOOT_TIMEOUT):
+        _check_vm_dir()
+        if not os.path.exists(_path(BASE)):
+            raise HarnessError("no base image; run `install` and `seal` first")
+        if self.running():
+            raise HarnessError("%s is already running" % self.container)
+        disk, vars_file, backup, serial, qmp = self.files
+        if not os.path.exists(_path(disk)):
+            container(["qemu-img", "create", "-q", "-f", "qcow2", "-b", BASE, "-F", "qcow2", "/vm/" + disk])
+            shutil.copyfile(_path(BASE_VARS), _path(vars_file))
+            os.chmod(_path(vars_file), 0o644)
+            container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + backup, "%dG" % BACKUP_DISK_GIB])
+        with open(self.key() + ".pub") as f:
+            pubkey = f.read()
+        extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
+                 "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup",
+                 "-nic", "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
+                 "-serial", "file:/vm/" + serial, "-qmp", "unix:/vm/%s,server=on,wait=off" % qmp]
+        extra += _credential("cryptsetup.passphrase", LUKS_PASSPHRASE)
+        extra += _credential("ssh.listen", "0.0.0.0:22")
+        extra += _credential("ssh.authorized_keys.root", pubkey)
+        container(qemu_argv(disk, vars_file, self.vnc, extra), name=self.container, detach=True)
+        self.wait_ssh(timeout)
+
+    def ssh_argv(self, command):
+        return ["ssh", "-i", self.key(), "-p", str(self.port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+                "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+                "root@127.0.0.1", command]
+
+    def ssh(self, command, check=True, capture=True, timeout=None):
+        return _run(self.ssh_argv(command), check=check, capture=capture, timeout=timeout)
+
+    def wait_ssh(self, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self.running():
+                raise HarnessError("QEMU exited during boot; see %s" % _path(self.files[3]))
+            if self.ssh("true", check=False, timeout=30).returncode == 0:
+                return
+            time.sleep(5)
+        shot = self.screenshot()
+        raise HarnessError("no ssh after %d s; the screen is in %s (VNC 127.0.0.1:%d)" % (timeout, shot, 5900 + self.vnc))
+
+    def qmp(self, command, **arguments):
+        """One QMP command. The socket is reached through /proc/self/fd, because the absolute path of
+        the VM directory can exceed the 108 bytes of a unix socket address."""
+        fd = os.open(vm_dir(), os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.connect("/proc/self/fd/%d/%s" % (fd, self.files[4]))
+                f = s.makefile("rw")
+                f.readline()  # greeting
+                reply = None
+                for msg in ({"execute": "qmp_capabilities"}, {"execute": command, "arguments": arguments}):
+                    f.write(json.dumps(msg) + "\n")
+                    f.flush()
+                    reply = json.loads(f.readline())
+                    while "event" in reply:
+                        reply = json.loads(f.readline())
+                    if "error" in reply:
+                        raise HarnessError("QMP %s: %s" % (msg["execute"], reply["error"].get("desc")))
+                return reply.get("return")
+        finally:
+            os.close(fd)
+
+    def screenshot(self):
+        name = self.name + "-screen.png"
+        self.qmp("screendump", filename="/vm/" + name, format="png")
+        return _path(name)
+
+    def stop(self, timeout=120):
+        if not self.running():
+            return
+        self.ssh("systemctl poweroff", check=False, timeout=30)
+        deadline = time.monotonic() + timeout
+        while self.running() and time.monotonic() < deadline:
+            time.sleep(2)
+        if self.running():
+            _run(["podman", "rm", "-f", self.container], check=False, capture=True)
+
+    def discard(self):
+        for name in self.files:
+            if os.path.exists(_path(name)):
+                os.remove(_path(name))
+
+
+def noop():
+    """The test that closes M4: boot unattended, run a command as root over ssh, power off, discard."""
+    with VM(name="noop") as vm:
+        out = vm.ssh("id -u; . /etc/os-release; echo $PRETTY_NAME; lsblk -o NAME,TYPE,FSTYPE,SIZE,MOUNTPOINTS; "
+                     "btrfs subvolume list /sysroot; rpm-ostree status --booted | head -5").stdout
+        print(out, end="")
+        if out.split("\n", 1)[0].strip() != "0":
+            raise HarnessError("ssh did not log in as root")
+    print("noop: passed")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="vm.py", description=__doc__.split("\n", 1)[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("build")
+    sp = sub.add_parser("install")
+    sp.add_argument("--iso", required=True)
+    sub.add_parser("seal")
+    sub.add_parser("noop")
+    for cmd in ("boot", "ssh", "stop", "screenshot"):
+        sp = sub.add_parser(cmd)
+        sp.add_argument("--name", default="t")
+        sp.add_argument("--port", type=int, default=2222)
+        if cmd == "ssh":
+            sp.add_argument("command", nargs=argparse.REMAINDER)
+        if cmd == "stop":
+            sp.add_argument("--keep", action="store_true", help="keep the overlay for the next boot")
+    a = p.parse_args(argv)
+    try:
+        if a.cmd == "build":
+            build()
+        elif a.cmd == "install":
+            install(a.iso)
+        elif a.cmd == "seal":
+            seal()
+        elif a.cmd == "noop":
+            noop()
+        else:
+            vm = VM(name=a.name, port=a.port)
+            if a.cmd == "boot":
+                vm.start()
+                print("running; ssh: %s" % " ".join(vm.ssh_argv("")[:-1]))
+            elif a.cmd == "screenshot":
+                print(vm.screenshot())
+            elif a.cmd == "ssh":
+                command = a.command[1:] if a.command[:1] == ["--"] else a.command
+                return vm.ssh(" ".join(command), check=False, capture=False).returncode
+            else:
+                vm.stop()
+                if not a.keep:
+                    vm.discard()
+    except HarnessError as e:
+        print("vm: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

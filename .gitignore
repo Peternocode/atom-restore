@@ -2,7 +2,7 @@
 *.qcow2
 *.img
 *.raw
-vm/
+/vm/
 __pycache__/
 *.pyc
 build/

@@ -1,0 +1,8 @@
+# QEMU for the VM tests of level 2 (spec 9.1, E.19). Rootless: nothing is installed on the host.
+#
+#   python3 tools/vm.py build
+#
+FROM registry.fedoraproject.org/fedora:43
+RUN dnf -y install --setopt=install_weak_deps=False qemu-system-x86-core qemu-img edk2-ovmf \
+        qemu-device-display-virtio-vga \
+    && dnf clean all
