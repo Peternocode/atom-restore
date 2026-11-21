@@ -12,6 +12,10 @@ an excluded no-CoW subvolume (5.7).
     python3 tools/vm.py boot [--name N]       # boot an overlay and leave it running
     python3 tools/vm.py ssh  [--name N] -- CMD
     python3 tools/vm.py stop [--name N] [--keep]
+    python3 tools/vm.py screenshot [--name N]
+
+Logs of every run go to <vm dir>/logs/<name>-<time>/: the guest journal forwarded live over vsock from
+the first moment of the initrd (journal.log), and before power-off what ssh can collect (E.19).
 
 The guest is never changed to make it testable: the LUKS passphrase, the ssh listener and root's
 authorized key reach it as systemd credentials in SMBIOS type 11, read anew at every boot (E.19).
@@ -21,9 +25,12 @@ import base64
 import json
 import os
 import shutil
+import signal
 import socket
+import struct
 import subprocess
 import sys
+import threading
 import time
 
 IMAGE = "localhost/smartsnap-vm"
@@ -66,7 +73,7 @@ def _run(argv, check=True, capture=False, timeout=None):
 def container(argv, name=None, detach=False, iso_dir=None):
     """Run argv inside the QEMU image with the VM directory at /vm (and the ISO's directory at /iso)."""
     cmd = ["podman", "run", "--rm", "--userns=keep-id", "--security-opt", "label=disable",
-           "--device", "/dev/kvm", "--network", "host", "-v", "%s:/vm" % vm_dir(), "-w", "/vm"]
+           "--device", "/dev/kvm", "--device", "/dev/vhost-vsock", "--network", "host", "-v", "%s:/vm" % vm_dir(), "-w", "/vm"]
     if iso_dir:
         cmd += ["-v", "%s:/iso:ro" % iso_dir]
     if name:
@@ -132,21 +139,126 @@ def _credential(name, value):
     return ["-smbios", "type=11,value=io.systemd.credential.binary:%s=%s" % (name, encoded)]
 
 
+JOURNAL_PORT_BASE = 20000
+COLLECTED = [
+    ("journalctl.txt", "journalctl -b --no-pager -o short-precise"),
+    ("failed-units.txt", "systemctl --failed --no-pager"),
+    ("systemd-analyze.txt", "systemd-analyze; systemd-analyze critical-chain --no-pager; systemd-analyze blame --no-pager"),
+    ("dmesg.txt", "dmesg"),
+]
+
+
+def read_export(stream):
+    """Entries of the journal export format from a binary stream: `KEY=value` lines, or a key alone followed
+    by a 64-bit little-endian length, the value and a newline; an empty line ends an entry."""
+    entry = {}
+    while True:
+        line = stream.readline()
+        if not line:
+            return
+        if line == b"\n":
+            if entry:
+                yield entry
+            entry = {}
+            continue
+        line = line.rstrip(b"\n")
+        if b"=" in line:
+            key, value = line.split(b"=", 1)
+        else:
+            raw = stream.read(8)
+            if len(raw) < 8:
+                return
+            key, value = line, stream.read(struct.unpack("<Q", raw)[0])
+            stream.read(1)
+        entry[key.decode("ascii", "replace")] = value.decode("utf-8", "replace")
+
+
+def format_entry(entry):
+    usec = int(entry.get("__REALTIME_TIMESTAMP", "0") or 0)
+    stamp = time.strftime("%H:%M:%S", time.localtime(usec / 1e6)) + ".%06d" % (usec % 1000000)
+    ident = entry.get("SYSLOG_IDENTIFIER") or entry.get("_COMM") or "?"
+    pid = entry.get("_PID")
+    return "%s %s%s: %s\n" % (stamp, ident, "[%s]" % pid if pid else "", entry.get("MESSAGE", ""))
+
+
+def journal_listen(port, out):
+    """Receive the journal that the guest's journald forwards (credential journal.forward_to_socket). The
+    initrd and the booted system connect one after the other; each connection is read by its own thread."""
+    server = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
+    server.bind((socket.VMADDR_CID_ANY, port))
+    server.listen()
+    lock = threading.Lock()
+    with open(out, "a") as f:
+        def receive(conn):
+            with conn:
+                for entry in read_export(conn.makefile("rb")):
+                    with lock:
+                        f.write(format_entry(entry))
+                        f.flush()
+        while True:
+            conn, _ = server.accept()
+            threading.Thread(target=receive, args=(conn,), daemon=True).start()
+
+
 class VM:
     """An overlay on the sealed base image, with an empty backup disk, reached over ssh as root."""
 
     def __init__(self, name="t", port=2222, vnc=2):
         self.name, self.port, self.vnc = name, port, vnc
         self.container = "smartsnap-vm-" + name
-        self.files = [name + ".qcow2", name + "-vars.qcow2", name + "-backup.qcow2", name + ".serial", name + ".qmp"]
+        self.files = [name + ".qcow2", name + "-vars.qcow2", name + "-backup.qcow2", name + ".serial", name + ".qmp",
+                      name + ".logdir", name + ".listener"]
+        self.vsock_port = JOURNAL_PORT_BASE + port  # the guest CID is the ssh port: unique per running VM
 
     def __enter__(self):
-        self.start()
+        try:
+            self.start()
+        except BaseException:
+            self.stop()
+            self.discard()
+            raise
         return self
 
     def __exit__(self, *exc):
         self.stop()
         self.discard()
+
+    def log_dir(self):
+        """The directory of the current run, recorded so that a later `stop` finds it."""
+        try:
+            with open(_path(self.files[5])) as f:
+                return f.read().strip()
+        except FileNotFoundError:
+            return None
+
+    def _new_log_dir(self):
+        d = os.path.join(vm_dir(), "logs", "%s-%s" % (self.name, time.strftime("%Y%m%dT%H%M%S")))
+        os.makedirs(d)
+        with open(_path(self.files[5]), "w") as f:
+            f.write(d + "\n")
+        return d
+
+    def _start_listener(self, log_dir):
+        with open(os.path.join(log_dir, "listener.err"), "w") as err:
+            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "journal-listen",
+                                     "--port", str(self.vsock_port), "--out", os.path.join(log_dir, "journal.log")],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                    start_new_session=True)
+        with open(_path(self.files[6]), "w") as f:
+            f.write("%d\n" % proc.pid)
+
+    def _stop_listener(self):
+        try:
+            with open(_path(self.files[6])) as f:
+                pid = int(f.read())
+        except (FileNotFoundError, ValueError):
+            return
+        time.sleep(1)  # the last lines of the shutdown
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        os.remove(_path(self.files[6]))
 
     def key(self):
         key = _path("id_ed25519")
@@ -163,7 +275,7 @@ class VM:
             raise HarnessError("no base image; run `install` and `seal` first")
         if self.running():
             raise HarnessError("%s is already running" % self.container)
-        disk, vars_file, backup, serial, qmp = self.files
+        disk, vars_file, backup, serial, qmp = self.files[:5]
         if not os.path.exists(_path(disk)):
             container(["qemu-img", "create", "-q", "-f", "qcow2", "-b", BASE, "-F", "qcow2", "/vm/" + disk])
             shutil.copyfile(_path(BASE_VARS), _path(vars_file))
@@ -174,10 +286,14 @@ class VM:
         extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
                  "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup",
                  "-nic", "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
-                 "-serial", "file:/vm/" + serial, "-qmp", "unix:/vm/%s,server=on,wait=off" % qmp]
+                 "-serial", "file:/vm/" + serial, "-qmp", "unix:/vm/%s,server=on,wait=off" % qmp,
+                 "-device", "vhost-vsock-pci,guest-cid=%d" % self.port]
+        extra += _credential("journal.forward_to_socket", "vsock:2:%d" % self.vsock_port)
         extra += _credential("cryptsetup.passphrase", LUKS_PASSPHRASE)
         extra += _credential("ssh.listen", "0.0.0.0:22")
         extra += _credential("ssh.authorized_keys.root", pubkey)
+        log_dir = self._new_log_dir()
+        self._start_listener(log_dir)
         container(qemu_argv(disk, vars_file, self.vnc, extra), name=self.container, detach=True)
         self.wait_ssh(timeout)
 
@@ -193,12 +309,12 @@ class VM:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if not self.running():
-                raise HarnessError("QEMU exited during boot; see %s" % _path(self.files[3]))
+                raise HarnessError("QEMU exited during boot; see %s" % self.log_dir())
             if self.ssh("true", check=False, timeout=30).returncode == 0:
                 return
             time.sleep(5)
-        shot = self.screenshot()
-        raise HarnessError("no ssh after %d s; the screen is in %s (VNC 127.0.0.1:%d)" % (timeout, shot, 5900 + self.vnc))
+        self.screenshot()
+        raise HarnessError("no ssh after %d s; journal and screen are in %s" % (timeout, self.log_dir()))
 
     def qmp(self, command, **arguments):
         """One QMP command. The socket is reached through /proc/self/fd, because the absolute path of
@@ -223,19 +339,38 @@ class VM:
             os.close(fd)
 
     def screenshot(self):
-        name = self.name + "-screen.png"
-        self.qmp("screendump", filename="/vm/" + name, format="png")
-        return _path(name)
+        """The screen into the run's log directory, which is inside the VM directory (/vm in the container)."""
+        log_dir = self.log_dir() or _path("logs")
+        os.makedirs(log_dir, exist_ok=True)
+        name = "screen-%s.png" % time.strftime("%H%M%S")
+        self.qmp("screendump", filename="/vm/" + os.path.relpath(os.path.join(log_dir, name), vm_dir()), format="png")
+        return os.path.join(log_dir, name)
+
+    def collect_logs(self):
+        """What the guest can tell about this boot, saved before power-off; a failing command is recorded too."""
+        log_dir = self.log_dir()
+        if not log_dir:
+            return
+        for name, command in COLLECTED:
+            r = self.ssh(command, check=False, timeout=120)
+            with open(os.path.join(log_dir, name), "w") as f:
+                f.write(r.stdout)
+                if r.returncode:
+                    f.write("\n# exit %d: %s\n" % (r.returncode, r.stderr.strip()))
 
     def stop(self, timeout=120):
         if not self.running():
+            self._stop_listener()
             return
+        if self.ssh("true", check=False, timeout=30).returncode == 0:
+            self.collect_logs()
         self.ssh("systemctl poweroff", check=False, timeout=30)
         deadline = time.monotonic() + timeout
         while self.running() and time.monotonic() < deadline:
             time.sleep(2)
         if self.running():
             _run(["podman", "rm", "-f", self.container], check=False, capture=True)
+        self._stop_listener()
 
     def discard(self):
         for name in self.files:
@@ -251,7 +386,11 @@ def noop():
         print(out, end="")
         if out.split("\n", 1)[0].strip() != "0":
             raise HarnessError("ssh did not log in as root")
-    print("noop: passed")
+        log_dir = vm.log_dir()
+    journal = os.path.join(log_dir, "journal.log")
+    if not os.path.exists(journal) or os.path.getsize(journal) == 0:
+        raise HarnessError("no journal arrived over vsock: %s" % journal)
+    print("noop: passed; logs in %s" % log_dir)
 
 
 def main(argv=None):
@@ -262,6 +401,9 @@ def main(argv=None):
     sp.add_argument("--iso", required=True)
     sub.add_parser("seal")
     sub.add_parser("noop")
+    sp = sub.add_parser("journal-listen", help="internal: started by `boot`")
+    sp.add_argument("--port", type=int, required=True)
+    sp.add_argument("--out", required=True)
     for cmd in ("boot", "ssh", "stop", "screenshot"):
         sp = sub.add_parser(cmd)
         sp.add_argument("--name", default="t")
@@ -280,11 +422,14 @@ def main(argv=None):
             seal()
         elif a.cmd == "noop":
             noop()
+        elif a.cmd == "journal-listen":
+            journal_listen(a.port, a.out)
         else:
             vm = VM(name=a.name, port=a.port)
             if a.cmd == "boot":
                 vm.start()
                 print("running; ssh: %s" % " ".join(vm.ssh_argv("")[:-1]))
+                print("logs: %s" % vm.log_dir())
             elif a.cmd == "screenshot":
                 print(vm.screenshot())
             elif a.cmd == "ssh":

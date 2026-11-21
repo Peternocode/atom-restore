@@ -20,6 +20,16 @@
 
 The host forwards `127.0.0.1:<port>` (default 2222) to the guest's port 22; the harness logs in as root with its own key (`<vm dir>/id_ed25519`), `StrictHostKeyChecking=no` and no known-hosts file, because every overlay regenerates host keys that the base does not have.
 
-**A test run.** `VM(name)` creates `<name>.qcow2` as an overlay on the base, a copy of the UEFI variables and an empty backup disk (48 GiB), boots, waits for ssh (600 s); leaving the `with` block powers off over ssh (`podman rm -f` after 120 s) and deletes the overlay. On a boot timeout the harness saves a screenshot (`<name>-screen.png`, QMP `screendump`) and names it. The QMP socket is reached through `/proc/self/fd/<dirfd>/<name>.qmp`, because the absolute path of the VM directory can exceed the 108 bytes of a unix socket address (found with the scratchpad path).
+**A test run.** `VM(name)` creates `<name>.qcow2` as an overlay on the base, a copy of the UEFI variables and an empty backup disk (48 GiB), boots, waits for ssh (600 s); leaving the `with` block powers off over ssh (`podman rm -f` after 120 s) and deletes the overlay. On a boot timeout the harness saves a screenshot into the run's log directory (QMP `screendump`) and names the directory. The QMP socket is reached through `/proc/self/fd/<dirfd>/<name>.qmp`, because the absolute path of the VM directory can exceed the 108 bytes of a unix socket address (found with the scratchpad path).
 
-**M4 is done when** `vm.py noop` passes: an overlay boots unattended, `id -u` over ssh prints 0, the VM powers off and the overlay is removed. The same run prints `lsblk` and `btrfs subvolume list`, which answers Q8.
+**Logs** (user, 2026-11-21: in the VM directory, not in the project, so that they are in neither git nor the backups). Every boot gets `<vm dir>/logs/<name>-<YYYYmmddTHHMMSS>/`, which stays after the overlay is discarded; logs needed for longer go into a note as text, like the host runs of E.16 and E.18.
+
+| File | Source |
+|---|---|
+| `journal.log` | the guest's journald forwards every entry live (credential `journal.forward_to_socket` = `vsock:2:<20000 + ssh port>`, QEMU `vhost-vsock-pci` with the ssh port as guest CID); a `journal-listen` process of `vm.py` receives the export format on `AF_VSOCK` and writes one line per entry. It lasts until power-off, so it also shows a boot that hangs or a shutdown that does not finish |
+| `journalctl.txt`, `failed-units.txt`, `systemd-analyze.txt`, `dmesg.txt` | collected over ssh just before power-off (`journalctl -b`, `systemctl --failed`, `systemd-analyze` with `critical-chain` and `blame`, `dmesg`) |
+| `screen-<HHMMSS>.png` | `vm.py screenshot`, and automatically on a boot timeout |
+
+**The initrd is not in `journal.log`** (checked on the live ISO, 2026-11-21): the vsock transport module is not in the initrd and is loaded from the real root at 4.5 s, so forwarding starts after the switch. `journalctl.txt` holds the initrd completely, because journald keeps its entries across the switch. For a boot that hangs inside the initrd (the LUKS prompt) the screenshot is the only view; once the passphrase is typed by hand or with `send-key`, `journalctl.txt` explains the hang.
+
+**M4 is done when** `vm.py noop` passes: an overlay boots unattended, `id -u` over ssh prints 0, `journal.log` is not empty, the VM powers off and the overlay is removed. The same run prints `lsblk` and `btrfs subvolume list`, which answers Q8.
