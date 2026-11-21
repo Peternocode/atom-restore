@@ -4,6 +4,10 @@ The specification is the only source of decisions (CLAUDE.md). It is split into 
 it**; the section numbers (`7.6`, `E.10`, `Q13`) are the same as before the split and stay stable, so every
 reference in the code, the tests and the commit history still points to one place.
 
+Old versions of the spec are not in the tree: they were kept in `archive/` from
+commit `7255a13` and are read with `git show 7255a13:archive/<path>` (`git ls-tree -r --name-only 7255a13 archive`
+lists them).
+
 **Read at the start of every session:** `00-core.md` and `10-plan.md`. Then read the files that the current
 step touches (the "read when" column). Nothing else needs to be read in full.
 
