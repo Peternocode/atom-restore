@@ -22,48 +22,24 @@ UID, GID = os.getuid(), os.getgid()  # the owner of the files the test writes st
 KNOWN_UUIDS = ("bc31db78-3db7-4263-a087-d4cf7aaa90d4", "de3dfc63-1570-435e-80de-6d06805c4fdd", "CF67-D79F")  # fresh-fstab
 
 
-class Fresh(helpers.FakeRunner):
-    """The fresh system as recorded, with a small model of btrfs on the world's tree: subvolumes have ids and UUIDs,
-    `receive` and `snapshot` copy the tree, `mv -T --exchange` swaps two directories. The pool is mounted once
-    `mount` ran; `rpm-ostree kargs --append` and `rebase` stage a deployment that `kargs` and `status` then show."""
+class Fresh(helpers.SubvolumeRunner):
+    """The fresh system as recorded, on the btrfs model of `helpers.SubvolumeRunner`: `receive` and `snapshot` copy the
+    tree. The pool is mounted once `mount` ran; `rpm-ostree kargs --append` and `rebase` stage a deployment that
+    `kargs` and `status` then show."""
 
     def __init__(self, world, pool_mounted=False, dry_run=False, exchange=True, fail=None):
-        super().__init__([(["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"], 0,
-                           helpers.fixture("fresh-findmnt-sysroot.txt"), "")], dry_run=dry_run)
-        self.world, self.exchange, self.fail = world, exchange, fail
+        super().__init__(world, [(["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"], 0,
+                                  helpers.fixture("fresh-findmnt-sysroot.txt"), "")],
+                         dry_run=dry_run, exchange=exchange, fail=fail)
         self.pool_mounted = pool_mounted
         self.kargs = helpers.fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
-        self.subvols = {POOL + "/" + n: {"id": i, "uuid": "uuid-%d" % i, "parent": "-", "received": "-", "ro": False}
-                        for n, i in (("root", 256), ("home", 257), ("var", 258))}
-        self.next_id = 300
-        for n in ("root", "home", "var"):
-            world.mkdir(POOL + "/" + n)
+        for n, i in (("root", 256), ("home", 257), ("var", 258)):
+            self.add(POOL + "/" + n, i)
         world.put(POOL + "/home/tester/old-file", "the fresh system's\n")
-
-    def _new(self, path, **kw):
-        self.next_id += 1
-        self.subvols[path] = dict({"id": self.next_id, "uuid": "uuid-%d" % self.next_id, "parent": "-",
-                                   "received": "-", "ro": False}, **kw)
-
-    def _rename_tree(self, old, new):
-        """A rename moves the subvolumes below the name with it."""
-        for p in [p for p in self.subvols if p == old or p.startswith(old + "/")]:
-            self.subvols[new + p[len(old):]] = self.subvols.pop(p)
-
-    def _show(self, path):
-        sv = self.subvols.get(path)
-        if sv is None:
-            return 1, "", "ERROR: Not a Btrfs subvolume"
-        return 0, ("%s\n\tName: \t\t\t%s\n\tUUID: \t\t\t%s\n\tParent UUID: \t\t%s\n\tReceived UUID: \t\t%s\n"
-                   "\tSubvolume ID: \t\t%d\n\tFlags: \t\t\t%s\n\tSnapshot(s):\n"
-                   % (path, os.path.basename(path), sv["uuid"], sv["parent"], sv["received"], sv["id"],
-                      "readonly" if sv["ro"] else "-")), ""
 
     def _spawn(self, argv, *, input, text, timeout):
         w = self.world
-        if self.fail and argv[:len(self.fail)] == self.fail:
-            return 1, "", "injected failure"
         if argv[:3] == ["findmnt", "-J", "-M"]:
             return (0, helpers.fixture("fresh-findmnt-pool.json"), "") if self.pool_mounted else (1, "", "")
         if argv[0] == "mount":
@@ -86,8 +62,6 @@ class Fresh(helpers.FakeRunner):
                 status["deployments"].insert(0, dict(booted, booted=False, staged=True,
                                                      **{"container-image-reference": self.staged}))
             return 0, json.dumps(status), ""
-        if argv[:3] == ["btrfs", "subvolume", "show"]:
-            return self._show(argv[3])
         if argv[:3] == ["btrfs", "subvolume", "list"]:
             top = sorted((sv["id"], p[len(POOL) + 1:]) for p, sv in self.subvols.items()
                          if os.path.dirname(p) == POOL)
@@ -106,28 +80,13 @@ class Fresh(helpers.FakeRunner):
             os.mkdir(w.path(argv[3]))
             self._new(argv[3])
             return 0, "", ""
-        if argv[:2] == ["mv", "--help"]:
-            return 0, "  -T, --no-target-directory\n" + ("      --exchange  swap\n" if self.exchange else ""), ""
-        if argv[:3] == ["mv", "-T", "--exchange"]:
-            a, b = argv[3], argv[4]
-            os.rename(w.path(a), w.path(a) + ".x")
-            os.rename(w.path(b), w.path(a))
-            os.rename(w.path(a) + ".x", w.path(b))
-            self._rename_tree(a, a + ".x")
-            self._rename_tree(b, a)
-            self._rename_tree(a + ".x", b)
-            return 0, "", ""
-        if argv[:2] == ["mv", "-T"]:
-            os.rename(w.path(argv[2]), w.path(argv[3]))
-            self._rename_tree(argv[2], argv[3])
-            return 0, "", ""
         if argv[:2] == ["mkdir", "-p"]:
             os.makedirs(w.path(argv[2]), exist_ok=True)
             return 0, "", ""
         if argv[0] == "rmdir":
             os.rmdir(w.path(argv[1]))
             return 0, "", ""
-        if argv[0] in ("sync", "chattr", "chown", "chmod"):
+        if argv[0] in ("chattr", "chown", "chmod"):
             return 0, "", ""
         if argv[0] == "selinuxenabled":
             return 0, "", ""

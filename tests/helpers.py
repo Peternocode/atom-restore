@@ -110,6 +110,69 @@ class FsRunner(FakeRunner):
         return proc.returncode, proc.stdout, proc.stderr
 
 
+class SubvolumeRunner(FakeRunner):
+    """`FakeRunner` with a model of btrfs subvolumes on a `World`'s tree, shared by the restore tests (E.15): each
+    subvolume has an id, a UUID, a parent UUID, a received UUID and a read-only flag; `btrfs subvolume show` reports
+    them, `mv -T` and `mv -T --exchange` rename the directories and the subvolumes below them, `sync` succeeds.
+    `exchange=False` is an `mv` without `--exchange`; `fail` is one command (a prefix) that fails."""
+
+    def __init__(self, world, rules=(), *, dry_run=False, exchange=True, fail=None):
+        super().__init__(rules, dry_run=dry_run)
+        self.world, self.exchange, self.fail = world, exchange, fail
+        self.subvols = {}
+        self.next_id = 300
+
+    def add(self, path, sv_id, **kw):
+        """A subvolume that exists before the test starts, with its directory."""
+        self.world.mkdir(path)
+        self.subvols[path] = dict({"id": sv_id, "uuid": "uuid-%d" % sv_id, "parent": "-", "received": "-",
+                                   "ro": False}, **kw)
+
+    def _new(self, path, **kw):
+        """A subvolume the command under test made (its directory is already there)."""
+        self.next_id += 1
+        self.subvols[path] = dict({"id": self.next_id, "uuid": "uuid-%d" % self.next_id, "parent": "-",
+                                   "received": "-", "ro": False}, **kw)
+
+    def _rename_tree(self, old, new):
+        for p in [p for p in self.subvols if p == old or p.startswith(old + "/")]:
+            self.subvols[new + p[len(old):]] = self.subvols.pop(p)
+
+    def _show(self, path):
+        sv = self.subvols.get(path)
+        if sv is None:
+            return 1, "", "ERROR: Not a Btrfs subvolume"
+        return 0, ("%s\n\tName: \t\t\t%s\n\tUUID: \t\t\t%s\n\tParent UUID: \t\t%s\n\tReceived UUID: \t\t%s\n"
+                   "\tSubvolume ID: \t\t%d\n\tFlags: \t\t\t%s\n\tSnapshot(s):\n"
+                   % (path, os.path.basename(path), sv["uuid"], sv["parent"], sv["received"], sv["id"],
+                      "readonly" if sv["ro"] else "-")), ""
+
+    def _spawn(self, argv, *, input, text, timeout):
+        w = self.world
+        if self.fail and argv[:len(self.fail)] == self.fail:
+            return 1, "", "injected failure"
+        if argv[:3] == ["btrfs", "subvolume", "show"]:
+            return self._show(argv[3])
+        if argv[:2] == ["mv", "--help"]:
+            return 0, "  -T, --no-target-directory\n" + ("      --exchange  swap\n" if self.exchange else ""), ""
+        if argv[:3] == ["mv", "-T", "--exchange"]:
+            a, b = argv[3], argv[4]
+            os.rename(w.path(a), w.path(a) + ".x")
+            os.rename(w.path(b), w.path(a))
+            os.rename(w.path(a) + ".x", w.path(b))
+            self._rename_tree(a, a + ".x")
+            self._rename_tree(b, a)
+            self._rename_tree(a + ".x", b)
+            return 0, "", ""
+        if argv[:2] == ["mv", "-T"]:
+            os.rename(w.path(argv[2]), w.path(argv[3]))
+            self._rename_tree(argv[2], argv[3])
+            return 0, "", ""
+        if argv[0] == "sync":
+            return 0, "", ""
+        return super()._spawn(argv, input=input, text=text, timeout=timeout)
+
+
 # --- the terminal ------------------------------------------------------------------------------------
 
 class FakeStdin:
