@@ -13,6 +13,9 @@ an excluded no-CoW subvolume (5.7).
     python3 tools/vm.py ssh  [--name N] -- CMD
     python3 tools/vm.py stop [--name N] [--keep]
     python3 tools/vm.py screenshot [--name N]
+    python3 tools/vm.py click [--name N] X Y [--double] [--shot S]   # input over QMP: the installer can be
+    python3 tools/vm.py type  [--name N] TEXT [--shot S]              # driven without a VNC client (E.19)
+    python3 tools/vm.py keys  [--name N] QCODE... [--shot S]
 
 Logs of every run go to <vm dir>/logs/<name>-<time>/: the guest journal forwarded live over vsock from
 the first moment of the initrd (journal.log), and before power-off what ssh can collect (E.19).
@@ -48,6 +51,7 @@ BASE_VARS = "base-vars.qcow2"
 SYSTEM_DISK_GIB = 64
 BACKUP_DISK_GIB = 48
 MEMORY_MIB = 4096
+INSTALL_MEMORY_MIB = 8192  # the live system keeps its changes in RAM; with 4 GiB the installer stalled
 CPUS = 4
 BOOT_TIMEOUT = 600
 
@@ -97,9 +101,9 @@ def _check_vm_dir():
         raise HarnessError("%s does not exist. Create it inside an excluded no-CoW subvolume (E.19)" % d)
 
 
-def qemu_argv(disk, vars_file, vnc, extra=()):
+def qemu_argv(disk, vars_file, vnc, extra=(), memory=MEMORY_MIB):
     return ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", str(CPUS),
-            "-m", str(MEMORY_MIB),
+            "-m", str(memory),
             "-drive", "if=pflash,format=qcow2,unit=0,readonly=on,file=" + FIRMWARE_CODE,
             "-drive", "if=pflash,format=qcow2,unit=1,file=/vm/" + vars_file,
             "-drive", "if=none,id=system,format=qcow2,discard=unmap,file=/vm/" + disk,
@@ -109,10 +113,11 @@ def qemu_argv(disk, vars_file, vnc, extra=()):
 
 
 def install(iso, vnc=1):
-    """Boot the installer with an empty system disk. The person installs by hand over VNC (E.19)."""
+    """Boot the installer with an empty system disk. The person installs by hand over VNC (E.19); the
+    harness reaches the live system and later the installed one as VM `install` (ssh, screenshot, logs)."""
     _check_vm_dir()
-    if os.path.exists(_path(BASE)):
-        raise HarnessError("%s exists; remove it to install again" % _path(BASE))
+    if os.path.exists(_path(BASE)) and not os.access(_path(BASE), os.W_OK):
+        raise HarnessError("%s is sealed; remove it by hand to install again" % _path(BASE))
     iso = os.path.abspath(iso)
     if not os.path.isfile(iso):
         raise HarnessError("no such ISO: %s" % iso)
@@ -122,10 +127,16 @@ def install(iso, vnc=1):
     print("  whole disk, encryption on, passphrase %r; user %r, password %r" % (LUKS_PASSPHRASE, GUEST_USER, GUEST_PASSWORD))
     print("When it is done, let it reboot from the disk, log in once, wait for the first-boot setup,")
     print("then shut down from the desktop. QEMU exits with the VM. Then: python3 tools/vm.py seal")
+    vm = VM(name="install")
+    print("Logs: %s; ssh: python3 tools/vm.py ssh --name install -- CMD" % vm.prepare_run())
     extra = ["-drive", "if=none,id=cd,media=cdrom,readonly=on,file=/iso/" + os.path.basename(iso),
-             "-device", "ide-cd,drive=cd,bus=ide.0,bootindex=1",
-             "-nic", "user,model=virtio-net-pci"]
-    container(qemu_argv(BASE, BASE_VARS, vnc, extra), iso_dir=os.path.dirname(iso))
+             "-device", "ide-cd,drive=cd,bus=ide.0,bootindex=1"] + vm.channel_args()
+    try:
+        container(qemu_argv(BASE, BASE_VARS, vnc, extra, memory=INSTALL_MEMORY_MIB), name=vm.container,
+                  iso_dir=os.path.dirname(iso))
+    finally:
+        vm._stop_listener()
+        vm.discard()
 
 
 def seal():
@@ -140,6 +151,8 @@ def _credential(name, value):
 
 
 JOURNAL_PORT_BASE = 20000
+_QCODES = {" ": "spc", "-": "minus", "_": "shift-minus", ".": "dot", ",": "comma", "/": "slash", "=": "equal",
+           ":": "shift-semicolon", ";": "semicolon", "@": "shift-2", "\n": "ret"}
 COLLECTED = [
     ("journalctl.txt", "journalctl -b --no-pager -o short-precise"),
     ("failed-units.txt", "systemctl --failed --no-pager"),
@@ -258,7 +271,8 @@ class VM:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-        os.remove(_path(self.files[6]))
+        if os.path.exists(_path(self.files[6])):
+            os.remove(_path(self.files[6]))
 
     def key(self):
         key = _path("id_ed25519")
@@ -275,27 +289,36 @@ class VM:
             raise HarnessError("no base image; run `install` and `seal` first")
         if self.running():
             raise HarnessError("%s is already running" % self.container)
-        disk, vars_file, backup, serial, qmp = self.files[:5]
+        disk, vars_file, backup = self.files[:3]
         if not os.path.exists(_path(disk)):
             container(["qemu-img", "create", "-q", "-f", "qcow2", "-b", BASE, "-F", "qcow2", "/vm/" + disk])
             shutil.copyfile(_path(BASE_VARS), _path(vars_file))
             os.chmod(_path(vars_file), 0o644)
             container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + backup, "%dG" % BACKUP_DISK_GIB])
-        with open(self.key() + ".pub") as f:
-            pubkey = f.read()
         extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
-                 "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup",
-                 "-nic", "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
-                 "-serial", "file:/vm/" + serial, "-qmp", "unix:/vm/%s,server=on,wait=off" % qmp,
-                 "-device", "vhost-vsock-pci,guest-cid=%d" % self.port]
-        extra += _credential("journal.forward_to_socket", "vsock:2:%d" % self.vsock_port)
-        extra += _credential("cryptsetup.passphrase", LUKS_PASSPHRASE)
-        extra += _credential("ssh.listen", "0.0.0.0:22")
-        extra += _credential("ssh.authorized_keys.root", pubkey)
-        log_dir = self._new_log_dir()
-        self._start_listener(log_dir)
+                 "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup"] + self.channel_args()
+        self.prepare_run()
         container(qemu_argv(disk, vars_file, self.vnc, extra), name=self.container, detach=True)
         self.wait_ssh(timeout)
+
+    def prepare_run(self):
+        """A new log directory and the journal receiver for it; returns the directory."""
+        log_dir = self._new_log_dir()
+        self._start_listener(log_dir)
+        return log_dir
+
+    def channel_args(self):
+        """Everything the harness talks to the guest through: network with the ssh port, QMP, vsock for
+        the journal, and the credentials (E.19)."""
+        with open(self.key() + ".pub") as f:
+            pubkey = f.read()
+        return (["-nic", "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
+                 "-serial", "file:/vm/" + self.files[3], "-qmp", "unix:/vm/%s,server=on,wait=off" % self.files[4],
+                 "-device", "vhost-vsock-pci,guest-cid=%d" % self.port]
+                + _credential("journal.forward_to_socket", "vsock:2:%d" % self.vsock_port)
+                + _credential("cryptsetup.passphrase", LUKS_PASSPHRASE)
+                + _credential("ssh.listen", "0.0.0.0:22")
+                + _credential("ssh.authorized_keys.root", pubkey))
 
     def ssh_argv(self, command):
         return ["ssh", "-i", self.key(), "-p", str(self.port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
@@ -345,6 +368,26 @@ class VM:
         name = "screen-%s.png" % time.strftime("%H%M%S")
         self.qmp("screendump", filename="/vm/" + os.path.relpath(os.path.join(log_dir, name), vm_dir()), format="png")
         return os.path.join(log_dir, name)
+
+    def click(self, x, y, button="left", double=False, size=(1280, 800)):
+        """A click at screen pixel (x, y): the usb-tablet takes absolute coordinates 0..32767."""
+        move = [{"type": "abs", "data": {"axis": "x", "value": x * 32767 // (size[0] - 1)}},
+                {"type": "abs", "data": {"axis": "y", "value": y * 32767 // (size[1] - 1)}}]
+        self.qmp("input-send-event", events=move)
+        for _ in range(2 if double else 1):
+            for down in (True, False):
+                self.qmp("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": button}}])
+                time.sleep(0.05)
+
+    def keys(self, *combos):
+        """Key combinations as QEMU qcodes, for example keys("ret"), keys("ctrl-a", "tab")."""
+        for combo in combos:
+            self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in combo.split("-")])
+            time.sleep(0.05)
+
+    def type_text(self, text):
+        for ch in text:
+            self.keys(_QCODES.get(ch) or ("shift-" + ch.lower() if ch.isupper() else ch))
 
     def collect_logs(self):
         """What the guest can tell about this boot, saved before power-off; a failing command is recorded too."""
@@ -404,7 +447,7 @@ def main(argv=None):
     sp = sub.add_parser("journal-listen", help="internal: started by `boot`")
     sp.add_argument("--port", type=int, required=True)
     sp.add_argument("--out", required=True)
-    for cmd in ("boot", "ssh", "stop", "screenshot"):
+    for cmd in ("boot", "ssh", "stop", "screenshot", "click", "keys", "type"):
         sp = sub.add_parser(cmd)
         sp.add_argument("--name", default="t")
         sp.add_argument("--port", type=int, default=2222)
@@ -412,6 +455,15 @@ def main(argv=None):
             sp.add_argument("command", nargs=argparse.REMAINDER)
         if cmd == "stop":
             sp.add_argument("--keep", action="store_true", help="keep the overlay for the next boot")
+        if cmd == "click":
+            sp.add_argument("x", type=int)
+            sp.add_argument("y", type=int)
+            sp.add_argument("--double", action="store_true")
+            sp.add_argument("--right", action="store_true")
+        if cmd in ("keys", "type"):
+            sp.add_argument("text", nargs="+")
+        if cmd in ("click", "keys", "type"):
+            sp.add_argument("--shot", type=float, metavar="SECONDS", help="then a screenshot after SECONDS")
     a = p.parse_args(argv)
     try:
         if a.cmd == "build":
@@ -432,13 +484,24 @@ def main(argv=None):
                 print("logs: %s" % vm.log_dir())
             elif a.cmd == "screenshot":
                 print(vm.screenshot())
+            elif a.cmd == "click":
+                vm.click(a.x, a.y, button="right" if a.right else "left", double=a.double)
+            elif a.cmd == "keys":
+                vm.keys(*a.text)
+            elif a.cmd == "type":
+                vm.type_text(" ".join(a.text))
             elif a.cmd == "ssh":
                 command = a.command[1:] if a.command[:1] == ["--"] else a.command
                 return vm.ssh(" ".join(command), check=False, capture=False).returncode
-            else:
+            elif a.cmd == "stop":
                 vm.stop()
                 if not a.keep:
                     vm.discard()
+            else:
+                raise HarnessError("unknown command %s" % a.cmd)
+            if a.cmd in ("click", "keys", "type") and a.shot is not None:
+                time.sleep(a.shot)
+                print(vm.screenshot())
     except HarnessError as e:
         print("vm: %s" % e, file=sys.stderr)
         return 1
