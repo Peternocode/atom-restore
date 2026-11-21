@@ -186,7 +186,7 @@ A snapshot costs only what changed since the previous one, but whatever is delet
 
 So deleting a file frees its space on the SSD at the next send and on the disk within `target_keep` days, unless a savepoint holds it. `savepoint remove` shows how much a savepoint holds before it is removed (5.9). `check` keeps its free-space thresholds (5.6). Two traps stay real and are named in the user documentation: files rewritten in place (VM images, databases) make the SSD side as large as one day of their writes, and a savepoint kept for months holds everything deleted since it was taken.
 
-Not done, as before: quota-based pruning, editing snapshots (a send parent must stay identical to its copy), deduplication, defragmentation (it breaks sharing with snapshots). Before D9 this section defined a change-rate budget with `find-new` measurement (Q12, T-ballast); a mirror has no long tail for it to watch, so it was dropped.
+Not done, as before: quota-based pruning (it would delete history on its own, against D7; Q11), editing snapshots (a send parent must stay identical to its copy), deduplication, defragmentation (it breaks sharing with snapshots). Before D9 this section defined a change-rate budget with `find-new` measurement (Q12, T-ballast); a mirror has no long tail for it to watch, so it was dropped.
 
 ### 5.9 Savepoints
 
@@ -198,39 +198,6 @@ A savepoint is a snapshot the user asks for, kept until the user removes it: the
 - `smartsnap savepoint remove <name>` (decided 2026-11-20, Q19), the one command that deletes a subvolume (section 8). `<name>` is the timestamp shown by `savepoint list`; it covers the `home` and `var` savepoint of that moment. The command shows the label, the date and the space the removal frees on the SSD (`btrfs filesystem du -s`, exclusive part; no quotas), then asks for `yes` (no `--yes`). It deletes the SSD copies with `btrfs subvolume delete` and records the name in `state.json` for every enrolled disk; the next `send` to a disk deletes its copies there, after the marker check. When a disk is connected, the command says so and gives `smartsnap send` to do that at once (decided in M3.5, E.18). A savepoint that is the only common parent of a transfer is still removable: the next mirror send takes the mirror snapshot as parent.
 
 The mirror's own retention never touches a savepoint, because each section prunes only its own `snapshot_name` (3.4). **[test T-savepoint]**
-
----|---|---|
-| Nested subvolume for bulky, low-value data | keeps ballast out entirely | `exclude add` (5.7): known program directories in place, `~/NoBackup` for the user's own bulky files, a separate no-CoW directory for VM disks |
-| Retention length | bounds how long ballast stays | `[retention]` in `config.toml`; documented as the inertia setting |
-| Change-rate budget | turns "space for history" and "retention" into one allowed rate, and warns when the measured rate exceeds it | see "Budget" below |
-| Visibility after the fact | shows how much history costs | `status` shows pool usage recorded after each snapshot and its trend; `smartsnap space` runs `btrbk extents diff` for exact per-snapshot exclusive sizes (slow, on demand) |
-| Free-space guard | prevents a full disk | `check` thresholds (5.6) |
-| Deleting the snapshots that hold a file | frees the space, loses that part of history | manual, documented; `space` identifies which snapshots to delete |
-
-**Budget.** There is no fixed file-size threshold. For each tier (local pool, each target) smartsnap derives an allowed rate of change:
-
-```
-allowed_rate = history_budget / retention_window
-```
-
-- `history_budget` for a target is its capacity minus the size of the live data minus the reserve. For the local pool it is the configured `local_history_gib`, because the SSD is shared with data that grows on its own.
-- `retention_window` is the longest period in the tier's retention setting (4 weeks locally, 6 months on the target with the defaults).
-- `allowed_rate × window` is an upper bound on retained data: thinning of snapshots releases data that was created and removed between two kept snapshots, so real usage is lower. The bound is used for prediction; the recorded pool usage is the truth.
-
-Measurement, per snapshot and subvolume: the amount of data written since the previous snapshot, from `btrfs subvolume find-new <snapshot> <previous generation>` (sum of extent lengths). This counts files rewritten in place, which a search by file size would miss, and does not see excluded subvolumes. For a target the growth of used space after each `send` is an independent check. **[test T-ballast]**
-
-Reporting:
-
-- `status` shows, per tier, the 7-day average rate against the allowed rate, and the projected date at which the tier fills up at the current rate.
-- `snapshot` notifies when one interval alone consumes more than `spike_days` (default 1) of the tightest tier's daily allowance. The notification names the files that account for most of it, taken from the same `find-new` output, and the retention they will get. A file is "large" only relative to the budget.
-- `check` warns when the 7-day average exceeds the allowed rate of any tier.
-- The first full transfer to a target is excluded from the rate.
-
-Deliberately not done:
-
-- **Quota-based automatic pruning** (snapper's `SPACE_LIMIT`/`FREE_LIMIT`, which rely on qgroups): btrbk has no equivalent, and deleting history automatically conflicts with D7. See Q11.
-- **Editing snapshots** (make writable, delete the file, make read-only): a snapshot that served as a send parent must stay identical to its copy on the target, otherwise later incremental transfers are unreliable [doc].
-- **Deduplication and defragmentation**: deduplication does not release retained data; defragmentation breaks sharing with snapshots and multiplies usage.
 
 ---
 
