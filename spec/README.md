@@ -10,7 +10,7 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 | File | Sections | Read when |
 |---|---|---|
 | `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always |
-| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q20 | always: what is done, what is next |
+| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q22 | always: what is done, what is next |
 | `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` |
 | `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` |
 | `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option (`test_spec.py` compares it with the parser) |
@@ -44,6 +44,7 @@ for the exact text; the notes explain why.
 | `e17-m3-commands.md` | E.17 `list`, `restore path`, `status` (M3) | `snapshots`, `restore_path`, `status` |
 | `e18-savepoints.md` | E.18 Savepoints and the move to the mirror (M3.5) | `savepoint`, `snapshot` |
 | `e19-vm-harness.md` | E.19 VM harness (M4) | `tools/vm.py`, level-2 tests |
+| `e20-vm-scenarios.md` | E.20 VM scenarios and test data (M5) | source and target VMs, data set and manifest of T-full |
 
 ## Rules for editing
 
