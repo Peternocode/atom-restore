@@ -37,6 +37,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the reboots (7.2, E.21) | core |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
+  | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core |
   | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_os, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
