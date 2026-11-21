@@ -185,7 +185,10 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     res = ctx.runner.run(["btrfs", "subvolume", "list", "-o", real], check=False)
     if res.returncode != 0:
         raise Failure("cannot look for nested subvolumes in %s: %s" % (real, tail(res.stderr, 1)))
-    nested = parse_subvolume_list(res.stdout)
+    # `list -o` lists every subvolume directly below the one that holds `real`, not only those inside it
+    # (seen on the host): keep those under the directory, by their path from the top level
+    inside = "%s/%s/" % (subvol, os.path.relpath(real, mount.target))
+    nested = [s for s in parse_subvolume_list(res.stdout) if (s.path + "/").startswith(inside)]
     if nested:
         raise Failure("%s contains nested subvolumes (%s); exclude them one by one" % (real, ", ".join(s.path for s in nested[:3])))
     mounted = mounts_under(real, mountinfo)

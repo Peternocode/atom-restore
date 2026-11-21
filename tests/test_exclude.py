@@ -24,7 +24,9 @@ class ExcludeRunner(runner.Runner):
         super().__init__(dry_run)
         self.mount, self.subvol, self.fstype = mount, subvol, fstype
         self.subvols = set()
-        self.nested = {}
+        # `btrfs subvolume list -o PATH` lists every subvolume directly below the subvolume that holds PATH,
+        # whatever directory PATH is (seen on the host 2026-11-21), with paths from the top level
+        self.nested = ""
         self.calls = []
         self.du_bytes = 1000
         self.after_copy = None
@@ -57,7 +59,7 @@ class ExcludeRunner(runner.Runner):
             os.mkdir(argv[3])
             self.subvols.add(argv[3])
         elif argv[:4] == ["btrfs", "subvolume", "list", "-o"]:
-            res = res._replace(stdout=self.nested.get(argv[4], ""))
+            res = res._replace(stdout=self.nested)
         elif argv[0] == "chattr":
             self.nocow[argv[2]] = self.chattr_works
         elif argv[:2] == ["lsattr", "-d"]:
@@ -190,10 +192,16 @@ class PlanTests(Base):
         self.assertIn("nested subvolume", str(cm.exception))
 
     def test_contains_nested_subvolumes(self):
-        self.runner.nested[self.target] = "ID 300 gen 9 top level 257 path home/pedro/VM/disk\n"
+        self.runner.nested = "ID 300 gen 9 top level 257 path home/pedro/VM/disk\n"
         with self.assertRaises(errors.Failure) as cm:
             self.plan()
         self.assertIn("nested subvolumes", str(cm.exception))
+
+    def test_a_subvolume_beside_it_is_not_inside(self):
+        # The host case: ~/NoBackup excluded, then `exclude add ~/VMs` was refused for containing it
+        self.runner.nested = ("ID 300 gen 9 top level 257 path home/pedro/NoBackup\n"
+                              "ID 301 gen 9 top level 257 path home/pedro/VMx\n")
+        self.assertIsNotNone(self.plan())
 
     def test_list_failure_is_not_taken_as_none_found(self):
         class Failing(ExcludeRunner):
