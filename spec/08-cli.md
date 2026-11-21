@@ -11,10 +11,12 @@ smartsnap check
 smartsnap status [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
-smartsnap restore system --backup-root DIR [--date D] [--dry-run]
+smartsnap restore system --backup-root DIR [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--dry-run]
 ```
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
+
+`restore system --etc-take` and `--etc-keep` switch one file of the `/etc` plan (7.6, path relative to `/etc`, repeatable); the switches are kept in the restore's state, so a run after a declined plan or after a crash keeps them (decided 2026-11-21, user).
 
 `send --if-connected` is what the timer runs (5.5): no enrolled disk connected is success, not exit 3. `snapshot` and `space` were removed with D9: a snapshot is taken by `send` or by `savepoint create`, and there is no history budget to analyse.
 

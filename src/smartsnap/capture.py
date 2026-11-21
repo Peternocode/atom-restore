@@ -28,6 +28,11 @@ BUNDLE_FORMAT = 1
 # Excluded from etc.tar: the key files for backup disks are meant to be lost
 # together with the system disk (spec D5, appendix B) and have no use in a backup.
 ETC_TAR_EXCLUDES = ("etc/smartsnap/keys",)
+# The attributes of an /etc entry that tar keeps: owner by number, SELinux label, ACLs, every xattr. Shared with the
+# restore of /etc (7.6), which takes its fresh reference and extracts files with the same flags.
+ETC_TAR_ATTRIBUTES = ("--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*")
+# A stream that changes only when /etc does (E.1): posix format without atime and ctime, sorted by name.
+ETC_TAR_STABLE = ("--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime")
 
 
 @dataclasses.dataclass
@@ -118,8 +123,7 @@ def etc_tar_command(root: str = "/") -> List[str]:
     atime and ctime removed, and entries sorted by name. mtime, owner, mode, SELinux label, ACLs and
     other xattrs stay.
     """
-    cmd = ["tar", "--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*",
-           "--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime"]
+    cmd = ["tar", *ETC_TAR_ATTRIBUTES, *ETC_TAR_STABLE]
     cmd += ["--exclude=%s" % e for e in ETC_TAR_EXCLUDES]
     cmd += ["-C", root, "-c", "-f", "-", "etc"]
     return cmd

@@ -2,7 +2,8 @@
 
 The old system's `config-diff` and `etc.tar` (from the bundle) are compared with the fresh system's own diff and
 files, and every changed file of the old system gets a default: take it, keep the fresh one, or skip it when both
-are equal. A few groups are never transferred. This part decides; it reads nothing and changes nothing.
+are equal. A few groups are never transferred. The first part decides and touches nothing; the second takes the
+fresh reference once, shows the plan and applies it as step B6.
 """
 from __future__ import annotations
 
@@ -11,10 +12,19 @@ import dataclasses
 import difflib
 import fnmatch
 import hashlib
+import io
+import json
+import os
 import tarfile
-from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
+from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
-from .parsers import ConfigDiffEntry
+from .bundle import Bundle
+from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE
+from .context import Context
+from .errors import PreconditionError
+from .files import atomic_write
+from .parsers import ConfigDiffEntry, parse_config_diff
+from .progress import Progress, Step
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
 
@@ -230,3 +240,165 @@ def decide(old_diff: List[ConfigDiffEntry], fresh_diff: List[ConfigDiffEntry], o
                           directory=_directory_of(e.path, directories)))
     return EtcPlan(items, never, deleted, directories, missing)
 
+
+# --- the fresh reference, the plan and step B6 --------------------------------------------------------------
+
+FRESH_DIR = "fresh-etc"  # in <pool>/.smartsnap-restore/ (7.6): kept after the restore, never deleted by the tool
+STEP = "B6"
+
+
+def _sum(f: EtcFile) -> Dict[str, Any]:
+    return {"kind": f.kind, "sha256": f.sha256, "mode": f.mode & 0o7777, "uid": f.uid, "gid": f.gid}
+
+
+class Reference:
+    """The fresh system's `config-diff` and its files of the old diff, taken once, before the first write to /etc
+    and after the reboot of phase A (7.6): `<pool>/.smartsnap-restore/fresh-etc/` with `config-diff.txt`,
+    `files.tar` (tar with the flags of etc.tar) and `sums.json`. A dry run takes it in memory only."""
+
+    def __init__(self, ctx: Context, progress: Progress) -> None:
+        self.ctx = ctx
+        self.directory = os.path.join(progress.directory, FRESH_DIR)
+
+    def _path(self, name: str) -> str:
+        return self.ctx.host.path(os.path.join(self.directory, name))
+
+    def load_or_take(self, old_paths: List[str]) -> Tuple[List[ConfigDiffEntry], Dict[str, EtcFile]]:
+        if os.path.exists(self._path("sums.json")):
+            with open(self._path("config-diff.txt"), encoding="utf-8") as fh:
+                diff = parse_config_diff(fh.read())
+            with open(self._path("files.tar"), "rb") as fh:
+                return diff, read_tar(fh)
+        return self._take(old_paths)
+
+    def _take(self, old_paths: List[str]) -> Tuple[List[ConfigDiffEntry], Dict[str, EtcFile]]:
+        r, host = self.ctx.runner, self.ctx.host
+        diff_text = r.run(["ostree", "admin", "config-diff"]).stdout
+        diff = parse_config_diff(diff_text)
+        present = [p for p in old_paths if os.path.lexists(host.path("/etc/" + p))]
+        if present:  # -C is positional in GNU tar: it must come before the list it applies to
+            tar_data = r.run(["tar", *ETC_TAR_ATTRIBUTES, *ETC_TAR_STABLE, "-C", host.root, "--no-recursion", "--null",
+                              "-T", "-", "-c", "-f", "-"],
+                             input=b"".join(b"etc/" + p.encode() + b"\0" for p in present), text=False).stdout
+        else:  # nothing of the old diff exists here; tar refuses an empty archive
+            buf = io.BytesIO()
+            tarfile.open(fileobj=buf, mode="w").close()
+            tar_data = buf.getvalue()
+        files = read_tar(io.BytesIO(tar_data))
+        if not r.dry_run:
+            os.makedirs(self._path(""), mode=0o700, exist_ok=True)
+            atomic_write(self._path("config-diff.txt"), diff_text.encode(), 0o600)
+            atomic_write(self._path("files.tar"), tar_data, 0o600)
+            sums = {p: _sum(f) for p, f in sorted(files.items())}
+            atomic_write(self._path("sums.json"), (json.dumps(sums, indent=1, sort_keys=True) + "\n").encode(), 0o600)
+        return diff, files
+
+
+def merge_switches(progress: Progress, take: Optional[List[str]], keep: Optional[List[str]]) -> Dict[str, str]:
+    """The person's switches of this run over those of earlier runs, kept in the state (`etc_switches`)."""
+    switches: Dict[str, str] = dict(progress.state.get("etc_switches") or {})
+    for paths, action in ((take or [], TAKE), (keep or [], KEEP)):
+        for p in paths:
+            switches[p.strip("/").removeprefix("etc/")] = action
+    if (take or keep) and not progress.ctx.runner.dry_run:
+        progress.state["etc_switches"] = switches
+        progress.save()
+    return switches
+
+
+def live_file(ctx: Context, path: str) -> Optional[EtcFile]:
+    """The entry of the running /etc at `path` (relative to /etc), or None."""
+    full = ctx.host.path("/etc/" + path)
+    try:
+        st = os.lstat(full)
+    except FileNotFoundError:
+        return None
+    if os.path.islink(full):
+        return EtcFile("symlink", st.st_mode, st.st_uid, st.st_gid, os.readlink(full).encode())
+    if os.path.isdir(full):
+        return EtcFile("dir", st.st_mode, st.st_uid, st.st_gid, b"")
+    with open(full, "rb") as fh:
+        return EtcFile("file", st.st_mode, st.st_uid, st.st_gid, fh.read())
+
+
+def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[str, str],
+               booted_version: Optional[str]) -> Tuple[EtcPlan, Dict[str, EtcFile]]:
+    """The plan of 7.6 from the bundle and the fresh reference; the old files are returned for the step."""
+    old_diff = parse_config_diff(bundle.read_text("etc-diff.txt"))
+    paths = [e.path for e in old_diff if e.flag in "MA"]
+    with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:
+        old_files = read_tar(fh, set(paths))
+    fresh_diff, fresh_files = Reference(ctx, progress).load_or_take(paths)
+    newer = bundle.read_json("image.json").get("version") != booted_version
+    defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
+    plan = decide(old_diff, fresh_diff, old_files, fresh_files, switches, newer, defaults)
+    unknown = sorted(set(switches) - {i.path for i in plan.items})
+    if unknown:
+        raise PreconditionError("--etc-take and --etc-keep name files of the plan (relative to /etc); these are not "
+                                "in it: %s" % ", ".join(unknown))
+    return plan, old_files
+
+
+def format_plan(plan: EtcPlan) -> List[str]:
+    """The lines of B6 (7.6): what is taken, what is kept and why, the rest as counts."""
+    taken = plan.taken()
+    kept = [i for i in plan.items if i.action == KEEP]
+    same = [i for i in plan.items if i.action == SKIP]
+    never = sum(plan.never.values())
+    lines = ["transfer /etc from the backup (7.6): %d taken, %d kept as on this system, %d the same on both, %d never "
+             "transferred (%s)" % (len(taken), len(kept), len(same), never,
+                                   ", ".join("%s %d" % (g, n) for g, n in sorted(plan.never.items())) or "none")]
+    for i in taken:
+        note = " (switched)" if i.action != i.default else ""
+        flag = "; overrides the default of the newer image" if i.overrides_default else ""
+        lines.append("take  %s: %s%s%s" % (i.path, i.reason, note, flag))
+    for i in kept:
+        note = " (switched)" if i.action != i.default else ""
+        lines.append("keep  %s: %s%s" % (i.path, i.reason, note))
+        lines += ["        %s" % x for x in i.differences]
+    for p in plan.deleted:
+        lines.append("deleted on the old system, not acted on: %s" % p)
+    for p in plan.missing:
+        lines.append("in the old diff but not in etc.tar, not acted on: %s" % p)
+    lines.append("switch a file with --etc-take PATH or --etc-keep PATH (relative to /etc) and run the command again")
+    return lines
+
+
+def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, old_files: Dict[str, EtcFile]) -> Step:
+    """B6: the taken files out of etc.tar with their attributes, an existing file first copied beside itself as
+    `<name>.before-restore.<ts>`, the directories of the old diff created only when missing; then `restorecon`."""
+    taken = plan.taken()
+
+    def lines() -> List[str]:
+        return format_plan(plan) if taken or any(i.action == KEEP for i in plan.items) else []
+
+    def apply() -> Dict[str, Any]:
+        stamp = progress.state.get("etc_stamp")
+        if not stamp:
+            stamp = progress.state["etc_stamp"] = ctx.now().strftime("%Y%m%dT%H%M%S")
+            progress.save()
+        aside = []
+        for i in taken:
+            live, kept = "/etc/" + i.path, "/etc/%s.before-restore.%s" % (i.path, stamp)
+            if os.path.lexists(ctx.host.path(live)) and not os.path.lexists(ctx.host.path(kept)):
+                ctx.runner.run(["cp", "-a", "--no-target-directory", live, kept], mutating=True)
+                aside.append(kept)
+        dirs = [d for d in plan.directories if any(i.path.startswith(d + "/") for i in taken)
+                and not os.path.lexists(ctx.host.path("/etc/" + d))]
+        members = dirs + [i.path for i in taken]
+        if members:
+            ctx.runner.run(["tar", *ETC_TAR_ATTRIBUTES, "--same-permissions", "-C", ctx.host.root, "--no-recursion",
+                            "--null", "-T", "-", "-x", "-f", ctx.host.path(bundle.path("etc.tar"))],
+                           input=b"".join(b"etc/" + m.encode() + b"\0" for m in members), text=False, mutating=True)
+        ctx.runner.run(["restorecon", "-R", "/etc"], mutating=True)
+        return {"taken": [i.path for i in taken], "kept_aside": aside, "directories": dirs}
+
+    def verify() -> bool:
+        for i in taken:
+            now, want = live_file(ctx, i.path), old_files[i.path]
+            if now is None or (now.kind, now.data, now.mode & 0o7777) != (want.kind, want.data, want.mode & 0o7777):
+                return False
+        res = ctx.runner.run(["restorecon", "-n", "-R", "-v", "/etc"], check=False)
+        return res.returncode == 0 and not res.stdout.strip()
+
+    return Step(STEP, lines, apply, verify)

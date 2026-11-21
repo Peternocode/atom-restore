@@ -152,6 +152,8 @@ def build_parser() -> argparse.ArgumentParser:
                  "restore system")
     rs.add_argument("--backup-root", metavar="DIR", required=True)
     rs.add_argument("--date")
+    rs.add_argument("--etc-take", metavar="PATH", action="append", help="take this /etc file from the backup (7.6)")
+    rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system (7.6)")
     return p
 
 

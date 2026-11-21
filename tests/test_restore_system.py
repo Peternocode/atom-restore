@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 
 import helpers
 from smartsnap import errors, restore_system
@@ -34,12 +35,17 @@ class Fresh(helpers.SubvolumeRunner):
         self.pool_mounted = pool_mounted
         self.kargs = helpers.fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
+        self.fresh_diff = helpers.fixture("fresh-config-diff.txt")
+        self.restorecon = []
+        self.unlabeled = ""  # what `restorecon -n -v` would still relabel
         for n, i in (("root", 256), ("home", 257), ("var", 258)):
             self.add(POOL + "/" + n, i)
         world.put(POOL + "/home/tester/old-file", "the fresh system's\n")
 
     def _spawn(self, argv, *, input, text, timeout):
         w = self.world
+        if self.fail and argv[:len(self.fail)] == self.fail:
+            return 1, "", "injected failure"
         if argv[:3] == ["findmnt", "-J", "-M"]:
             return (0, helpers.fixture("fresh-findmnt-pool.json"), "") if self.pool_mounted else (1, "", "")
         if argv[0] == "mount":
@@ -95,6 +101,19 @@ class Fresh(helpers.SubvolumeRunner):
                        "/var/home/tester/VMs": "system_u:object_r:user_home_t:s0\n"}[argv[2]], ""
         if argv[0] == "chcon":
             return 0, "", ""
+        if argv[:3] == ["ostree", "admin", "config-diff"]:
+            return 0, self.fresh_diff, ""
+        if argv[0] == "tar":
+            for x in argv[1:]:
+                assert not x.startswith("/") or x.startswith(w.root), "outside the test tree: %r" % argv
+            proc = subprocess.run(argv, input=input, capture_output=True)
+            return proc.returncode, proc.stdout if not text else proc.stdout.decode(), proc.stderr.decode()
+        if argv[:4] == ["cp", "-a", "--no-target-directory", argv[3] if len(argv) > 3 else ""]:
+            shutil.copy2(w.path(argv[3]), w.path(argv[4]), follow_symlinks=False)
+            return 0, "", ""
+        if argv[0] == "restorecon":
+            self.restorecon.append(argv)
+            return 0, self.unlabeled if "-n" in argv else "", ""
         if argv[:2] == ["blkid", "-U"]:
             return (0, "/dev/x\n", "") if argv[2] in KNOWN_UUIDS else (2, "", "")
         return super()._spawn(argv, input=input, text=text, timeout=timeout)
@@ -112,7 +131,8 @@ class RestoreWorld(helpers.World):
         self.mkdir(DISK + "/bazzite_var/var." + STAMP)
         self.backup()
 
-    def backup(self, home=HOME, reference=NVIDIA, version="44.20261012.1", kargs=None, subvolumes=None):
+    def backup(self, home=HOME, reference=NVIDIA, version="44.20261012.1", kargs=None, subvolumes=None,
+               etc_diff="", etc_files=None):
         """A `home` snapshot on the disk: the user's files and a bundle (E.2) with the excluded `.cache` (CoW) and
         `VMs` (no-CoW) of `tester`, which the snapshot does not contain (B4), and one of `var`."""
         self.put(home + "/tester/Documents/note.txt", "from the backup\n")
@@ -124,9 +144,11 @@ class RestoreWorld(helpers.World):
             {"subvolume": "home", "path": "tester/.cache", "id": 271, "nocow": False, "uid": UID, "gid": GID, "mode": 0o700},
             {"subvolume": "home", "path": "tester/VMs", "id": 272, "nocow": True, "uid": UID, "gid": GID, "mode": 0o755},
             {"subvolume": "var", "path": "lib/machines", "id": 273, "nocow": False, "uid": 0, "gid": 0, "mode": 0o700}])
+        files["etc-diff.txt"] = etc_diff
+        files["etc.tar"] = helpers.etc_tar(etc_files or {})
         helpers.write_bundle(self, home, files)
 
-    def restore(self, runner, answers=None, date=None):
+    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None):
         """`answers` are given in order and then "no"; None answers every question with yes."""
         answers = None if answers is None else list(answers)
         asked = []
@@ -137,7 +159,8 @@ class RestoreWorld(helpers.World):
                 return True
             return answers.pop(0) if answers else False
         ctx = self.make_ctx(runner)
-        out = helpers.call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=DISK, date=date),
+        out = helpers.call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=DISK, date=date, etc_take=etc_take,
+                                                                                    etc_keep=etc_keep),
                            ask=ask)
         return out, asked
 
@@ -343,7 +366,7 @@ class PhaseBTests(RestoreWorld):
         self.assertIn(["chcon", "-R", "system_u:object_r:user_home_t:s0", POOL + "/home.restored/tester/VMs"], calls)
         self.assertFalse(any("lib/machines" in " ".join(c) for c in calls))
         steps = self.state()["steps"]
-        self.assertEqual(sorted(k for k in steps if k.startswith("B")), ["B1", "B2", "B4", "B5", "B8"])
+        self.assertEqual(sorted(k for k in steps if k.startswith("B")), ["B1", "B2", "B4", "B5", "B6", "B8"])
         self.assertEqual(self.state()["exchange_home"]["aside"], self.ASIDE)
 
     def test_a_user_with_another_uid_stops_before_anything_is_received(self):
@@ -412,3 +435,104 @@ class PhaseBTests(RestoreWorld):
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertIn("recorded as an excluded subvolume", str(out.code))
         self.assertNotIn("B5", self.state()["steps"])
+
+
+class EtcTests(RestoreWorld):
+    """B6 through the command (7.6, E.21): the fresh reference, the plan, the switches, the files, the resume."""
+    FRESH_DIFF = "M    locale.conf\nM    chrony.conf\n"
+    OLD = {"sudoers.d": None, "sudoers.d/90-tester": "tester ALL=(ALL) ALL\n", "locale.conf": "LANG=de_DE.UTF-8\n",
+           "chrony.conf": "server old.example\n", "foo": None, "foo/a.conf": "a=1\n", "fstab": "old fstab\n"}
+    OLD_DIFF = "".join("%s    %s\n" % ("M" if p in ("locale.conf", "chrony.conf", "fstab") else "A", p) for p in sorted(OLD))
+    STAMP_ETC = "20261115T100000"
+
+    def setUp(self):
+        super().setUp()
+        self.put("/etc/fstab", helpers.fixture("fresh-fstab") + POOL_LINE + "\n")
+        self.put("/etc/locale.conf", "LANG=en_US.UTF-8\n")
+        self.put("/etc/chrony.conf", "server fresh.example\n")
+        self.mkdir("/etc/sudoers.d")
+        self.backup(etc_diff=self.OLD_DIFF, etc_files=self.OLD)
+
+    def runner(self, **kw):
+        r = Fresh(self, pool_mounted=True, **kw)
+        r.fresh_diff = self.FRESH_DIFF
+        return r
+
+    def test_taken_kept_and_never_as_the_plan_says(self):
+        runner = self.runner()
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("1 kept as on this system", out.out)
+        self.assertIn("take  sudoers.d/90-tester: only the old system changed it", out.out)
+        self.assertIn("take  locale.conf: a setting the person chose at installation", out.out)
+        self.assertIn("keep  chrony.conf: changed on both systems", out.out)
+        self.assertIn("keep  chrony.conf: changed on both systems; the fresh one is kept\n                2 differing lines", out.out)
+        self.assertEqual(self.read("/etc/sudoers.d/90-tester"), "tester ALL=(ALL) ALL\n")
+        self.assertEqual(self.read("/etc/foo/a.conf"), "a=1\n")  # its directory created from etc.tar
+        self.assertEqual(self.read("/etc/locale.conf"), "LANG=de_DE.UTF-8\n")
+        self.assertEqual(self.read("/etc/locale.conf.before-restore." + self.STAMP_ETC), "LANG=en_US.UTF-8\n")  # D7
+        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        self.assertTrue(self.read("/etc/fstab").startswith(helpers.fixture("fresh-fstab")))  # never transferred
+        self.assertIn(["restorecon", "-R", "/etc"], runner.restorecon)
+        sums = json.loads(self.read(POOL + "/.smartsnap-restore/fresh-etc/sums.json"))
+        self.assertEqual(sorted(sums), ["chrony.conf", "fstab", "locale.conf", "sudoers.d"])  # what existed here
+        self.assertEqual(self.read(POOL + "/.smartsnap-restore/fresh-etc/config-diff.txt"), self.FRESH_DIFF)
+        self.assertEqual(sorted(self.state()["steps"]["B6"]["taken"]), ["foo/a.conf", "locale.conf", "sudoers.d/90-tester"])
+
+    def test_a_declined_plan_then_a_switch_takes_the_file(self):
+        out, _ = self.restore(self.runner(), answers=(True, False))  # phase B for home yes, /etc no
+        self.assertIsInstance(out.code, errors.Declined)
+        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        out, _ = self.restore(self.runner(), etc_take=["/etc/chrony.conf"])
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("take  chrony.conf: changed on both systems; the fresh one is kept (switched)", out.out)
+        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
+        self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take"})
+
+    def test_a_switch_kept_from_an_earlier_run(self):
+        self.restore(self.runner(), answers=(True, False), etc_keep=["locale.conf"])
+        out, _ = self.restore(self.runner())
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.read("/etc/locale.conf"), "LANG=en_US.UTF-8\n")
+
+    def test_a_switch_for_a_file_outside_the_plan_stops(self):
+        out, _ = self.restore(self.runner(), etc_take=["fstab"])
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("not in it: fstab", str(out.code))
+
+    def test_a_rerun_after_a_crash_uses_the_reference_taken_first(self):
+        crash = self.runner(fail=["restorecon", "-R", "/etc"])
+        out, _ = self.restore(crash)
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertEqual(self.read("/etc/locale.conf"), "LANG=de_DE.UTF-8\n")  # written before the crash
+        resumed = self.runner()
+        resumed.subvols = crash.subvols
+        out, _ = self.restore(resumed)
+        self.assertEqual(out.code, 0, out)
+        self.assertNotIn(["ostree", "admin", "config-diff"], [c for c, _ in resumed.calls])
+        self.assertEqual(self.state()["steps"]["B6"].get("found"), "already in place")
+        self.assertEqual(self.read("/etc/locale.conf.before-restore." + self.STAMP_ETC), "LANG=en_US.UTF-8\n")
+
+    def test_a_directory_that_exists_keeps_its_own_mode(self):
+        os.chmod(self.path("/etc/sudoers.d"), 0o750)  # etc.tar records it with 0755
+        out, _ = self.restore(self.runner())
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(os.stat(self.path("/etc/sudoers.d")).st_mode & 0o7777, 0o750)
+        self.assertEqual(self.state()["steps"]["B6"]["directories"], ["foo"])
+
+    def test_labels_that_restorecon_would_still_change_fail_the_step(self):
+        runner = self.runner()
+        runner.unlabeled = "Would relabel /etc/sudoers.d/90-tester from unlabeled_t to etc_t\n"
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertIn("step B6 did not have its effect", str(out.code))
+        self.assertNotIn("B6", self.state()["steps"])
+
+    def test_a_dry_run_shows_the_plan_and_writes_nothing(self):
+        self.restore(self.runner(), answers=(False,))  # phase A done, phase B for home declined
+        runner = self.runner(dry_run=True)
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("take  sudoers.d/90-tester", out.out)
+        self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
+        self.assertFalse(self.exists(POOL + "/.smartsnap-restore/fresh-etc"))

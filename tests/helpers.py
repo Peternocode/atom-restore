@@ -16,6 +16,7 @@ import logging
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -437,14 +438,35 @@ BUNDLE_REQUIRED = ("image.json", "kargs.txt", "machine.json", "etc-diff.txt", "e
                    "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group")
 
 
+def _bytes(data):
+    return data if isinstance(data, bytes) else data.encode()
+
+
+def etc_tar(entries):
+    """A tar of /etc as `etc.tar` holds it (members `etc/<path>`): {path: text, or None for a directory}."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for path in sorted(entries):
+            info = tarfile.TarInfo("etc/" + path)
+            info.mtime, info.uid, info.gid = 0, os.getuid(), os.getgid()
+            if entries[path] is None:
+                info.type, info.mode = tarfile.DIRTYPE, 0o755
+                tar.addfile(info)
+            else:
+                data = _bytes(entries[path])
+                info.size, info.mode = len(data), 0o644
+                tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
 def write_bundle(world, home_snapshot, files, manifest_override=None):
-    """`files` ({name: text}) into `<home_snapshot>/.smartsnap/capture/` with a manifest listing them (E.2)."""
+    """`files` ({name: text or bytes}) into `<home_snapshot>/.smartsnap/capture/` with a manifest listing them (E.2)."""
     directory = home_snapshot + "/.smartsnap/capture"
     for name, data in files.items():
         world.put(directory + "/" + name, data)
     manifest = {"format": 1, "smartsnap_version": "test", "created": "2026-11-20T12:00:00Z", "hostname": "h",
                 "warnings": [],
-                "files": {n: {"size": len(d.encode()), "sha256": hashlib.sha256(d.encode()).hexdigest()}
+                "files": {n: {"size": len(_bytes(d)), "sha256": hashlib.sha256(_bytes(d)).hexdigest()}
                           for n, d in files.items()}}
     manifest.update(manifest_override or {})
     world.put(directory + "/manifest.json", json.dumps(manifest))
