@@ -9,7 +9,7 @@ from unittest import mock
 
 import helpers
 from helpers import GIB, FakeRunner, FakeStdin, lsblk_out, node
-from smartsnap import blockdev, cli, config, disk, errors, parsers, render, target, ui
+from smartsnap import blockdev, cli, config, disk, errors, parsers, render, state, target, ui
 
 DEVICE = "/dev/sdb2"
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
@@ -468,3 +468,75 @@ class ParserTests(helpers.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RemoveTests(World):
+    """5.2 `disk remove`: the entry, the rule line, the key file and the state entry go; the disk is not touched."""
+    OTHER = "11111111-2222-3333-4444-555555555555"
+
+    def setUp(self):
+        super().setUp()
+        with open(self.config_path, "w") as fh:
+            fh.write('user = "pedro"  # the person\'s comment stays\n\n[[target]]\nluks_uuid = "%s"\nbtrfs_uuid = "%s"\n'
+                     'name = "old-part"\n\n[[target]]\nluks_uuid = "%s"\nbtrfs_uuid = "%s"\nname = "new-part"\n'
+                     % (LUKS, BTRFS, self.OTHER, BTRFS))
+        self.put(target.key_path(LUKS), "key")
+        self.put(target.key_path(self.OTHER), "key")
+        self.put(state.STATE_PATH, json.dumps({"version": state.STATE_VERSION, "local": {},
+                                               "targets": {LUKS: {"name": "old-part"}, self.OTHER: {"name": "new-part"}}}))
+        self.runner = FakeRunner([(["udevadm", "control", "--reload"], 0, "", "")])
+
+    def config_text(self):
+        with open(self.config_path) as fh:
+            return fh.read()
+
+    def remove(self, name, typed, dry_run=False):
+        runner = FakeRunner(self.runner.rules, dry_run=dry_run) if dry_run else self.runner
+        args = cli.build_parser().parse_args(["disk", "remove", name])
+        out = helpers.call(disk.cmd_disk_remove, self.ctx(config.load_config(self.config_path), runner), args,
+                           stdin=FakeStdin(typed is not None, (typed or "") + "\n"))
+        return out, runner
+
+    def test_everything_of_the_disk_here_goes_and_the_rest_stays(self):
+        out, runner = self.remove("old-part", "old-part")
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.config_text(),
+                         'user = "pedro"  # the person\'s comment stays\n\n[[target]]\nluks_uuid = "%s"\n'
+                         'btrfs_uuid = "%s"\nname = "new-part"\n' % (self.OTHER, BTRFS))
+        rule = self.read(render.UDEV_RULE_PATH)
+        self.assertNotIn(LUKS, rule)
+        self.assertIn(self.OTHER, rule)
+        self.assertFalse(self.exists(target.key_path(LUKS)))
+        self.assertTrue(self.exists(target.key_path(self.OTHER)))
+        self.assertEqual(sorted(json.loads(self.read(state.STATE_PATH))["targets"]), [self.OTHER])
+        self.assertEqual(runner.mutating_calls(), [["udevadm", "control", "--reload"]])  # nothing on any disk
+        self.assertIn("Not touched: the disk, its LUKS header and every backup on it", out.out)
+
+    def test_by_luks_uuid_and_the_last_disk(self):
+        self.remove("new-part", "new-part")
+        out, _ = self.remove(LUKS.upper(), "old-part")
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(config.load_config(self.config_path).targets, [])
+        self.assertIn("No backup disk is enrolled now", out.out)
+        self.assertIn("# No backup disk is enrolled yet.", self.read(render.UDEV_RULE_PATH))
+
+    def test_a_wrong_name_typed_or_no_terminal_changes_nothing(self):
+        before = self.config_text()
+        for typed in ("old", "OLD-PART", "", None):
+            out, runner = self.remove("old-part", typed)
+            self.assertIsInstance(out.code, errors.Declined, typed)
+            self.assertEqual(self.config_text(), before)
+            self.assertTrue(self.exists(target.key_path(LUKS)))
+            self.assertEqual(runner.mutating_calls(), [])
+
+    def test_an_unknown_disk_names_the_enrolled_ones(self):
+        out, _ = self.remove("sda2", "sda2")
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("enrolled: old-part, new-part", str(out.code))
+
+    def test_a_dry_run_says_what_would_go_and_asks_nothing(self):
+        before = self.config_text()
+        out, runner = self.remove("old-part", None, dry_run=True)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("the key file %s" % target.key_path(LUKS), out.out)
+        self.assertEqual((self.config_text(), out.err), (before, ""))

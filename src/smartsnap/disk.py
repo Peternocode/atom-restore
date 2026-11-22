@@ -15,17 +15,17 @@ import stat as statmod
 import sys
 from typing import Dict, List, NamedTuple, Optional
 
-from .config import load_config
-from .config_edit import edit_config, toml_value
+from .config import Target, load_config
+from .config_edit import edit_config, remove_target_from_config, toml_value
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapError
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
 from .runner import tail
-from .state import STATE_PATH, load_state
+from .state import STATE_PATH, load_state, update_state
 from .target import KEYS_DIR, MARKER, MOUNT_OPTIONS, directories, key_path, marker_text
-from .ui import human_size
+from .ui import human_size, terminal_line
 
 log = logging.getLogger("smartsnap")
 
@@ -262,4 +262,44 @@ def cmd_disk_list(ctx: Context, args: argparse.Namespace) -> int:
         last = s.get("last_success") or "never"
         free = ", %.1f GiB free" % (s["free_bytes"] / float(1 << 30)) if isinstance(s.get("free_bytes"), int) else ""
         print("%-14s LUKS %s  %s  last backup: %s%s" % (t.name, t.luks_uuid, where, last, free))
+    return EXIT_OK
+
+
+def find_target(ctx: Context, name: str) -> Target:
+    """The enrolled disk called `name` in `disk list`, or with this LUKS UUID."""
+    for t in ctx.cfg.targets:
+        if name == t.name or name.lower() == t.luks_uuid.lower():
+            return t
+    enrolled = ", ".join(t.name for t in ctx.cfg.targets) or "none"
+    raise PreconditionError("no enrolled backup disk is called %r (enrolled: %s)" % (name, enrolled))
+
+
+def cmd_disk_remove(ctx: Context, args: argparse.Namespace) -> int:
+    """5.2: this machine stops using an enrolled disk; the disk and its backups are not touched."""
+    target = find_target(ctx, args.name)
+    key = key_path(target.luks_uuid)
+    print("%s (LUKS %s) is no longer used as a backup disk here. Removed:" % (target.name, target.luks_uuid))
+    print("  its [[target]] table in %s" % ctx.config_path)
+    print("  its line of the udev rule %s" % UDEV_RULE_PATH)
+    print("  the key file %s" % key)
+    print("  its entry in %s" % STATE_PATH)
+    print("Not touched: the disk, its LUKS header and every backup on it; it still opens with its passphrase.")
+    if ctx.runner.dry_run:
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    typed = terminal_line("To go on, type the name of the disk (%s):" % target.name)
+    if typed != target.name:
+        raise Declined("not confirmed; nothing was changed")
+    remove_target_from_config(ctx.config_path, target.luks_uuid)
+    cfg = load_config(ctx.config_path)
+    os.makedirs(os.path.dirname(ctx.host.path(UDEV_RULE_PATH)), exist_ok=True)
+    atomic_write(ctx.host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
+    ctx.runner.run(["udevadm", "control", "--reload"], mutating=True)
+    if ctx.host.exists(key):
+        os.remove(ctx.host.path(key))
+    if ctx.host.exists(STATE_PATH):
+        update_state(ctx.host.path(STATE_PATH), lambda state: state["targets"].pop(target.luks_uuid, None))
+    print("removed %s." % target.name)
+    if not cfg.targets:
+        print("No backup disk is enrolled now: nothing is backed up until `smartsnap disk enroll` adds one.")
     return EXIT_OK

@@ -51,6 +51,13 @@ nocow = false
 
 A disk that was never enrolled is ignored, whatever it contains.
 
+`disk remove <name>` (decided 2026-11-22, user; found when a backup disk had to move to a larger partition): this machine stops using an enrolled disk. `<name>` is the name `disk list` shows, or the LUKS UUID.
+
+1. Print what goes and what stays. Goes: the `[[target]]` entry in `config.toml`, the disk's line of the udev rule, the key file `/etc/smartsnap/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
+2. Require the user to type the disk's name to confirm (an irreversible step, section 8: the key file is gone). There is no `--yes`.
+3. Remove the entry (validated, atomic), write the udev rule again and reload udev, delete the key file, remove the state entry. The disk need not be connected and is not touched when it is.
+4. With no enrolled disk left, `send` from the timer finds nothing to do (5.5); say so, and that `disk enroll` adds one.
+
 ### 5.3 btrbk configuration
 
 One generated file, `btrbk.conf`, used only by `send` (5.5), with the disk mounted. Two sections per subvolume: the **mirror** (`home.<ts>`, `var.<ts>`) and the **savepoints** (`home-savepoint.<ts>`, `var-savepoint.<ts>`, 5.9).

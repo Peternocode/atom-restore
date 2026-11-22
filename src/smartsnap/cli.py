@@ -16,7 +16,7 @@ from .capture import DEFAULT_BUNDLE_DIR, cmd_capture
 from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
-from .disk import cmd_disk_enroll, cmd_disk_list
+from .disk import cmd_disk_enroll, cmd_disk_list, cmd_disk_remove
 from .errors import EXIT_FAILED, EXIT_PRECONDITION, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
@@ -110,6 +110,8 @@ def build_parser() -> argparse.ArgumentParser:
     enroll.add_argument("--passphrase-file", metavar="FILE",
                         help="read the passphrase from this private file instead of asking (for scripts and tests)")
     command(disk, "adopt", _stub("M2"), CHANGES, "register an already formatted backup disk", "disk adopt").add_argument("device")
+    command(disk, "remove", cmd_disk_remove, CHANGES, "stop using an enrolled backup disk (the disk is not touched)",
+            "disk remove").add_argument("name")
     command(disk, "list", cmd_disk_list, READS, "list enrolled disks", "disk list")
 
     excl = group(sub, "exclude", "exclude_command", "ACTION", "exclude directories via nested subvolumes")

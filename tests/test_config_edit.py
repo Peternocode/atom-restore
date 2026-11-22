@@ -8,6 +8,52 @@ from smartsnap import config, config_edit, errors
 POOL = helpers.POOL
 
 
+A = "aaaaaaaa-0000-4000-8000-000000000001"
+B = "bbbbbbbb-0000-4000-8000-000000000002"
+FS = "cccccccc-0000-4000-8000-000000000003"
+
+
+class RemoveTargetTests(helpers.TestCase):
+    """`disk remove` (5.2): only the named [[target]] table goes; the person's other lines stay."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self._tmp.name, "config.toml")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write(self, text):
+        with open(self.path, "w") as fh:
+            fh.write(text)
+
+    def read(self):
+        with open(self.path) as fh:
+            return fh.read()
+
+    def target(self, uuid, name, comment=""):
+        return '[[target]]%s\nluks_uuid = "%s"\nbtrfs_uuid = "%s"\nname = "%s"\n' % (comment, uuid, FS, name)
+
+    def test_a_table_between_others_and_the_exclusions_stay(self):
+        exclude = '[[exclude]]\npath = "/var/home/p/VMs"  # mine\nnocow = true\n'
+        self.write('user = "p"\n\n' + self.target(A, "a", "  # the old one") + "\n" + exclude + "\n" + self.target(B, "b"))
+        config_edit.remove_target_from_config(self.path, A.upper())
+        self.assertEqual(self.read(), 'user = "p"\n\n' + exclude + "\n" + self.target(B, "b"))
+
+    def test_the_last_table_goes_with_its_blank_line(self):
+        self.write('user = "p"\n\n' + self.target(A, "a") + "\n" + self.target(B, "b"))
+        config_edit.remove_target_from_config(self.path, B)
+        self.assertEqual(self.read(), 'user = "p"\n\n' + self.target(A, "a"))
+
+    def test_not_exactly_one_table_is_left_to_the_person(self):
+        for text in ('user = "p"\n', self.target(A, "a") + "\n" + self.target(A, "again")):
+            self.write(text)
+            with self.assertRaises(errors.Failure) as cm:
+                config_edit.remove_target_from_config(self.path, A)
+            self.assertIn("edit it by hand", str(cm.exception))
+            self.assertEqual(self.read(), text)
+
+
 class ConfigAppendTests(helpers.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
