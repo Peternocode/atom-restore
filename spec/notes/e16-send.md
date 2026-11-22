@@ -26,6 +26,8 @@ Modules `send.py` (the command), `target.py` (what an enrolled disk looks like a
 
 **Notification.** After a success: "smartsnap: <name> is backed up", with the counts and "Safe to unplug the disk" (`notify_user`, normal urgency, only when `user` is set). **Deviation from 5.5: the error is not notified by `send` itself.** A failed `send` fails `smartsnap-send.service`, and `OnFailure=` (E.8) notifies with the last lines of its log; a second notification from the command would say the same thing twice. Run by hand, the error is on the terminal.
 
+**A disk in use** (T-hands-off, 9.2). Before opening, `send` asks `lsblk` for mappings on the disk's device (`blockdev.open_mappings`, after `release_stale` has closed its own). One of another name means the person is working on the disk: `send` refuses (a failure, so a run from the timer notifies), names the mapping, its mount points and the commands to finish (`umount …; cryptsetup close …`), and the way to keep smartsnap away (`send.HANDS_OFF`). Nothing is opened, mounted or written.
+
 **Leftovers (T-plug).** A disk pulled out during the transfer, or a killed `send`, leaves the mount at `/run/smartsnap/target` and the mapping `/dev/mapper/smartsnap-target`. `release_stale` runs first, before any disk is touched: if either is there it is unmounted (lazily if it must be) and closed, with a warning; if the mapping is still there after that, the command stops with the commands to run by hand. The incomplete backup on the disk is removed by the next `btrbk clean`.
 
 **Dry run** prints, for each connected disk, the commands above (read-only questions are asked, nothing is opened, mounted or written; no state is recorded).

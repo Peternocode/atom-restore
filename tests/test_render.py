@@ -179,9 +179,9 @@ class RenderAllTests(helpers.TestCase):
         files = render.render_all(cfg_with_target())
         self.assertEqual(sorted(files), sorted([
             "/etc/smartsnap/btrbk.conf", "/etc/udev/rules.d/90-smartsnap.rules",
-            "/etc/systemd/system/smartsnap-check.service", "/etc/systemd/system/smartsnap-check.timer",
-            "/etc/systemd/system/smartsnap-notify@.service", "/etc/systemd/system/smartsnap-send.service",
-            "/etc/systemd/system/smartsnap-send.timer"]))
+            "/usr/local/lib/systemd/system/smartsnap-check.service", "/usr/local/lib/systemd/system/smartsnap-check.timer",
+            "/usr/local/lib/systemd/system/smartsnap-notify@.service", "/usr/local/lib/systemd/system/smartsnap-send.service",
+            "/usr/local/lib/systemd/system/smartsnap-send.timer"]))
 
     def test_the_files_of_the_archive_model_are_not_written(self):
         files = render.render_all(config.Config())

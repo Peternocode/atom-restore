@@ -25,7 +25,7 @@ ALWAYS, SAME_MACHINE = "always", "same machine"
 OFFERED = (("lib/flatpak", ALWAYS), ("lib/containers", ALWAYS), ("lib/bluetooth", SAME_MACHINE),
            ("lib/fprint", SAME_MACHINE), ("lib/boltd", SAME_MACHINE), ("usrlocal", ALWAYS))
 NOTES = {"lib/flatpak": "step C2 then installs nothing from the list",
-         "usrlocal": "brings back the old /usr/local/bin/smartsnap; step C4 replaces it"}
+         "usrlocal": "brings back the old /usr/local/bin/smartsnap and its units, not enabled; step C4 replaces them"}
 NEVER = ("lib/rpm-ostree", "lib/rpm-ostree-countme", "lib/systemd", "lib/rpm", "lib/selinux", "cache", "tmp", "home")
 COPY_STEP, STEP = "B7.copy", "B7"
 SWITCHES = "var_switches"  # in the state: the answers of the template, present once they were confirmed

@@ -157,6 +157,10 @@ def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:
     return sorted(found)
 
 
+# How a person keeps smartsnap away from a disk worked on by hand, and lets it back (T-hands-off, 9.2): systemd's words.
+HANDS_OFF = "systemctl stop smartsnap-send.timer && systemctl mask --runtime smartsnap-send.service smartsnap-send.timer"
+
+
 def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
     """A disk opened by hand under another name is being worked on: leave it alone and say how to finish (T-hands-off).
     Our own mapping left by an earlier run was released before (`release_stale`)."""
@@ -167,8 +171,8 @@ def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
     where = " and mounted at %s" % ", ".join(first.mountpoints) if first.mountpoints else ""
     finish = "".join("umount %s; " % m for m in first.mountpoints) + "cryptsetup close %s" % first.name
     raise Failure("%s (%s) is open by hand as %s%s; smartsnap does not touch a disk that is in use. When the work is "
-                  "done: %s. To keep smartsnap away during such work: systemctl mask --runtime "
-                  "smartsnap-send.service" % (target.name, device, first.path, where, finish))
+                  "done: %s. To keep smartsnap away during such work: %s" % (target.name, device, first.path, where,
+                                                                            finish, HANDS_OFF))
 
 
 def send_one(ctx: Context, target: Target, device: str) -> Sent:

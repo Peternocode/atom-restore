@@ -8,7 +8,7 @@ Module `install.py`. Profile `INSTALL` (E.4): preflight without the btrbk check 
 
 **Snapshot directory.** `<pool>/<snapshot_dir>` is created (a plain directory, 0755) when it does not exist: btrbk refuses to run without it ("Failed to fetch subvolume detail for snapshot_dir", `readlink: …/_btrbk_snap: No such file or directory`). Found on the first `send` of a fresh VM (E.20), 2026-11-21; the development machine had the directory from its earlier btrbk setup, so it never showed there.
 
-**Generated files.** `render_all` (E.8), mode 0644, each compared with what is there. After a change of a unit or of the udev rule: `systemctl daemon-reload` and `udevadm control --reload`.
+**Generated files.** `render_all` (E.8), mode 0644, each compared with what is there. After a change of a unit or of the udev rule: `systemctl daemon-reload` and `udevadm control --reload`. **Units of an earlier version** in `/etc/systemd/system` (before 2026-11-22, E.8) would shadow the new ones: the plan lists them under "units of an earlier install, moved to …, removed here"; applying removes them after the new ones are written, reloads, and runs `systemctl reenable` for the timers that were enabled, whose links still point to the removed files.
 
 **Old schedule.** `systemctl is-enabled btrbk.timer`; when it is enabled the plan says so and applying asks (`--yes` answers; without a terminal and without `--yes` the answer is no and a warning says the old timer keeps running). Its unit files and `/etc/btrbk/btrbk.conf` are never touched.
 

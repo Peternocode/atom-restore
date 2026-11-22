@@ -65,7 +65,7 @@ By default every offered directory is taken where possible (decided 2026-11-22, 
 | `lib/flatpak` | always, as an alternative to installing from the list (replaces the directory; followed by `flatpak update`) |
 | `lib/containers` | always; replaces the directory |
 | `lib/bluetooth`, `lib/fprint`, `lib/boltd` | DMI and Bluetooth address in `machine.json` match this machine |
-| `usrlocal` | always (it brings back the old `/usr/local/bin/smartsnap`; step C4 replaces it) |
+| `usrlocal` | always (it brings back the old `/usr/local/bin/smartsnap` and its units in `lib/systemd/system`, which nothing enables: their links and the udev rule are in `/etc`, never transferred, 7.6; step C4 replaces them) |
 
 Never taken, with or without request: `lib/rpm-ostree`, `lib/rpm-ostree-countme`, `lib/systemd`, the symlinks `lib/rpm` and `lib/selinux`, `cache`, `tmp`, `home`.
 

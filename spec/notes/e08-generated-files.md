@@ -7,6 +7,7 @@ Details fixed while writing them:
 - **One btrbk config since D9** (5.3). Every option is written in the subvolume context, because a section's options are what tells the mirror from the savepoints; the global part holds only the log, the lock, the timestamp format and `incremental yes`. `snapshot_create always`: a send always ends with a snapshot of the moment, named by it. `target_keep = "latest"` renders `target_preserve no`, which btrbk itself recommends with `target_preserve_min latest` for "only the newest backup". A savepoint section has no `snapshot_create`: it is the default (`always`), and `btrbk snapshot savepoint` is the only command that runs it to create; `send` runs `resume savepoint`, which creates nothing.
 - Before D9 there were `btrbk-local.conf` (hourly, `snapshot_preserve_min 2d`, `snapshot_preserve 24h 14d 4w`) and `btrbk-send.conf`, and the units `smartsnap-snapshot.service` and `.timer`. `install` disables that timer and removes those four files (E.11).
 - All enrolled disks are mounted at the same path, so one config serves every disk; targets are `<mount>/bazzite_<subvolume>`.
+- **The units are in `/usr/local/lib/systemd/system`**, the directory of a locally installed program (`systemd.unit(5)`), not in `/etc/systemd/system`: `systemctl mask --runtime`, the way to keep smartsnap away from a disk worked on by hand (T-hands-off), puts its link in `/run/systemd/system`, and a unit file in `/etc` outranks it, so a masked `smartsnap-send.service` was still started by the udev rule (found in the VM, 2026-11-22). Their enabling links stay in `/etc/systemd/system/*.wants/`, where `systemctl enable` writes them; the udev rule stays in `/etc/udev/rules.d`. On Bazzite `/usr/local` is `/var/usrlocal`. `install` moves units of an earlier version (E.11).
 - The udev rule matches `ACTION=="add"` only (not `change`), so a stream of change events does not start repeated runs; `send` is idempotent and takes a lock anyway. The UUID is written in lower case, as udev reports it.
 - `smartsnap-send.service` has no `[Install]` section and `TimeoutStartSec=infinity` (the first transfer is long), runs with `Nice=10` and idle I/O class, and is started by both the udev rule and `smartsnap-send.timer` (a timer starts the service of its own name). It runs `send --if-connected` in both cases: from udev the disk is there anyway, and from the timer its absence is the normal case (5.5).
 - `OnFailure=smartsnap-notify@%n.service` is set on the two services but not on the notify unit itself. The notify unit calls a **hidden command `smartsnap notify --unit <unit>`**, which is not part of the contract of section 8 (it exists for the unit only) and is implemented with the notifications.
@@ -62,7 +63,7 @@ volume /var/mnt/btr_pool
 ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="b9b80d18-072c-45b0-b7c7-df942d5f3c1b", TAG+="systemd", ENV{SYSTEMD_WANTS}+="smartsnap-send.service"
 ```
 
-`/etc/systemd/system/smartsnap-send.service`:
+`/usr/local/lib/systemd/system/smartsnap-send.service`:
 
 ```
 [Unit]
@@ -79,7 +80,7 @@ Nice=10
 IOSchedulingClass=idle
 ```
 
-`/etc/systemd/system/smartsnap-send.timer`:
+`/usr/local/lib/systemd/system/smartsnap-send.timer`:
 
 ```
 [Unit]
@@ -94,7 +95,7 @@ AccuracySec=10min
 WantedBy=timers.target
 ```
 
-`/etc/systemd/system/smartsnap-check.service`:
+`/usr/local/lib/systemd/system/smartsnap-check.service`:
 
 ```
 [Unit]
@@ -106,7 +107,7 @@ Type=oneshot
 ExecStart=/usr/local/bin/smartsnap check
 ```
 
-`/etc/systemd/system/smartsnap-check.timer`:
+`/usr/local/lib/systemd/system/smartsnap-check.timer`:
 
 ```
 [Unit]
@@ -121,7 +122,7 @@ AccuracySec=10min
 WantedBy=timers.target
 ```
 
-`/etc/systemd/system/smartsnap-notify@.service`:
+`/usr/local/lib/systemd/system/smartsnap-notify@.service`:
 
 ```
 [Unit]

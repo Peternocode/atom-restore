@@ -261,7 +261,8 @@ class FailureTests(SendWorld):
         self.assertIsInstance(code, errors.Failure)
         self.assertIn("disk-a (%s) is open by hand as /dev/mapper/backup-hand and mounted at /mnt/hand" % DEVICE, str(code))
         self.assertIn("When the work is done: umount /mnt/hand; cryptsetup close backup-hand.", str(code))
-        self.assertIn("systemctl mask --runtime smartsnap-send.service", str(code))
+        self.assertIn("To keep smartsnap away during such work: systemctl stop smartsnap-send.timer && "
+                      "systemctl mask --runtime smartsnap-send.service smartsnap-send.timer", str(code))  # 9.2
         self.assertEqual(runner.mutating_calls(), [])
         self.assertIn("open by hand", self.state()[LUKS]["last_error"])
 

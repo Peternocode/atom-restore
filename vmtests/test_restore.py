@@ -112,7 +112,7 @@ class RestoreTest(unittest.TestCase):
         self.assertNotIn("8.8.4.4", profile)
         self.assertNotEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
         # smartsnap's own generated files wait for C4 (7.6); its config.toml is taken
-        self.assertEqual(sc.sh(v, "ls /etc/systemd/system | grep -c '^smartsnap-' || true").stdout.strip(), "0")
+        self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'smartsnap-*'").stdout, "")  # units and their links
         self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-smartsnap.rules", check=False).returncode == 0)
         self.assertIn("[[target]]", sc.sh(v, "cat /etc/smartsnap/config.toml").stdout)
         sums = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/fresh-etc/sums.json" % sc.POOL).stdout)
