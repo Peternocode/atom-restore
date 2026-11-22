@@ -11,7 +11,7 @@ smartsnap check
 smartsnap status [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
-smartsnap restore system --backup-root DIR [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--dry-run]
+smartsnap restore system --backup-root DIR [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--dry-run]
 ```
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).

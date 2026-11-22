@@ -1,7 +1,7 @@
 """`restore system` end to end so far (spec E.20, E.21): phases A and B of a populated source VM, restored onto a
 fresh overlay of the base image from the shared backup disk. Grows into T-full with /etc, var and phase C.
 
-    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 9 minutes)
+    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 10 minutes)
 """
 import json
 import unittest
@@ -39,11 +39,12 @@ class RestoreTest(unittest.TestCase):
 
             v.reboot()
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y"]).stdout  # phase B for home, then /etc
+            out = sc.restore(v, ["y", "y", "y"], extra=["--var-take", "lib/smartsnap-ids"]).stdout  # home, /etc, var
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.check_etc_plan(out)
             self.check_etc(v)
+            self.check_var_plan(out)
 
             v.reboot()  # B9, by hand until the restore asks for it
             self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
@@ -61,6 +62,26 @@ class RestoreTest(unittest.TestCase):
             # after the reboot the transferred /etc is in effect and labelled as the policy says
             self.assertEqual(sc.sh(v, "sysctl -n vm.swappiness").stdout.strip(), "30")
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /etc").stdout, "")
+            self.check_var(v)
+
+    def check_var_plan(self, out):
+        """T-var (7.5): the offered directories taken by default, the one added, the other machine's left out."""
+        text = out.replace("\r", "")
+        self.assertRegex(text, r"\d take  lib/flatpak +[\d.]+ GiB  \(step C2 then installs nothing from the list\)")
+        self.assertRegex(text, r"\d take  usrlocal +\d+ KiB")
+        self.assertRegex(text, r"\d take  lib/smartsnap-ids +\d+ KiB  \(added with --var-take\)")
+        self.assertIn("3 entries of user smartsnap-ids: 701 here, was 700", text)  # the root-owned file is not one
+        self.assertIn("4 entries of group smartsnap-ids: 701 here, was 700", text)
+
+    def check_var(self, v):
+        """T-var and T-ids after the reboot: the taken directories are in the running var, the shifted account's
+        files have its number here, the rest of var is the fresh one, the old var is kept."""
+        self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
+        owners = sc.sh(v, "cd /var/lib/smartsnap-ids && stat -c '%n %u:%g' . sub state sub/root-owned").stdout
+        self.assertEqual(owners.split("\n")[:4], [". 701:701", "sub 701:701", "state 701:701", "sub/root-owned 0:701"])
+        self.assertEqual(sc.sh(v, "test -d /var/lib/flatpak/repo && echo ok").stdout.strip(), "ok")
+        subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
+        self.assertRegex(subvols, r"path var\.before-restore\.\d{8}T\d{6}\n")
 
     def check_etc_plan(self, out):
         """T-etc, the plan (7.6): what is taken, the kept profile with its DNS and the psk hidden, never and D."""

@@ -56,9 +56,12 @@ def manifest(v, root):
 
 def prepare_target(v):
     """What the fresh system has before the restore besides the base image (E.20): the NM profile of the same name,
-    as if the same network had been connected during the installation, without the DNS server and with its own psk."""
+    as if the same network had been connected during the installation, without the DNS server and with its own psk;
+    the system account of T-ids with another number."""
     sh(v, "nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet "
           "connection.autoconnect no wifi-sec.key-mgmt wpa-psk wifi-sec.psk target-secret-psk >/dev/null")
+    # T-ids: the system account of populate.sh, created here under another number (700 there)
+    sh(v, "useradd --system --uid 701 --user-group --no-create-home smartsnap-ids")
 
 
 def open_disk(v):
@@ -72,10 +75,10 @@ PTY = ("import os, pty, sys; status = pty.spawn(sys.argv[1:]); "
        "sys.exit(os.waitstatus_to_exitcode(status))")
 
 
-def restore(v, answers, check=False):
+def restore(v, answers, check=False, extra=()):
     """`<disk>/smartsnap/smartsnap restore system`, answering the questions in order (`y`/`n`) on a terminal,
     because without one every question is answered no (section 8). The output ends with `exit=<code>`."""
-    command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT]
+    command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT] + list(extra)
     feed = "".join(a + "\n" for a in answers)
     return sh(v, "printf %s | python3 -I -c %s %s; echo \"exit=$?\""
               % (shlex.quote(feed), shlex.quote(PTY), " ".join(shlex.quote(c) for c in command)), check=check)

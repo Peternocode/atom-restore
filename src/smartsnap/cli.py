@@ -154,6 +154,8 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--date")
     rs.add_argument("--etc-take", metavar="PATH", action="append", help="take this /etc file from the backup (7.6)")
     rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system (7.6)")
+    rs.add_argument("--var-take", metavar="DIR", action="append", help="take this /var directory from the backup (7.5)")
+    rs.add_argument("--var-keep", metavar="DIR", action="append", help="keep this /var directory of the fresh system (7.5)")
     return p
 
 

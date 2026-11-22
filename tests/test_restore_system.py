@@ -7,7 +7,9 @@ import shutil
 import subprocess
 
 import helpers
-from smartsnap import errors, restore_system
+from unittest import mock
+
+from smartsnap import errors, fstree, restore_system, restore_var
 
 DISK = "/run/media/backup"
 POOL = helpers.POOL
@@ -20,6 +22,8 @@ DEVICE = "/dev/mapper/luks-c9cd284e-09eb-4ba3-9c31-8cf1eee785c6"
 
 
 UID, GID = os.getuid(), os.getgid()  # the owner of the files the test writes stands for the user `tester`
+PASSWD = "root:x:0:0:root:/root:/bin/bash\ntester:x:%d:%d::/home/tester:/bin/bash\n" % (UID, GID)
+GROUP = "root:x:0:\ntester:x:%d:\n" % GID
 KNOWN_UUIDS = ("bc31db78-3db7-4263-a087-d4cf7aaa90d4", "de3dfc63-1570-435e-80de-6d06805c4fdd", "CF67-D79F")  # fresh-fstab
 
 
@@ -37,6 +41,7 @@ class Fresh(helpers.SubvolumeRunner):
         self.staged = None  # the reference of a staged deployment
         self.fresh_diff = helpers.fixture("fresh-config-diff.txt")
         self.restorecon = []
+        self.owners = {}  # path: (uid, gid) where it is not the test's own: what `find` reports and `chown -h` sets
         self.unlabeled = ""  # what `restorecon -n -v` would still relabel
         for n, i in (("root", 256), ("home", 257), ("var", 258)):
             self.add(POOL + "/" + n, i)
@@ -92,7 +97,7 @@ class Fresh(helpers.SubvolumeRunner):
         if argv[0] == "rmdir":
             os.rmdir(w.path(argv[1]))
             return 0, "", ""
-        if argv[0] in ("chattr", "chown", "chmod"):
+        if argv[0] in ("chattr", "chown", "chmod") and argv[1] != "-h":
             return 0, "", ""
         if argv[0] == "selinuxenabled":
             return 0, "", ""
@@ -114,6 +119,38 @@ class Fresh(helpers.SubvolumeRunner):
         if argv[0] == "restorecon":
             self.restorecon.append(argv)
             return 0, self.unlabeled if "-n" in argv else "", ""
+        if argv == ["bluetoothctl", "list"]:  # no /var/lib/bluetooth/<address> and no adapter
+            return 1, "", "No default controller available"
+        if argv[:2] == ["du", "-sb"]:
+            inodes = {}
+            for root, _, names in os.walk(w.path(argv[2])):
+                for n in names:
+                    st = os.lstat(os.path.join(root, n))
+                    inodes[st.st_ino] = st.st_size
+            return 0, "%d\t%s\n" % (sum(inodes.values()), argv[2]), ""
+        if argv[0] == "find" and argv[2:] == ["-printf", "%U %G %P\\0"]:
+            top = argv[1]
+            out = []
+            for rel in sorted(fstree.walk_tree(w.path(top))):
+                st = os.lstat(os.path.join(w.path(top), rel) if rel else w.path(top))
+                uid, gid = self.owners.get(os.path.join(top, rel) if rel else top, (st.st_uid, st.st_gid))
+                out.append("%d %d %s\0" % (uid, gid, rel))
+            return 0, "".join(out), ""
+        if argv[:4] == ["cp", "-a", "--reflink=auto", "--no-target-directory"]:
+            src, dst = argv[4], argv[5]
+            shutil.copytree(w.path(src), w.path(dst), symlinks=True)
+            for p, o in list(self.owners.items()):
+                if p == src or p.startswith(src + "/"):
+                    self.owners[dst + p[len(src):]] = o
+            return 0, "", ""
+        if argv[:3] == ["rm", "-rf", "--one-file-system"]:
+            shutil.rmtree(w.path(argv[3]))
+            return 0, "", ""
+        if argv[:2] == ["chown", "-h"]:
+            uid, gid = map(int, argv[2].split(":"))
+            for p in argv[4:]:
+                self.owners[p] = (uid, gid)
+            return 0, "", ""
         if argv[:2] == ["blkid", "-U"]:
             return (0, "/dev/x\n", "") if argv[2] in KNOWN_UUIDS else (2, "", "")
         return super()._spawn(argv, input=input, text=text, timeout=timeout)
@@ -124,7 +161,8 @@ class RestoreWorld(helpers.World):
         super().setUp()
         self.put("/run/ostree-booted")
         self.put("/etc/fstab", helpers.fixture("fresh-fstab"))
-        self.put("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\ntester:x:%d:%d::/home/tester:/bin/bash\n" % (UID, GID))
+        self.put("/etc/passwd", PASSWD)
+        self.put("/etc/group", GROUP)
         self.put("/proc/sys/kernel/random/boot_id", "boot-1\n")
         self.put("/proc/cmdline", "BOOT_IMAGE=x " + helpers.fixture("fresh-kargs.txt"))
         self.put(DISK + "/smartsnap/config.toml", 'pool = "/var/mnt/btr_pool"\nuser = "tester"\n')
@@ -132,14 +170,16 @@ class RestoreWorld(helpers.World):
         self.backup()
 
     def backup(self, home=HOME, reference=NVIDIA, version="44.20261012.1", kargs=None, subvolumes=None,
-               etc_diff="", etc_files=None):
+               etc_diff="", etc_files=None, machine=None, passwd="", group=""):
         """A `home` snapshot on the disk: the user's files and a bundle (E.2) with the excluded `.cache` (CoW) and
         `VMs` (no-CoW) of `tester`, which the snapshot does not contain (B4), and one of `var`."""
         self.put(home + "/tester/Documents/note.txt", "from the backup\n")
         files = {n: "x\n" for n in helpers.BUNDLE_REQUIRED}
         files["image.json"] = json.dumps({"reference": reference, "version": version, "layered_requested": []})
         files["kargs.txt"] = kargs if kargs is not None else helpers.fixture("rpm-ostree-kargs.txt")
-        files["machine.json"] = json.dumps({"user": {"name": "tester", "uid": 1000, "gid": 1000, "home": "/home/tester"}})
+        files["machine.json"] = json.dumps(dict(machine or {}, user={"name": "tester", "uid": 1000, "gid": 1000,
+                                                                      "home": "/home/tester"}))
+        files.update({"etc-passwd": PASSWD, "etc-group": GROUP, "usr-lib-passwd": passwd, "usr-lib-group": group})
         files["subvolumes.json"] = json.dumps(subvolumes if subvolumes is not None else [
             {"subvolume": "home", "path": "tester/.cache", "id": 271, "nocow": False, "uid": UID, "gid": GID, "mode": 0o700},
             {"subvolume": "home", "path": "tester/VMs", "id": 272, "nocow": True, "uid": UID, "gid": GID, "mode": 0o755},
@@ -148,7 +188,7 @@ class RestoreWorld(helpers.World):
         files["etc.tar"] = helpers.etc_tar(etc_files or {})
         helpers.write_bundle(self, home, files)
 
-    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None):
+    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_take=None, var_keep=None):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
         None answers every question with "y". `asked` holds the questions without their `[y/N]` hints."""
         answers = None if answers is None else list(answers)
@@ -164,7 +204,8 @@ class RestoreWorld(helpers.World):
             return {True: "y", False: "n"}.get(typed, typed)
         ctx = self.make_ctx(runner)
         out = helpers.call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=DISK, date=date, etc_take=etc_take,
-                                                                                    etc_keep=etc_keep),
+                                                                                    etc_keep=etc_keep, var_take=var_take,
+                                                                                    var_keep=var_keep),
                            line=ask)
         return out, asked
 
@@ -370,7 +411,7 @@ class PhaseBTests(RestoreWorld):
         self.assertIn(["chcon", "-R", "system_u:object_r:user_home_t:s0", POOL + "/home.restored/tester/VMs"], calls)
         self.assertFalse(any("lib/machines" in " ".join(c) for c in calls))
         steps = self.state()["steps"]
-        self.assertEqual(sorted(k for k in steps if k.startswith("B")), ["B1", "B2", "B4", "B5", "B6", "B8"])
+        self.assertEqual(sorted(k for k in steps if k.startswith("B")), ["B1", "B2", "B4", "B5", "B6", "B7", "B8"])
         self.assertEqual(self.state()["exchange_home"]["aside"], self.ASIDE)
 
     def test_a_user_with_another_uid_stops_before_anything_is_received(self):
@@ -584,3 +625,161 @@ class EtcTests(RestoreWorld):
         self.assertIn("take  sudoers.d/90-tester", out.out)
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
         self.assertFalse(self.exists(POOL + "/.smartsnap-restore/fresh-etc"))
+
+
+class VarTests(RestoreWorld):
+    """B7 through the command (7.5, E.21): taken by default, the template, the room, the ids, the exchange."""
+    VAR = DISK + "/bazzite_var/var." + STAMP
+    MACHINE = {"sys_vendor": "LENOVO", "board_name": "LNVNB161216", "product_name": "82B5", "product_uuid": None,
+               "bluetooth_adapters": ["B4:0E:DE:96:17:65"]}
+    DEFAULT = ["lib/containers", "lib/flatpak", "usrlocal"]
+
+    def setUp(self):
+        super().setUp()
+        self.put(self.VAR + "/lib/flatpak/repo/objects/ab.file", "runtime\n")
+        self.put(self.VAR + "/lib/containers/storage/db.sql", "containers\n")
+        self.put(self.VAR + "/usrlocal/bin/hello.sh", "echo hello\n")
+        self.put(self.VAR + "/lib/bluetooth/B4:0E:DE:96:17:65/settings", "[General]\n")
+        self.put(self.VAR + "/lib/systemd/random-seed", "seed")
+        self.put(self.VAR + "/lib/oomd/state", "s\n")
+        self.put(POOL + "/var/lib/flatpak/repo/fresh.file", "the fresh system's\n")
+        self.put(POOL + "/var/log/fresh.log", "log\n")
+        self.backup(machine=self.MACHINE)
+        out, asked = self.restore(self.runner(), answers=("y", "y", "n", ""))  # the pool, phase B; B7: n, no number, stop
+        self.assertIsInstance(out.code, errors.Declined, out)
+        self.assertEqual(asked[-3:], ["Take these?", "Numbers to switch (1-3), an empty line ends:", "Apply?"])
+
+    def runner(self, **kw):
+        return Fresh(self, pool_mounted=True, **kw)
+
+    def this_machine(self):
+        for field in ("sys_vendor", "board_name", "product_name"):
+            self.put("/sys/class/dmi/id/" + field, self.MACHINE[field] + "\n")
+        self.mkdir("/var/lib/bluetooth/B4:0E:DE:96:17:65")
+
+    def rerun_runner(self):
+        """A runner for the run after a crash: the btrfs model starts again, so the subvolume the crashed run made
+        is registered as what it is, a snapshot of `var`."""
+        runner = self.runner()
+        sv_id = self.state().get("exchange_var", {}).get("new", 400)  # the id the exchange recorded, if it got there
+        runner.subvols[POOL + "/var.restored"] = {"id": sv_id, "uuid": "uuid-%d" % sv_id, "received": "-", "ro": False,
+                                                  "parent": runner.subvols[POOL + "/var"]["uuid"]}
+        return runner
+
+    def taken(self):
+        return sorted(self.state()["steps"][restore_var.COPY_STEP]["taken"])
+
+    def test_every_offered_directory_is_taken_by_default_and_var_exchanged(self):
+        out, asked = self.restore(self.runner(), answers=("",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Take these?"])
+        self.assertRegex(out.out, r"1 take  lib/flatpak +\d+ KiB  \(step C2 then installs nothing from the list\)")
+        self.assertIn("not offered: lib/bluetooth (the backup is of another machine)", out.out)
+        self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
+        self.assertEqual(self.taken(), self.DEFAULT)
+        self.assertEqual(self.read(POOL + "/var/lib/flatpak/repo/objects/ab.file"), "runtime\n")
+        self.assertFalse(self.exists(POOL + "/var/lib/flatpak/repo/fresh.file"))  # the directory is replaced
+        self.assertEqual(self.read(POOL + "/var/usrlocal/bin/hello.sh"), "echo hello\n")
+        self.assertEqual(self.read(POOL + "/var/log/fresh.log"), "log\n")  # the rest of var is the fresh one
+        self.assertFalse(self.exists(POOL + "/var/lib/systemd"))  # never taken
+        old = self.state()["exchange_var"]["aside"]
+        self.assertEqual(self.read(old + "/lib/flatpak/repo/fresh.file"), "the fresh system's\n")  # nothing deleted
+        self.assertIn("B7", self.state()["steps"])
+        self.assertIn("B8", self.state()["steps"])
+
+    def test_on_the_same_machine_bluetooth_is_offered(self):
+        self.this_machine()
+        out, _ = self.restore(self.runner(), answers=("",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.taken(), ["lib/bluetooth", "lib/containers", "lib/flatpak", "usrlocal"])
+        self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
+
+    def test_flags_leave_one_out_and_add_one(self):
+        out, _ = self.restore(self.runner(), answers=("",), var_keep=["/var/lib/flatpak"], var_take=["lib/oomd/"])
+        self.assertEqual(out.code, 0, out)
+        self.assertRegex(out.out, r"1 keep  lib/flatpak +\d+ KiB  \(switched\)")
+        self.assertRegex(out.out, r"4 take  lib/oomd +\d+ KiB  \(added with --var-take\)")
+        self.assertEqual(self.taken(), ["lib/containers", "lib/oomd", "usrlocal"])
+        self.assertEqual(self.read(POOL + "/var/lib/flatpak/repo/fresh.file"), "the fresh system's\n")
+        self.assertEqual(self.state()["var_switches"], {"lib/flatpak": "keep", "lib/oomd": "take"})
+
+    def test_paths_that_cannot_be_taken_are_refused(self):
+        for take, keep, message in ((["lib/systemd"], None, "lib/systemd is never taken"),
+                                    (["lib"], None, "lib/rpm-ostree is never taken"),
+                                    (["../etc"], None, "not a directory below /var"),
+                                    (["lib/nothing"], None, "not a directory in the backup's var"),
+                                    (None, ["lib/fprint"], "these are not in it: lib/fprint")):
+            out, _ = self.restore(self.runner(), answers=("",), var_take=take, var_keep=keep)
+            self.assertIsInstance(out.code, errors.PreconditionError, take)
+            self.assertIn(message, str(out.code))
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+
+    def test_nothing_taken_skips_b7_and_leaves_var_as_installed(self):
+        out, _ = self.restore(self.runner(), answers=("n", "1 2 3", "", "y"))
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("Step B7: nothing is taken from var; it stays as installed.", out.out)
+        self.assertEqual(self.state()["steps"]["B7"]["skipped"], "nothing taken from var")
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+        self.assertNotIn("exchange_var", self.state())
+
+    def test_too_little_room_stops_before_anything_is_copied(self):
+        with mock.patch.object(restore_var, "fs_usage", return_value={"free_bytes": 10}):
+            out, _ = self.restore(self.runner(), answers=("",))
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("and the pool has 0 KiB free", str(out.code))
+        self.assertIn("stops: the taken directories need", out.out)
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+        self.assertNotIn("var_switches", self.state())
+
+    def test_a_shifted_system_id_is_remapped_by_name(self):
+        """T-ids: `oomd` is 990 in the backup and 985 here; its files get 985, other numbers stay."""
+        self.backup(machine=self.MACHINE, passwd="oomd:x:990:990::/:/sbin/nologin\n", group="oomd:x:990:\n")
+        self.put("/usr/lib/passwd", "oomd:x:985:985::/:/sbin/nologin\n")
+        self.put("/usr/lib/group", "oomd:x:985:\n")
+        runner = self.runner()
+        runner.owners.update({self.VAR + "/lib/oomd": (990, 990), self.VAR + "/lib/oomd/state": (990, 4711)})
+        out, _ = self.restore(runner, answers=("",), var_take=["lib/oomd"])
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("2 entries of user oomd: 985 here, was 990", out.out)
+        self.assertIn("1 entries of group oomd: 985 here, was 990", out.out)
+        restored = POOL + "/var.restored/lib/oomd"
+        self.assertEqual((runner.owners[restored], runner.owners[restored + "/state"]), ((985, 985), (985, 4711)))
+        self.assertEqual(self.state()["steps"][restore_var.COPY_STEP]["remapped"], 2)
+
+    def test_an_account_missing_here_stops(self):
+        self.backup(machine=self.MACHINE, passwd="oomd:x:990:990::/:/sbin/nologin\n", group="")
+        runner = self.runner()
+        runner.owners[self.VAR + "/lib/oomd/state"] = (990, 0)
+        out, _ = self.restore(runner, answers=("",), var_take=["lib/oomd"])
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("accounts that do not exist here: user oomd (990)", str(out.code))
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+
+    def test_a_crash_in_the_copy_is_repaired_by_the_rerun(self):
+        out, _ = self.restore(self.runner(fail=["cp", "-a", "--reflink=auto"]), answers=("",))
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertTrue(self.exists(POOL + "/var.restored"))
+        out, asked = self.restore(self.rerun_runner(), answers=("y",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Apply?"])  # the answers were confirmed before the crash
+        self.assertEqual(self.taken(), self.DEFAULT)
+
+    def test_after_the_copy_only_the_exchange_is_left(self):
+        out, _ = self.restore(self.runner(fail=["mv", "-T", "--exchange"]), answers=("",))
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn(restore_var.COPY_STEP, self.state()["steps"])
+        runner = self.rerun_runner()
+        out, asked = self.restore(runner, answers=())
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, [])
+        self.assertNotIn(["cp", "-a"], [c[:2] for c, _ in runner.calls])
+        self.assertEqual(self.read(POOL + "/var/usrlocal/bin/hello.sh"), "echo hello\n")
+
+    def test_a_dry_run_shows_the_plan_and_changes_nothing(self):
+        runner = self.runner(dry_run=True)
+        out, asked = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, [])
+        self.assertIn("B7.copy  copy from the backup into var.restored", out.out)
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+        self.assertEqual(runner.mutating_calls(), [])

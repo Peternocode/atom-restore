@@ -45,7 +45,12 @@ def _jdump(obj: Any) -> bytes:
     return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
 
 
-def _collect_machine(ctx: Context, user: PasswdEntry, warnings: List[str]) -> Dict[str, Any]:
+DMI_FIELDS = ("sys_vendor", "board_name", "product_name", "product_uuid")
+
+
+def machine_identity(ctx: Context, warnings: List[str]) -> Dict[str, Any]:
+    """What tells this machine from another: the DMI fields and the Bluetooth adapter addresses (`machine.json`,
+    5.4); B7 compares them with the backup's (7.5)."""
     def dmi(field: str) -> Optional[str]:
         val = ctx.host.read_text("/sys/class/dmi/id/" + field, soft=True)
         if val is None:
@@ -63,15 +68,14 @@ def _collect_machine(ctx: Context, user: PasswdEntry, warnings: List[str]) -> Di
             bluetooth = parse_bluetoothctl_list(res.stdout)
         else:
             warnings.append("Bluetooth adapter addresses not available")
-    return {
-        "hostname": ctx.hostname,
-        "sys_vendor": dmi("sys_vendor"),
-        "board_name": dmi("board_name"),
-        "product_name": dmi("product_name"),
-        "product_uuid": dmi("product_uuid"),
-        "bluetooth_adapters": bluetooth,
-        "user": {"name": user.name, "uid": user.uid, "gid": user.gid, "home": user.home},
-    }
+    identity: Dict[str, Any] = {f: dmi(f) for f in DMI_FIELDS}
+    identity["bluetooth_adapters"] = bluetooth
+    return identity
+
+
+def _collect_machine(ctx: Context, user: PasswdEntry, warnings: List[str]) -> Dict[str, Any]:
+    return dict({"hostname": ctx.hostname}, **machine_identity(ctx, warnings),
+                user={"name": user.name, "uid": user.uid, "gid": user.gid, "home": user.home})
 
 
 def _flatpak_list(ctx: Context, scope: str, user: PasswdEntry) -> Optional[bytes]:

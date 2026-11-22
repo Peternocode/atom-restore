@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import stat as statmod
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 
 def walk_tree(root: str) -> Dict[str, str]:
@@ -51,14 +51,15 @@ def describe(path: str, rel: str) -> Dict[str, Any]:
     return info
 
 
-def compare_trees(a: str, b: str, limit: int = 20) -> List[str]:
-    """Differences between two directory trees: names, types, sizes, times, modes, owners, links, xattrs."""
+def compare_trees(a: str, b: str, limit: int = 20, ignore: Tuple[str, ...] = ()) -> List[str]:
+    """Differences between two directory trees: names, types, sizes, times, modes, owners, links, xattrs; the keys
+    of `describe` named in `ignore` are not compared (B7 checks the owners by name, 7.5)."""
     ta, tb = walk_tree(a), walk_tree(b)
     diffs = ["only in the original: %s" % r for r in sorted(set(ta) - set(tb))]
     diffs += ["only in the copy: %s" % r for r in sorted(set(tb) - set(ta))]
     for rel in sorted(set(ta) & set(tb)):
         da, db = describe(ta[rel], rel), describe(tb[rel], rel)
-        for key in sorted(set(da) | set(db)):
+        for key in sorted((set(da) | set(db)) - set(ignore)):
             if da.get(key) != db.get(key):
                 diffs.append("%s: %s differs" % (rel or ".", key))
     if len(diffs) > limit:

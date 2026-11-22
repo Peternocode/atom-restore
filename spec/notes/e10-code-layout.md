@@ -16,7 +16,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled`, the subvolume questions (`is_subvolume`, `subvolume_info`), `mv_has_exchange`, the system's device and the pool's fstab line (E.5) | errors, runner, config, parsers |
   | `lock` | the smartsnap lock | errors |
   | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose`; `human_size` | — |
-  | `fstree` | comparing two directory trees (E.9; the restore will use it too) | — |
+  | `fstree` | comparing two directory trees (E.9; B7 uses it too) | — |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
   | `capture` | 5.4 | core |
   | `blockdev` | block devices: `lsblk` entries, the disks the system stands on, the connected LUKS disks (E.14) | core |
@@ -38,7 +38,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the reboots (7.2, E.21) | core |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, progress, render |
-  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_etc, restore_os, snapshots, ui |
+  | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, fstree, progress, ui |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_etc, restore_os, restore_var, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (2.1). `test_architecture` checks both.

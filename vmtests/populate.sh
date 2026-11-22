@@ -1,7 +1,7 @@
 #!/bin/bash
 # Data of the source VM (spec E.20), run as root inside the guest by vmtests/scenario.py. The part for phases A and B
 # of `restore system`: the user's files with every kind of entry, the excluded subvolumes, a kernel argument.
-# /etc for B6 (T-etc, 7.6). The parts for var (7.5) and the containers follow with their steps.
+# /etc for B6 (T-etc, 7.6), var for B7 (T-var, T-ids, 7.5). The containers follow with their steps.
 set -euo pipefail
 
 TOOL=${TOOL:-/var/tmp/smartsnap-dist/smartsnap}
@@ -53,3 +53,11 @@ sed -i 's/^LANG=.*/LANG=en_GB.UTF-8/' /etc/locale.conf
 nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet connection.autoconnect no \
     wifi-sec.key-mgmt wpa-psk wifi-sec.psk source-secret-psk ipv4.dns 8.8.4.4 >/dev/null
 hostnamectl set-hostname smartsnap-source
+
+# var (T-var, T-ids, E.20): a script in usrlocal (offered, taken by default) and a directory that is not offered
+# (taken with --var-take), owned by a system account that the target has under another number (scenario.ID_*).
+install -D -m 0755 /dev/stdin /var/usrlocal/bin/hello.sh <<<'echo hello from the backup'
+useradd --system --uid 700 --user-group --no-create-home smartsnap-ids
+install -d -m 0750 -o smartsnap-ids -g smartsnap-ids /var/lib/smartsnap-ids /var/lib/smartsnap-ids/sub
+install -m 0640 -o smartsnap-ids -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/state <<<'state'
+install -m 0644 -o root -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/sub/root-owned <<<'root'

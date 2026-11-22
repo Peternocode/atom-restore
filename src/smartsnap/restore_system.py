@@ -19,7 +19,7 @@ from .files import atomic_write
 from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .preflight import CHECKS, pool_mount_problem, require_preflight
 from .progress import Progress, Step, exchange_step, run_phase, waiting_for_reboot, want_reboot
-from . import restore_etc
+from . import restore_etc, restore_var
 from .restore_os import run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
@@ -231,7 +231,7 @@ def _command_line(args: argparse.Namespace) -> str:
 
 
 def prepare(ctx: Context, args: argparse.Namespace,
-            ask: Callable[[str], bool]) -> Optional[Tuple[Progress, Bundle, Snapshot]]:
+            ask: Callable[[str], bool]) -> Optional[Tuple[Progress, Bundle, Snapshot, Snapshot]]:
     """The configuration from the disk, the preflight, the pool, the backup and its bundle, the state. None when
     a dry run stops at the pool, which the later steps need."""
     backup_root = os.path.abspath(args.backup_root)
@@ -267,7 +267,7 @@ def prepare(ctx: Context, args: argparse.Namespace,
     if state is None:
         progress.start(backup, ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
     progress.state["command"] = _command_line(args)
-    return progress, bundle, home
+    return progress, bundle, home, var
 
 
 def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, line: LineReader) -> None:
@@ -297,17 +297,56 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
     run_phase(ctx, progress, "Phase B, /etc", [step], None)
 
 
-def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, args: argparse.Namespace,
-                line: LineReader) -> int:
+def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args: argparse.Namespace,
+           line: LineReader) -> None:
+    """B7 with the template of section 8 (7.5): the directories of the backup's var, taken by default."""
+    take, keep = getattr(args, "var_take", None), getattr(args, "var_keep", None)
+    if progress.done(restore_var.STEP):
+        if take or keep:
+            print("var was restored already (B7); --var-take and --var-keep are not applied again")
+        return
+    if progress.done(restore_var.COPY_STEP):  # the copy was confirmed and made; only the exchange is left
+        plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, None, None))
+        run_phase(ctx, progress, "Phase B, var", restore_var.steps(ctx, progress, plan, var.path), None)
+        return
+    answered = restore_var.SWITCHES in progress.state
+    plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, take, keep))
+    steps = restore_var.steps(ctx, progress, plan, var.path)
+    if ctx.runner.dry_run:
+        run_phase(ctx, progress, "Phase B, var", steps[:1], lambda _: False)
+        return
+    items = plan.directories
+
+    def show() -> List[str]:
+        return ["Phase B, var:"] + ["  " + text for text in restore_var.format_plan(plan)]
+
+    if items and not choose(line, len(items), show, lambda n: restore_var.switch(items[n - 1]),
+                            answered and not (take or keep)):
+        raise Declined("nothing of var was done; the choices can also be given with --var-take DIR and "
+                       "--var-keep DIR")
+    if not plan.taken():
+        restore_var.save_switches(progress, plan)
+        progress.record(restore_var.STEP, skipped="nothing taken from var")
+        print("Step B7: nothing is taken from var; it stays as installed.")
+        return
+    problems = plan.problems()
+    if problems:
+        raise PreconditionError("; ".join(problems))
+    restore_var.save_switches(progress, plan)
+    run_phase(ctx, progress, "Phase B, var", steps, None)
+
+
+def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, var: Snapshot,
+                args: argparse.Namespace, line: LineReader) -> int:
     ask = _asker(line)
     phase = PhaseB(ctx, progress, bundle, home)
     if not progress.done("B1"):
         phase.check_user()
     run_phase(ctx, progress, "Phase B, the data", phase.steps(), ask)
     run_b6(ctx, progress, bundle, args, line)
+    run_b7(ctx, progress, bundle, var, args, line)
     if ctx.runner.dry_run:
         return EXIT_OK
-    print("Step B7 (var) is not implemented yet (milestone M5).")
     problems = check_fstab(ctx)
     if problems:
         raise VerificationError("/etc/fstab would fail at the next boot: %s" % "; ".join(problems))
@@ -324,7 +363,7 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
     prepared = prepare(ctx, args, ask)
     if prepared is None:
         return EXIT_OK
-    progress, bundle, home = prepared
+    progress, bundle, home, var = prepared
     waiting = waiting_for_reboot(ctx, progress)
     if waiting:
         print("Phase %s asked for a reboot, and this is still the same boot." % waiting)
@@ -332,4 +371,4 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
     code = run_phase_a(ctx, progress, bundle, ask)
     if code is not None:
         return code
-    return run_phase_b(ctx, progress, bundle, home, args, line)
+    return run_phase_b(ctx, progress, bundle, home, var, args, line)
