@@ -298,16 +298,31 @@ class Reference:
         return diff, files
 
 
+SWITCHES = "etc_switches"  # in the state: the answers of the template, present once they were confirmed
+
+
 def merge_switches(progress: Progress, take: Optional[List[str]], keep: Optional[List[str]]) -> Dict[str, str]:
-    """The person's switches of this run over those of earlier runs, kept in the state (`etc_switches`)."""
-    switches: Dict[str, str] = dict(progress.state.get("etc_switches") or {})
+    """The flags of this run over the answers of earlier runs (`etc_switches`); saved only with `save_switches`."""
+    switches: Dict[str, str] = dict(progress.state.get(SWITCHES) or {})
     for paths, action in ((take or [], TAKE), (keep or [], KEEP)):
         for p in paths:
             switches[p.strip("/").removeprefix("etc/")] = action
-    if (take or keep) and not progress.ctx.runner.dry_run:
-        progress.state["etc_switches"] = switches
-        progress.save()
     return switches
+
+
+def save_switches(progress: Progress, plan: EtcPlan) -> None:
+    """The answers once the plan is confirmed: every item whose action is not its default."""
+    progress.state[SWITCHES] = {i.path: i.action for i in plan.items if i.action != i.default}
+    progress.save()
+
+
+def choices(plan: EtcPlan) -> List[Item]:
+    """The items numbered in the template: those with a choice between take and keep (7.6)."""
+    return [i for i in plan.items if i.default in (TAKE, KEEP)]
+
+
+def switch(item: Item) -> None:
+    item.action = KEEP if item.action == TAKE else TAKE
 
 
 def live_file(ctx: Context, path: str) -> Optional[EtcFile]:
@@ -344,7 +359,9 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
 
 
 def format_plan(plan: EtcPlan) -> List[str]:
-    """The lines of B6 (7.6): what is taken, what is kept and why, the rest as counts."""
+    """The lines of B6 (7.6) and the table of its template (section 8): the items with a choice numbered in a stable
+    order, each with what is done and why; a file switched from "the same" to take; the rest as counts."""
+    numbered = choices(plan)
     taken = plan.taken()
     kept = [i for i in plan.items if i.action == KEEP]
     same = [i for i in plan.items if i.action == SKIP]
@@ -352,35 +369,45 @@ def format_plan(plan: EtcPlan) -> List[str]:
     lines = ["transfer /etc from the backup (7.6): %d taken, %d kept as on this system, %d the same on both, %d never "
              "transferred (%s)" % (len(taken), len(kept), len(same), never,
                                    ", ".join("%s %d" % (g, n) for g, n in sorted(plan.never.items())) or "none")]
+    width = len(str(len(numbered)))
+    for n, i in enumerate(numbered, 1):
+        lines += _item_lines("%*d" % (width, n), i)
     for i in taken:
-        note = " (switched)" if i.action != i.default else ""
-        flag = "; overrides the default of the newer image" if i.overrides_default else ""
-        lines.append("take  %s: %s%s%s" % (i.path, i.reason, note, flag))
-    for i in kept:
-        note = " (switched)" if i.action != i.default else ""
-        lines.append("keep  %s: %s%s" % (i.path, i.reason, note))
-        lines += ["        %s" % x for x in i.differences]
+        if i not in numbered:
+            lines += _item_lines(" " * width, i)
     for p in plan.deleted:
         lines.append("deleted on the old system, not acted on: %s" % p)
     for p in plan.missing:
         lines.append("in the old diff but not in etc.tar, not acted on: %s" % p)
-    lines.append("switch a file with --etc-take PATH or --etc-keep PATH (relative to /etc) and run the command again")
+    if numbered:
+        lines.append("switch a file by its number at the question, or with --etc-take PATH or --etc-keep PATH "
+                     "(relative to /etc)")
+    return lines
+
+
+def _item_lines(number: str, i: Item) -> List[str]:
+    note = " (switched)" if i.action != i.default else ""
+    flag = "; overrides the default of the newer image" if i.overrides_default and i.action == TAKE else ""
+    lines = ["%s %s  %s: %s%s%s" % (number, i.action, i.path, i.reason, note, flag)]
+    if i.differences:
+        lines += ["%s         %s" % (" " * len(number), x) for x in i.differences]
     return lines
 
 
 def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, old_files: Dict[str, EtcFile]) -> Step:
     """B6: the taken files out of etc.tar with their attributes, an existing file first copied beside itself as
-    `<name>.before-restore.<ts>`, the directories of the old diff created only when missing; then `restorecon`."""
-    taken = plan.taken()
+    `<name>.before-restore.<ts>`, the directories of the old diff created only when missing; then `restorecon`.
+    What is taken is read from the plan when the step runs: the template may have switched items (section 8)."""
 
     def lines() -> List[str]:
-        return format_plan(plan) if taken or any(i.action == KEEP for i in plan.items) else []
+        return format_plan(plan) if plan.taken() or any(i.action == KEEP for i in plan.items) else []
 
     def apply() -> Dict[str, Any]:
         stamp = progress.state.get("etc_stamp")
         if not stamp:
             stamp = progress.state["etc_stamp"] = ctx.now().strftime("%Y%m%dT%H%M%S")
             progress.save()
+        taken = plan.taken()
         aside = []
         for i in taken:
             live, kept = "/etc/" + i.path, "/etc/%s.before-restore.%s" % (i.path, stamp)
@@ -398,7 +425,7 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
         return {"taken": [i.path for i in taken], "kept_aside": aside, "directories": dirs}
 
     def verify() -> bool:
-        for i in taken:
+        for i in plan.taken():
             now, want = live_file(ctx, i.path), old_files[i.path]
             if now is None or (now.kind, now.data, now.mode & 0o7777) != (want.kind, want.data, want.mode & 0o7777):
                 return False

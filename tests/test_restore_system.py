@@ -149,19 +149,23 @@ class RestoreWorld(helpers.World):
         helpers.write_bundle(self, home, files)
 
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None):
-        """`answers` are given in order and then "no"; None answers every question with yes."""
+        """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
+        None answers every question with "y". `asked` holds the questions without their `[y/N]` hints."""
         answers = None if answers is None else list(answers)
         asked = []
 
         def ask(question):
-            asked.append(question)
+            asked.append(question.split(" [")[0])
             if answers is None:
-                return True
-            return answers.pop(0) if answers else False
+                return "y"
+            if not answers:
+                return None
+            typed = answers.pop(0)
+            return {True: "y", False: "n"}.get(typed, typed)
         ctx = self.make_ctx(runner)
         out = helpers.call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=DISK, date=date, etc_take=etc_take,
                                                                                     etc_keep=etc_keep),
-                           ask=ask)
+                           line=ask)
         return out, asked
 
     def state(self):
@@ -466,7 +470,7 @@ class EtcTests(RestoreWorld):
         self.assertIn("take  sudoers.d/90-tester: only the old system changed it", out.out)
         self.assertIn("take  locale.conf: a setting the person chose at installation", out.out)
         self.assertIn("keep  chrony.conf: changed on both systems", out.out)
-        self.assertIn("keep  chrony.conf: changed on both systems; the fresh one is kept\n                2 differing lines", out.out)
+        self.assertIn("  1 keep  chrony.conf: changed on both systems; the fresh one is kept\n            2 differing lines", out.out)
         self.assertEqual(self.read("/etc/sudoers.d/90-tester"), "tester ALL=(ALL) ALL\n")
         self.assertEqual(self.read("/etc/foo/a.conf"), "a=1\n")  # its directory created from etc.tar
         self.assertEqual(self.read("/etc/locale.conf"), "LANG=de_DE.UTF-8\n")
@@ -489,9 +493,53 @@ class EtcTests(RestoreWorld):
         self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take"})
 
+    def test_the_template_is_accepted_with_enter(self):
+        """Section 8: Enter takes the defaults; nothing else is asked."""
+        out, asked = self.restore(self.runner(), answers=(True, ""))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Do this?", "Take these?"])
+        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        self.assertEqual(self.state()["etc_switches"], {})
+
+    def test_numbers_switch_items_then_apply(self):
+        out, asked = self.restore(self.runner(), answers=(True, "n", "1 4", "", "y"))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Do this?", "Take these?", "Numbers to switch (1-4), an empty line ends:",
+                                 "Numbers to switch (1-4), an empty line ends:", "Apply?"])
+        self.assertIn("1 take  chrony.conf: changed on both systems; the fresh one is kept (switched)", out.out)
+        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
+        self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
+        self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take", "sudoers.d/90-tester": "keep"})
+
+    def test_no_at_apply_goes_back_to_the_table(self):
+        out, _ = self.restore(self.runner(), answers=(True, "n", "1", "", "n", "1", "", "y"))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        self.assertEqual(self.state()["etc_switches"], {})
+
+    def test_an_answer_not_offered_is_asked_again(self):
+        out, asked = self.restore(self.runner(), answers=(True, "maybe", "n", "9", "x", "", "y"))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked.count("Take these?"), 2)
+        self.assertIn("Please answer n or y.", out.err)
+        self.assertEqual(out.err.count("Please give numbers from 1 to 4."), 2)
+
+    def test_q_and_the_end_of_input_stop_without_a_change(self):
+        """`q`, Ctrl-C and no terminal (the end of input here) stop at the template: nothing written, nothing kept."""
+        for answers in ((True, "n", "1", "", "q"), ("n", "1"), ()):  # phase B for home is asked in the first run only
+            out, _ = self.restore(self.runner(), answers=answers)
+            self.assertIsInstance(out.code, errors.Declined, answers)
+            self.assertIn("--etc-take PATH and --etc-keep PATH", str(out.code))
+            self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
+            self.assertNotIn("etc_switches", self.state())
+
     def test_a_switch_kept_from_an_earlier_run(self):
-        self.restore(self.runner(), answers=(True, False), etc_keep=["locale.conf"])
-        out, _ = self.restore(self.runner())
+        """Section 8: the answers are kept once confirmed; a later run applies them and asks only `Apply?`."""
+        out, _ = self.restore(self.runner(fail=["restorecon", "-R", "/etc"]), etc_keep=["locale.conf"])
+        self.assertIsInstance(out.code, errors.Failure)
+        out, asked = self.restore(self.runner())
+        self.assertEqual(asked, ["Apply?"])
+        self.assertIn("(the answers of an earlier run)", out.out)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.read("/etc/locale.conf"), "LANG=en_US.UTF-8\n")
 

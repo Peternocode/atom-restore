@@ -74,7 +74,7 @@ PTY = ("import os, pty, sys; status = pty.spawn(sys.argv[1:]); "
 
 def restore(v, answers, check=False):
     """`<disk>/smartsnap/smartsnap restore system`, answering the questions in order (`y`/`n`) on a terminal,
-    because without one every question is answered no (ui.confirm). The output ends with `exit=<code>`."""
+    because without one every question is answered no (section 8). The output ends with `exit=<code>`."""
     command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT]
     feed = "".join(a + "\n" for a in answers)
     return sh(v, "printf %s | python3 -I -c %s %s; echo \"exit=$?\""

@@ -845,7 +845,8 @@ class SteamGuardCommandTests(Base):
         from unittest import mock
         args = cli.build_parser().parse_args(["exclude", "add", path] + list(extra))
         out = io.StringIO()
-        with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out):
+        with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
             try:
                 code = exclude.cmd_exclude_add(self.ctx(), args)
             except errors.SmartsnapError as exc:

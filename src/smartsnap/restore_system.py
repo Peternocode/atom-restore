@@ -20,11 +20,10 @@ from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_
 from .preflight import CHECKS, pool_mount_problem, require_preflight
 from .progress import Progress, Step, exchange_step, run_phase, waiting_for_reboot, want_reboot
 from . import restore_etc
-from .restore_etc import merge_switches
 from .restore_os import run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
-from .ui import confirm
+from .ui import LineReader, choose, terminal_line, yes_no
 
 DISK_CONFIG = "smartsnap/config.toml"  # copied to the disk by every send (E.16)
 
@@ -271,25 +270,41 @@ def prepare(ctx: Context, args: argparse.Namespace,
     return progress, bundle, home
 
 
-def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, ask: Callable[[str], bool]) -> None:
-    """B6 with a plan and a confirmation of its own: the list of /etc files is long and is where switches matter."""
-    switches = merge_switches(progress, getattr(args, "etc_take", None), getattr(args, "etc_keep", None))
+def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, line: LineReader) -> None:
+    """B6 with the template of section 8: the list of /etc files is long and is where the choices matter."""
+    take, keep = getattr(args, "etc_take", None), getattr(args, "etc_keep", None)
     if progress.done(restore_etc.STEP):
-        if switches and (getattr(args, "etc_take", None) or getattr(args, "etc_keep", None)):
-            print("/etc was transferred already (B6); the switches are not applied again")
+        if take or keep:
+            print("/etc was transferred already (B6); --etc-take and --etc-keep are not applied again")
         return
+    answered = restore_etc.SWITCHES in progress.state
+    switches = restore_etc.merge_switches(progress, take, keep)
     booted = parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout).get("version")
     plan, old_files = restore_etc.build_plan(ctx, progress, bundle, switches, booted)
-    run_phase(ctx, progress, "Phase B, /etc", [restore_etc.etc_step(ctx, progress, bundle, plan, old_files)], ask)
+    step = restore_etc.etc_step(ctx, progress, bundle, plan, old_files)
+    if ctx.runner.dry_run or not step.plan():
+        run_phase(ctx, progress, "Phase B, /etc", [step], lambda _: False)
+        return
+    items = restore_etc.choices(plan)
+
+    def show() -> List[str]:
+        return ["Phase B, /etc:"] + ["  " + text for text in restore_etc.format_plan(plan)]
+
+    if not choose(line, len(items), show, lambda n: restore_etc.switch(items[n - 1]), answered and not (take or keep)):
+        raise Declined("nothing of /etc was done; the choices can also be given with --etc-take PATH and "
+                       "--etc-keep PATH")
+    restore_etc.save_switches(progress, plan)
+    run_phase(ctx, progress, "Phase B, /etc", [step], None)
 
 
 def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, args: argparse.Namespace,
-                ask: Callable[[str], bool]) -> int:
+                line: LineReader) -> int:
+    ask = _asker(line)
     phase = PhaseB(ctx, progress, bundle, home)
     if not progress.done("B1"):
         phase.check_user()
     run_phase(ctx, progress, "Phase B, the data", phase.steps(), ask)
-    run_b6(ctx, progress, bundle, args, ask)
+    run_b6(ctx, progress, bundle, args, line)
     if ctx.runner.dry_run:
         return EXIT_OK
     print("Step B7 (var) is not implemented yet (milestone M5).")
@@ -300,7 +315,12 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     return EXIT_OK
 
 
-def cmd_restore_system(ctx: Context, args: argparse.Namespace, ask: Callable[[str], bool] = confirm) -> int:
+def _asker(line: LineReader) -> Callable[[str], bool]:
+    return lambda question: yes_no(line, question)
+
+
+def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader = terminal_line) -> int:
+    ask = _asker(line)
     prepared = prepare(ctx, args, ask)
     if prepared is None:
         return EXIT_OK
@@ -312,4 +332,4 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, ask: Callable[[st
     code = run_phase_a(ctx, progress, bundle, ask)
     if code is not None:
         return code
-    return run_phase_b(ctx, progress, bundle, home, args, ask)
+    return run_phase_b(ctx, progress, bundle, home, args, line)

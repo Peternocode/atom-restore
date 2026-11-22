@@ -77,9 +77,10 @@ class Step(NamedTuple):
 
 
 def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
-              confirm: Callable[[str], bool]) -> bool:
+              confirm: Optional[Callable[[str], bool]]) -> bool:
     """Plan every step that is not done, show the plans, ask once, then apply and verify each in order.
-    Returns True when something was applied. In a dry run only the plans are printed."""
+    Returns True when something was applied. In a dry run only the plans are printed. `confirm` None: the plan
+    was shown and confirmed already (the template of section 8), so it is neither printed nor asked again."""
     pending = [s for s in steps if not progress.done(s.name)]
     plans = [(s, s.plan()) for s in pending]
     work = [(s, lines) for s, lines in plans if lines]
@@ -88,16 +89,17 @@ def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
             progress.record(s.name, skipped="nothing to do")
     if not work:
         return False
-    print("%s:" % title)
-    for s, lines in work:
-        print("  %s  %s" % (s.name, lines[0]))
-        for line in lines[1:]:
-            print("        %s" % line)
-    if ctx.runner.dry_run:
-        print("  (dry run: nothing changed)")
-        return False
-    if not confirm("Do this?"):
-        raise Declined("nothing of %s was done" % title.lower())
+    if confirm is not None:
+        print("%s:" % title)
+        for s, lines in work:
+            print("  %s  %s" % (s.name, lines[0]))
+            for line in lines[1:]:
+                print("        %s" % line)
+        if ctx.runner.dry_run:
+            print("  (dry run: nothing changed)")
+            return False
+        if not confirm("Do this?"):
+            raise Declined("nothing of %s was done" % title.lower())
     for s, _ in work:
         if s.verify():  # done by an earlier run that stopped before recording it
             progress.record(s.name, found="already in place")

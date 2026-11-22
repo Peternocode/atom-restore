@@ -15,7 +15,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `config_edit` | edits of `config.toml` (below) | errors, files, config |
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled`, the subvolume questions (`is_subvolume`, `subvolume_info`), `mv_has_exchange`, the system's device and the pool's fstab line (E.5) | errors, runner, config, parsers |
   | `lock` | the smartsnap lock | errors |
-  | `ui` | `confirm`, `human_size` | — |
+  | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose`; `human_size` | — |
   | `fstree` | comparing two directory trees (E.9; the restore will use it too) | — |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
   | `capture` | 5.4 | core |
