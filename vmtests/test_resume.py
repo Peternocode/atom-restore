@@ -1,0 +1,103 @@
+"""T-resume (spec 9.2, E.21): `restore system` is killed in the middle of the B7 copy; the rerun finishes and does not
+repeat the steps that were done.
+
+    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_resume.py -v      (about 10 minutes)
+"""
+import json
+import shlex
+import time
+import unittest
+
+import scenario as sc
+import vm
+
+DISK = "resume-disk"
+
+
+class ResumeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        vm.VM(name="resume-src", backup=DISK).discard_backup()
+        with vm.VM(name="resume-src", backup=DISK) as src:
+            sc.prepare_source(src)
+            sc.populate(src)
+            sc.enroll(src)
+            cls.source = sc.manifest(src, sc.HOME)
+            sc.sh(src, "%s send" % sc.TOOL)
+
+    @classmethod
+    def tearDownClass(cls):
+        vm.VM(name="resume-dst", backup=DISK).discard_backup()
+
+    def state(self, v):
+        return json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
+
+    def test_kill_in_the_copy_of_b7(self):
+        with vm.VM(name="resume-dst", backup=DISK) as v:
+            sc.prepare_target(v)
+            sc.open_disk(v)
+            out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
+            self.assertIn("Reboot now, then run the same command again", out)
+            v.reboot()
+            sc.open_disk(v)
+
+            # the image's updater stages a new deployment after a while, and phase A would ask for another reboot
+            sc.sh(v, "systemctl disable --now uupd.timer bootc-fetch-apply-updates.timer 2>/dev/null; true")
+
+            # phase B in the background on a terminal, killed as soon as cp copies the first taken directory. The
+            # outer shell's output is redirected too: otherwise ssh waits for it and the command returns only when
+            # the restore has ended (found by three runs that never saw the cp)
+            command = " ".join(shlex.quote(c) for c in
+                               ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT])
+            sc.sh(v, "printf 'y\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
+                  % shlex.quote("python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
+                                % (shlex.quote(sc.PTY), command)))
+            deadline = time.time() + 600
+            cp_running = "grep -l -- '[-]-no-target-directory' /proc/[0-9]*/cmdline 2>/dev/null | head -n 1 | grep -q ."
+            while sc.sh(v, cp_running, check=False).returncode != 0:
+                self.assertLess(time.time(), deadline, sc.sh(v, "tail -n 20 /root/first.log").stdout)
+                time.sleep(1)
+            sc.sh(v, "for f in $(grep -l -e '[r]estore.system' -e '[-]-no-target-directory' /proc/[0-9]*/cmdline "
+                     "2>/dev/null); do p=${f#/proc/}; kill -KILL ${p%/cmdline} 2>/dev/null; done; sleep 1")
+            self.assertEqual(sc.sh(v, "grep -l -e '[r]estore.system' /proc/[0-9]*/cmdline 2>/dev/null | wc -l").stdout.strip(), "0")
+
+            killed = self.state(v)["steps"]
+            for step in ("B1", "B2", "B4", "B5", "B6"):
+                self.assertIn(step, killed, step)
+            self.assertNotIn("B7.copy", killed)
+            self.assertNotIn("B7", killed)
+            subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
+            self.assertRegex(subvols, r"path var\.restored\n")  # the half-made copy is there
+            before = {s: killed[s]["done"] for s in killed}
+            home_snapshots = sc.sh(v, "ls %s/_btrbk_snap" % sc.POOL).stdout
+
+            out = sc.restore(v, ["y", "y", "y"]).stdout.replace("\r", "")  # the same command again
+            self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            for step in ("B1", "B2", "B4", "B5", "B6"):  # none of the finished steps is planned again
+                self.assertNotRegex(out, r"\n\s+%s\s" % step)
+            self.assertIn("Phase B, var:", out)  # only what is left is planned
+            self.assertNotIn("Phase B, the data:", out)
+            self.assertNotIn("Phase B, /etc:", out)
+            self.assertIn("Reboot now, then run the same command again", out)  # B9
+
+            done = self.state(v)["steps"]
+            for step, when in before.items():
+                self.assertEqual(done[step]["done"], when, step)  # records untouched
+            self.assertIn("B7.copy", done)
+            self.assertIn("B7", done)
+            subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
+            self.assertNotIn("interrupted", subvols)
+            self.assertEqual(subvols.count("before-restore"), 2)  # one home, one var: nothing exchanged twice
+            self.assertEqual(sc.sh(v, "ls %s/_btrbk_snap" % sc.POOL).stdout, home_snapshots)  # B1 did not receive again
+
+            v.reboot()
+            sc.open_disk(v)
+            out = sc.restore(v, ["y"]).stdout
+            self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            self.assertEqual(sc.compare(self.source, sc.manifest(v, sc.HOME), skip=(".cache", "VMs")), [])
+            self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak").stdout, "")
+
+
+if __name__ == "__main__":
+    unittest.main()
