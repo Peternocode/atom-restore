@@ -17,8 +17,9 @@ DISK = "resume-disk"
 class ResumeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        disk, cls.source = sc.cached_source()  # built once, then reused (E.20)
-        cls.disk = vm.backup_overlay(DISK, disk)
+        source = sc.cached_source()  # built once, then reused (E.20)
+        cls.source = source.final
+        vm.backup_overlay(DISK, source.disk)
 
     @classmethod
     def tearDownClass(cls):

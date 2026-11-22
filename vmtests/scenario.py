@@ -1,11 +1,13 @@
 """Steps of the restore scenarios of spec E.20, shared by the VM tests: a source VM that is set up, populated and
 backed up to a shared backup disk, and a target VM, a fresh overlay that the disk is restored onto."""
 import hashlib
+import inspect
 import json
 import os
 import shlex
 import sys
 import time
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vm  # noqa: E402,F401  (the tests import vm after this module put tools/ on the path)
@@ -56,14 +58,21 @@ def manifest(v, root):
     return json.loads(sh(v, "python3 -I %s/manifest.py %s" % (DIST, shlex.quote(root))).stdout)
 
 
-def prepare_target(v):
+def prepare_target(v, adapter=True):
     """What the fresh system has before the restore besides the base image (E.20): the NM profile of the same name,
     as if the same network had been connected during the installation, without the DNS server and with its own psk;
-    the system account of T-ids with another number."""
+    the system account of T-ids with another number; the Bluetooth adapter of the source (the directory its address
+    names, which is how `capture` lists adapters), as the same hardware would have it, unless `adapter` is False."""
+    # a fresh boot runs a transaction of its own for a while, and the image's updater stages new deployments; the
+    # restore (A5) needs rpm-ostree idle and the booted deployment the only one
+    sh(v, "systemctl disable --now uupd.timer bootc-fetch-apply-updates.timer 2>/dev/null; "
+          "for i in $(seq 120); do rpm-ostree status 2>/dev/null | grep -q 'State: idle' && break; sleep 1; done")
     sh(v, "nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet "
           "connection.autoconnect no wifi-sec.key-mgmt wpa-psk wifi-sec.psk target-secret-psk >/dev/null")
     # T-ids: the system account of populate.sh, created here under another number (700 there)
     sh(v, "useradd --system --uid 701 --user-group --no-create-home smartsnap-ids")
+    if adapter:
+        sh(v, "install -d -m 0755 /var/lib/bluetooth/AA:BB:CC:DD:EE:FF")
 
 
 def open_disk(v):
@@ -115,22 +124,35 @@ CACHE_PREFIX = "cache-"
 
 
 def cache_key():
-    """A hash of what the prepared source depends on: the build, btrbk, the scripts of this directory and the base image
-    (its size and time: hashing 14 GB would cost more than it saves)."""
+    """A hash of what the prepared source depends on: the build, btrbk, the data scripts, the code of the functions that
+    build the source (not the target's: a change there must not cost a rebuild) and the base image (its size and time:
+    hashing 14 GB would cost more than it saves)."""
     h = hashlib.sha256()
     tool = os.path.join(HERE, "..", "build", "smartsnap")
-    for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
-                 os.path.join(HERE, "scenario.py")):
+    for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py")):
         with open(path, "rb") as fh:
             h.update(hashlib.sha256(fh.read()).digest())
+    for function in (sh, prepare_source, populate, enroll, manifest, cached_source):
+        h.update(inspect.getsource(function).encode())
+    h.update(repr((DIST, TOOL, POOL, HOME, PASSPHRASE)).encode())
     base = os.stat(os.path.join(vm.vm_dir(), vm.BASE))
     h.update(("%d %d" % (base.st_size, base.st_mtime_ns)).encode())
     return h.hexdigest()[:16]
 
 
+class Source(NamedTuple):
+    """What the prepared source leaves: the cached backup disk (a name for `vm.backup_overlay`), the manifest of the
+    newest backup, and the savepoint made before the last change, with the manifest of that moment and its date."""
+    disk: str
+    final: dict
+    savepoint: dict
+    savepoint_date: str
+
+
 def cached_source():
-    """(name of the cached backup disk, manifest of the source's `home`): built by a source VM on a cache miss
-    (about 10 minutes), taken from the cache otherwise. Older cache entries are removed on a miss."""
+    """The prepared source: built by a source VM on a cache miss (about 5 minutes), taken from the cache otherwise.
+    Older cache entries are removed on a miss. The order is the data, a savepoint, a pause so that the next `send`
+    has another minute in its names, one more file, then the `send` (so `--date` has two moments to choose from)."""
     key = cache_key()
     disk, listing = "%s%s" % (CACHE_PREFIX, key), os.path.join(vm.vm_dir(), "%s%s.json" % (CACHE_PREFIX, key))
     if not (os.path.exists(os.path.join(vm.vm_dir(), disk + ".qcow2")) and os.path.exists(listing)):
@@ -143,15 +165,22 @@ def cached_source():
             prepare_source(src)
             populate(src)
             enroll(src)
-            expected = manifest(src, HOME)
+            sh(src, "%s savepoint create smartsnap-test" % TOOL)
+            at_savepoint = manifest(src, HOME)
+            stamp = sh(src, "ls %s/_btrbk_snap | sed -n 's/^home-savepoint\\.//p'" % POOL).stdout.strip()
+            time.sleep(70)
+            sh(src, "runuser -u tester -- sh -c \"echo later > %s/Documents/after-savepoint.txt\"" % HOME)
+            final = manifest(src, HOME)
             sh(src, "%s send" % TOOL)
         os.rename(os.path.join(vm.vm_dir(), building + ".qcow2"), os.path.join(vm.vm_dir(), disk + ".qcow2"))
         os.chmod(os.path.join(vm.vm_dir(), disk + ".qcow2"), 0o444)
+        date = "%s-%s-%sT%s:%s" % (stamp[0:4], stamp[4:6], stamp[6:8], stamp[9:11], stamp[11:13])
         with open(listing + ".part", "w") as fh:  # last, so that a cache entry with a manifest is complete
-            json.dump(expected, fh)
+            json.dump({"final": final, "savepoint": at_savepoint, "savepoint_date": date}, fh)
         os.rename(listing + ".part", listing)
     with open(listing) as fh:
-        return disk, json.load(fh)
+        data = json.load(fh)
+    return Source(disk, data["final"], data["savepoint"], data["savepoint_date"])
 
 
 class Timer:

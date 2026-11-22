@@ -1,7 +1,8 @@
 #!/bin/bash
 # Data of the source VM (spec E.20), run as root inside the guest by vmtests/scenario.py. The part for phases A and B
 # of `restore system`: the user's files with every kind of entry, the excluded subvolumes, a kernel argument.
-# /etc for B6 (T-etc, 7.6), var for B7 (T-var, T-ids, 7.5). The containers follow with their steps.
+# /etc for B6 (T-etc, 7.6), var for B7 (T-var, T-ids, 7.5), a system Flatpak, a Bluetooth directory and the two
+# containers of T-full and T-other-machine.
 set -euo pipefail
 
 TOOL=${TOOL:-/var/tmp/smartsnap-dist/smartsnap}
@@ -61,3 +62,20 @@ useradd --system --uid 700 --user-group --no-create-home smartsnap-ids
 install -d -m 0750 -o smartsnap-ids -g smartsnap-ids /var/lib/smartsnap-ids /var/lib/smartsnap-ids/sub
 install -m 0640 -o smartsnap-ids -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/state <<<'state'
 install -m 0644 -o root -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/sub/root-owned <<<'root'
+
+# A directory that belongs to this machine's hardware (T-other-machine, 7.5): offered and taken on the same machine, not
+# offered on another one. The name is the address of a Bluetooth adapter that does not exist here.
+install -D -m 0644 /dev/stdin /var/lib/bluetooth/AA:BB:CC:DD:EE:FF/settings <<<'[General]'
+
+# A system Flatpak that the base image lacks, on a runtime it has (T-full: C2 installs it when lib/flatpak is not taken)
+flatpak install --system -y --noninteractive flathub org.gnome.Calculator >/dev/null
+
+# The containers (T-full): a busybox image and one created container each, as root (var/lib/containers, 7.5) and as the
+# user (in home, so it moves with it). Created, not running: the test starts them on the restored system.
+podman pull -q docker.io/library/busybox:latest >/dev/null
+podman create --name smartsnap-root busybox sleep 3600 >/dev/null
+loginctl enable-linger "$U"
+until [ -d "/run/user/$(id -u "$U")" ]; do sleep 1; done
+rootless() { (cd "$H" && runuser -u "$U" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" "$@"); }  # not from root's directory
+rootless podman pull -q docker.io/library/busybox:latest >/dev/null
+rootless podman create --name smartsnap-user busybox sleep 3600 >/dev/null

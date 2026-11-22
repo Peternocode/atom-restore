@@ -1,0 +1,56 @@
+"""T-other-machine (spec 9.2, E.20): the same backup restored onto a machine with other DMI values (SMBIOS type 1).
+The directories that belong to the hardware are not offered and do not come: the Bluetooth adapters' state, the
+fingerprint readers', Thunderbolt's. The rest of `var` is offered as on the same machine.
+
+    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_other_machine.py -v      (about 8 minutes)
+"""
+import unittest
+
+import scenario as sc
+import vm
+
+DISK = "other-disk"
+OTHER = {"manufacturer": "OtherMaker", "product": "Other Model 1", "serial": "OTHER-0001",
+         "uuid": "7e4b1c52-0d3a-4f6b-9a1e-5c2d8f3b6a10"}
+
+
+class OtherMachineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = sc.cached_source()
+        vm.backup_overlay(DISK, cls.source.disk)
+
+    @classmethod
+    def tearDownClass(cls):
+        vm.VM(name="other-dst", backup=DISK, smbios=OTHER).discard_backup()
+
+    def test_hardware_directories_are_not_offered(self):
+        with vm.VM(name="other-dst", backup=DISK, smbios=OTHER) as v:
+            self.assertIn("OtherMaker", sc.sh(v, "cat /sys/class/dmi/id/sys_vendor").stdout)
+            sc.prepare_target(v, adapter=False)  # another machine has no adapter of the source's address
+            sc.open_disk(v)
+            out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
+            self.assertIn("Reboot now, then run the same command again", out)
+            v.reboot()
+            sc.open_disk(v)
+            out = sc.restore(v, ["y", "y", "y"]).stdout.replace("\r", "")  # home, /etc, var
+            for name in ("lib/bluetooth", "lib/fprint", "lib/boltd"):
+                self.assertRegex(out, r"not offered: %s \(" % name)
+                self.assertNotRegex(out, r"\d (take|keep) +%s " % name)
+            self.assertRegex(out, r"\d take +lib/flatpak")  # the rest is offered as on the same machine
+            self.assertRegex(out, r"\d take +usrlocal")
+            self.assertIn("Reboot now, then run the same command again", out)
+
+            v.reboot()
+            sc.open_disk(v)
+            out = sc.restore(v, ["y"]).stdout
+            self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            # nothing of the source's adapter came (bluez's own `mesh` is in the fresh system)
+            self.assertNotIn("AA:BB:CC:DD:EE:FF", sc.sh(v, "ls /var/lib/bluetooth").stdout)
+            self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
+            got = sc.manifest(v, sc.HOME)
+            self.assertEqual(sc.compare(self.source.final, got, skip=(".cache", "VMs")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
