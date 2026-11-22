@@ -1,9 +1,10 @@
 """Phase C of `restore system`, after the reboot B9 (spec 7.7, E.21): the labels of what B7 took (C1), the system
-Flatpaks the backup has and this system lacks (C2), and the report (C5)."""
+Flatpaks the backup has and this system lacks (C2), the report (C5), and the commands of C4."""
 from __future__ import annotations
 
 from typing import Callable, Dict, List, NamedTuple, Optional
 
+from .blockdev import lsblk
 from .bundle import Bundle
 from .context import Context
 from .errors import Failure
@@ -109,9 +110,29 @@ def report(ctx: Context, progress: Progress) -> None:
     progress.record("C5", reported=True)
 
 
-def run_phase_c(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool]) -> Optional[int]:
+def c4_lines(ctx: Context, backup_root: str) -> List[str]:
+    """C4, printed: the restore runs from the disk, and `disk adopt` needs it closed (7.7)."""
+    source = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE", "-M", backup_root], check=False).stdout.strip()
+    mapping, device = source.rsplit("/", 1)[-1] or "<mapping>", "<device>"
+    if source.startswith("/dev/"):
+        try:
+            below = [e for e in lsblk(ctx, source, inverse=True) if e.fstype == "crypto_LUKS"]
+        except Failure:
+            below = []
+        device = below[0].path if below else device
+    return ["Step C4 (7.7), by hand: back up from this system to the same disk (the restore runs from it, and "
+            "adopting it needs it closed):",
+            "  sudo %s/smartsnap/smartsnap install --enable-timers" % backup_root,
+            "  sudo umount %s && sudo cryptsetup close %s" % (backup_root, mapping),
+            "  sudo smartsnap disk adopt %s" % device,
+            "  sudo smartsnap send      (its first transfer of home is incremental)"]
+
+
+def run_phase_c(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool],
+                backup_root: str) -> Optional[int]:
     run_phase(ctx, progress, "Phase C, after the reboot", [c1_step(ctx, progress), c2_step(ctx, progress, bundle)], ask)
-    print("Steps C3 (container recipes) and C4 (install, adopt the disk, first backup) are not implemented yet "
-          "(milestone M5).")
     report(ctx, progress)
+    print("Step C3 (container recipes) is deferred (7.7).")
+    for line in c4_lines(ctx, backup_root):
+        print(line)
     return None

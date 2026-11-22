@@ -64,12 +64,6 @@ class CliTests(TestCase):
             args = cli.build_parser().parse_args(argv)
             self.assertTrue(callable(args.handler), argv)
 
-    def test_stubs_exit_3_after_preflight(self):
-        for argv in (["disk", "adopt", "/dev/x"],):
-            code, _, err = run_main(argv, preflight=ok)
-            self.assertEqual(code, 3, argv)
-            self.assertIn("not implemented", err)
-
     def test_preflight_failure_exit_3(self):
         code, _, err = run_main(["send"], preflight=refuse)
         self.assertEqual(code, 3)
@@ -115,7 +109,8 @@ class LockTests(TestCase):
             with lock.exclusive(path, "send"):
                 for argv in (["--dry-run", "disk", "adopt", "/dev/x"],):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
-                    self.assertIn("not implemented", err, argv)
+                    self.assertNotIn("another smartsnap command is running", err, argv)
+                    self.assertIn("/dev/x is not a block device", err, argv)  # it got past the lock
 
     def test_released_after_the_command(self):
         with _LockFile() as path:

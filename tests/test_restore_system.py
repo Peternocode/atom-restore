@@ -123,6 +123,11 @@ class Fresh(helpers.SubvolumeRunner):
             return 0, self.unlabeled if "-n" in argv else "", ""
         if argv[:3] == ["btrfs", "inspect-internal", "rootid"]:  # the subvolume mounted there: at boot, the pool's name
             return 0, "%d\n" % self.subvols[POOL + {"/var/home": "/home", "/var": "/var"}[argv[3]]]["id"], ""
+        if argv == ["findmnt", "-n", "-o", "SOURCE", "-M", DISK]:  # the disk as the person opened it (7.1)
+            return 0, "/dev/mapper/smartsnap-backup\n", ""
+        if argv[:2] == ["lsblk", "-J"] and argv[-1] == "/dev/mapper/smartsnap-backup":
+            return 0, helpers.lsblk_out(helpers.node("/dev/mapper/smartsnap-backup", "crypt", fstype="btrfs", children=[
+                helpers.node("/dev/sda2", "part", fstype="crypto_LUKS")])), ""
         if argv[:2] == ["flatpak", "remotes"]:
             return 0, "flathub\nfedora\n", ""
         if argv[:2] == ["flatpak", "list"]:
@@ -857,6 +862,9 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(self.state()["steps"]["C1"]["skipped"], "nothing to do")  # B7 took nothing here
         self.assertIn("Report (7.7, C5):\n  failed units:\n    systemctl output", out.out)
         self.assertEqual(asked, ["Do this?"])
+        self.assertIn("  sudo /run/media/backup/smartsnap/smartsnap install --enable-timers\n"
+                      "  sudo umount /run/media/backup && sudo cryptsetup close smartsnap-backup\n"
+                      "  sudo smartsnap disk adopt /dev/sda2\n", out.out)
 
     def test_a_flatpak_that_fails_stops_and_a_rerun_retries(self):
         runner = self.runner()

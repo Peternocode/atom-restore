@@ -7,13 +7,14 @@ typed the confirmation, the execution, which cleans up after itself whatever hap
 from __future__ import annotations
 
 import argparse
+import json
 import getpass
 import logging
 import os
 import re
 import stat as statmod
 import sys
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from .config import Target, load_config
 from .config_edit import edit_config, remove_target_from_config, toml_value
@@ -32,6 +33,8 @@ log = logging.getLogger("smartsnap")
 LABEL = "smartsnap-backup"
 ENROLL_MOUNT = "/run/smartsnap/enroll"
 ENROLL_MAPPING = "smartsnap-enroll"
+ADOPT_MOUNT = "/run/smartsnap/adopt"
+ADOPT_MAPPING = "smartsnap-adopt"
 MIN_PASSPHRASE = 8
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -125,8 +128,9 @@ def planned_commands(plan: EnrollPlan) -> List[str]:
     ]
 
 
-def read_passphrase(args: argparse.Namespace) -> str:
-    """From --passphrase-file, or typed twice on a terminal. At least MIN_PASSPHRASE characters."""
+def read_passphrase(args: argparse.Namespace, new: bool = True) -> str:
+    """From --passphrase-file, or typed on a terminal: a new one twice, with at least MIN_PASSPHRASE characters;
+    the one of an existing disk (`disk adopt`) once."""
     if args.passphrase_file:
         try:
             st = os.stat(args.passphrase_file)
@@ -140,10 +144,12 @@ def read_passphrase(args: argparse.Namespace) -> str:
     else:
         if not sys.stdin or not sys.stdin.isatty():
             raise PreconditionError("the passphrase is asked for on a terminal; there is none (use --passphrase-file)")
+        if not new:
+            return getpass.getpass("Passphrase of the backup disk: ")
         passphrase = getpass.getpass("New passphrase for the backup disk: ")
         if getpass.getpass("Again: ") != passphrase:
             raise Failure("the two passphrases differ; nothing was changed")
-    if len(passphrase) < MIN_PASSPHRASE:
+    if new and len(passphrase) < MIN_PASSPHRASE:
         raise Failure("the passphrase must have at least %d characters; nothing was changed" % MIN_PASSPHRASE)
     return passphrase
 
@@ -262,6 +268,134 @@ def cmd_disk_list(ctx: Context, args: argparse.Namespace) -> int:
         last = s.get("last_success") or "never"
         free = ", %.1f GiB free" % (s["free_bytes"] / float(1 << 30)) if isinstance(s.get("free_bytes"), int) else ""
         print("%-14s LUKS %s  %s  last backup: %s%s" % (t.name, t.luks_uuid, where, last, free))
+    return EXIT_OK
+
+
+# --- disk adopt (5.2, step C4) --------------------------------------------------------------------------------
+
+class AdoptPlan(NamedTuple):
+    device: str
+    luks_uuid: str
+    target: Optional[Target]  # its [[target]] in config.toml, or None when one is to be added from the marker
+
+
+def _opens(ctx: Context, device: str, slot: int, key: Optional[str] = None, passphrase: Optional[str] = None) -> bool:
+    argv = ["cryptsetup", "open", "--test-passphrase", "--key-slot", str(slot)]
+    argv += ["--key-file", key, device] if key else ["--key-file=-", device]
+    return ctx.runner.run(argv, check=False, input=passphrase).returncode == 0
+
+
+def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
+    """What can be known without the passphrase. Refuses with the reason."""
+    real = os.path.realpath(device)
+    tree = lsblk(ctx, real)
+    top = tree[0]
+    reasons: List[str] = []
+    if top.fstype != "crypto_LUKS" or top.label != LABEL:
+        reasons.append("it is not a smartsnap backup disk (a LUKS container labelled %s); `disk enroll` makes one" % LABEL)
+    mounted = [(e.path, m) for e in tree for m in e.mountpoints]
+    if mounted:
+        reasons.append("it is mounted (%s); unmount it first" % ", ".join("%s on %s" % pm for pm in mounted))
+    held = [e.path for e in tree if e.type == "crypt"]
+    if held:
+        reasons.append("it is open (%s); close it first: cryptsetup close %s" % (", ".join(held), held[0].rsplit("/", 1)[1]))
+    if {e.path for e in tree} & system_paths(ctx):
+        reasons.append("it is, or is part of, what the running system stands on")
+    luks_uuid = (top.uuid or "").lower()
+    target = next((t for t in ctx.cfg.targets if t.luks_uuid.lower() == luks_uuid), None)
+    if target and ctx.host.exists(key_path(luks_uuid)) and _opens(ctx, real, 1, key=key_path(luks_uuid)):
+        reasons.append("it is already this machine's backup disk %s: its key file opens it; `smartsnap send` uses it"
+                       % target.name)
+    if reasons:
+        raise PreconditionError("will not adopt %s:\n  %s" % (real, "\n  ".join(reasons)))
+    return AdoptPlan(real, luks_uuid, target)
+
+
+def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, str, List[str]]:
+    """Open with the passphrase, read-only: (name, btrfs UUID, snapshots) from the marker and the disk."""
+    r = ctx.runner
+    if not _opens(ctx, plan.device, 0, passphrase=passphrase):
+        raise Failure("the passphrase does not open slot 0 of %s, where `disk enroll` put it; nothing was changed"
+                      % plan.device)
+    mapper = "/dev/mapper/" + ADOPT_MAPPING
+    opened = mounted = False
+    try:
+        r.run(["cryptsetup", "open", "--readonly", "--key-file=-", plan.device, ADOPT_MAPPING], mutating=True,
+              input=passphrase)
+        opened = True
+        os.makedirs(ctx.host.path(ADOPT_MOUNT), exist_ok=True)
+        r.run(["mount", "-o", "ro," + MOUNT_OPTIONS, mapper, ADOPT_MOUNT], mutating=True)
+        mounted = True
+        fs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ADOPT_MOUNT]).stdout.strip().lower()
+        try:
+            marker = json.loads(ctx.host.read_text(os.path.join(ADOPT_MOUNT, MARKER)) or "")
+        except ValueError:
+            marker = None
+        if not isinstance(marker, dict) or marker.get("tool") != "smartsnap":
+            raise Failure("%s has no smartsnap marker; it is not a smartsnap backup disk" % plan.device)
+        name = str(marker.get("name") or "")
+        if str(marker.get("luks_uuid", "")).lower() != plan.luks_uuid or str(marker.get("btrfs_uuid", "")).lower() != fs_uuid:
+            raise Failure("the marker of %s names another disk (LUKS %s, btrfs %s); this one is LUKS %s, btrfs %s"
+                          % (plan.device, marker.get("luks_uuid"), marker.get("btrfs_uuid"), plan.luks_uuid, fs_uuid))
+        if plan.target and plan.target.btrfs_uuid.lower() != fs_uuid:
+            raise Failure("config.toml has %s with btrfs %s, but the disk holds btrfs %s; edit or remove that [[target]] "
+                          "first" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid))
+        snaps = sorted(n for d in directories(ctx.cfg.subvolumes) for n in (ctx.host.listdir(os.path.join(ADOPT_MOUNT, d)) or []))
+        return name, fs_uuid, snaps
+    finally:
+        for do, cmd in ((mounted, ["umount", ADOPT_MOUNT]), (opened, ["cryptsetup", "close", ADOPT_MAPPING])):
+            if do:
+                res = r.run(cmd, mutating=True, check=False)
+                if res.returncode != 0:
+                    log.warning("`%s` failed: %s", " ".join(cmd), tail(res.stderr, 1))
+
+
+def slot_in_use(ctx: Context, device: str, slot: int) -> bool:
+    """`cryptsetup luksDump`: the keyslot is listed (LUKS2: a line `  <n>: luks2` in the Keyslots section)."""
+    dump = ctx.runner.run(["cryptsetup", "luksDump", device]).stdout
+    section = dump.split("Keyslots:", 1)[1] if "Keyslots:" in dump else ""
+    section = re.split(r"^\S", section, maxsplit=1, flags=re.M)[0]
+    return re.search(r"^\s+%d: " % slot, section, flags=re.M) is not None
+
+
+def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
+    plan = plan_adopt(ctx, args.device)
+    print("%s holds the LUKS container %s of a smartsnap backup disk%s." % (
+        plan.device, plan.luks_uuid, " enrolled here as %s" % plan.target.name if plan.target else ""))
+    print("This adds a new key file for this machine in slot 1 of its LUKS header, in place of the key that was lost "
+          "with the old system; the passphrase in slot 0 and every backup on the disk stay.")
+    if ctx.runner.dry_run:
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    passphrase = read_passphrase(args, new=False)
+    name, btrfs_uuid, snaps = read_adopted(ctx, plan, passphrase)
+    name = plan.target.name if plan.target else name
+    if not plan.target and name in {t.name for t in ctx.cfg.targets}:
+        raise Failure("a backup disk named %r is already enrolled here; remove it first (`smartsnap disk remove %s`)"
+                      % (name, name))
+    print("the disk %s: %d snapshot(s), the newest %s" % (name, len(snaps), snaps[-1] if snaps else "none"))
+    typed = terminal_line("To go on, type the name of the disk (%s):" % name)
+    if typed != name:
+        raise Declined("not confirmed; nothing was changed")
+    r, host, key = ctx.runner, ctx.host, key_path(plan.luks_uuid)
+    os.makedirs(host.path(KEYS_DIR), mode=0o700, exist_ok=True)
+    os.chmod(host.path(KEYS_DIR), 0o700)
+    atomic_write(host.path(key), os.urandom(64), 0o400)
+    if slot_in_use(ctx, plan.device, 1):
+        r.run(["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file=-", plan.device, "1"], mutating=True,
+              input=passphrase)
+    r.run(["cryptsetup", "luksAddKey", "--key-slot", "1", "--key-file=-", plan.device, key], mutating=True,
+          input=passphrase)
+    if not _opens(ctx, plan.device, 1, key=key):
+        raise Failure("the new key file %s does not open slot 1 of %s; the disk still opens with its passphrase. "
+                      "Run `smartsnap disk adopt %s` again" % (key, plan.device, plan.device))
+    if not plan.target:
+        edit_config(ctx.config_path, target_block(plan.luks_uuid, btrfs_uuid, name))
+    cfg = load_config(ctx.config_path)
+    os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
+    atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
+    r.run(["udevadm", "control", "--reload"], mutating=True)
+    print("adopted %s (LUKS %s, key file %s). `smartsnap send` backs up to it now." % (name, plan.luks_uuid, key))
     return EXIT_OK
 
 

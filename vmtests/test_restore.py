@@ -1,7 +1,7 @@
-"""`restore system` end to end so far (spec E.20, E.21): phases A, B and C (without C3 and C4) of a populated source
+"""`restore system` end to end so far (spec E.20, E.21): phases A, B and C (C4 run by hand as printed, then T-chain) of a populated source
 VM, restored onto a fresh overlay of the base image from the shared backup disk. Grows into T-full.
 
-    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 10 minutes)
+    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 12 minutes)
 """
 import json
 import unittest
@@ -58,6 +58,22 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(state["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
             self.assertEqual(state["steps"]["C2"]["skipped"], "nothing to do")
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/smartsnap-ids").stdout, "")
+            self.assertIn("  sudo smartsnap disk adopt /dev/vdb\n", out.replace("\r", ""))
+
+            # C4 by hand, as printed; then T-chain: the first send after the restore is incremental for home (and
+            # full for var, which has no common parent after B7, 7.5)
+            sc.sh(v, "%s/smartsnap/smartsnap install --enable-timers --yes" % sc.MOUNT)
+            sc.sh(v, "umount %s && cryptsetup close %s" % (sc.MOUNT, sc.MAPPER))
+            sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % sc.shlex.quote(sc.PASSPHRASE))
+            out = sc.on_terminal(v, ["smartsnap", "disk", "adopt", "/dev/vdb", "--passphrase-file", "/root/backup-pass"],
+                                 ["vm-disk"]).stdout
+            self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            self.assertIn("adopted vm-disk", out)
+            slots = sc.sh(v, "cryptsetup luksDump /dev/vdb | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -c '^  [0-9]*: luks2'").stdout
+            self.assertEqual(slots.strip(), "2")  # the passphrase and this machine's key, the lost one gone
+            out = sc.sh(v, "smartsnap send").stdout
+            self.assertRegex(out, r">>> \S*/bazzite_home/home\.\d{8}T\d{4}")  # incremental: T-chain
+            self.assertRegex(out, r"\*\*\* \S*/bazzite_var/var\.\d{8}T\d{4}")  # full, as 7.5 says
             self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             got = sc.manifest(v, sc.HOME)
             self.assertEqual(sc.compare(self.source, got, skip=(".cache", "VMs")), [])

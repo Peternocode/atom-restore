@@ -51,6 +51,14 @@ nocow = false
 
 A disk that was never enrolled is ignored, whatever it contains.
 
+`disk adopt <device> [--passphrase-file FILE]` (step C4; decided 2026-11-22, user: the lost key's slot is replaced): a disk enrolled by an earlier installation becomes this machine's, without formatting. Its key file was lost with the old system disk; the passphrase opens it.
+
+1. Refuse unless the device is a LUKS container labelled `smartsnap-backup`, neither open nor mounted, and not part of the running system. Print what it holds: the marker's name and the snapshots on it, after step 3.
+2. The passphrase is typed once on a terminal or read from `--passphrase-file`. It must open slot 0, where `disk enroll` put it (`cryptsetup open --test-passphrase --key-slot 0`); otherwise stop, nothing changed.
+3. Open it with the passphrase, mount it read-only and read the marker: its LUKS UUID is the device's, its btrfs UUID the mounted one's. A `[[target]]` of that LUKS UUID in `config.toml` (restored by B6) must have the same btrfs UUID; without one, a `[[target]]` with the marker's name is added (another disk of that name stops the run). Unmount and close.
+4. Require the user to type the disk's name to confirm: the next step changes the LUKS header, and a machine that still had the old key file can no longer open the disk with it.
+5. A new key file `/etc/smartsnap/keys/<luks-uuid>.key`; `cryptsetup luksKillSlot` of slot 1 (the lost key) when it is in use, then `luksAddKey --key-slot 1` of the new key file, both with the passphrase; check that the key file opens slot 1. Write the udev rule again and reload udev.
+
 `disk remove <name>` (decided 2026-11-22, user; found when a backup disk had to move to a larger partition): this machine stops using an enrolled disk. `<name>` is the name `disk list` shows, or the LUKS UUID.
 
 1. Print what goes and what stays. Goes: the `[[target]]` entry in `config.toml`, the disk's line of the udev rule, the key file `/etc/smartsnap/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
@@ -124,7 +132,7 @@ Open detail: btrbk 0.32.7 has `send_compressed_data`; whether to enable it inste
 
 Directory and files are root-owned, mode 0700/0600: the bundle contains `/etc/shadow` and Wi-Fi keys.
 
-Container recipes (`distrobox assemble` ini files) are user-maintained files in `home`; capture records their paths if `config.toml` lists them, and does not generate them.
+Container recipes (`distrobox assemble` ini files) are user-maintained files in `home`. Recording their paths from `config.toml` is deferred with step C3 (7.7, 2026-11-22); capture does not generate them.
 
 ### 5.5 Units
 

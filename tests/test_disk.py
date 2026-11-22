@@ -540,3 +540,116 @@ class RemoveTests(World):
         self.assertEqual(out.code, 0, out)
         self.assertIn("the key file %s" % target.key_path(LUKS), out.out)
         self.assertEqual((self.config_text(), out.err), (before, ""))
+
+
+ADOPT_TREE = lsblk_out(node(DEVICE, size=int(74.5 * GIB), fstype="crypto_LUKS", label="smartsnap-backup", uuid=LUKS.upper()))
+LUKS_DUMP = "LUKS header information\nKeyslots:\n  0: luks2\n\tKey:        512 bits\n  1: luks2\n\tKey:        512 bits\nTokens:\n"
+
+
+class AdoptRunner(FakeRunner):
+    """The disk of an earlier installation: the passphrase opens slot 0; slot 1 holds the lost key until replaced,
+    then the new key file opens it."""
+
+    def __init__(self, world, tree=ADOPT_TREE, slot1=True, rules_=()):
+        super().__init__(list(rules_) + rules(tree=(0, tree, "")) + [(["cryptsetup", "luksKillSlot"], 0, "", "")])
+        self.world, self.slot1, self.added = world, slot1, None
+
+    def _spawn(self, argv, *, input, text, timeout):
+        if argv[:3] == ["cryptsetup", "open", "--test-passphrase"]:
+            slot, by_key = argv[4], argv[5] == "--key-file" and argv[6] != "-"
+            ok = (slot == "0" and not by_key and input == PASSPHRASE) or (slot == "1" and by_key and argv[6] == self.added)
+            return (0 if ok else 2), "", "" if ok else "No key available with this passphrase."
+        if argv[:2] == ["cryptsetup", "luksDump"]:
+            return 0, LUKS_DUMP if self.slot1 else LUKS_DUMP.replace("  1: luks2\n\tKey:        512 bits\n", ""), ""
+        if argv[:2] == ["cryptsetup", "luksAddKey"]:
+            self.added = argv[-1]
+        return super()._spawn(argv, input=input, text=text, timeout=timeout)
+
+
+class AdoptTests(World):
+    """5.2 `disk adopt` (step C4): an earlier installation's disk becomes this machine's; slot 1 is replaced."""
+
+    def setUp(self):
+        super().setUp()
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "smartsnap", "luks_uuid": LUKS,
+                                                                   "target_id": LUKS, "btrfs_uuid": BTRFS, "name": "toshiba"}))
+        self.mkdir(disk.ADOPT_MOUNT + "/bazzite_home/home.20261120T1200")
+        self.mkdir(disk.ADOPT_MOUNT + "/bazzite_var/var.20261120T1200")
+        self.runner = AdoptRunner(self)
+
+    def restored_config(self):
+        """config.toml as B6 brought it back: the disk's [[target]] is there, its key file is not."""
+        with open(self.config_path, "w") as fh:
+            fh.write('user = "pedro"\n\n' + disk.target_block(LUKS, BTRFS, "toshiba"))
+
+    def adopt(self, typed="toshiba", runner=None):
+        runner = runner or self.runner
+        args = cli.build_parser().parse_args(["disk", "adopt", DEVICE, "--passphrase-file", self.passphrase_file()])
+        out = helpers.call(disk.cmd_disk_adopt, self.ctx(config.load_config(self.config_path), runner), args,
+                           stdin=FakeStdin(typed is not None, (typed or "") + "\n"))
+        return out, runner
+
+    def test_the_lost_key_is_replaced_in_slot_1(self):
+        self.restored_config()
+        out, runner = self.adopt()
+        self.assertEqual(out.code, 0, out)
+        key = target.key_path(LUKS)
+        self.assertEqual(runner.mutating_calls(), [
+            ["cryptsetup", "open", "--readonly", "--key-file=-", DEVICE, "smartsnap-adopt"],
+            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-adopt", disk.ADOPT_MOUNT],
+            ["umount", disk.ADOPT_MOUNT],
+            ["cryptsetup", "close", "smartsnap-adopt"],
+            ["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file=-", DEVICE, "1"],
+            ["cryptsetup", "luksAddKey", "--key-slot", "1", "--key-file=-", DEVICE, key],
+            ["udevadm", "control", "--reload"]])
+        self.assertEqual(stat.S_IMODE(os.stat(self.path(key)).st_mode), 0o400)
+        with open(self.path(key), "rb") as fh:
+            self.assertEqual(len(fh.read()), 64)
+        self.assertNotIn(PASSPHRASE, " ".join(" ".join(c) for c, _ in runner.calls))  # only on stdin
+        self.assertIn(LUKS, self.read(render.UDEV_RULE_PATH))
+        self.assertEqual([t.name for t in config.load_config(self.config_path).targets], ["toshiba"])  # not added twice
+        self.assertIn("the disk toshiba: 2 snapshot(s), the newest var.20261120T1200", out.out)
+
+    def test_without_its_target_one_is_added_from_the_marker(self):
+        out, _ = self.adopt()
+        self.assertEqual(out.code, 0, out)
+        t = config.load_config(self.config_path).targets
+        self.assertEqual([(x.luks_uuid, x.btrfs_uuid, x.name) for x in t], [(LUKS, BTRFS, "toshiba")])
+
+    def test_an_empty_slot_1_is_not_killed(self):
+        out, runner = self.adopt(runner=AdoptRunner(self, slot1=False))
+        self.assertEqual(out.code, 0, out)
+        self.assertNotIn("luksKillSlot", [c[1] for c in runner.mutating_calls()])
+
+    def test_a_wrong_passphrase_changes_nothing(self):
+        args = cli.build_parser().parse_args(["disk", "adopt", DEVICE, "--passphrase-file", self.passphrase_file("wrong")])
+        out = helpers.call(disk.cmd_disk_adopt, self.ctx(config.load_config(self.config_path), self.runner), args)
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn("does not open slot 0", str(out.code))
+        self.assertEqual(self.runner.mutating_calls(), [])
+
+    def test_a_wrong_name_typed_leaves_the_header_alone(self):
+        out, runner = self.adopt(typed="tosh")
+        self.assertIsInstance(out.code, errors.Declined)
+        self.assertFalse(self.exists(target.key_path(LUKS)))
+        self.assertEqual([c[1] for c in runner.mutating_calls() if c[0] == "cryptsetup"], ["open", "close"])
+
+    def test_a_marker_of_another_disk_stops_after_closing(self):
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"tool": "smartsnap", "luks_uuid": "other",
+                                                                   "btrfs_uuid": BTRFS, "name": "x"}))
+        out, runner = self.adopt()
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn("names another disk", str(out.code))
+        self.assertEqual(runner.mutating_calls()[-1], ["cryptsetup", "close", "smartsnap-adopt"])
+
+    def test_refusals_before_the_passphrase(self):
+        self.restored_config()
+        self.put(target.key_path(LUKS), "key")
+        runner = AdoptRunner(self)
+        runner.added = target.key_path(LUKS)  # this machine's key opens it already
+        for r, message in ((runner, "already this machine's backup disk toshiba"),
+                           (AdoptRunner(self, tree=GOOD_TREE), "not a smartsnap backup disk")):
+            out, _ = self.adopt(runner=r)
+            self.assertIsInstance(out.code, errors.PreconditionError)
+            self.assertIn(message, str(out.code))
+            self.assertEqual(r.mutating_calls(), [])

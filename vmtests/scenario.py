@@ -75,13 +75,18 @@ PTY = ("import os, pty, sys; status = pty.spawn(sys.argv[1:]); "
        "sys.exit(os.waitstatus_to_exitcode(status))")
 
 
-def restore(v, answers, check=False, extra=()):
-    """`<disk>/smartsnap/smartsnap restore system`, answering the questions in order (`y`/`n`) on a terminal,
-    because without one every question is answered no (section 8). The output ends with `exit=<code>`."""
-    command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT] + list(extra)
+def on_terminal(v, command, answers, check=False):
+    """`command` (a list) on a terminal, the answers typed in order, because without one every question is answered
+    no (section 8). The output ends with `exit=<code>`."""
     feed = "".join(a + "\n" for a in answers)
     return sh(v, "printf %s | python3 -I -c %s %s; echo \"exit=$?\""
               % (shlex.quote(feed), shlex.quote(PTY), " ".join(shlex.quote(c) for c in command)), check=check)
+
+
+def restore(v, answers, check=False, extra=()):
+    """`<disk>/smartsnap/smartsnap restore system`, answering the questions in order (`y`/`n`) on a terminal."""
+    command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT] + list(extra)
+    return on_terminal(v, command, answers, check=check)
 
 
 def compare(expected, got, skip=()):

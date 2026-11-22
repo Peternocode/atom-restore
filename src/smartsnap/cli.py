@@ -16,8 +16,8 @@ from .capture import DEFAULT_BUNDLE_DIR, cmd_capture
 from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
-from .disk import cmd_disk_enroll, cmd_disk_list, cmd_disk_remove
-from .errors import EXIT_FAILED, EXIT_PRECONDITION, SmartsnapError
+from .disk import cmd_disk_adopt, cmd_disk_enroll, cmd_disk_list, cmd_disk_remove
+from .errors import EXIT_FAILED, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
 from .notify import cmd_notify
@@ -56,13 +56,6 @@ NOTIFY = {"preflight": False, "config": False, "lock": False}
 # `restore system` runs on a fresh installation, which has neither config.toml nor the pool mounted: it reads the old
 # machine's configuration from the backup disk and runs the preflight and the pool step itself (spec E.21, Q22).
 RESTORE = {"preflight": False, "config": False, "lock": True}
-
-
-def _stub(milestone: str) -> Callable[[Context, argparse.Namespace], int]:
-    def handler(ctx: Context, args: argparse.Namespace) -> int:
-        print("smartsnap: '%s' is not implemented yet (milestone %s)" % (args.command_name, milestone), file=sys.stderr)
-        return EXIT_PRECONDITION
-    return handler
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -109,7 +102,10 @@ def build_parser() -> argparse.ArgumentParser:
     enroll.add_argument("--name", help="the name in config.toml (default: disk- and the start of the LUKS UUID)")
     enroll.add_argument("--passphrase-file", metavar="FILE",
                         help="read the passphrase from this private file instead of asking (for scripts and tests)")
-    command(disk, "adopt", _stub("M2"), CHANGES, "register an already formatted backup disk", "disk adopt").add_argument("device")
+    adopt = command(disk, "adopt", cmd_disk_adopt, CHANGES, "make a backup disk of an earlier installation this "
+                    "machine's (no formatting)", "disk adopt")
+    adopt.add_argument("device")
+    adopt.add_argument("--passphrase-file", metavar="FILE", help="read the disk's passphrase from this private file")
     command(disk, "remove", cmd_disk_remove, CHANGES, "stop using an enrolled backup disk (the disk is not touched)",
             "disk remove").add_argument("name")
     command(disk, "list", cmd_disk_list, READS, "list enrolled disks", "disk list")

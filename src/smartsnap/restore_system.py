@@ -356,7 +356,7 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     code = run_b9(ctx, progress)
     if code is not None:
         return code
-    run_phase_c(ctx, progress, bundle, ask)
+    run_phase_c(ctx, progress, bundle, ask, os.path.abspath(args.backup_root))
     return EXIT_OK
 
 
