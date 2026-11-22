@@ -1,9 +1,11 @@
 """Steps of the restore scenarios of spec E.20, shared by the VM tests: a source VM that is set up, populated and
 backed up to a shared backup disk, and a target VM, a fresh overlay that the disk is restored onto."""
+import hashlib
 import json
 import os
 import shlex
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vm  # noqa: E402,F401  (the tests import vm after this module put tools/ on the path)
@@ -102,3 +104,71 @@ def compare(expected, got, skip=()):
         elif expected[path] != got[path]:
             lines.append("differs: %s: %s != %s" % (path, expected[path], got[path]))
     return lines
+
+
+# --- the cache of the prepared source (E.20) ----------------------------------------------------------------------------
+# The source VM is needed only for what it leaves behind: the backup disk after `send` and the manifest of its data.
+# Both are kept under a key of everything that goes into them; a restore test restores from an overlay on the cached
+# disk, so nothing a target writes reaches it.
+
+CACHE_PREFIX = "cache-"
+
+
+def cache_key():
+    """A hash of what the prepared source depends on: the build, btrbk, the scripts of this directory and the base image
+    (its size and time: hashing 14 GB would cost more than it saves)."""
+    h = hashlib.sha256()
+    tool = os.path.join(HERE, "..", "build", "smartsnap")
+    for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
+                 os.path.join(HERE, "scenario.py")):
+        with open(path, "rb") as fh:
+            h.update(hashlib.sha256(fh.read()).digest())
+    base = os.stat(os.path.join(vm.vm_dir(), vm.BASE))
+    h.update(("%d %d" % (base.st_size, base.st_mtime_ns)).encode())
+    return h.hexdigest()[:16]
+
+
+def cached_source():
+    """(name of the cached backup disk, manifest of the source's `home`): built by a source VM on a cache miss
+    (about 10 minutes), taken from the cache otherwise. Older cache entries are removed on a miss."""
+    key = cache_key()
+    disk, listing = "%s%s" % (CACHE_PREFIX, key), os.path.join(vm.vm_dir(), "%s%s.json" % (CACHE_PREFIX, key))
+    if not (os.path.exists(os.path.join(vm.vm_dir(), disk + ".qcow2")) and os.path.exists(listing)):
+        for name in os.listdir(vm.vm_dir()):
+            if name.startswith(CACHE_PREFIX):
+                os.remove(os.path.join(vm.vm_dir(), name))
+        building = "cache-building"
+        vm.VM(name="cache-src", backup=building).discard_backup()
+        with vm.VM(name="cache-src", backup=building) as src:
+            prepare_source(src)
+            populate(src)
+            enroll(src)
+            expected = manifest(src, HOME)
+            sh(src, "%s send" % TOOL)
+        os.rename(os.path.join(vm.vm_dir(), building + ".qcow2"), os.path.join(vm.vm_dir(), disk + ".qcow2"))
+        os.chmod(os.path.join(vm.vm_dir(), disk + ".qcow2"), 0o444)
+        with open(listing + ".part", "w") as fh:  # last, so that a cache entry with a manifest is complete
+            json.dump(expected, fh)
+        os.rename(listing + ".part", listing)
+    with open(listing) as fh:
+        return disk, json.load(fh)
+
+
+class Timer:
+    """Where the minutes of a VM test go: `lap(name)` prints the time since the previous lap, a summary follows
+    on `done()`. Printed to stderr, so it shows with `-v` and in the log of a run."""
+
+    def __init__(self):
+        self.start = self.last = time.monotonic()
+        self.laps = []
+
+    def lap(self, name):
+        now = time.monotonic()
+        self.laps.append((name, now - self.last))
+        self.last = now
+        print("  [%6.1f s] %s" % (self.laps[-1][1], name), file=sys.stderr, flush=True)
+
+    def done(self):
+        print("  timing, %.0f s in all:" % (time.monotonic() - self.start), file=sys.stderr)
+        for name, seconds in sorted(self.laps, key=lambda lap: -lap[1]):
+            print("    %6.1f s  %s" % (seconds, name), file=sys.stderr)

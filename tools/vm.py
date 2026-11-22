@@ -470,6 +470,19 @@ class VM:
         raise HarnessError("no new boot after %d s; see %s" % (timeout, self.log_dir()))
 
 
+def backup_overlay(name, backing):
+    """A backup disk `<name>.qcow2` that is an overlay on the read-only disk file `<backing>.qcow2` (in the VM directory):
+    what a VM writes to it (`disk adopt` changes the LUKS header, the restore mounts it) stays out of `backing`.
+    Pass `name` as `backup=` of a VM; `discard_backup` removes it (E.20, the cache of the prepared source)."""
+    _check_vm_dir()
+    if not os.path.exists(_path(backing + ".qcow2")):
+        raise HarnessError("no backing disk %s.qcow2" % backing)
+    if os.path.exists(_path(name + ".qcow2")):
+        os.remove(_path(name + ".qcow2"))
+    container(["qemu-img", "create", "-q", "-f", "qcow2", "-b", backing + ".qcow2", "-F", "qcow2", "/vm/%s.qcow2" % name])
+    return name
+
+
 def noop():
     """The test that closes M4: boot unattended, run a command as root over ssh, power off, discard."""
     with VM(name="noop") as vm:

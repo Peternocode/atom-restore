@@ -16,41 +16,45 @@ FRESH_FAILED = ["nvidia-cdi-refresh.path", "nvidia-cdi-refresh.service"]  # ever
 class RestoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        vm.VM(name="restore-src", backup=DISK).discard_backup()
-        with vm.VM(name="restore-src", backup=DISK) as src:
-            sc.prepare_source(src)
-            sc.populate(src)
-            sc.enroll(src)
-            cls.source = sc.manifest(src, sc.HOME)
-            sc.sh(src, "%s send" % sc.TOOL)
+        disk, cls.source = sc.cached_source()  # built once, then reused (E.20)
+        cls.disk = vm.backup_overlay(DISK, disk)
 
     @classmethod
     def tearDownClass(cls):
         vm.VM(name="restore-dst", backup=DISK).discard_backup()
 
     def test_phases_a_and_b(self):
+        t = sc.Timer()
         with vm.VM(name="restore-dst", backup=DISK) as v:
+            t.lap("boot of the target")
             sc.prepare_target(v)
             sc.open_disk(v)
+            t.lap("prepare the target, open the disk")
             out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
+            t.lap("restore: pool and phase A")
             self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
             self.assertIn("Reboot now, then run the same command again", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
 
             v.reboot()
             sc.open_disk(v)
+            t.lap("reboot after A")
             out = sc.restore(v, ["y", "y", "y"], extra=["--var-take", "lib/smartsnap-ids"]).stdout  # home, /etc, var
+            t.lap("restore: phase B (home, /etc, var)")
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.check_etc_plan(out)
             self.check_etc(v)
             self.check_var_plan(out)
+            t.lap("checks of the plans and /etc")
 
             self.assertIn("Reboot now, then run the same command again", out)  # B9
 
             v.reboot()
             sc.open_disk(v)
+            t.lap("reboot after B9")
             out = sc.restore(v, ["y"]).stdout  # phase C: C1 (C2 has nothing to do: lib/flatpak was taken)
+            t.lap("restore: phase C")
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel what B7 took from the backup: restorecon -R", out)
             self.assertIn("Report (7.7, C5):", out)
@@ -62,6 +66,7 @@ class RestoreTest(unittest.TestCase):
 
             # C4 by hand, as printed; then T-chain: the first send after the restore is incremental for home (and
             # full for var, which has no common parent after B7, 7.5)
+            t.lap("checks after phase C")
             sc.sh(v, "%s/smartsnap/smartsnap install --enable-timers --yes" % sc.MOUNT)
             sc.sh(v, "umount %s && cryptsetup close %s" % (sc.MOUNT, sc.MAPPER))
             sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % sc.shlex.quote(sc.PASSPHRASE))
@@ -71,11 +76,14 @@ class RestoreTest(unittest.TestCase):
             self.assertIn("adopted vm-disk", out)
             slots = sc.sh(v, "cryptsetup luksDump /dev/vdb | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -c '^  [0-9]*: luks2'").stdout
             self.assertEqual(slots.strip(), "2")  # the passphrase and this machine's key, the lost one gone
+            t.lap("install, disk adopt")
             out = sc.sh(v, "smartsnap send").stdout
+            t.lap("send")
             self.assertRegex(out, r">>> \S*/bazzite_home/home\.\d{8}T\d{4}")  # incremental: T-chain
             self.assertRegex(out, r"\*\*\* \S*/bazzite_var/var\.\d{8}T\d{4}")  # full, as 7.5 says
             self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             got = sc.manifest(v, sc.HOME)
+            t.lap("manifest of the target")
             self.assertEqual(sc.compare(self.source, got, skip=(".cache", "VMs")), [])
             for sub in (".cache", "VMs"):
                 self.assertTrue(got[sub]["subvolume"], sub)
@@ -90,6 +98,8 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(sc.sh(v, "sysctl -n vm.swappiness").stdout.strip(), "30")
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /etc").stdout, "")
             self.check_var(v)
+            t.lap("the remaining checks")
+            t.done()
 
     def check_var_plan(self, out):
         """T-var (7.5): the offered directories taken by default, the one added, the other machine's left out."""
