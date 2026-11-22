@@ -1,5 +1,5 @@
-"""`restore system` end to end so far (spec E.20, E.21): phases A and B of a populated source VM, restored onto a
-fresh overlay of the base image from the shared backup disk. Grows into T-full with /etc, var and phase C.
+"""`restore system` end to end so far (spec E.20, E.21): phases A, B and C (without C3 and C4) of a populated source
+VM, restored onto a fresh overlay of the base image from the shared backup disk. Grows into T-full.
 
     python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 10 minutes)
 """
@@ -46,7 +46,18 @@ class RestoreTest(unittest.TestCase):
             self.check_etc(v)
             self.check_var_plan(out)
 
-            v.reboot()  # B9, by hand until the restore asks for it
+            self.assertIn("Reboot now, then run the same command again", out)  # B9
+
+            v.reboot()
+            sc.open_disk(v)
+            out = sc.restore(v, ["y"]).stdout  # phase C: C1 (C2 has nothing to do: lib/flatpak was taken)
+            self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            self.assertIn("C1  relabel what B7 took from the backup: restorecon -R", out)
+            self.assertIn("Report (7.7, C5):", out)
+            state = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
+            self.assertEqual(state["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
+            self.assertEqual(state["steps"]["C2"]["skipped"], "nothing to do")
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/smartsnap-ids").stdout, "")
             self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             got = sc.manifest(v, sc.HOME)
             self.assertEqual(sc.compare(self.source, got, skip=(".cache", "VMs")), [])

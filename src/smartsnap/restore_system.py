@@ -20,6 +20,7 @@ from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_
 from .preflight import CHECKS, pool_mount_problem, require_preflight
 from .progress import Progress, Step, exchange_step, run_phase, waiting_for_reboot, want_reboot
 from . import restore_etc, restore_var
+from .restore_after import run_phase_c
 from .restore_os import run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
@@ -347,11 +348,38 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     run_b7(ctx, progress, bundle, var, args, line)
     if ctx.runner.dry_run:
         return EXIT_OK
-    problems = check_fstab(ctx)
-    if problems:
-        raise VerificationError("/etc/fstab would fail at the next boot: %s" % "; ".join(problems))
-    progress.record("B8", checked="every fstab line resolves")
+    if not progress.done("B8"):
+        problems = check_fstab(ctx)
+        if problems:
+            raise VerificationError("/etc/fstab would fail at the next boot: %s" % "; ".join(problems))
+        progress.record("B8", checked="every fstab line resolves")
+    code = run_b9(ctx, progress)
+    if code is not None:
+        return code
+    run_phase_c(ctx, progress, bundle, ask)
     return EXIT_OK
+
+
+def run_b9(ctx: Context, progress: Progress) -> Optional[int]:
+    """B9 (7.4): the reboot that mounts the exchanged `home` and `var`. Asked for once; after it, each mount must be
+    the subvolume the exchange recorded as the new one (by id, 7.2), else the next boot did not take it."""
+    if progress.done("B9"):
+        return None
+    if progress.state.get("reboot", {}).get("after") != "B":
+        return want_reboot(ctx, progress, "B")
+    wrong = []
+    for mount, key in ((HOME_MOUNT, "exchange_home"), ("/var", "exchange_var")):
+        ex = progress.state.get(key)
+        if not ex:
+            continue
+        got = ctx.runner.run(["btrfs", "inspect-internal", "rootid", mount]).stdout.strip()
+        if got != str(ex["new"]):
+            wrong.append("%s is subvolume %s, not the restored %s (the one it replaced is kept as %s)"
+                         % (mount, got, ex["new"], ex["aside"]))
+    if wrong:
+        raise VerificationError("after the reboot %s" % "; ".join(wrong))
+    progress.record("B9", verified="home and var are the restored subvolumes")
+    return None
 
 
 def _asker(line: LineReader) -> Callable[[str], bool]:

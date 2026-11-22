@@ -58,4 +58,12 @@ Section 7 says what the restore does; this note says how the code is arranged an
 - **`B7`** is `progress.exchange_step` for `var`, as B5 for `home`. With nothing taken, B7 is recorded as skipped, and `var` is neither snapshotted nor exchanged.
 - **Answers** in the state as `var_switches`, saved once confirmed; a rerun after the copy runs only the exchange, without asking.
 - Not handled: a nested subvolume inside the current `var` (a fresh installation has none, `fresh-btrfs-subvolume-list.txt`); the snapshot would hold an empty directory in its place. Phase C relabels what B7 took (C1) and skips the Flatpaks when `lib/flatpak` is among it (C2, `restore_var.taken_paths`).
-- The reboot B9 comes next.
+
+**B8, B9.** B8 runs once (recorded). B9 asks for the reboot like A6 (the `boot_id` with the phase, exit 0, the same message on a rerun in the same boot). After it, `btrfs inspect-internal rootid` of `/var/home` and `/var` must be the `new` id that the exchange recorded (`exchange_home`, `exchange_var`); another id means the boot did not take the restored subvolume, and the run stops naming the kept old one. The person opens and mounts the disk again after the reboot (7.1).
+
+**Phase C** (7.7, module `restore_after`). One plan and one confirmation for C1 and C2, then the report.
+
+- **C1**: `restorecon -R` on `/var/<d>` for every directory B7 took (`restore_var.taken_paths`); verify: `restorecon -n -R -v` on them prints nothing. Nothing taken: nothing to do.
+- **C2**: the system Flatpaks of `flatpak-system.txt` (`parse_flatpak_list`, tab-separated application, origin, branch) that `flatpak list --system --app` lacks; nothing when B7 took `lib/flatpak`. One whose remote is not configured here (`flatpak remotes --system`) is listed and not installed. Each is `flatpak install --system --noninteractive -y <origin> <app>//<branch>`; all are tried, then the failures stop the run in one message (the network is the usual cause), and a rerun installs what is still missing. Verify: none of the installable ones is missing.
+- **C3, C4** are not written yet: C3 has no recipes to read (5.4 names `config.toml` keys that do not exist), C4 needs `disk adopt`.
+- **C5**: `systemctl --failed`, `rpm-ostree status`, the system Flatpaks and `podman ps -a`, printed; whether the first `home` transfer was incremental follows with C4.
