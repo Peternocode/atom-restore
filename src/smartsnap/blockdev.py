@@ -50,6 +50,11 @@ def model_of(inverse_tree: List[Entry]) -> str:
     return ""
 
 
+def open_mappings(ctx: Context, device: str) -> List[Entry]:
+    """The LUKS mappings open on `device` (`cryptsetup open`, whatever their name), with their mount points."""
+    return [e for e in lsblk(ctx, device) if e.type == "crypt"]
+
+
 def system_paths(ctx: Context) -> Set[str]:
     """Device paths the running system stands on: whatever the pool, `/`, `/boot` and `/var` are made of."""
     found: Set[str] = set()

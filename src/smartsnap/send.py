@@ -15,7 +15,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from .blockdev import luks_devices
+from .blockdev import luks_devices, open_mappings
 from .config import Target
 from .context import Context, fs_usage
 from .errors import EXIT_OK, Failure, PreconditionError, SmartsnapError
@@ -157,6 +157,20 @@ def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:
     return sorted(found)
 
 
+def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
+    """A disk opened by hand under another name is being worked on: leave it alone and say how to finish (T-hands-off).
+    Our own mapping left by an earlier run was released before (`release_stale`)."""
+    held = open_mappings(ctx, device)
+    if not held:
+        return
+    first = held[0]
+    where = " and mounted at %s" % ", ".join(first.mountpoints) if first.mountpoints else ""
+    finish = "".join("umount %s; " % m for m in first.mountpoints) + "cryptsetup close %s" % first.name
+    raise Failure("%s (%s) is open by hand as %s%s; smartsnap does not touch a disk that is in use. When the work is "
+                  "done: %s. To keep smartsnap away during such work: systemctl mask --runtime "
+                  "smartsnap-send.service" % (target.name, device, first.path, where, finish))
+
+
 def send_one(ctx: Context, target: Target, device: str) -> Sent:
     """Open, mount, verify, send, refresh. Whatever happens, the disk is not left mounted or open."""
     r = ctx.runner
@@ -166,6 +180,7 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
     if not host.exists(key):
         raise Failure("the key file %s of %s is missing, so the disk cannot be opened here (it is lost with the system "
                       "disk it was made on; a new installation adds a new one with `disk adopt`)" % (key, target.name))
+    refuse_if_in_use(ctx, target, device)
     mapper = "/dev/mapper/" + MAPPING
     mount_dir = host.path(TARGET_MOUNT)
     opened = mounted = False

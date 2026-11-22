@@ -37,15 +37,15 @@ def populate(v):
     sh(v, "TOOL=%s bash %s/populate.sh" % (TOOL, DIST))
 
 
-def enroll(v):
+def enroll(v, device="/dev/vdb"):
     """`disk enroll` of the second virtual disk: the passphrase from a private file, the confirmation phrase read from
     the refusal and typed back, as tools/loop-test.sh does."""
     sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(PASSPHRASE))
-    refused = sh(v, "%s disk enroll /dev/vdb --passphrase-file /root/backup-pass --name vm-disk </dev/null" % TOOL,
+    refused = sh(v, "%s disk enroll %s --passphrase-file /root/backup-pass --name vm-disk </dev/null" % (TOOL, device),
                  check=False)
     phrase = next(line.split("type exactly: ", 1)[1] for line in refused.stdout.splitlines() if "type exactly: " in line)
-    sh(v, "printf '%%s\\n' %s | %s disk enroll /dev/vdb --passphrase-file /root/backup-pass --name vm-disk"
-       % (shlex.quote(phrase), TOOL))
+    sh(v, "printf '%%s\\n' %s | %s disk enroll %s --passphrase-file /root/backup-pass --name vm-disk"
+       % (shlex.quote(phrase), TOOL, device))
 
 
 def manifest(v, root):

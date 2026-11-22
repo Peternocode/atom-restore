@@ -29,9 +29,19 @@ def lsblk_luks(*pairs):
                                         for dev, uuid in pairs]})
 
 
+def lsblk_tree(device, *mappings):
+    """`lsblk -J -b -o ...` of the disk's device, with the mappings open on it: (name, mount points)."""
+    children = [{"name": n, "path": "/dev/mapper/" + n, "type": "crypt", "mountpoints": list(m) or [None]}
+                for n, m in mappings]
+    return json.dumps({"blockdevices": [dict({"name": device.rsplit("/", 1)[1], "path": device, "type": "part",
+                                              "fstype": "crypto_LUKS", "mountpoints": [None]},
+                                             **({"children": children} if children else {}))]})
+
+
 def rules(**over):
     r = {
         "lsblk": (0, lsblk_luks((DEVICE, LUKS)), ""),
+        "holders": (0, lsblk_tree(DEVICE), ""),
         "fs": (0, BTRFS + "\n", ""),
         "mounted": (1, "", ""),
         "mount": (0, "", ""),
@@ -47,6 +57,7 @@ def rules(**over):
     r.update(over)
     return capture_rules() + [
         (["lsblk", "-J", "-o", "NAME,PATH,UUID,FSTYPE"], *r["lsblk"]),
+        (["lsblk", "-J", "-b", "-o"], *r["holders"]),
         (["findmnt", "-n", "-o", "UUID", "-M"], *r["fs"]),
         (["findmnt", "-n", "-M"], *r["mounted"]),
         (["cryptsetup", "open"], *r["open"]),
@@ -243,6 +254,24 @@ class ForeignDiskTests(SendWorld):
 
 
 class FailureTests(SendWorld):
+    def test_a_disk_opened_by_hand_is_left_alone_and_the_way_out_is_named(self):
+        """T-hands-off, case 3: open under another name and mounted; nothing is opened, mounted or written."""
+        runner = FakeRunner(rules(holders=(0, lsblk_tree(DEVICE, ("backup-hand", ["/mnt/hand"])), "")))
+        code, _, _, runner = self.send(runner)
+        self.assertIsInstance(code, errors.Failure)
+        self.assertIn("disk-a (%s) is open by hand as /dev/mapper/backup-hand and mounted at /mnt/hand" % DEVICE, str(code))
+        self.assertIn("When the work is done: umount /mnt/hand; cryptsetup close backup-hand.", str(code))
+        self.assertIn("systemctl mask --runtime smartsnap-send.service", str(code))
+        self.assertEqual(runner.mutating_calls(), [])
+        self.assertIn("open by hand", self.state()[LUKS]["last_error"])
+
+    def test_a_disk_opened_by_hand_and_not_mounted(self):
+        runner = FakeRunner(rules(holders=(0, lsblk_tree(DEVICE, ("backup-hand", [])), "")))
+        code, _, _, runner = self.send(runner)
+        self.assertIn("is open by hand as /dev/mapper/backup-hand; smartsnap does not touch", str(code))
+        self.assertIn("When the work is done: cryptsetup close backup-hand.", str(code))
+        self.assertEqual(runner.mutating_calls(), [])
+
     def test_btrbk_clean_failing_stops_before_the_snapshot_and_cleans_up(self):
         runner = FakeRunner(rules(clean=(1, "", "ERROR: cannot read the target")))
         code, _, _, runner = self.send(runner)
