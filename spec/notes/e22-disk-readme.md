@@ -6,7 +6,7 @@ Decided 2026-11-23 (user): the user documentation waits until the architecture s
 
 **What it names.** The user from `config.toml`, the name of the disk and its LUKS UUID (`/dev/disk/by-uuid/<luks-uuid>`, which does not change between machines, where `/dev/sdX` does), the directories of the layout (4.2) and what `target_keep` keeps (5.3). Nothing secret: the passphrase is never in it.
 
-**Written by** `disk enroll` (5.2) and by every `send`, before the copy of the tool (E.16, step 6), so a disk always carries the text of the version of the tool that is on it. It is `target.readme_text`; the code is authoritative for the exact text and `test_spec.py` compares the rendering below with it (the configuration `user = "pedro"`, defaults otherwise, the disk `disk-0b7f3c2e`):
+**Written by** `disk enroll` (5.2) and by every `send`, before the copy of the tool (E.16, step 6), so a disk always carries the text of the version of the tool that is on it. It is `target.readme_text`; the code is authoritative for the exact text and `test_spec.py` compares the rendering below with it (the configuration `user = "pedro"`, defaults otherwise, the disk `disk-0b7f3c2e`, written by a `send` whose newest `home` snapshot on the disk is `home.20261123T0845`):
 
 `README.txt`:
 
@@ -30,8 +30,10 @@ RESTORE THE WHOLE SYSTEM ONTO A FRESH BAZZITE
 
 READ A FILE WITHOUT THE TOOL
 
-The snapshots are plain read-only directory trees; copy out what you need:
-    cp -a /run/media/$USER/smartsnap-backup/bazzite_home/home.<time>/pedro/Documents/file .
+The snapshots are plain read-only directory trees, one per backup; list them, then copy out what you need
+(here from home.20261123T0845, the newest when this text was written):
+    ls /run/media/$USER/smartsnap-backup/bazzite_home/
+    cp -a /run/media/$USER/smartsnap-backup/bazzite_home/home.20261123T0845/pedro/Documents/file .
 On another Linux, open the disk by hand (read-only, so the backup stays as it is):
     sudo cryptsetup open --readonly /dev/disk/by-uuid/0b7f3c2e-5a41-4d8e-9c6b-2f1e8a7d4c93 smartsnap-backup
     sudo mount -o ro /dev/mapper/smartsnap-backup /mnt
@@ -52,5 +54,7 @@ WHAT IS ON THIS DISK
 <time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
 configuration and this text are refreshed by every backup.
 ```
+
+**The example of copying a file names a real snapshot** (the drill, M6, 2026-11-23: the person read `home.<time>` as a pattern to fill in and typed `home.<18:43>`): `send` puts in the name of the newest mirror snapshot of `home` on the disk (`send.newest_mirror`), with an `ls` of the directory before it; `disk enroll`, on an empty disk, keeps `home.<time>` and says to put the name of one of the listed directories in its place.
 
 **Order of the text**: the first screen is the task of the person who reads it (restore the system); every command is complete and can be copied; reading by hand opens the disk read-only, so a mistake cannot change the only backup of a lost machine.

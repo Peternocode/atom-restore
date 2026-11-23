@@ -348,6 +348,43 @@ class PhaseATests(RestoreWorld):
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertIn("mitigations=off", str(out.code))
 
+    def test_a_dry_run_with_nothing_for_phase_a_plans_phase_b(self):
+        # the drill on the host (M6): same image and arguments, so phase A has nothing to do and needs no reboot
+        runner = Fresh(self, pool_mounted=True, dry_run=True)
+        out, asked = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, [])
+        self.assertIn("phase A has nothing to do; phase B follows without a reboot", out.out)
+        self.assertIn("B5  exchange", out.out)
+        self.assertIn("phase C is planned after the reboot of phase B", out.out)
+        self.assertEqual(runner.mutating_calls(), [])
+        self.assertFalse(self.exists(POOL + "/.smartsnap-restore"))
+
+    def test_a_dry_run_stops_after_phase_a_when_it_has_work(self):
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
+        runner = Fresh(self, pool_mounted=True, dry_run=True)
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("A5  add kernel arguments: mitigations=off", out.out)
+        self.assertIn("phases B and C are planned after phase A and its reboot", out.out)
+        self.assertNotIn("Phase B", out.out)
+        self.assertEqual(runner.mutating_calls(), [])
+
+    def test_a_dry_run_stops_after_phase_a_when_another_version_ran_the_backup(self):
+        self.backup(version="44.20261001")
+        out, asked = self.restore(Fresh(self, pool_mounted=True, dry_run=True))
+        self.assertEqual((out.code, asked), (0, []))
+        self.assertIn("phases B and C are planned after phase A and its reboot", out.out)
+        self.assertNotIn("Phase B", out.out)
+
+    def test_a_dry_run_stops_after_phase_a_when_a_deployment_is_staged(self):
+        runner = Fresh(self, pool_mounted=True, dry_run=True)
+        runner.staged = NVIDIA  # an update waits for the next boot: /etc after it is not the /etc of now
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("a deployment is staged for the next boot", out.out)
+        self.assertNotIn("Phase B", out.out)
+
     def test_another_image_is_refused(self):
         self.backup(reference="ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable")
         runner = Fresh(self, pool_mounted=True)

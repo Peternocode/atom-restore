@@ -156,6 +156,19 @@ def verify_a6(ctx: Context, progress: Progress) -> None:
     progress.record("A6", verified="booted deployment has the changes of phase A")
 
 
+def _dry_run_after_a(ctx: Context, phase_a: "PhaseA", planned: bool) -> Optional[int]:
+    """A dry run goes on to phase B only when phase A would neither change the system nor reboot it, because B6
+    compares /etc with the system that phase A leaves (7.2, E.21)."""
+    if planned or phase_a.versions_differ():
+        print("(dry run: phases B and C are planned after phase A and its reboot)")
+        return EXIT_OK
+    if pending_deployment(rpm_ostree_status(ctx)):
+        print("(dry run: a deployment is staged for the next boot; phases B and C are planned after that reboot)")
+        return EXIT_OK
+    print("(dry run: phase A has nothing to do; phase B follows without a reboot)")
+    return None
+
+
 def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool]) -> Optional[int]:
     """Phase A; an exit code when the run ends here (a reboot is needed, or a dry run), None to go on."""
     phase_a = PhaseA(ctx, bundle)
@@ -170,8 +183,7 @@ def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[
         progress.state["rebase"] = rebase
     applied = run_phase(ctx, progress, "Phase A, the operating system", phase_a.steps(progress.state["rebase"]), ask)
     if ctx.runner.dry_run:
-        print("(dry run: phases B and C are planned after phase A)")
-        return EXIT_OK
+        return _dry_run_after_a(ctx, phase_a, applied)
     if applied or pending_deployment(rpm_ostree_status(ctx)):
         return want_reboot(ctx, progress, "A", ask)
     if progress.state.get("reboot", {}).get("after") == "A":

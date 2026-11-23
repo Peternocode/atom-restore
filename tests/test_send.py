@@ -187,6 +187,19 @@ class RefreshTests(SendWorld):
         self.assertIn("--device /dev/disk/by-uuid/%s --reboot" % DISK_A.luks_uuid.lower(), text)
         self.assertIn('backup disk "%s"' % DISK_A.name, text)
 
+    def test_the_readme_names_the_newest_home_snapshot_in_its_example(self):
+        """E.22: a real directory in the example of copying a file, not `home.<time>`; savepoints and var are not it."""
+        for name in ("bazzite_home/home.20261122T0542", "bazzite_home/home.20261123T1843",
+                     "bazzite_home/home.20261123T1843_1", "bazzite_home/home-savepoint.20261124T0900",
+                     "bazzite_var/var.20261124T1000"):
+            self.mkdir(MOUNT + "/" + name)
+        self.send()
+        with open(self.path(MOUNT + "/README.txt")) as fh:
+            text = fh.read()
+        self.assertIn("/bazzite_home/home.20261123T1843_1/pedro/Documents/file .", text)
+        self.assertIn("(here from home.20261123T1843_1, the newest when this text was written)", text)
+        self.assertNotIn("home.<time>/", text)
+
     def test_the_generated_files_are_copied_too(self):
         self.send()
         names = sorted(os.listdir(self.path(MOUNT + "/smartsnap/generated")))

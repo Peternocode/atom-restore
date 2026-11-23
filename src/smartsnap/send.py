@@ -108,7 +108,8 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target) -> List[str]:
     system can be restored from the disk alone (spec 4.2), and write README.txt anew (E.22). Returns what could not
     be copied, as warnings."""
     dest = os.path.join(mount_dir, TOOL_DIR)
-    _put(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, target.luks_uuid, target.name).encode("utf-8"), 0o644)
+    readme = readme_text(ctx.cfg, target.luks_uuid, target.name, newest_mirror(ctx, "home"))
+    _put(os.path.join(mount_dir, README_NAME), readme.encode("utf-8"), 0o644)
     warnings: List[str] = []
     for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.toml", 0o644)):
         try:
@@ -146,6 +147,16 @@ def remove_savepoints(ctx: Context, names: List[str], subvolumes: List[str]) -> 
                 print("removed %s from the disk (savepoint remove %s)" % (path, name))
         removed.append(name)
     return removed
+
+
+def newest_mirror(ctx: Context, subvolume: str) -> Optional[str]:
+    """The name of the newest mirror snapshot of `subvolume` on the mounted disk, for the README (E.22)."""
+    found = []
+    for entry in ctx.host.listdir(target_dir(subvolume)) or []:
+        parsed = parse_snapshot_name(entry)
+        if parsed is not None and parsed.subvolume == subvolume:
+            found.append((parsed.time, parsed.counter, entry))
+    return max(found)[2] if found else None
 
 
 def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:

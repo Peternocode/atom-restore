@@ -353,6 +353,7 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     run_b6(ctx, progress, bundle, args, line)
     run_b7(ctx, progress, bundle, var, args, line)
     if ctx.runner.dry_run:
+        print("(dry run: phase C is planned after the reboot of phase B)")
         return EXIT_OK
     if not progress.done("B8"):
         problems = check_fstab(ctx)

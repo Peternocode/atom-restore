@@ -123,7 +123,8 @@ class DiskReadmeContract(helpers.TestCase):
         expected = blocks["`README.txt`:"]
         uuid = re.search(r"/dev/disk/by-uuid/([0-9a-f-]{36})", expected).group(1)
         name = re.search(r'backup disk "([^"]+)"', expected).group(1)
-        self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name), expected)
+        newest = re.search(r"bazzite_home/(home\.\d{8}T\d{4})/", expected).group(1)
+        self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name, newest), expected)
 
 if __name__ == "__main__":
     unittest.main()

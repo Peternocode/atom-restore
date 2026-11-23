@@ -42,9 +42,11 @@ def directories(subvolumes: List[str]) -> List[str]:
 README_NAME = "README.txt"
 
 
-def readme_text(cfg: Config, luks_uuid: str, name: str) -> str:
+def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = None) -> str:
     """README.txt of a backup disk (spec 4.2, E.22): read by a person who has lost the machine and has opened this
-    disk, so it begins with the one command that restores the system. Written by `disk enroll` and by every `send`."""
+    disk, so it begins with the one command that restores the system. Written by `disk enroll` and by every `send`;
+    `newest` is the name of the newest `home` snapshot that `send` left on the disk (none on a fresh disk), so the
+    example of copying a file names a real directory."""
     user = cfg.user or "<user>"
     device = "/dev/disk/by-uuid/%s" % luks_uuid.lower()
     tool = "/run/media/$USER/%s/%s/smartsnap" % (LABEL, TOOL_DIR)
@@ -78,8 +80,10 @@ RESTORE THE WHOLE SYSTEM ONTO A FRESH BAZZITE
 
 READ A FILE WITHOUT THE TOOL
 
-The snapshots are plain read-only directory trees; copy out what you need:
-    cp -a /run/media/$USER/{label}/{home}/home.<time>/{user}/Documents/file .
+The snapshots are plain read-only directory trees, one per backup; list them, then copy out what you need
+{which}:
+    ls /run/media/$USER/{label}/{home}/
+    cp -a /run/media/$USER/{label}/{home}/{example}/{user}/Documents/file .
 On another Linux, open the disk by hand (read-only, so the backup stays as it is):
     sudo cryptsetup open --readonly {device} smartsnap-backup
     sudo mount -o ro /dev/mapper/smartsnap-backup /mnt
@@ -94,6 +98,9 @@ WHAT IS ON THIS DISK
 <time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
 configuration and this text are refreshed by every backup.
 """.format(name=name, user=user, device=device, tool=tool, label=LABEL, home=home, tooldir=TOOL_DIR,
+           example=newest or "home.<time>",
+           which=("(here from %s, the newest when this text was written)" % newest if newest else
+                  "(put the name of one of them in place of home.<time>)"),
            layout="\n".join("    %-36s %s" % row if row[1] else "    " + row[0] for row in layout))
 
 

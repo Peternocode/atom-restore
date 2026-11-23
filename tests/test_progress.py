@@ -114,7 +114,7 @@ class RunPhaseTests(helpers.World):
         p = progress.Progress(ctx, POOL)
         p.start({}, "t")
         out = helpers.call(progress.run_phase, ctx, p, "Phase X", [self.r.step("X1")], lambda q: True)
-        self.assertIs(out.code, False)
+        self.assertIs(out.code, True)  # something would be done (the caller decides whether to plan further)
         self.assertIn("X1  do it", out.out)
         self.assertIn("dry run: nothing changed", out.out)
         self.assertEqual(self.r.applied, [])

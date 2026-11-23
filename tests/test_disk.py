@@ -307,6 +307,7 @@ class ExecutionTests(World):
         with open(os.path.join(mnt, "README.txt")) as fh:
             text = fh.read()
         self.assertEqual(text, target.readme_text(config.Config(user="pedro"), LUKS, "disk-" + LUKS.replace("-", "")[:8]))  # E.22
+        self.assertIn("(put the name of one of them in place of home.<time>)", text)  # an empty disk has none yet
 
     def test_the_configuration_and_the_udev_rule(self):
         self.run_ok()
