@@ -15,7 +15,7 @@ Run the unit tests (no root, standard library only):
 
     python3 -m unittest discover -s tests -v
 
-Test layout and its rules: spec appendix E.15 (shared doubles in `tests/helpers.py`; a test of `x.py` goes into `tests/test_x.py`;
+Test layout and its rules: spec appendix E.15 (each shared double in one place: `tests/helpers.py`, or a module named for the system it models such as `tests/fresh_system.py`; a test of `x.py` goes into `tests/test_x.py`;
 expected values come from the spec, a recording, or the test itself, never from the code under test).
 
 Lint (development only, tools live in a venv, see E.15):

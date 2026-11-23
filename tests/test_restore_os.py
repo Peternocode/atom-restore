@@ -1,8 +1,8 @@
 """restore_os.py: phase A of `restore system`, the operating system (spec 7.3, E.21). The phase as the command
-runs it, on the fresh system of helpers.Fresh, is at the end of this file."""
+runs it, on the fresh system of fresh_system.Fresh, is at the end of this file."""
 
 import helpers
-from helpers import NVIDIA, POOL_LINE, Fresh, RestoreWorld
+from fresh_system import NVIDIA, POOL_LINE, Fresh, RestoreWorld
 
 from smartsnap import errors, restore_os
 
@@ -18,7 +18,7 @@ class KargsTests(helpers.TestCase):
         self.assertEqual(restore_os.version_reference(NVIDIA, "44.20261012.1"), NVIDIA + "-44.20261012.1")
 
 
-# --- Phase A through the command (7.3), on the fresh system of helpers.Fresh ----------
+# --- Phase A through the command (7.3), on the fresh system of fresh_system.Fresh ----------
 
 class PhaseATests(RestoreWorld):
     def setUp(self):

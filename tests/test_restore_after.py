@@ -3,8 +3,8 @@ import json
 import os
 
 import helpers
-from helpers import RESTORE_HOME as HOME
-from helpers import Fresh, RestoreWorld
+from fresh_system import RESTORE_HOME as HOME
+from fresh_system import Fresh, RestoreWorld
 
 from smartsnap import errors, restore_after
 
@@ -38,7 +38,7 @@ class C4Tests(helpers.World):
         self.assertEqual(runner.calls, [])
 
 
-# --- B9 and phase C through the command (7.4, 7.7), on the fresh system of helpers.Fresh ----------
+# --- B9 and phase C through the command (7.4, 7.7), on the fresh system of fresh_system.Fresh ----------
 
 class PhaseCTests(RestoreWorld):
     """B9 and phase C through the command (7.4, 7.7, E.21): the reboot asked for and verified, C1, C2, the report."""

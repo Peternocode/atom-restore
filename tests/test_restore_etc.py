@@ -5,7 +5,7 @@ import os
 import tarfile
 
 import helpers
-from helpers import POOL_LINE, Fresh, RestoreWorld
+from fresh_system import POOL_LINE, Fresh, RestoreWorld
 
 from smartsnap import errors
 from smartsnap import restore_etc as etc
@@ -185,7 +185,7 @@ class TarTests(helpers.TestCase):
                                "l": F("symlink", 0o640, 0, 10, b"../usr/x")})
 
 
-# --- B6 through the command (7.6, T-etc), on the fresh system of helpers.Fresh ----------
+# --- B6 through the command (7.6, T-etc), on the fresh system of fresh_system.Fresh ----------
 
 class EtcTests(RestoreWorld):
     """B6 through the command (7.6, E.21): the fresh reference, the plan, the switches, the files, the resume."""

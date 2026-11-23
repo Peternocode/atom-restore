@@ -1,11 +1,11 @@
 """restore_var.py: the decisions of 7.5 for `var` (spec 7.5, T-var, T-ids, E.21). The steps through the command
-are at the end of this file (VarTests, on the fresh system of helpers.Fresh)."""
+are at the end of this file (VarTests, on the fresh system of fresh_system.Fresh)."""
 from unittest import mock
 
 import helpers
-from helpers import RESTORE_DISK as DISK
-from helpers import RESTORE_STAMP as STAMP
-from helpers import Fresh, RestoreWorld
+from fresh_system import RESTORE_DISK as DISK
+from fresh_system import RESTORE_STAMP as STAMP
+from fresh_system import Fresh, RestoreWorld
 
 from smartsnap import errors, restore_var
 from smartsnap import restore_var as var
@@ -90,7 +90,7 @@ class PlanTests(helpers.TestCase):
                                            "user gone (991); create them, or leave those directories out"])
 
 
-# --- B7 through the command (7.5, T-var, T-ids), on the fresh system of helpers.Fresh ----------
+# --- B7 through the command (7.5, T-var, T-ids), on the fresh system of fresh_system.Fresh ----------
 
 class VarTests(RestoreWorld):
     """B7 through the command (7.5, E.21): taken by default, the template, the room, the ids, the exchange."""

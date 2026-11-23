@@ -1,6 +1,12 @@
 ### E.15 Test layout (decided 2026-11-16)
 
-The unit tests of level 1 (9.1) had grown to 449 with four private copies of "a temporary system", three fake terminals and two fake runners, one of which did not behave like the real runner in a dry run. The rules below are what keeps the tests cheap to maintain; `tests/helpers.py` holds everything they share, and `test_architecture.py` enforces the rules that can be checked.
+The unit tests of level 1 (9.1) had grown to 449 with four private copies of "a temporary system", three fake terminals and two fake runners, one of which did not behave like the real runner in a dry run. The rules below are what keeps the tests cheap to maintain, and `test_architecture.py` enforces the rules that can be checked.
+
+**One place for each shared double** (reworded 2026-11-23: the first wording, "`tests/helpers.py` holds everything they share", mixed the point, no private copies, with one file for all, and made `helpers.py` grow by a model that only five files need). Every double or tool that two test files use is defined once in `tests/`, never copied:
+
+- `tests/helpers.py`: the doubles of the boundaries below, which nearly every test uses, and the shared tools (`call`, `TestCase`, `World`, the readers of the spec, the builders of recorded data);
+- a model of the system that one group of tests needs lives in a module of its own, named for what it models: `tests/fresh_system.py`, the freshly installed Bazzite and the backup disk of the tests of `restore system` and its phase modules (`Fresh`, `RestoreWorld`);
+- a double that one test file needs stays in that file; when a second file needs it, it moves to one of the places above.
 
 **Where the expected value comes from.** A test never computes what it expects with the code it tests. The expected value comes from one of three places:
 
@@ -18,7 +24,7 @@ A test of the first kind that fails means the code and the spec disagree; one of
 
 | Boundary | In the program | In the tests |
 |---|---|---|
-| Processes | `Runner._spawn`, and `Runner._spawn_pipe` for a pipeline of two (E.4) | `helpers.FakeRunner` (a pipeline is answered by the rules as `first + ["|"] + second`) (answers from rules; `missing=` for a program that is not installed), `helpers.SubvolumeRunner` (a model of btrfs subvolumes on the test tree: ids, UUIDs, `subvolume show`, `mv -T` and `mv -T --exchange`; the restore tests build on it) `helpers.Fresh` (the fresh system of the base VM image on that model, with `RestoreWorld` for the tests of `restore system` and its phase modules), and, used by one file each, `ExcludeRunner` in `test_exclude.py` (runs `cp`, `mv`, `rm` for real), `AdoptRunner` in `test_disk.py` (the key slots of an adopted disk) and `Snapshotting` in `test_savepoint.py` (btrbk making the savepoint directories). All inherit `Runner` and replace `_spawn` only, so the argument check, dry-run and the error text are the real code. A double that a second test file needs moves to `helpers.py` |
+| Processes | `Runner._spawn`, and `Runner._spawn_pipe` for a pipeline of two (E.4) | `helpers.FakeRunner` (a pipeline is answered by the rules as `first + ["|"] + second`) (answers from rules; `missing=` for a program that is not installed), `helpers.SubvolumeRunner` (a model of btrfs subvolumes on the test tree: ids, UUIDs, `subvolume show`, `mv -T` and `mv -T --exchange`; the restore tests build on it) `fresh_system.Fresh` (the fresh system of the base VM image on that model, with `RestoreWorld` for the tests of `restore system` and its phase modules), and, used by one file each, `ExcludeRunner` in `test_exclude.py` (runs `cp`, `mv`, `rm` for real), `AdoptRunner` in `test_disk.py` (the key slots of an adopted disk) and `Snapshotting` in `test_savepoint.py` (btrbk making the savepoint directories). All inherit `Runner` and replace `_spawn` only, so the argument check, dry-run and the error text are the real code. A double that a second test file needs moves to a shared place (above) |
 | Files of the system | `Host(root)` | `helpers.World`: a temporary directory as the root; paths are given as the program knows them, and nothing can be written outside it |
 | Clock | `Context.now` | `helpers.FIXED_NOW` |
 | Terminal | `sys.stdin`, `print` | `helpers.FakeStdin`, `helpers.call` (runs a handler as `main` does and returns the exit code or the error, stdout and stderr) |

@@ -1,17 +1,17 @@
 """restore_system.py: the configuration from the disk, the pool (Q22), the choice of the backup (A1), phase B for
-`home`, `--device` (spec 7.2, 7.4, E.21), on the recordings of the fresh base VM image (helpers.Fresh). The phases
+`home`, `--device` (spec 7.2, 7.4, E.21), on the recordings of the fresh base VM image (fresh_system.Fresh). The phases
 of the other modules through the command are in their own files: test_restore_os, _etc, _var, _after."""
 import argparse
 import os
 
 import helpers
-from helpers import POOL_LINE, Fresh, RestoreWorld
-from helpers import RESTORE_DEVICE as DEVICE
-from helpers import RESTORE_DISK as DISK
-from helpers import RESTORE_HOME as HOME
-from helpers import RESTORE_STAMP as STAMP
-from helpers import TESTER_GID as GID
-from helpers import TESTER_UID as UID
+from fresh_system import POOL_LINE, Fresh, RestoreWorld
+from fresh_system import RESTORE_DEVICE as DEVICE
+from fresh_system import RESTORE_DISK as DISK
+from fresh_system import RESTORE_HOME as HOME
+from fresh_system import RESTORE_STAMP as STAMP
+from fresh_system import TESTER_GID as GID
+from fresh_system import TESTER_UID as UID
 
 from smartsnap import errors, restore_system
 
