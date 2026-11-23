@@ -134,7 +134,7 @@ Followed by `restorecon -R /etc`.
 | Step | Action |
 |---|---|
 | C1 | `restorecon -R` on directories taken into `/var` |
-| C2 | Install system Flatpaks from `flatpak-system.txt` that are missing, unless `lib/flatpak` was taken |
+| C2 | Install system Flatpaks from `flatpak-system.txt` that are missing, unless `lib/flatpak` was taken; asked with the template of section 8, each installed by default (`--flatpak-skip APP`) |
 | C3 | Deferred (decided 2026-11-22, user): recipes are not recorded yet (5.4), and the containers come back with `home` (the user's) and with `lib/containers` (B7, taken by default) |
 | C4 | Printed, not run (the restore runs from the disk, which `disk adopt` needs closed): `<disk>/smartsnap/smartsnap install --enable-timers`, close the disk, `smartsnap disk adopt <device>` (5.2), `smartsnap send` |
 | C5 | Report: `systemctl --failed`, `rpm-ostree status`, `flatpak list`, `podman ps -a`, and whether the first `home` transfer was incremental |

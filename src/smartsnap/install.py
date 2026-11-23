@@ -15,14 +15,14 @@ from typing import List, Optional, Tuple
 
 from .config_edit import plan_missing_keys
 from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
-from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
+from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
 from .preflight import check_btrbk
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, OLD_UNIT_DIR, SEND_TIMER,
                      UDEV_RULE_PATH, UNIT_DIR, moved_units, pool_fstab_line, render_all)
 from .runner import tail
-from .ui import confirm
+from .ui import choose, terminal_line
 
 log = logging.getLogger("smartsnap")
 
@@ -171,6 +171,51 @@ def find_large_files(ctx: Context) -> List[Tuple[str, int]]:
     return sorted(found, key=lambda f: -f[1])
 
 
+@dataclasses.dataclass
+class Choices:
+    """The answers of the template of section 8 (5.2 steps 5 and 6): the defaults are what `install` is run for,
+    the flags preset them, the person may switch them before anything is written."""
+    disable_old: bool = True   # disable the old btrbk.timer; offered only when it is enabled
+    enable: bool = False       # enable the ready timers; offered only when one of them is not enabled yet
+
+
+OLD_ITEM, TIMERS_ITEM = "old", "timers"
+
+
+def choice_items(plan: InstallPlan) -> List[str]:
+    """The numbered items of the template, in order; none when there is nothing to choose."""
+    items = [OLD_ITEM] if plan.old_timer else []
+    return items + ([TIMERS_ITEM] if timers_to_enable(plan) else [])
+
+
+def timers_to_enable(plan: InstallPlan) -> List[str]:
+    return [t for t in READY_TIMERS if t not in plan.timers_enabled]
+
+
+def switch(choices: Choices, item: str) -> None:
+    if item == OLD_ITEM:
+        choices.disable_old = not choices.disable_old
+    else:
+        choices.enable = not choices.enable
+
+
+def choice_lines(plan: InstallPlan, choices: Choices) -> List[str]:
+    """The table of the template: one numbered line per item with its answer, and how to preset it."""
+    out = ["choices:"]
+    for n, item in enumerate(choice_items(plan), 1):
+        if item == OLD_ITEM:
+            out.append("  %d %-4s disable %s (%s; it would run next to smartsnap's; its files and "
+                       "/etc/btrbk/btrbk.conf stay)" % (n, "yes" if choices.disable_old else "no", OLD_TIMER,
+                                                         plan.old_timer))
+        else:
+            out.append("  %d %-4s enable %s" % (n, "yes" if choices.enable else "no", ", ".join(timers_to_enable(plan))))
+            if plan.large_files:
+                out.append("         %d file(s) of 1 GiB or more enter every snapshot (above); `smartsnap exclude add` "
+                           "keeps them out" % len(plan.large_files))
+    out.append("  switch an item by its number at the question, or with --enable-timers and --keep-btrbk-timer")
+    return out
+
+
 def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     cfg = ctx.cfg
     warnings: List[str] = []
@@ -220,7 +265,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
                        None if os.path.isdir(ctx.host.path(snapdir)) else snapdir, warnings, notes)
 
 
-def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
+def format_plan(plan: InstallPlan) -> str:
     out: List[str] = []
     out.append("programs:")
     for a in plan.binaries:
@@ -248,10 +293,6 @@ def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
     if plan.moved:
         out.append("units of an earlier install, moved to %s (spec E.8), removed here:" % UNIT_DIR)
         out += ["  %s" % p for p in plan.moved]
-    if plan.old_timer:
-        out.append("old schedule:")
-        out.append("  %s is %s; it would run next to the new one. It is disabled after a question "
-                   "(its files and /etc/btrbk/btrbk.conf stay)" % (OLD_TIMER, plan.old_timer))
     if plan.large_files:
         out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
                    "`smartsnap exclude add` on the directory that holds them):")
@@ -262,21 +303,21 @@ def format_plan(plan: InstallPlan, enable_timers: bool) -> str:
     for w in plan.warnings:
         out.append("warning: " + w)
     pending = [t for t in TIMERS if t not in READY_TIMERS]
-    out.append("timers: %s" % timers_line(plan.timers_enabled, enable_timers))
+    out.append("timers: %s" % timers_line(plan.timers_enabled))
     if pending:
         out.append("  not yet enabled by --enable-timers, because the command they run is not implemented: %s"
                    % ", ".join(pending))
     return "\n".join(out)
 
 
-def timers_line(enabled: List[str], enable_timers: bool) -> str:
-    """What the timers are and will be. Said from their state, not from the flag: a second `install` without
-    --enable-timers leaves enabled timers enabled, and the line must not call them off."""
+def timers_line(enabled: List[str]) -> str:
+    """What the timers are now, from their state: a second `install` without --enable-timers leaves enabled timers
+    enabled, and the line must not call them off (host, 2026-11-21). Whether the others get enabled is an item of
+    the choices."""
     rest = [t for t in READY_TIMERS if t not in enabled]
     parts = ["enabled: %s" % ", ".join(enabled)] if enabled else []
     if rest:
-        parts.append("to be enabled: %s" % ", ".join(rest) if enable_timers else
-                     "written, not enabled; enable with --enable-timers (%s)" % ", ".join(rest))
+        parts.append("written, not enabled: %s" % ", ".join(rest))
     return "; ".join(parts)
 
 
@@ -289,7 +330,7 @@ def _write(ctx: Context, action: FileAction) -> None:
     print("  wrote %s" % action.path)
 
 
-def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: bool) -> None:
+def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
     r = ctx.runner
     for a in plan.binaries:
         if a.kind != "unchanged":
@@ -323,24 +364,19 @@ def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: boo
         print("  re-enabled %s from %s" % (", ".join(moved_timers), UNIT_DIR))
 
     disabled_old = False
-    enabled_new = False
     if plan.old_timer:
-        if confirm("Disable the old %s (%s)? smartsnap replaces it" % (OLD_TIMER, plan.old_timer), yes):
+        if choices.disable_old:
             r.run(["systemctl", "disable", "--now", OLD_TIMER], mutating=True)
             disabled_old = True
             print("  disabled %s (its files and /etc/btrbk/btrbk.conf are untouched)" % OLD_TIMER)
         else:
             print("warning: %s stays enabled; do not enable the smartsnap timers while it runs" % OLD_TIMER)
 
-    if enable_timers:
-        if plan.large_files and not confirm("%d large file(s) are in the snapshots (see above). Enable the timers "
-                                            "anyway?" % len(plan.large_files), yes):
-            print("  timers not enabled; exclude the large files first, then run `smartsnap install --enable-timers`")
-        else:
-            r.run(["systemctl", "enable", "--now"] + list(READY_TIMERS), mutating=True)
-            enabled_new = True
-            print("  enabled %s" % ", ".join(READY_TIMERS))
-    if disabled_old and not enabled_new:
+    rest = timers_to_enable(plan)
+    if rest and choices.enable:
+        r.run(["systemctl", "enable", "--now"] + rest, mutating=True)
+        print("  enabled %s" % ", ".join(rest))
+    if disabled_old and rest and not choices.enable:
         # Not "done" without saying it: from here on nothing takes snapshots by itself.
         print("warning: the old schedule is off and no smartsnap timer is enabled, so only plugging in the backup disk "
               "backs up now. Enable the timers with `smartsnap install --enable-timers`, or run `smartsnap send` "
@@ -353,13 +389,22 @@ def apply_install(ctx: Context, plan: InstallPlan, yes: bool, enable_timers: boo
             raise VerificationError("the installed program does not run: %s\n%s" % (" ".join(cmd), tail(res.stderr)))
 
 
-def cmd_install(ctx: Context, args) -> int:
+def cmd_install(ctx: Context, args, line=terminal_line) -> int:
     plan = plan_install(ctx, sys.argv[0])
-    print(format_plan(plan, args.enable_timers))
+    print(format_plan(plan))
+    choices = Choices(disable_old=not args.keep_btrbk_timer, enable=args.enable_timers)
+    items = choice_items(plan)
+    show = lambda: choice_lines(plan, choices)  # noqa: E731
+    if ctx.runner.dry_run or (items and args.yes):
+        for text in show() if items else []:
+            print(text)
     if ctx.runner.dry_run:
         print("dry run: nothing was changed")
         return EXIT_OK
+    if items and not args.yes and not choose(line, len(items), show, lambda n: switch(choices, items[n - 1])):
+        raise Declined("nothing was installed; the answers can also be given with --yes, --enable-timers and "
+                       "--keep-btrbk-timer")
     print("installing:")
-    apply_install(ctx, plan, args.yes, args.enable_timers)
+    apply_install(ctx, plan, choices)
     print("done. Run it again at any time: what is already as intended is left alone.")
     return EXIT_OK

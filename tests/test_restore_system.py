@@ -220,7 +220,8 @@ class RestoreWorld(helpers.World):
         files["etc.tar"] = helpers.etc_tar(etc_files or {})
         helpers.write_bundle(self, home, files)
 
-    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_take=None, var_keep=None):
+    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_take=None, var_keep=None,
+                flatpak_skip=None):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
         None answers every question with "y". `asked` holds the questions without their `[y/N]` hints."""
         answers = None if answers is None else list(answers)
@@ -237,7 +238,8 @@ class RestoreWorld(helpers.World):
         ctx = self.make_ctx(runner)
         out = helpers.call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=DISK, date=date, etc_take=etc_take,
                                                                                     etc_keep=etc_keep, var_take=var_take,
-                                                                                    var_keep=var_keep),
+                                                                                    var_keep=var_keep,
+                                                                                    flatpak_skip=flatpak_skip),
                            line=ask)
         return out, asked
 
@@ -910,7 +912,8 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(self.state()["steps"]["C2"]["installed"], ["com.example.App"])
         self.assertEqual(self.state()["steps"]["C1"]["skipped"], "nothing to do")  # B7 took nothing here
         self.assertIn("Report (7.7, C5):\n  failed units:\n    systemctl output", out.out)
-        self.assertEqual(asked, ["Do this?"])
+        self.assertEqual(asked, ["Take these?"])  # the template of C2: com.example.App is its one item
+        self.assertIn("        1 install  com.example.App from flathub, branch stable", out.out)
         self.assertIn("  sudo /run/media/backup/smartsnap/smartsnap install --enable-timers\n"
                       "  sudo umount /run/media/backup && sudo cryptsetup close smartsnap-backup\n"
                       "  sudo smartsnap disk adopt /dev/sda2\n", out.out)
@@ -924,9 +927,56 @@ class PhaseCTests(RestoreWorld):
         self.assertIsInstance(out.code, errors.Failure)
         self.assertIn("flatpak could not install com.example.App (it needs the network)", str(out.code))
         runner.flatpak_fails = set()
-        out, _ = self.restore(runner)
+        out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Apply?"])  # the template was answered by the run that failed (section 8)
         self.assertIn("C2", self.state()["steps"])
+
+    def install_calls(self, runner):
+        return [c for c in runner.mutating_calls() if c[:2] == ["flatpak", "install"]]
+
+    def test_flatpak_skip_presets_the_item(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, asked = self.restore(runner, flatpak_skip=["com.example.App"])
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Take these?"])
+        self.assertIn("        1 skip     com.example.App from flathub, branch stable", out.out)
+        self.assertEqual(self.install_calls(runner), [])
+        self.assertIn("C2", self.state()["steps"])
+        self.assertEqual(self.state()["flatpak_switches"], ["com.example.App"])
+
+    def test_an_item_switched_at_the_question(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, asked = self.restore(runner, answers=["n", "1", "", True])
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Take these?", "Numbers to switch (1-1), an empty line ends:",
+                                 "Numbers to switch (1-1), an empty line ends:", "Apply?"])
+        self.assertEqual(self.install_calls(runner), [])
+        self.assertEqual(self.state()["flatpak_switches"], ["com.example.App"])
+
+    def test_q_stops_phase_c_without_a_change(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, _ = self.restore(runner, answers=["n", "", "q"])
+        self.assertIsInstance(out.code, errors.Declined)
+        self.assertIn("--flatpak-skip APP", str(out.code))
+        self.assertNotIn("C2", self.state()["steps"])
+        self.assertNotIn("flatpak_switches", self.state())
+        self.assertEqual(self.install_calls(runner), [])
+
+    def test_flatpak_skip_of_an_application_the_backup_lacks_stops(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, _ = self.restore(runner, flatpak_skip=["org.not.There"])
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("--flatpak-skip org.not.There: not among the system Flatpaks of the backup", str(out.code))
+        self.assertEqual(self.install_calls(runner), [])
 
     def test_a_mount_that_is_not_the_restored_subvolume_stops(self):
         runner = self.runner()
@@ -945,8 +995,9 @@ class PhaseCTests(RestoreWorld):
         state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
         self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
         self.reboot(2)
-        out, _ = self.restore(runner)
+        out, _ = self.restore(runner, flatpak_skip=["com.example.App"])
         self.assertEqual(out.code, 0, out)
+        self.assertIn("--flatpak-skip is not applied: B7 took lib/flatpak", out.out)
         self.assertEqual(self.state()["steps"]["C2"]["skipped"], "nothing to do")
         self.assertIn("C1  relabel what B7 took from the backup: restorecon -R /var/lib/flatpak", out.out)
         self.assertNotIn("flatpak", " ".join(" ".join(c) for c in runner.mutating_calls()))

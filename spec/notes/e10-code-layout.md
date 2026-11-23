@@ -38,7 +38,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the reboots (7.2, E.21) | core |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, progress, render |
-  | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var |
+  | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var, ui |
   | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, fstree, progress, ui |
   | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
   | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_after, restore_disk, restore_etc, restore_os, restore_var, snapshots, ui |

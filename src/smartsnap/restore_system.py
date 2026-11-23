@@ -363,7 +363,8 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     code = run_b9(ctx, progress, ask)
     if code is not None:
         return code
-    run_phase_c(ctx, progress, bundle, ask, os.path.abspath(args.backup_root), getattr(args, "device", None))
+    run_phase_c(ctx, progress, bundle, line, ask, os.path.abspath(args.backup_root), getattr(args, "device", None),
+                getattr(args, "flatpak_skip", None))
     remove_continuation(ctx, progress)
     return EXIT_OK
 

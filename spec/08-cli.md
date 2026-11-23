@@ -1,7 +1,7 @@
 ## 8. Command-line contract
 
 ```
-smartsnap install [--enable-timers] [--yes]
+smartsnap install [--enable-timers] [--keep-btrbk-timer] [--yes]
 smartsnap disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> [--passphrase-file FILE] | disk remove <name> | disk list
 smartsnap exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
 smartsnap capture
@@ -11,7 +11,7 @@ smartsnap check
 smartsnap status [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
-smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--dry-run]
+smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--flatpak-skip APP]... [--dry-run]
 ```
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
@@ -24,11 +24,13 @@ smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file F
 - Every answer can be given in advance by a repeatable flag (below). A command that can be resumed (`restore system`, 7.2) keeps the answers in its state: a later run applies them without asking them again, but shows the resulting plan and asks `Apply?` once more.
 - Without a terminal on stdin nothing is asked and the answer is no (exit 4), and the message names the flags. The questions and messages go to stderr, the plan to stdout, so `--dry-run` output can be redirected.
 - `--dry-run` prints the template with the defaults and the flags applied, and asks nothing.
-- Not a template: an irreversible step is confirmed on its own by typing text (`disk enroll` and `disk remove`, 5.2; `savepoint remove`, 5.9), and a single warning with the default no stays one question (`exclude add` on a Steam directory, 5.7). A question that is not yet a template (`install`, 5.2 steps 5 and 6) keeps `[y/N]`.
+- Not a template: an irreversible step is confirmed on its own by typing text (`disk enroll` and `disk remove`, 5.2; `savepoint remove`, 5.9), and a single warning with the default no stays one question (`exclude add` on a Steam directory, 5.7).
 - `restore system` takes exactly one of `--backup-root` (a disk opened by hand) and `--device` (the tool opens it, E.21); `--passphrase-file` only with `--device`. `--reboot` answers `Reboot now? [y/N]` (A6, B9) with yes in advance.
 - `restore system` deliberately has no `--yes`: it runs once, with reboots, by a person at the console; the VM tests give it a pseudo-terminal (`vmtests/scenario.py`).
 
-`restore system` uses the template in B6 and B7. `--etc-take` and `--etc-keep PATH` preset one file of the `/etc` plan (7.6, path relative to `/etc`); `--var-take` and `--var-keep DIR` preset one directory of the `var` plan (7.5, path relative to `/var`): take it from the backup, or keep this system's. `keep` means the same in both: the new system's version stays.
+`install` uses the template for its two choices (5.2 steps 5 and 6, decided 2026-11-23, user): disable an enabled `btrbk.timer` (default yes; `--keep-btrbk-timer` presets no) and enable the timers that are not enabled (default as `--enable-timers` says). It is asked before anything is written; with nothing to choose (no old timer, the timers enabled) nothing is asked. `--yes` takes the template as the defaults and the flags make it, without asking.
+
+`restore system` uses the template in B6, B7 and C2. `--etc-take` and `--etc-keep PATH` preset one file of the `/etc` plan (7.6, path relative to `/etc`); `--var-take` and `--var-keep DIR` preset one directory of the `var` plan (7.5, path relative to `/var`): take it from the backup, or keep this system's. `keep` means the same in both: the new system's version stays. `--flatpak-skip APP` presets one item of the C2 list (7.7): every installable Flatpak of the backup that this system lacks is installed by default, and this one is not; a skipped one is taken back by switching its number.
 
 `send --if-connected` is what the timer runs (5.5): no enrolled disk connected is success, not exit 3. `snapshot` and `space` were removed with D9: a snapshot is taken by `send` or by `savepoint create`, and there is no history budget to analyse.
 

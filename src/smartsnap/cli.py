@@ -93,7 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     inst = command(sub, "install", cmd_install, INSTALL, "install tools, configs and units")
     inst.add_argument("--enable-timers", action="store_true", help="also enable the send and check timers")
-    inst.add_argument("--yes", action="store_true", help="answer the questions (old timer, large files) with yes")
+    inst.add_argument("--keep-btrbk-timer", action="store_true", help="leave an enabled btrbk.timer enabled")
+    inst.add_argument("--yes", action="store_true", help="take the choices as they are (defaults and flags) "
+                                                         "without asking")
 
     disk = group(sub, "disk", "disk_command", "ACTION", "manage backup disks")
     enroll = command(disk, "enroll", cmd_disk_enroll, CHANGES, "format a disk as an encrypted backup disk (erases it)",
@@ -158,6 +160,8 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system (7.6)")
     rs.add_argument("--var-take", metavar="DIR", action="append", help="take this /var directory from the backup (7.5)")
     rs.add_argument("--var-keep", metavar="DIR", action="append", help="keep this /var directory of the fresh system (7.5)")
+    rs.add_argument("--flatpak-skip", metavar="APP", action="append",
+                    help="do not install this system Flatpak of the backup in step C2 (7.7)")
     return p
 
 

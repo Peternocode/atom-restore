@@ -89,10 +89,11 @@ class World(helpers.World):
     def plan(self, **kw):
         return install.plan_install(self.ctx(**kw), self.zip)
 
-    def apply(self, plan=None, yes=False, enable=False, stdin=None, ctx=None):
+    def apply(self, plan=None, choices=None, ctx=None):
+        """Apply with the answers of the template given (the defaults when None); asking is CommandTests'."""
         ctx = ctx or self.ctx()
-        result = helpers.call(install.apply_install, ctx, plan or install.plan_install(ctx, self.zip), yes, enable,
-                              stdin=stdin)
+        result = helpers.call(install.apply_install, ctx, plan or install.plan_install(ctx, self.zip),
+                              choices or install.Choices())
         if isinstance(result.code, errors.SmartsnapError):
             raise result.code
         return result.out
@@ -290,39 +291,34 @@ class OldTimerTests(World):
         self.runner = FakeRunner(rules(), missing=["systemctl"])
         self.assertIsNone(self.plan().old_timer)
 
-    def test_disabled_after_yes(self):
+    def test_disabled_by_default(self):
         self.runner = self.enabled()
-        self.apply(yes=True)
+        self.apply()
         self.assertIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
 
-    def test_disabled_after_an_answer_on_the_terminal(self):
+    def test_kept_when_switched_off(self):
         self.runner = self.enabled()
-        self.apply(stdin=helpers.FakeStdin(True, "y\n"))
-        self.assertIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
-
-    def test_kept_when_nobody_answers(self):
-        self.runner = self.enabled()
-        out = self.apply()  # no terminal, no --yes
+        out = self.apply(choices=install.Choices(disable_old=False))
         self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
         self.assertIn("btrbk.timer stays enabled", out)
 
     def test_disabling_the_old_timer_without_enabling_a_new_one_is_said_loudly(self):
         self.runner = self.enabled()
-        out = self.apply(yes=True)
+        out = self.apply()
         self.assertIn("only plugging in the backup disk backs up now", out)
         self.assertIn("--enable-timers", out)
 
     def test_no_such_warning_when_the_new_timer_is_enabled_or_the_old_one_stays(self):
         self.runner = self.enabled()
-        self.assertNotIn("only plugging in", self.apply(yes=True, enable=True))
+        self.assertNotIn("only plugging in", self.apply(choices=install.Choices(enable=True)))
         self.runner = self.enabled()
-        self.assertNotIn("only plugging in", self.apply())  # nobody answered: the old timer still runs
+        self.assertNotIn("only plugging in", self.apply(choices=install.Choices(disable_old=False)))  # it still runs
 
     def test_its_files_are_not_touched(self):
         self.runner = self.enabled()
         self.put("etc/btrbk/btrbk.conf", "old config\n")
         self.put("etc/systemd/system/btrbk.timer", "old timer\n")
-        self.apply(yes=True)
+        self.apply()
         self.assertEqual(self.read("/etc/btrbk/btrbk.conf"), "old config\n")
         self.assertEqual(self.read("/etc/systemd/system/btrbk.timer"), "old timer\n")
 
@@ -340,7 +336,7 @@ class ArchiveModelTests(World):
 
     def test_the_plan_names_them(self):
         self.old_machine()
-        out = install.format_plan(self.plan(), False)
+        out = install.format_plan(self.plan())
         self.assertIn("from before the mirror model (spec D9), removed:", out)
         self.assertIn("smartsnap-snapshot.timer is enabled; it is disabled", out)
         for p in self.OLD:
@@ -364,7 +360,7 @@ class ArchiveModelTests(World):
         self.assertFalse(self.exists("/etc/systemd/system/smartsnap-snapshot.timer"))
 
     def test_nothing_of_it_on_a_new_machine(self):
-        self.assertNotIn("from before the mirror model", install.format_plan(self.plan(), False))
+        self.assertNotIn("from before the mirror model", install.format_plan(self.plan()))
 
 
 class MovedUnitsTests(World):
@@ -380,7 +376,7 @@ class MovedUnitsTests(World):
 
     def test_the_copies_in_etc_go_and_the_enabled_timer_is_re_enabled(self):
         self.earlier_install()
-        out = install.format_plan(self.plan(), False)
+        out = install.format_plan(self.plan())
         self.assertIn("units of an earlier install, moved to /usr/local/lib/systemd/system (spec E.8), removed here:", out)
         self.apply()
         for name in self.UNITS:
@@ -397,7 +393,7 @@ class MovedUnitsTests(World):
         self.assertFalse(self.exists("/etc/systemd/system/smartsnap-send.timer"))
 
     def test_nothing_of_it_on_a_new_machine(self):
-        self.assertNotIn("units of an earlier install", install.format_plan(self.plan(), False))
+        self.assertNotIn("units of an earlier install", install.format_plan(self.plan()))
 
 
 class TimersTests(World):
@@ -414,20 +410,20 @@ class TimersTests(World):
         self.assertFalse(self.enable_calls())
 
     def test_enabled_on_request(self):
-        self.apply(enable=True)
+        self.apply(choices=install.Choices(enable=True))
         self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer",
                                                 "smartsnap-check.timer"]])
 
     def test_the_ready_timers_are_timers_that_exist(self):
         self.assertTrue(set(install.READY_TIMERS) <= set(install.TIMERS))
-        out = install.format_plan(self.plan(), True)
-        self.assertIn("to be enabled: smartsnap-send.timer, smartsnap-check.timer", out)
+        out = install.format_plan(self.plan())
+        self.assertIn("written, not enabled: smartsnap-send.timer, smartsnap-check.timer", out)
         self.assertNotIn("not yet enabled", out)  # every timer has its command now
 
     def test_a_timer_whose_command_is_missing_is_left_out_and_said_so(self):
         with mock.patch.object(install, "READY_TIMERS", ("smartsnap-send.timer",)):
-            out = install.format_plan(self.plan(), True)
-            self.apply(enable=True, yes=True)
+            out = install.format_plan(self.plan())
+            self.apply(choices=install.Choices(enable=True))
         self.assertIn("not yet enabled by --enable-timers", out)
         self.assertIn("smartsnap-check.timer", out.split("not yet enabled by --enable-timers")[1])
         self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer"]])
@@ -435,34 +431,28 @@ class TimersTests(World):
     def test_timers_that_are_enabled_are_not_called_off(self):
         # Host, 2026-11-21: a second `install` without --enable-timers said "not enabled" of two enabled timers.
         self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", ""), check_timer=(0, "enabled\n", "")))
-        out = install.format_plan(self.plan(), False)
+        out = install.format_plan(self.plan())
         self.assertIn("timers: enabled: smartsnap-send.timer, smartsnap-check.timer\n", out + "\n")
         self.assertNotIn("not enabled", out)
 
     def test_one_enabled_one_not(self):
         self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", "")))
-        self.assertIn("timers: enabled: smartsnap-send.timer; written, not enabled; enable with --enable-timers "
-                      "(smartsnap-check.timer)", install.format_plan(self.plan(), False))
-        self.assertIn("timers: enabled: smartsnap-send.timer; to be enabled: smartsnap-check.timer",
-                      install.format_plan(self.plan(), True))
+        self.assertIn("timers: enabled: smartsnap-send.timer; written, not enabled: smartsnap-check.timer",
+                      install.format_plan(self.plan()))
+        self.apply(choices=install.Choices(enable=True))
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-check.timer"]])
 
-    def test_none_enabled_says_how_to_enable(self):
-        self.assertIn("timers: written, not enabled; enable with --enable-timers (smartsnap-send.timer, "
-                      "smartsnap-check.timer)", install.format_plan(self.plan(), False))
+    def test_none_enabled(self):
+        self.assertIn("timers: written, not enabled: smartsnap-send.timer, smartsnap-check.timer",
+                      install.format_plan(self.plan()))
 
-    def test_large_files_hold_the_timers_back_until_confirmed(self):
+    def test_large_files_are_named_next_to_the_item_that_enables_the_timers(self):
         self.big()
-        out = self.apply(enable=True)
-        self.assertFalse(self.enable_calls())
-        self.assertIn("timers not enabled", out)
-
-    def test_large_files_confirmed(self):
-        self.big()
-        self.apply(enable=True, yes=True)
-        self.assertEqual(len(self.enable_calls()), 1)
-        self.runner.calls.clear()
-        self.apply(enable=True, stdin=helpers.FakeStdin(True, "yes\n"))
-        self.assertEqual(len(self.enable_calls()), 1)
+        plan = self.plan()
+        self.assertEqual(install.choice_items(plan), ["timers"])
+        lines = install.choice_lines(plan, install.Choices(enable=True))
+        self.assertIn("  1 yes  enable smartsnap-send.timer, smartsnap-check.timer", lines)
+        self.assertIn("1 file(s) of 1 GiB or more enter every snapshot", lines[2])
 
 
 class LargeFilesTests(World):
@@ -539,7 +529,7 @@ class LargeFilesTests(World):
     def test_the_list_is_shown_and_capped(self):
         for i in range(12):
             self.make("home/pedro/f%02d.bin" % i, 10000 + i)
-        text = install.format_plan(self.plan(), False)
+        text = install.format_plan(self.plan())
         self.assertIn("... and 2 more", text)
         self.assertIn("smartsnap exclude add", text)
 
@@ -616,10 +606,17 @@ class PreflightSkipTests(World):
 
 
 class CommandTests(World):
-    def run_cmd(self, *argv):
+    def run_cmd(self, *argv, answers=()):
+        """`answers`: the lines typed at the questions, in order, then the end of input (as with no terminal)."""
+        answers = list(answers)
+        self.asked = []
+
+        def line(question):
+            self.asked.append(question)
+            return answers.pop(0) if answers else None
         args = cli.build_parser().parse_args(["install"] + list(argv))
         with mock.patch.object(sys, "argv", [self.zip]):
-            result = helpers.call(install.cmd_install, self.ctx(), args)
+            result = helpers.call(install.cmd_install, self.ctx(), args, line=line)
         return result.code, result.out
 
     def test_dry_run_prints_the_plan_and_writes_nothing(self):
@@ -628,28 +625,72 @@ class CommandTests(World):
         self.assertEqual(code, 0)
         for expected in ("programs:", "/usr/local/bin/smartsnap", "generated files:", "/etc/udev/rules.d/90-smartsnap.rules",
                          "keys to add: pool, snapshot_dir, subvolumes, user", "file is created",
-                         "written, not enabled; enable with --enable-timers", "dry run: nothing was changed"):
+                         "written, not enabled: smartsnap-send.timer", "  1 no   enable smartsnap-send.timer",
+                         "dry run: nothing was changed"):
             self.assertIn(expected, out)
         self.assertFalse(self.exists("/etc/smartsnap"))
         self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
         self.assertFalse(self.mutating())
 
     def test_real_run(self):
-        code, out = self.run_cmd()
+        code, out = self.run_cmd(answers=[""])  # Enter takes the choices
         self.assertEqual(code, 0)
+        self.assertEqual(self.asked, ["Take these? [Y/n]"])
         self.assertIn("installing:", out)
         self.assertIn("wrote /etc/smartsnap/btrbk.conf", out)
         self.assertTrue(self.exists("/etc/smartsnap/config.toml"))
+        self.assertFalse([c for c in self.mutating() if c[:2] == ["systemctl", "enable"]])
+
+    def test_without_a_terminal_nothing_is_written(self):
+        """Section 8: nothing is changed before the final confirmation; no terminal is no (exit 4)."""
+        code, _ = self.run_cmd()
+        self.assertIsInstance(code, errors.Declined)
+        self.assertIn("--yes", str(code))
+        self.assertFalse(self.exists("/etc/smartsnap"))
+        self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
+        self.assertFalse(self.mutating())
+
+    def test_yes_takes_the_choices_with_the_flags_and_asks_nothing(self):
+        self.runner = FakeRunner(rules(enabled=(0, "enabled\n", ""), active=(0, "active\n", "")))
+        code, out = self.run_cmd("--yes", "--enable-timers", "--keep-btrbk-timer")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.asked, [])
+        self.assertIn("  1 no   disable btrbk.timer", out)
+        self.assertIn("  2 yes  enable smartsnap-send.timer, smartsnap-check.timer", out)
+        self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
+        self.assertIn(["systemctl", "enable", "--now", "smartsnap-send.timer", "smartsnap-check.timer"], self.mutating())
+
+    def test_an_item_switched_at_the_question(self):
+        self.runner = FakeRunner(rules(enabled=(0, "enabled\n", ""), active=(0, "active\n", "")))
+        code, out = self.run_cmd(answers=["n", "1 2", "", "y"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.asked, ["Take these? [Y/n]", "Numbers to switch (1-2), an empty line ends:",
+                                      "Numbers to switch (1-2), an empty line ends:", "Apply? [y/n/q]"])
+        self.assertIn("  1 no   disable btrbk.timer", out)  # the table shown again after the switch
+        self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
+        self.assertIn(["systemctl", "enable", "--now", "smartsnap-send.timer", "smartsnap-check.timer"], self.mutating())
+
+    def test_q_stops_without_a_change(self):
+        code, _ = self.run_cmd(answers=["n", "", "q"])
+        self.assertIsInstance(code, errors.Declined)
+        self.assertFalse(self.exists("/etc/smartsnap"))
+
+    def test_nothing_to_choose_asks_nothing(self):
+        self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", ""), check_timer=(0, "enabled\n", "")))
+        code, out = self.run_cmd()  # no terminal, and nothing is asked
+        self.assertEqual(code, 0)
+        self.assertNotIn("choices:", out)
+        self.assertIn("installing:", out)
 
     def test_the_second_run_says_so_and_writes_nothing(self):
-        self.run_cmd()
-        _, out = self.run_cmd()
+        self.run_cmd(answers=[""])
+        _, out = self.run_cmd(answers=[""])
         self.assertNotIn("  wrote ", out)
         self.assertIn("nothing is missing", out)
 
     def test_options(self):
-        args = cli.build_parser().parse_args(["install", "--enable-timers", "--yes"])
-        self.assertTrue(args.enable_timers and args.yes)
+        args = cli.build_parser().parse_args(["install", "--enable-timers", "--keep-btrbk-timer", "--yes"])
+        self.assertTrue(args.enable_timers and args.keep_btrbk_timer and args.yes)
         self.assertIs(args.profile, cli.INSTALL)
 
 

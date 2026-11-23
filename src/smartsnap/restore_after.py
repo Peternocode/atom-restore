@@ -2,15 +2,19 @@
 Flatpaks the backup has and this system lacks (C2), the report (C5), and the commands of C4."""
 from __future__ import annotations
 
+import dataclasses
 import os
-from typing import Callable, Dict, List, NamedTuple, Optional
+from typing import Callable, Dict, List, NamedTuple, Optional, Set
 
 from .blockdev import lsblk
 from .bundle import Bundle
 from .context import Context
-from .errors import Failure
+from .errors import Declined, Failure, PreconditionError
 from .progress import Progress, Step, run_phase
 from .restore_var import taken_paths
+from .ui import LineReader, choose
+
+SWITCHES = "flatpak_switches"  # in the state: the applications skipped at the template of C2, once confirmed
 
 
 class Flatpak(NamedTuple):
@@ -52,31 +56,64 @@ def c1_step(ctx: Context, progress: Progress) -> Step:
     return Step("C1", plan, apply, verify)
 
 
-def c2_step(ctx: Context, progress: Progress, bundle: Bundle) -> Step:
-    """C2: install the system Flatpaks of the backup that are missing here, unless B7 took `lib/flatpak`."""
-    taken = "lib/flatpak" in taken_paths(progress)
-    recorded = [] if taken or not bundle.has("flatpak-system.txt") else parse_flatpak_list(bundle.read_text("flatpak-system.txt"))
+@dataclasses.dataclass
+class FlatpakPlan:
+    """C2 (7.7): the system Flatpaks of the backup that this system lacks. The installable ones are the items of the
+    template of section 8, installed by default; one whose remote is not configured here is listed only."""
+    recorded: List[Flatpak]
+    remotes: Set[str]
+    skip: Set[str]
+
+    def missing(self, here: Set[str]) -> List[Flatpak]:
+        return [f for f in self.recorded if f.app not in here]
+
+    def items(self, here: Set[str]) -> List[Flatpak]:
+        return [f for f in self.missing(here) if f.origin in self.remotes]
+
+    def taken(self, here: Set[str]) -> List[Flatpak]:
+        return [f for f in self.items(here) if f.app not in self.skip]
+
+
+def flatpak_plan(ctx: Context, progress: Progress, bundle: Bundle, skip: Optional[List[str]]) -> FlatpakPlan:
+    """Nothing when B7 took `lib/flatpak`. `skip` (`--flatpak-skip`) over the answers of earlier runs; an application
+    that the backup's list does not have stops the run (exit 3), as a flag of B6 or B7 does."""
+    if "lib/flatpak" in taken_paths(progress):
+        if skip:
+            print("--flatpak-skip is not applied: B7 took lib/flatpak, so C2 installs nothing")
+        return FlatpakPlan([], set(), set())
+    recorded = parse_flatpak_list(bundle.read_text("flatpak-system.txt")) if bundle.has("flatpak-system.txt") else []
+    unknown = sorted(set(skip or []) - {f.app for f in recorded})
+    if unknown:
+        raise PreconditionError("--flatpak-skip %s: not among the system Flatpaks of the backup" % " ".join(unknown))
     remotes = set(_lines(ctx, ["flatpak", "remotes", "--system", "--columns=name"])) if recorded else set()
+    return FlatpakPlan(recorded, remotes, set(progress.state.get(SWITCHES) or []) | set(skip or []))
 
-    def missing() -> List[Flatpak]:
-        here = set(_lines(ctx, ["flatpak", "list", "--system", "--app", "--columns=application"]))
-        return [f for f in recorded if f.app not in here]
 
-    def installable() -> List[Flatpak]:
-        return [f for f in missing() if f.origin in remotes]
+def installed_flatpaks(ctx: Context) -> Set[str]:
+    return set(_lines(ctx, ["flatpak", "list", "--system", "--app", "--columns=application"]))
 
-    def plan() -> List[str]:
-        todo = missing()
-        if not todo:
-            return []
-        lines = ["install the system Flatpaks of the backup that this system lacks (7.7): %d" % len(todo)]
-        lines += ["%s from %s, branch %s" % (f.app, f.origin, f.branch) for f in todo if f.origin in remotes]
-        lines += ["%s: its remote %s is not configured here, not installed" % (f.app, f.origin)
-                  for f in todo if f.origin not in remotes]
-        return lines
+
+def format_c2(plan: FlatpakPlan, here: Set[str]) -> List[str]:
+    """The lines of C2 and the table of its template."""
+    todo = plan.missing(here)
+    if not todo:
+        return []
+    lines = ["install the system Flatpaks of the backup that this system lacks (7.7): %d" % len(todo)]
+    items = plan.items(here)
+    lines += ["%d %-7s  %s from %s, branch %s" % (n, "skip" if f.app in plan.skip else "install", f.app, f.origin,
+                                                   f.branch) for n, f in enumerate(items, 1)]
+    lines += ["%s: its remote %s is not configured here, not installed" % (f.app, f.origin)
+              for f in todo if f.origin not in plan.remotes]
+    if items:
+        lines.append("switch an application by its number at the question, or with --flatpak-skip APP")
+    return lines
+
+
+def c2_step(ctx: Context, plan: FlatpakPlan) -> Step:
+    """C2: install the Flatpaks of the plan that are not skipped."""
 
     def apply() -> Dict[str, List[str]]:
-        failed, todo = [], installable()
+        failed, todo = [], plan.taken(installed_flatpaks(ctx))
         for f in todo:
             res = ctx.runner.run(["flatpak", "install", "--system", "--noninteractive", "-y", f.origin,
                                   "%s//%s" % (f.app, f.branch)], mutating=True, check=False)
@@ -85,12 +122,10 @@ def c2_step(ctx: Context, progress: Progress, bundle: Bundle) -> Step:
         if failed:
             raise Failure("flatpak could not install %s (it needs the network); run the command again to retry"
                           % ", ".join(failed))
-        return {"installed": [f.app for f in todo]}
+        return {"installed": [f.app for f in todo], "skipped": sorted(plan.skip)}
 
-    def verify() -> bool:
-        return not installable()
-
-    return Step("C2", plan, apply, verify)
+    return Step("C2", lambda: format_c2(plan, installed_flatpaks(ctx)), apply,
+                lambda: not plan.taken(installed_flatpaks(ctx)))
 
 
 REPORT = (("failed units", ["systemctl", "--failed", "--no-legend", "--plain"]),
@@ -144,9 +179,34 @@ def _c4_rest(backup_root: str, mapping: str, device: str) -> List[str]:
             "  sudo smartsnap send      (its first transfer of home is incremental)"]
 
 
-def run_phase_c(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool],
-                backup_root: str, device: Optional[str] = None) -> Optional[int]:
-    run_phase(ctx, progress, "Phase C, after the reboot", [c1_step(ctx, progress), c2_step(ctx, progress, bundle)], ask)
+TITLE = "Phase C, after the reboot"
+
+
+def run_phase_c(ctx: Context, progress: Progress, bundle: Bundle, line: LineReader, ask: Callable[[str], bool],
+                backup_root: str, device: Optional[str] = None, skip: Optional[List[str]] = None) -> Optional[int]:
+    """C1 and C2 under one confirmation: the template of section 8 when C2 has Flatpaks to choose from, else one
+    question; then the report and the lines of C4."""
+    plan = flatpak_plan(ctx, progress, bundle, skip)
+    c1, c2 = c1_step(ctx, progress), c2_step(ctx, plan)
+    items = [] if progress.done("C2") else plan.items(installed_flatpaks(ctx))
+    if items:
+        def show() -> List[str]:
+            out = [TITLE + ":"]
+            for step in (c1, c2):
+                lines = [] if progress.done(step.name) else step.plan()
+                out += ["  %s  %s" % (step.name, lines[0])] + ["        " + x for x in lines[1:]] if lines else []
+            return out
+
+        def toggle(n: int) -> None:
+            plan.skip ^= {items[n - 1].app}
+        answered = SWITCHES in progress.state and not skip
+        if not choose(line, len(items), show, toggle, answered):
+            raise Declined("nothing of phase C was done; the choices can also be given with --flatpak-skip APP")
+        progress.state[SWITCHES] = sorted(plan.skip)
+        progress.save()
+        run_phase(ctx, progress, TITLE, [c1, c2], None)
+    else:
+        run_phase(ctx, progress, TITLE, [c1, c2], ask)
     report(ctx, progress)
     print("Step C3 (container recipes) is deferred (7.7).")
     for line in c4_lines(ctx, backup_root, device):
