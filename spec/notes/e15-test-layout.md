@@ -10,6 +10,8 @@ The unit tests of level 1 (9.1) had grown to 449 with four private copies of "a 
 | Recordings of the real system | everything a parser reads | `tests/fixtures/` (E.6) |
 | Written out in the test | behaviour: what was run, what is on disk, the exit code, the state | the test of the module |
 
+**One exception, on purpose:** a test of a module that writes a text another module renders compares with that rendering, for example `test_send` and `test_disk` with `target.readme_text`. The code under test is the writer, not the renderer, and the rendering itself is pinned to the spec by `test_spec` (E.22); writing the text out a second time in those tests would be a copy that drifts.
+
 A test of the first kind that fails means the code and the spec disagree; one of the two is changed, on purpose. Section 8 and E.8 are therefore always current: an option added to the parser without the spec fails `test_spec` (the first run found `install --enable-timers --yes`, `disk enroll --name --passphrase-file` and the `preflight` import of `exclude` missing from the spec). The code blocks of E.8 are compared byte for byte, so they are edited only together with `render.py`.
 
 **Test doubles replace boundaries, not parts of the program.** The program touches the outside world in four places, each already a parameter of `Context` or one function, and each has exactly one double:
