@@ -27,7 +27,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `snapshot` | taking a snapshot: capture, then btrbk on one group; used by `send` and `savepoint` (5.3, D9, E.12) | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
   | `check` | 5.6, E.13 | core, exclude, render, state |
-  | `target` | the layout of a backup disk and its marker (4.2, E.16) | core, render |
+  | `target` | the layout of a backup disk, its marker and its passphrase (4.2, E.14, E.16) | core, render |
   | `snapshots` | `list`, finding and choosing snapshots (6, E.17) | core |
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
@@ -40,7 +40,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, progress, render |
   | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var |
   | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, fstree, progress, ui |
-  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_after, restore_etc, restore_os, restore_var, snapshots, ui |
+  | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_after, restore_disk, restore_etc, restore_os, restore_var, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (2.1). `test_architecture` checks both.

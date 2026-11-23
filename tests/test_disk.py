@@ -212,8 +212,8 @@ class ConfirmationTests(World):
 class PassphraseTests(World):
     def read(self, *extra, tty=False, typed=()):
         args = self.args(*extra)
-        with mock.patch.object(sys, "stdin", FakeStdin(tty)), mock.patch.object(disk.getpass, "getpass", side_effect=list(typed)):
-            return disk.read_passphrase(args)
+        with mock.patch.object(sys, "stdin", FakeStdin(tty)), mock.patch.object(target.getpass, "getpass", side_effect=list(typed)):
+            return target.read_passphrase(args)
 
     def test_from_a_private_file_without_the_final_newline(self):
         self.assertEqual(self.read("--passphrase-file", self.passphrase_file(PASSPHRASE + "\n")), PASSPHRASE)

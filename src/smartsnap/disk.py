@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import getpass
 import logging
 import os
 import re
-import stat as statmod
 import sys
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
@@ -25,17 +23,15 @@ from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
 from .runner import tail
 from .state import STATE_PATH, load_state, update_state
-from .target import KEYS_DIR, MARKER, MOUNT_OPTIONS, directories, key_path, marker_text
+from .target import KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, directories, key_path, marker_text, read_passphrase
 from .ui import human_size, terminal_line
 
 log = logging.getLogger("smartsnap")
 
-LABEL = "smartsnap-backup"
 ENROLL_MOUNT = "/run/smartsnap/enroll"
 ENROLL_MAPPING = "smartsnap-enroll"
 ADOPT_MOUNT = "/run/smartsnap/adopt"
 ADOPT_MAPPING = "smartsnap-adopt"
-MIN_PASSPHRASE = 8
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 README = """\
@@ -126,32 +122,6 @@ def planned_commands(plan: EnrollPlan) -> List[str]:
         % (repr(plan.name) if plan.name else "disk-<first 8 of the LUKS UUID>", UDEV_RULE_PATH),
         "umount %s; cryptsetup close %s" % (ENROLL_MOUNT, ENROLL_MAPPING),
     ]
-
-
-def read_passphrase(args: argparse.Namespace, new: bool = True) -> str:
-    """From --passphrase-file, or typed on a terminal: a new one twice, with at least MIN_PASSPHRASE characters;
-    the one of an existing disk (`disk adopt`) once."""
-    if args.passphrase_file:
-        try:
-            st = os.stat(args.passphrase_file)
-            with open(args.passphrase_file, "r", encoding="utf-8") as fh:
-                text = fh.read()
-        except OSError as exc:
-            raise Failure("cannot read %s: %s" % (args.passphrase_file, exc))
-        if statmod.S_IMODE(st.st_mode) & 0o077:
-            raise Failure("%s is readable by others; make it private (chmod 600) first" % args.passphrase_file)
-        passphrase = text[:-1] if text.endswith("\n") else text
-    else:
-        if not sys.stdin or not sys.stdin.isatty():
-            raise PreconditionError("the passphrase is asked for on a terminal; there is none (use --passphrase-file)")
-        if not new:
-            return getpass.getpass("Passphrase of the backup disk: ")
-        passphrase = getpass.getpass("New passphrase for the backup disk: ")
-        if getpass.getpass("Again: ") != passphrase:
-            raise Failure("the two passphrases differ; nothing was changed")
-    if new and len(passphrase) < MIN_PASSPHRASE:
-        raise Failure("the passphrase must have at least %d characters; nothing was changed" % MIN_PASSPHRASE)
-    return passphrase
 
 
 def _confirmed(plan: EnrollPlan) -> bool:

@@ -19,7 +19,7 @@ from .files import atomic_write
 from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .preflight import CHECKS, pool_mount_problem, require_preflight
 from .progress import Progress, Step, exchange_step, run_phase, waiting_for_reboot, want_reboot
-from . import restore_etc, restore_var
+from . import restore_disk, restore_etc, restore_var
 from .restore_after import run_phase_c
 from .restore_os import run_phase_a
 from .render import pool_fstab_line
@@ -225,7 +225,8 @@ def check_fstab(ctx: Context) -> List[str]:
 # --- the command ----------------------------------------------------------------------------------------------
 
 def _command_line(args: argparse.Namespace) -> str:
-    parts = ["smartsnap", "restore", "system", "--backup-root", args.backup_root]
+    device = getattr(args, "device", None)
+    parts = ["smartsnap", "restore", "system"] + (["--device", device] if device else ["--backup-root", args.backup_root])
     if args.date:
         parts += ["--date", args.date]
     return " ".join(parts)
@@ -387,6 +388,20 @@ def _asker(line: LineReader) -> Callable[[str], bool]:
 
 
 def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader = terminal_line) -> int:
+    """`--backup-root`: the disk was opened by hand; `--device`: the tool opens it for this run (7.1, E.21)."""
+    device = getattr(args, "device", None)
+    if bool(device) == bool(args.backup_root):
+        raise PreconditionError("give exactly one of --backup-root DIR (the disk opened and mounted by hand) and "
+                                "--device DEV (the tool opens it)")
+    if getattr(args, "passphrase_file", None) and not device:
+        raise PreconditionError("--passphrase-file goes with --device")
+    if not device:
+        return _restore(ctx, args, line)
+    with restore_disk.opened(ctx, device, args.passphrase_file) as root:
+        return _restore(ctx, argparse.Namespace(**dict(vars(args), backup_root=root)), line)
+
+
+def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
     ask = _asker(line)
     prepared = prepare(ctx, args, ask)
     if prepared is None:

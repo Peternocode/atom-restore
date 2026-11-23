@@ -148,7 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--backup-root", metavar="DIR")
     rs = command(restore, "system", cmd_restore_system, RESTORE, "restore a full state onto a fresh installation",
                  "restore system")
-    rs.add_argument("--backup-root", metavar="DIR", required=True)
+    where = rs.add_mutually_exclusive_group(required=True)
+    where.add_argument("--backup-root", metavar="DIR", help="the backup disk, opened and mounted by hand")
+    where.add_argument("--device", metavar="DEV", help="the backup disk's partition: the tool opens and mounts it (E.21)")
+    rs.add_argument("--passphrase-file", metavar="FILE", help="with --device: read the passphrase from this private file")
     rs.add_argument("--date")
     rs.add_argument("--etc-take", metavar="PATH", action="append", help="take this /etc file from the backup (7.6)")
     rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system (7.6)")

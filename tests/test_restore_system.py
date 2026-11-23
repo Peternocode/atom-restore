@@ -901,3 +901,22 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(self.state()["steps"]["C2"]["skipped"], "nothing to do")
         self.assertIn("C1  relabel what B7 took from the backup: restorecon -R /var/lib/flatpak", out.out)
         self.assertNotIn("flatpak", " ".join(" ".join(c) for c in runner.mutating_calls()))
+
+
+class WhereTheDiskIsTests(RestoreWorld):
+    """Section 8: exactly one of --backup-root and --device; --passphrase-file only with --device (E.21)."""
+
+    def call(self, **where):
+        args = argparse.Namespace(**dict(dict(backup_root=None, device=None, passphrase_file=None, date=None), **where))
+        return helpers.call(restore_system.cmd_restore_system, self.make_ctx(Fresh(self)), args, line=lambda q: None)
+
+    def test_both_or_neither_is_refused(self):
+        for where in ({}, {"backup_root": DISK, "device": "/dev/vdz2"}):
+            out = self.call(**where)
+            self.assertIsInstance(out.code, errors.PreconditionError, where)
+            self.assertIn("exactly one of --backup-root", str(out.code))
+
+    def test_a_passphrase_file_needs_the_device(self):
+        out = self.call(backup_root=DISK, passphrase_file="/root/pass")
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("--passphrase-file goes with --device", str(out.code))
