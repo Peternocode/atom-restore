@@ -5,17 +5,22 @@ anything, `disk adopt` and `restore system --device` open the disk with the pass
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
+import logging
 import os
 import stat as statmod
 import sys
-from typing import Any, List, NamedTuple, Optional
+from typing import Any, Iterator, List, NamedTuple, Optional
 
 from .config import Config, Target
 from .context import Context
-from .errors import Failure, PreconditionError
+from .errors import Failure, PreconditionError, SmartsnapError
 from .render import CONFIG_DIR, TARGET_DIR_PREFIX
+from .runner import tail
+
+log = logging.getLogger("smartsnap")
 
 LABEL = "smartsnap-backup"  # of the LUKS container and of the btrfs inside it
 MARKER = ".smartsnap-target"
@@ -28,6 +33,63 @@ MIN_PASSPHRASE = 8
 
 def key_path(luks_uuid: str) -> str:
     return os.path.join(KEYS_DIR, luks_uuid.lower() + ".key")
+
+
+# --- opening the disk: the one place for `cryptsetup open` and the mount of a backup disk (E.14) -----------------
+# `send`, `disk enroll`, `disk adopt` and `restore system --device` each open the disk under a mapping of their own;
+# what is opened or mounted is released at the end of the block, also on an error, and a failing release is logged,
+# never raised, so that it cannot hide the error that ended the block. `mutating` False: the step runs in a dry run
+# too (`restore system --dry-run` reads the disk).
+
+def _soft(ctx: Context, cmd: List[str], mutating: bool) -> bool:
+    """Run a release command; a failure is logged, never raised."""
+    try:
+        res = ctx.runner.run(cmd, mutating=mutating, check=False)
+    except SmartsnapError as exc:
+        log.warning("`%s` failed: %s", " ".join(cmd), exc)
+        return False
+    if res.returncode != 0:
+        log.warning("`%s` failed: %s", " ".join(cmd), tail(res.stderr, 1))
+        return False
+    return True
+
+
+def unmount(ctx: Context, mount: str, mutating: bool = True) -> None:
+    """A mount that will not go (a disk pulled out during a transfer answers with errors) is detached lazily, or its
+    mapping could not be closed (T-plug)."""
+    if not _soft(ctx, ["umount", mount], mutating):
+        _soft(ctx, ["umount", "-l", mount], mutating)
+
+
+def close_mapping(ctx: Context, mapping: str, mutating: bool = True) -> None:
+    _soft(ctx, ["cryptsetup", "close", mapping], mutating)
+
+
+@contextlib.contextmanager
+def luks_opened(ctx: Context, device: str, mapping: str, key: Optional[str] = None, passphrase: Optional[str] = None,
+                readonly: bool = False, mutating: bool = True) -> Iterator[str]:
+    """`/dev/mapper/<mapping>` of `device` while the block runs, opened with the key file `key` or `passphrase`."""
+    argv = ["cryptsetup", "open"] + (["--readonly"] if readonly else [])
+    argv += ["--key-file", key] if key else ["--key-file=-"]
+    res = ctx.runner.run(argv + [device, mapping], mutating=mutating, check=False, input=None if key else passphrase)
+    if res.returncode != 0:
+        raise Failure("%s could not be opened with %s: %s" % (device, "its key file %s" % key if key else
+                                                             "that passphrase", tail(res.stderr, 1)))
+    try:
+        yield "/dev/mapper/" + mapping
+    finally:
+        close_mapping(ctx, mapping, mutating)
+
+
+@contextlib.contextmanager
+def mounted(ctx: Context, source: str, mount: str, options: str, mutating: bool = True) -> Iterator[str]:
+    """`source` mounted at `mount` (made if missing) while the block runs; yields `mount`."""
+    os.makedirs(ctx.host.path(mount), exist_ok=True)
+    ctx.runner.run(["mount", "-o", options, source, mount], mutating=mutating)
+    try:
+        yield mount
+    finally:
+        unmount(ctx, mount, mutating)
 
 
 def subvolume_dir(subvolume: str) -> str:

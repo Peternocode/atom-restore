@@ -15,8 +15,7 @@ from typing import Iterator, Optional
 from .blockdev import lsblk
 from .context import Context
 from .errors import Failure, PreconditionError
-from .runner import tail
-from .target import LABEL, MOUNT_OPTIONS, read_passphrase
+from .target import LABEL, MOUNT_OPTIONS, luks_opened, mounted, read_passphrase
 
 log = logging.getLogger("smartsnap")
 
@@ -38,28 +37,14 @@ def opened(ctx: Context, device: str, passphrase_file: Optional[str]) -> Iterato
     if crypt is not None and crypt.mountpoints:
         yield crypt.mountpoints[0]
         return
-    r = ctx.runner
-    opened_here = mounted = False
-    try:
+    with contextlib.ExitStack() as stack:
         if crypt is None:
             passphrase = read_passphrase(argparse.Namespace(passphrase_file=passphrase_file), new=False)
-            res = r.run(["cryptsetup", "open", "--readonly", "--key-file=-", real, MAPPING], check=False, input=passphrase)
-            if res.returncode != 0:
-                raise Failure("%s could not be opened with that passphrase: %s" % (real, tail(res.stderr, 1)))
-            opened_here = True
-            mapper = "/dev/mapper/" + MAPPING
+            mapper = stack.enter_context(luks_opened(ctx, real, MAPPING, passphrase=passphrase, readonly=True,
+                                                     mutating=False))
         else:
             mapper = crypt.path
-        os.makedirs(ctx.host.path(MOUNT), exist_ok=True)
-        r.run(["mount", "-o", "ro," + MOUNT_OPTIONS, mapper, MOUNT])
-        mounted = True
-        yield MOUNT
-    finally:
-        for do, cmd in ((mounted, ["umount", MOUNT]), (opened_here, ["cryptsetup", "close", MAPPING])):
-            if do:
-                res = r.run(cmd, check=False)
-                if res.returncode != 0:
-                    log.warning("`%s` failed: %s", " ".join(cmd), tail(res.stderr, 1))
+        yield stack.enter_context(mounted(ctx, mapper, MOUNT, "ro," + MOUNT_OPTIONS, mutating=False))
 
 
 def luks_uuid(ctx: Context, backup_root: str) -> Optional[str]:

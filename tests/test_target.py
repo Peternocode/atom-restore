@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 
 import helpers
@@ -76,6 +77,71 @@ class CheckMarkerTests(helpers.World):
         with self.assertRaises(errors.Failure) as cm:
             self.check(marker(), fs_uuid="99999999-2222-3333-4444-555555555555")
         self.assertIn("mounted 99999999", str(cm.exception))
+
+
+class OpenedDiskTests(helpers.World):
+    """E.14: the one `cryptsetup open` and mount of a backup disk, for `send`, `disk enroll`, `disk adopt` and
+    `restore system --device` (architecture review 2026-11-23: four copies whose cleanup had drifted apart)."""
+    DEVICE, MAPPING, MOUNT = "/dev/sdz2", "smartsnap-x", "/run/smartsnap/x"
+
+    def run_block(self, rules, inside=None, **open_kw):
+        runner = helpers.FakeRunner(rules)
+        ctx = self.make_ctx(runner)
+
+        def body():
+            with target.luks_opened(ctx, self.DEVICE, self.MAPPING, **open_kw) as mapper, \
+                    target.mounted(ctx, mapper, self.MOUNT, "ro," + target.MOUNT_OPTIONS):
+                if inside:
+                    inside()
+                return mapper
+        return helpers.call(body), runner
+
+    def commands(self, runner):
+        return [c for c, _ in runner.calls]
+
+    def test_opened_with_a_key_file_then_released_in_reverse_order(self):
+        out, runner = self.run_block([(["cryptsetup"], 0, "", ""), (["mount"], 0, "", ""), (["umount"], 0, "", "")],
+                                     key="/etc/smartsnap/keys/x.key")
+        self.assertEqual(out.code, "/dev/mapper/smartsnap-x")
+        self.assertEqual(self.commands(runner), [
+            ["cryptsetup", "open", "--key-file", "/etc/smartsnap/keys/x.key", self.DEVICE, self.MAPPING],
+            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-x", self.MOUNT],
+            ["umount", self.MOUNT], ["cryptsetup", "close", self.MAPPING]])
+        self.assertTrue(os.path.isdir(self.path(self.MOUNT)))
+
+    def test_a_passphrase_goes_on_stdin_and_read_only_is_asked_for(self):
+        _, runner = self.run_block([(["cryptsetup"], 0, "", ""), (["mount"], 0, "", ""), (["umount"], 0, "", "")],
+                                   passphrase="secret words", readonly=True)
+        self.assertEqual(runner.calls[0][0], ["cryptsetup", "open", "--readonly", "--key-file=-", self.DEVICE, self.MAPPING])
+        self.assertEqual(runner.inputs[0], "secret words")
+        self.assertNotIn("secret words", " ".join(" ".join(c) for c, _ in runner.calls))
+
+    def test_a_wrong_passphrase_opens_nothing_and_closes_nothing(self):
+        out, runner = self.run_block([(["cryptsetup", "open"], 2, "", "No key available with this passphrase.\n")],
+                                     passphrase="wrong")
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn("/dev/sdz2 could not be opened with that passphrase: No key available", str(out.code))
+        self.assertEqual(len(runner.calls), 1)
+
+    def test_an_error_inside_releases_both(self):
+        def fail():
+            raise errors.Failure("the real error")
+        out, runner = self.run_block([(["cryptsetup"], 0, "", ""), (["mount"], 0, "", ""), (["umount"], 0, "", "")],
+                                     inside=fail, key="k")
+        self.assertEqual(str(out.code), "the real error")
+        self.assertEqual(self.commands(runner)[-2:], [["umount", self.MOUNT], ["cryptsetup", "close", self.MAPPING]])
+
+    def test_a_mount_that_will_not_go_is_detached_and_a_failed_release_does_not_hide_the_error(self):
+        def fail():
+            raise errors.Failure("the real error")
+        rules = [(["cryptsetup", "open"], 0, "", ""), (["cryptsetup", "close"], 5, "", "busy\n"),
+                 (["mount"], 0, "", ""), (["umount", "-l"], 0, "", ""), (["umount"], 32, "", "target is busy\n")]
+        with self.assertLogs("smartsnap", "WARNING") as logs:
+            out, runner = self.run_block(rules, inside=fail, key="k")
+        self.assertEqual(str(out.code), "the real error")
+        self.assertEqual(self.commands(runner)[-3:], [["umount", self.MOUNT], ["umount", "-l", self.MOUNT],
+                                                      ["cryptsetup", "close", self.MAPPING]])
+        self.assertEqual(len(logs.output), 2)  # `umount` and `cryptsetup close`; `umount -l` worked
 
 
 if __name__ == "__main__":

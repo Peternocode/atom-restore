@@ -20,10 +20,9 @@ from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapErro
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
-from .runner import tail
 from .state import STATE_PATH, load_state, update_state
 from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
-                     read_passphrase, readme_text)
+                     luks_opened, mounted, read_passphrase, readme_text)
 from .ui import human_size, terminal_line
 
 log = logging.getLogger("smartsnap")
@@ -111,7 +110,6 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
     host = ctx.host
     mapper = "/dev/mapper/" + ENROLL_MAPPING
     mount_dir = host.path(ENROLL_MOUNT)
-    opened = mounted = False
     stage = "nothing was changed on the disk"
     luks_uuid = btrfs_uuid = ""
     try:
@@ -132,45 +130,33 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
         atomic_write(host.path(key), os.urandom(64), 0o400)
         stage = "the disk is a LUKS container (UUID %s) with its key file at %s, not yet set up" % (luks_uuid, key)
         r.run(["cryptsetup", "luksAddKey", "--key-file=-", plan.device, key], mutating=True, input=passphrase)
-        r.run(["cryptsetup", "open", "--key-file", key, plan.device, ENROLL_MAPPING], mutating=True)
-        opened = True
-        r.run(["mkfs.btrfs", "-q", "-L", LABEL, mapper], mutating=True)
-        os.makedirs(mount_dir, exist_ok=True)
-        r.run(["mount", "-o", MOUNT_OPTIONS, mapper, ENROLL_MOUNT], mutating=True)
-        mounted = True
-        btrfs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ENROLL_MOUNT]).stdout.strip().lower()
-        if not _UUID_RE.match(btrfs_uuid):
-            raise Failure("no usable UUID for the new file system: %r" % btrfs_uuid)
-        for d in directories(ctx.cfg.subvolumes):
-            os.makedirs(os.path.join(mount_dir, d), exist_ok=True)
-        atomic_write(os.path.join(mount_dir, MARKER), marker_text(ctx, luks_uuid, btrfs_uuid, name).encode(), 0o644)
-        atomic_write(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, luks_uuid, name).encode(), 0o644)
-        block = target_block(luks_uuid, btrfs_uuid, name)
-        stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s. Add this to it "
-                 "yourself, then run `udevadm control --reload` after `smartsnap install`:\n%s" % (ctx.config_path, block))
-        edit_config(ctx.config_path, block)
-        stage = ("the disk is encrypted, formatted and recorded in %s, but the udev rule that starts a backup when it "
-                 "is plugged in was not written: run `smartsnap install` to write it" % ctx.config_path)
-        cfg = load_config(ctx.config_path)
-        os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
-        atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
-        r.run(["udevadm", "control", "--reload"], mutating=True)
+        # Whatever happens, the disk is not left mounted or open (target.luks_opened, target.mounted).
+        with luks_opened(ctx, plan.device, ENROLL_MAPPING, key=key) as mapper:
+            r.run(["mkfs.btrfs", "-q", "-L", LABEL, mapper], mutating=True)
+            with mounted(ctx, mapper, ENROLL_MOUNT, MOUNT_OPTIONS):
+                btrfs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ENROLL_MOUNT]).stdout.strip().lower()
+                if not _UUID_RE.match(btrfs_uuid):
+                    raise Failure("no usable UUID for the new file system: %r" % btrfs_uuid)
+                for d in directories(ctx.cfg.subvolumes):
+                    os.makedirs(os.path.join(mount_dir, d), exist_ok=True)
+                atomic_write(os.path.join(mount_dir, MARKER), marker_text(ctx, luks_uuid, btrfs_uuid, name).encode(), 0o644)
+                atomic_write(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, luks_uuid, name).encode(), 0o644)
+                block = target_block(luks_uuid, btrfs_uuid, name)
+                stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s. Add this to it "
+                         "yourself, then run `udevadm control --reload` after `smartsnap install`:\n%s" % (ctx.config_path, block))
+                edit_config(ctx.config_path, block)
+                stage = ("the disk is encrypted, formatted and recorded in %s, but the udev rule that starts a backup when it "
+                         "is plugged in was not written: run `smartsnap install` to write it" % ctx.config_path)
+                cfg = load_config(ctx.config_path)
+                os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
+                atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
+                r.run(["udevadm", "control", "--reload"], mutating=True)
         stage = "done"
         return {"luks_uuid": luks_uuid, "btrfs_uuid": btrfs_uuid, "key_path": key, "name": name}
     except (SmartsnapError, OSError) as exc:
         if stage == "nothing was changed on the disk":
             raise
         raise Failure("%s\nState: %s." % (exc, stage))
-    finally:
-        # Whatever happened, do not leave the disk mounted or open.
-        for do, cmd in ((mounted, ["umount", ENROLL_MOUNT]), (opened, ["cryptsetup", "close", ENROLL_MAPPING])):
-            if do:
-                try:
-                    res = r.run(cmd, mutating=True, check=False)
-                    if res.returncode != 0:
-                        log.warning("`%s` failed: %s", " ".join(cmd), tail(res.stderr, 1))
-                except SmartsnapError as exc:
-                    log.warning("`%s` failed: %s", " ".join(cmd), exc)
 
 
 def cmd_disk_enroll(ctx: Context, args: argparse.Namespace) -> int:
@@ -257,15 +243,8 @@ def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, s
     if not _opens(ctx, plan.device, 0, passphrase=passphrase):
         raise Failure("the passphrase does not open slot 0 of %s, where `disk enroll` put it; nothing was changed"
                       % plan.device)
-    mapper = "/dev/mapper/" + ADOPT_MAPPING
-    opened = mounted = False
-    try:
-        r.run(["cryptsetup", "open", "--readonly", "--key-file=-", plan.device, ADOPT_MAPPING], mutating=True,
-              input=passphrase)
-        opened = True
-        os.makedirs(ctx.host.path(ADOPT_MOUNT), exist_ok=True)
-        r.run(["mount", "-o", "ro," + MOUNT_OPTIONS, mapper, ADOPT_MOUNT], mutating=True)
-        mounted = True
+    with luks_opened(ctx, plan.device, ADOPT_MAPPING, passphrase=passphrase, readonly=True) as mapper, \
+            mounted(ctx, mapper, ADOPT_MOUNT, "ro," + MOUNT_OPTIONS):
         fs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ADOPT_MOUNT]).stdout.strip().lower()
         marker = parse_marker(ctx.host.read_text(os.path.join(ADOPT_MOUNT, MARKER)), plan.device)
         name = marker.name
@@ -277,12 +256,6 @@ def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, s
                           "first" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid))
         snaps = sorted(n for d in directories(ctx.cfg.subvolumes) for n in (ctx.host.listdir(os.path.join(ADOPT_MOUNT, d)) or []))
         return name, fs_uuid, snaps
-    finally:
-        for do, cmd in ((mounted, ["umount", ADOPT_MOUNT]), (opened, ["cryptsetup", "close", ADOPT_MAPPING])):
-            if do:
-                res = r.run(cmd, mutating=True, check=False)
-                if res.returncode != 0:
-                    log.warning("`%s` failed: %s", " ".join(cmd), tail(res.stderr, 1))
 
 
 def slot_in_use(ctx: Context, device: str, slot: int) -> bool:

@@ -27,7 +27,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `snapshot` | taking a snapshot: capture, then btrbk on one group; used by `send` and `savepoint` (5.3, D9, E.12) | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
   | `check` | 5.6, E.13 | core, exclude, render, state |
-  | `target` | the layout of a backup disk, its marker and its passphrase (4.2, E.14, E.16) | core, render |
+  | `target` | the layout of a backup disk, its marker, its passphrase, and opening and mounting it (4.2, E.14, E.16) | core, render |
   | `snapshots` | `list`, finding and choosing snapshots (6, E.17) | core |
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |

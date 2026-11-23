@@ -23,11 +23,11 @@ from .files import atomic_write
 from .notify import notify_user
 from .parsers import SAVEPOINT_SUFFIX, parse_btrbk_summary, parse_snapshot_name
 from .render import BTRBK_BIN, BTRBK_CONF, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_GROUP, TARGET_MOUNT, render_all, target_dir
-from .runner import tail
 from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf, stamp
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
-from .target import MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, directories, key_path, readme_text
+from .target import (MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
+                     luks_opened, mounted, readme_text, unmount)
 from .ui import human_size
 
 log = logging.getLogger("smartsnap")
@@ -53,26 +53,12 @@ class Sent:
         return self.full + self.incremental
 
 
-def _soft(ctx: Context, cmd: List[str]) -> bool:
-    """Run a cleanup command; a failure is logged and never raised (it must not hide the real error)."""
-    try:
-        res = ctx.runner.run(cmd, mutating=True, check=False)
-    except SmartsnapError as exc:
-        log.warning("`%s` failed: %s", " ".join(cmd), exc)
-        return False
-    if res.returncode != 0:
-        log.warning("`%s` failed: %s", " ".join(cmd), tail(res.stderr, 1))
-        return False
-    return True
-
-
 def _release(ctx: Context, mounted: bool, opened: bool) -> None:
-    """Unmount and close what was mounted and opened. A mount that will not go (a disk pulled out during the
-    transfer leaves one that answers with errors) is detached lazily, or the mapping could not be closed."""
-    if mounted and not _soft(ctx, ["umount", TARGET_MOUNT]):
-        _soft(ctx, ["umount", "-l", TARGET_MOUNT])
+    """Unmount and close what an earlier run left mounted and opened (`target.unmount`, `target.close_mapping`)."""
+    if mounted:
+        unmount(ctx, TARGET_MOUNT)
     if opened:
-        _soft(ctx, ["cryptsetup", "close", MAPPING])
+        close_mapping(ctx, MAPPING)
 
 
 def release_stale(ctx: Context) -> None:
@@ -198,16 +184,9 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
         raise Failure("the key file %s of %s is missing, so the disk cannot be opened here (it is lost with the system "
                       "disk it was made on; a new installation adds a new one with `disk adopt`)" % (key, target.name))
     refuse_if_in_use(ctx, target, device)
-    mapper = "/dev/mapper/" + MAPPING
     mount_dir = host.path(TARGET_MOUNT)
-    opened = mounted = False
-    try:
-        r.run(["cryptsetup", "open", "--key-file", key, device, MAPPING], mutating=True)
-        opened = True
-        os.makedirs(mount_dir, exist_ok=True)
-        # Read-only first: nothing is written to a disk until it has proved to be the enrolled one (D6, T-foreign).
-        r.run(["mount", "-o", "ro," + MOUNT_OPTIONS, mapper, TARGET_MOUNT], mutating=True)
-        mounted = True
+    # Read-only first: nothing is written to a disk until it has proved to be the enrolled one (D6, T-foreign).
+    with luks_opened(ctx, device, MAPPING, key=key) as mapper, mounted(ctx, mapper, TARGET_MOUNT, "ro," + MOUNT_OPTIONS):
         fs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", TARGET_MOUNT]).stdout.strip()
         check_marker(host.read_text(os.path.join(TARGET_MOUNT, MARKER)), target, fs_uuid)
         missing = [d for d in directories(cfg.subvolumes) if not host.exists(os.path.join(TARGET_MOUNT, d))]
@@ -230,8 +209,6 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
         sent.warnings = refresh_tool(ctx, mount_dir, target)
         sent.usage = fs_usage(ctx, TARGET_MOUNT)
         return sent
-    finally:
-        _release(ctx, mounted, opened)
 
 
 def record_target(ctx: Context, target: Target, started: str, error: Optional[str], sent: Optional[Sent]) -> None:
