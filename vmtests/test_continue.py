@@ -49,6 +49,11 @@ class ContinueTest(unittest.TestCase):
             sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(sc.PASSPHRASE))
             # the tool from the disk, as a person would take it: opened by hand once to copy it out, then closed
             sc.open_disk(v)
+            # E.22: the source's send wrote the README of this disk, with the command that restores from it
+            uuid = sc.sh(v, "cryptsetup luksUUID /dev/vdb").stdout.strip()
+            readme = sc.sh(v, "cat %s/README.txt" % sc.MOUNT).stdout
+            self.assertIn("restore system --device /dev/disk/by-uuid/%s --reboot" % uuid, readme)
+            self.assertIn("a user named tester", readme)
             sc.sh(v, "install -m 0755 %s/smartsnap/smartsnap /root/smartsnap && umount %s && cryptsetup close %s"
                   % (sc.MOUNT, sc.MOUNT, sc.MAPPER))
             self.closed(v)
