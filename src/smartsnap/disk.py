@@ -23,7 +23,8 @@ from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
 from .runner import tail
 from .state import STATE_PATH, load_state, update_state
-from .target import KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, directories, key_path, marker_text, read_passphrase
+from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text,
+                     read_passphrase, readme_text)
 from .ui import human_size, terminal_line
 
 log = logging.getLogger("smartsnap")
@@ -33,36 +34,6 @@ ENROLL_MAPPING = "smartsnap-enroll"
 ADOPT_MOUNT = "/run/smartsnap/adopt"
 ADOPT_MAPPING = "smartsnap-adopt"
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-
-README = """\
-This disk holds smartsnap backups of a Bazzite system. The disk is encrypted (LUKS2).
-
-Open it on any Linux, with the passphrase:
-
-    cryptsetup open /dev/<this partition> smartsnap-backup
-    mount -o compress=zstd:3 /dev/mapper/smartsnap-backup /mnt
-
-What is on it:
-
-    bazzite_home/home.<time>   read-only btrfs snapshots of the home subvolume, oldest to newest
-    bazzite_var/var.<time>     the same for the var subvolume
-    smartsnap/                 the tool itself (a single Python file), btrbk, and its configuration
-    .smartsnap-target          which backup target this is (JSON)
-
-To read a file without the tool, copy it out of a snapshot directory; the snapshots are plain
-directory trees:
-
-    cp -a /mnt/bazzite_home/home.<time>/pedro/Documents/file .
-
-With the tool (Python 3.9 or newer, any Linux with btrfs):
-
-    python3 /mnt/smartsnap/smartsnap list --backup-root /mnt
-    python3 /mnt/smartsnap/smartsnap restore path <path> --backup-root /mnt
-
-To restore a whole system onto a fresh Bazzite installation, see `restore system` in the tool's help.
-Keep a copy of the LUKS header of this disk somewhere else: cryptsetup luksHeaderBackup <device>.
-"""
-
 
 class EnrollPlan(NamedTuple):
     device: str
@@ -174,7 +145,7 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
         for d in directories(ctx.cfg.subvolumes):
             os.makedirs(os.path.join(mount_dir, d), exist_ok=True)
         atomic_write(os.path.join(mount_dir, MARKER), marker_text(ctx, luks_uuid, btrfs_uuid, name).encode(), 0o644)
-        atomic_write(os.path.join(mount_dir, "README.txt"), README.encode(), 0o644)
+        atomic_write(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, luks_uuid, name).encode(), 0o644)
         block = target_block(luks_uuid, btrfs_uuid, name)
         stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s. Add this to it "
                  "yourself, then run `udevadm control --reload` after `smartsnap install`:\n%s" % (ctx.config_path, block))

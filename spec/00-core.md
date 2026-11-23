@@ -164,13 +164,13 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 LUKS2 (label smartsnap-backup)
 └─ btrfs (label smartsnap-backup, mounted with compress=zstd:3,noatime)
    ├─ .smartsnap-target        marker: target id, creation date
-   ├─ README.txt               how to open the disk and read snapshots without the tool
+   ├─ README.txt               restoring from this disk, reading it without the tool (E.22)
    ├─ smartsnap/               smartsnap, btrbk, config.toml, unit templates
    ├─ bazzite_home/            home.<timestamp> (mirror), home-savepoint.<timestamp> ...
    └─ bazzite_var/             var.<timestamp>, var-savepoint.<timestamp> ...
 ```
 
-`smartsnap/` is refreshed at the end of every successful `send`.
+`smartsnap/` and `README.txt` are refreshed at the end of every successful `send`.
 
 ---
 

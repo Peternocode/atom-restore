@@ -11,7 +11,7 @@ import unittest
 
 import helpers
 from helpers import code_blocks, spec_section
-from smartsnap import cli, config, errors, render
+from smartsnap import cli, config, errors, render, target
 
 # Accepted by every command (E.4); section 8 writes them only where they matter.
 GLOBAL_OPTIONS = {"-h", "--help", "-v", "--verbose", "--dry-run"}
@@ -113,6 +113,17 @@ class GeneratedFilesContract(helpers.TestCase):
         for path in sorted(expected):
             self.assertEqual(rendered[path], expected[path], path)
 
+
+
+class DiskReadmeContract(helpers.TestCase):
+    """E.22 shows README.txt for `user = "pedro"` and the disk named there; the code renders the same bytes."""
+
+    def test_the_readme_is_the_one_in_the_spec(self):
+        blocks = {before: text for before, text in code_blocks(spec_section("### E.22"))}
+        expected = blocks["`README.txt`:"]
+        uuid = re.search(r"/dev/disk/by-uuid/([0-9a-f-]{36})", expected).group(1)
+        name = re.search(r'backup disk "([^"]+)"', expected).group(1)
+        self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name), expected)
 
 if __name__ == "__main__":
     unittest.main()

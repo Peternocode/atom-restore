@@ -306,8 +306,7 @@ class ExecutionTests(World):
         self.assertEqual(m["created"], "2026-11-15T10:00:00Z")
         with open(os.path.join(mnt, "README.txt")) as fh:
             text = fh.read()
-        self.assertIn("cryptsetup open", text)
-        self.assertIn("luksHeaderBackup", text)
+        self.assertEqual(text, target.readme_text(config.Config(user="pedro"), LUKS, "disk-" + LUKS.replace("-", "")[:8]))  # E.22
 
     def test_the_configuration_and_the_udev_rule(self):
         self.run_ok()

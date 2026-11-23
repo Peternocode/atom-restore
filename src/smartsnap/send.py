@@ -27,7 +27,7 @@ from .runner import tail
 from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf, stamp
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
-from .target import MARKER, MOUNT_OPTIONS, TOOL_DIR, check_marker, directories, key_path
+from .target import MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, directories, key_path, readme_text
 from .ui import human_size
 
 log = logging.getLogger("smartsnap")
@@ -103,10 +103,12 @@ def _put(path: str, data: bytes, mode: int) -> None:
     atomic_write(path, data, mode)
 
 
-def refresh_tool(ctx: Context, mount_dir: str) -> List[str]:
+def refresh_tool(ctx: Context, mount_dir: str, target: Target) -> List[str]:
     """Copy the tool, btrbk, the configuration and the generated files to `smartsnap/` on the disk, so that a new
-    system can be restored from the disk alone (spec 4.2). Returns what could not be copied, as warnings."""
+    system can be restored from the disk alone (spec 4.2), and write README.txt anew (E.22). Returns what could not
+    be copied, as warnings."""
     dest = os.path.join(mount_dir, TOOL_DIR)
+    _put(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, target.luks_uuid, target.name).encode("utf-8"), 0o644)
     warnings: List[str] = []
     for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.toml", 0o644)):
         try:
@@ -214,7 +216,7 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
             sent.incremental += summary.incremental
             sent.deleted += summary.deleted
         sent.savepoints = disk_savepoints(ctx, cfg.subvolumes)
-        sent.warnings = refresh_tool(ctx, mount_dir)
+        sent.warnings = refresh_tool(ctx, mount_dir, target)
         sent.usage = fs_usage(ctx, TARGET_MOUNT)
         return sent
     finally:

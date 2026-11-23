@@ -4,7 +4,7 @@ import unittest
 
 import helpers
 from helpers import FakeRunner, capture_rules, fixture, put_recorded_machine
-from smartsnap import cli, config, errors, send
+from smartsnap import cli, config, errors, send, target
 
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 BTRFS = "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101"
@@ -176,6 +176,16 @@ class RefreshTests(SendWorld):
         self.send()
         self.assertEqual((self.read("smartsnap"), self.read("btrbk"), self.read("config.toml")), (b"TOOL", b"BTRBK", b'user = "pedro"\n'))
         self.assertEqual(os.stat(self.path(MOUNT + "/smartsnap/smartsnap")).st_mode & 0o7777, 0o755)
+
+    def test_the_readme_is_written_for_this_disk(self):
+        """E.22: every send writes README.txt anew, naming this disk, its LUKS UUID and the user."""
+        self.put(MOUNT + "/README.txt", "the text of an older version\n")
+        self.send()
+        with open(self.path(MOUNT + "/README.txt")) as fh:
+            text = fh.read()
+        self.assertEqual(text, target.readme_text(self.cfg(), DISK_A.luks_uuid, DISK_A.name))
+        self.assertIn("--device /dev/disk/by-uuid/%s --reboot" % DISK_A.luks_uuid.lower(), text)
+        self.assertIn('backup disk "%s"' % DISK_A.name, text)
 
     def test_the_generated_files_are_copied_too(self):
         self.send()

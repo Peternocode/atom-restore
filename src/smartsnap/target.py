@@ -12,7 +12,7 @@ import stat as statmod
 import sys
 from typing import Any, Dict, List, Optional
 
-from .config import Target
+from .config import Config, Target
 from .context import Context
 from .errors import Failure, PreconditionError
 from .render import CONFIG_DIR, TARGET_DIR_PREFIX
@@ -37,6 +37,64 @@ def subvolume_dir(subvolume: str) -> str:
 def directories(subvolumes: List[str]) -> List[str]:
     """The directories of the layout, in the order they are made."""
     return [TOOL_DIR] + [subvolume_dir(sv) for sv in subvolumes]
+
+
+README_NAME = "README.txt"
+
+
+def readme_text(cfg: Config, luks_uuid: str, name: str) -> str:
+    """README.txt of a backup disk (spec 4.2, E.22): read by a person who has lost the machine and has opened this
+    disk, so it begins with the one command that restores the system. Written by `disk enroll` and by every `send`."""
+    user = cfg.user or "<user>"
+    device = "/dev/disk/by-uuid/%s" % luks_uuid.lower()
+    tool = "/run/media/$USER/%s/%s/smartsnap" % (LABEL, TOOL_DIR)
+    home, var = subvolume_dir("home"), subvolume_dir("var")
+    keep = cfg.mirror.target_keep
+    layout = [(home + "/home.<time>", "/var/home: " + ("only the newest" if keep == "latest" else
+                                                       "the newest, and the earlier ones target_keep = \"%s\" keeps" % keep)),
+              (home + "/home-savepoint.<time>", "savepoints: kept until `smartsnap savepoint remove`"),
+              (var + "/var.<time>", "/var, the same way"),
+              (var + "/var-savepoint.<time>", ""),
+              (TOOL_DIR + "/", "the tool, btrbk and the configuration of the machine"),
+              (MARKER, "which disk this is (JSON)"),
+              (README_NAME, "this text")]
+    return """\
+This is the smartsnap backup disk "{name}" of a Bazzite system, user {user}. It is encrypted (LUKS2):
+its passphrase opens it. Keep a copy of its LUKS header somewhere else:
+    sudo cryptsetup luksHeaderBackup {device} --header-backup-file <file>
+
+RESTORE THE WHOLE SYSTEM ONTO A FRESH BAZZITE
+
+1. Install Bazzite of the same flavour, with disk encryption, and a user named {user}.
+2. Open this disk in the file manager (it asks for the passphrase), then run in a terminal:
+
+    sudo python3 {tool} restore system --device {device} --reboot
+
+   (If the file manager shows the disk under another name, put that name in the path.) It shows each
+   plan and asks before it changes anything; it reboots by itself when it needs to (once or twice), and
+   after each reboot and login a terminal opens with the same command and asks for the passphrase. Nothing
+   is deleted: what it replaces is kept as home.before-restore.<time> and var.before-restore.<time>.
+   Without --reboot it asks before each reboot.
+
+READ A FILE WITHOUT THE TOOL
+
+The snapshots are plain read-only directory trees; copy out what you need:
+    cp -a /run/media/$USER/{label}/{home}/home.<time>/{user}/Documents/file .
+On another Linux, open the disk by hand (read-only, so the backup stays as it is):
+    sudo cryptsetup open --readonly {device} smartsnap-backup
+    sudo mount -o ro /dev/mapper/smartsnap-backup /mnt
+With the tool, which needs only Python 3.9 or newer and btrfs:
+    python3 /mnt/{tooldir}/smartsnap list --backup-root /mnt
+    python3 /mnt/{tooldir}/smartsnap restore path <path> --date <date> --backup-root /mnt --to <dir>
+
+WHAT IS ON THIS DISK
+
+{layout}
+
+<time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
+configuration and this text are refreshed by every backup.
+""".format(name=name, user=user, device=device, tool=tool, label=LABEL, home=home, tooldir=TOOL_DIR,
+           layout="\n".join("    %-36s %s" % row if row[1] else "    " + row[0] for row in layout))
 
 
 def marker_text(ctx: Context, luks_uuid: str, btrfs_uuid: str, name: str) -> str:
