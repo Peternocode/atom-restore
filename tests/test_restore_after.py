@@ -1,6 +1,14 @@
-"""restore_after.py: phase C (spec 7.7, E.21). The steps through the command are in test_restore_system.PhaseCTests."""
+"""restore_after.py: phase C (spec 7.7, E.21). The steps through the command are at the end of this file (PhaseCTests)."""
+import json
+import os
+
 import helpers
-from smartsnap import restore_after
+from helpers import RESTORE_HOME as HOME
+from helpers import Fresh, RestoreWorld
+
+from smartsnap import errors, restore_after
+
+POOL = helpers.POOL
 
 
 class FlatpakListTests(helpers.TestCase):
@@ -28,3 +36,151 @@ class C4Tests(helpers.World):
             "  sudo smartsnap disk adopt /dev/vdz2",
             "  sudo smartsnap send      (its first transfer of home is incremental)"])
         self.assertEqual(runner.calls, [])
+
+
+# --- B9 and phase C through the command (7.4, 7.7), on the fresh system of helpers.Fresh ----------
+
+class PhaseCTests(RestoreWorld):
+    """B9 and phase C through the command (7.4, 7.7, E.21): the reboot asked for and verified, C1, C2, the report."""
+    FLATPAKS = "org.mozilla.firefox\tflathub\tstable\ncom.example.App\tflathub\tstable\nnet.other.Thing\tgone\tstable\n"
+
+    def setUp(self):
+        super().setUp()
+        self.backup()
+        self.put(HOME + "/.smartsnap/capture/flatpak-system.txt", self.FLATPAKS)
+        self.rewrite_manifest()
+
+    def rewrite_manifest(self):
+        """The bundle again with the Flatpak list in it (the manifest lists every file with its sha256, E.2)."""
+        files = {}
+        directory = HOME + "/.smartsnap/capture"
+        for name in os.listdir(self.path(directory)):
+            if name != "manifest.json":
+                with open(self.path(directory + "/" + name), "rb") as fh:
+                    files[name] = fh.read()
+        helpers.write_bundle(self, HOME, files)
+
+    def runner(self, **kw):
+        return Fresh(self, pool_mounted=True, **kw)
+
+    def reboot(self, n):
+        self.put("/proc/sys/kernel/random/boot_id", "boot-%d\n" % n)
+
+    def through_b(self, runner):
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("Rebooting.", out.out)  # answered yes
+        self.assertEqual(self.state()["reboot"]["after"], "B")
+        return out
+
+    def test_b9_asks_for_the_reboot_and_the_same_boot_does_nothing_more(self):
+        runner = self.runner()
+        self.through_b(runner)
+        out, asked = self.restore(runner)
+        self.assertEqual((out.code, asked), (0, ["Reboot now?"]))  # the question again, nothing else (E.21)
+        self.assertIn("Phase B asked for a reboot, and this is still the same boot.", out.out)
+        self.assertNotIn("B9", self.state()["steps"])
+
+    def test_after_the_reboot_b9_is_verified_and_phase_c_runs(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, asked = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.state()["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
+        self.assertIn("C2  install the system Flatpaks of the backup that this system lacks (7.7): 2", out.out)
+        self.assertIn("net.other.Thing: its remote gone is not configured here, not installed", out.out)
+        self.assertIn(["flatpak", "install", "--system", "--noninteractive", "-y", "flathub", "com.example.App//stable"],
+                      runner.mutating_calls())
+        self.assertEqual(self.state()["steps"]["C2"]["installed"], ["com.example.App"])
+        self.assertEqual(self.state()["steps"]["C1"]["skipped"], "nothing to do")  # B7 took nothing here
+        self.assertIn("Report (7.7, C5):\n  failed units:\n    systemctl output", out.out)
+        self.assertEqual(asked, ["Take these?"])  # the template of C2: com.example.App is its one item
+        self.assertIn("        1 install  com.example.App from flathub, branch stable", out.out)
+        self.assertIn("  sudo /run/media/backup/smartsnap/smartsnap install --enable-timers\n"
+                      "  sudo umount /run/media/backup && sudo cryptsetup close smartsnap-backup\n"
+                      "  sudo smartsnap disk adopt /dev/sda2\n", out.out)
+
+    def test_a_flatpak_that_fails_stops_and_a_rerun_retries(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        runner.flatpak_fails = {"com.example.App"}
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn("flatpak could not install com.example.App (it needs the network)", str(out.code))
+        runner.flatpak_fails = set()
+        out, asked = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Apply?"])  # the template was answered by the run that failed (section 8)
+        self.assertIn("C2", self.state()["steps"])
+
+    def install_calls(self, runner):
+        return [c for c in runner.mutating_calls() if c[:2] == ["flatpak", "install"]]
+
+    def test_flatpak_skip_presets_the_item(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, asked = self.restore(runner, flatpak_skip=["com.example.App"])
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Take these?"])
+        self.assertIn("        1 skip     com.example.App from flathub, branch stable", out.out)
+        self.assertEqual(self.install_calls(runner), [])
+        self.assertIn("C2", self.state()["steps"])
+        self.assertEqual(self.state()["flatpak_switches"], ["com.example.App"])
+
+    def test_an_item_switched_at_the_question(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, asked = self.restore(runner, answers=["n", "1", "", True])
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Take these?", "Numbers to switch (1-1), an empty line ends:",
+                                 "Numbers to switch (1-1), an empty line ends:", "Apply?"])
+        self.assertEqual(self.install_calls(runner), [])
+        self.assertEqual(self.state()["flatpak_switches"], ["com.example.App"])
+
+    def test_q_stops_phase_c_without_a_change(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, _ = self.restore(runner, answers=["n", "", "q"])
+        self.assertIsInstance(out.code, errors.Declined)
+        self.assertIn("--flatpak-skip APP", str(out.code))
+        self.assertNotIn("C2", self.state()["steps"])
+        self.assertNotIn("flatpak_switches", self.state())
+        self.assertEqual(self.install_calls(runner), [])
+
+    def test_flatpak_skip_of_an_application_the_backup_lacks_stops(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        out, _ = self.restore(runner, flatpak_skip=["org.not.There"])
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("--flatpak-skip org.not.There: not among the system Flatpaks of the backup", str(out.code))
+        self.assertEqual(self.install_calls(runner), [])
+
+    def test_a_mount_that_is_not_the_restored_subvolume_stops(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        runner.subvols[POOL + "/home"]["id"] = 999  # what booted is not what the exchange put there
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertIn("/var/home is subvolume 999, not the restored", str(out.code))
+        self.assertNotIn("B9", self.state()["steps"])
+
+    def test_c2_is_skipped_when_b7_took_lib_flatpak(self):
+        runner = self.runner()
+        self.through_b(runner)
+        state = self.state()
+        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
+        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
+        self.reboot(2)
+        out, _ = self.restore(runner, flatpak_skip=["com.example.App"])
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("--flatpak-skip is not applied: B7 took lib/flatpak", out.out)
+        self.assertEqual(self.state()["steps"]["C2"]["skipped"], "nothing to do")
+        self.assertIn("C1  relabel what B7 took from the backup: restorecon -R /var/lib/flatpak", out.out)
+        self.assertNotIn("flatpak", " ".join(" ".join(c) for c in runner.mutating_calls()))

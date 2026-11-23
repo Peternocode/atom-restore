@@ -1,7 +1,16 @@
 """restore_var.py: the decisions of 7.5 for `var` (spec 7.5, T-var, T-ids, E.21). The steps through the command
-are in test_restore_system.VarTests."""
+are at the end of this file (VarTests, on the fresh system of helpers.Fresh)."""
+from unittest import mock
+
 import helpers
+from helpers import RESTORE_DISK as DISK
+from helpers import RESTORE_STAMP as STAMP
+from helpers import Fresh, RestoreWorld
+
+from smartsnap import errors, restore_var
 from smartsnap import restore_var as var
+
+POOL = helpers.POOL
 
 RECORDED = {"sys_vendor": "LENOVO", "board_name": "LNVNB161216", "product_name": "82B5", "product_uuid": None,
             "bluetooth_adapters": ["B4:0E:DE:96:17:65"]}  # machine.json of the development machine (E.2)
@@ -79,3 +88,163 @@ class PlanTests(helpers.TestCase):
         var.switch(plan.directories[1])
         self.assertEqual(plan.problems(), ["files in the taken directories belong to accounts that do not exist here: "
                                            "user gone (991); create them, or leave those directories out"])
+
+
+# --- B7 through the command (7.5, T-var, T-ids), on the fresh system of helpers.Fresh ----------
+
+class VarTests(RestoreWorld):
+    """B7 through the command (7.5, E.21): taken by default, the template, the room, the ids, the exchange."""
+    VAR = DISK + "/bazzite_var/var." + STAMP
+    MACHINE = {"sys_vendor": "LENOVO", "board_name": "LNVNB161216", "product_name": "82B5", "product_uuid": None,
+               "bluetooth_adapters": ["B4:0E:DE:96:17:65"]}
+    DEFAULT = ["lib/containers", "lib/flatpak", "usrlocal"]
+
+    def setUp(self):
+        super().setUp()
+        self.put(self.VAR + "/lib/flatpak/repo/objects/ab.file", "runtime\n")
+        self.put(self.VAR + "/lib/containers/storage/db.sql", "containers\n")
+        self.put(self.VAR + "/usrlocal/bin/hello.sh", "echo hello\n")
+        self.put(self.VAR + "/lib/bluetooth/B4:0E:DE:96:17:65/settings", "[General]\n")
+        self.put(self.VAR + "/lib/systemd/random-seed", "seed")
+        self.put(self.VAR + "/lib/oomd/state", "s\n")
+        self.put(POOL + "/var/lib/flatpak/repo/fresh.file", "the fresh system's\n")
+        self.put(POOL + "/var/log/fresh.log", "log\n")
+        self.backup(machine=self.MACHINE)
+        out, asked = self.restore(self.runner(), answers=("y", "y", "n", ""))  # the pool, phase B; B7: n, no number, stop
+        self.assertIsInstance(out.code, errors.Declined, out)
+        self.assertEqual(asked[-3:], ["Take these?", "Numbers to switch (1-3), an empty line ends:", "Apply?"])
+
+    def runner(self, **kw):
+        return Fresh(self, pool_mounted=True, **kw)
+
+    def this_machine(self):
+        for field in ("sys_vendor", "board_name", "product_name"):
+            self.put("/sys/class/dmi/id/" + field, self.MACHINE[field] + "\n")
+        self.mkdir("/var/lib/bluetooth/B4:0E:DE:96:17:65")
+
+    def rerun_runner(self):
+        """A runner for the run after a crash: the btrfs model starts again, so the subvolume the crashed run made
+        is registered as what it is, a snapshot of `var`."""
+        runner = self.runner()
+        sv_id = self.state().get("exchange_var", {}).get("new", 400)  # the id the exchange recorded, if it got there
+        runner.subvols[POOL + "/var.restored"] = {"id": sv_id, "uuid": "uuid-%d" % sv_id, "received": "-", "ro": False,
+                                                  "parent": runner.subvols[POOL + "/var"]["uuid"]}
+        return runner
+
+    def taken(self):
+        return sorted(self.state()["steps"][restore_var.COPY_STEP]["taken"])
+
+    def test_every_offered_directory_is_taken_by_default_and_var_exchanged(self):
+        out, asked = self.restore(self.runner(), answers=("",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Take these?", "Reboot now?"])
+        self.assertRegex(out.out, r"1 take  lib/flatpak +\d+ KiB  \(step C2 then installs nothing from the list\)")
+        self.assertIn("not offered: lib/bluetooth (the backup is of another machine)", out.out)
+        self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
+        self.assertEqual(self.taken(), self.DEFAULT)
+        self.assertEqual(self.read(POOL + "/var/lib/flatpak/repo/objects/ab.file"), "runtime\n")
+        self.assertFalse(self.exists(POOL + "/var/lib/flatpak/repo/fresh.file"))  # the directory is replaced
+        self.assertEqual(self.read(POOL + "/var/usrlocal/bin/hello.sh"), "echo hello\n")
+        self.assertEqual(self.read(POOL + "/var/log/fresh.log"), "log\n")  # the rest of var is the fresh one
+        self.assertFalse(self.exists(POOL + "/var/lib/systemd"))  # never taken
+        old = self.state()["exchange_var"]["aside"]
+        self.assertEqual(self.read(old + "/lib/flatpak/repo/fresh.file"), "the fresh system's\n")  # nothing deleted
+        self.assertIn("B7", self.state()["steps"])
+        self.assertIn("B8", self.state()["steps"])
+
+    def test_on_the_same_machine_bluetooth_is_offered(self):
+        self.this_machine()
+        out, _ = self.restore(self.runner(), answers=("",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.taken(), ["lib/bluetooth", "lib/containers", "lib/flatpak", "usrlocal"])
+        self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
+
+    def test_flags_leave_one_out_and_add_one(self):
+        out, _ = self.restore(self.runner(), answers=("",), var_keep=["/var/lib/flatpak"], var_take=["lib/oomd/"])
+        self.assertEqual(out.code, 0, out)
+        self.assertRegex(out.out, r"1 keep  lib/flatpak +\d+ KiB  \(switched\)")
+        self.assertRegex(out.out, r"4 take  lib/oomd +\d+ KiB  \(added with --var-take\)")
+        self.assertEqual(self.taken(), ["lib/containers", "lib/oomd", "usrlocal"])
+        self.assertEqual(self.read(POOL + "/var/lib/flatpak/repo/fresh.file"), "the fresh system's\n")
+        self.assertEqual(self.state()["var_switches"], {"lib/flatpak": "keep", "lib/oomd": "take"})
+
+    def test_paths_that_cannot_be_taken_are_refused(self):
+        for take, keep, message in ((["lib/systemd"], None, "lib/systemd is never taken"),
+                                    (["lib"], None, "lib/rpm-ostree is never taken"),
+                                    (["../etc"], None, "not a directory below /var"),
+                                    (["lib/nothing"], None, "not a directory in the backup's var"),
+                                    (None, ["lib/fprint"], "these are not in it: lib/fprint")):
+            out, _ = self.restore(self.runner(), answers=("",), var_take=take, var_keep=keep)
+            self.assertIsInstance(out.code, errors.PreconditionError, take)
+            self.assertIn(message, str(out.code))
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+
+    def test_nothing_taken_skips_b7_and_leaves_var_as_installed(self):
+        out, _ = self.restore(self.runner(), answers=("n", "1 2 3", "", "y"))
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("Step B7: nothing is taken from var; it stays as installed.", out.out)
+        self.assertEqual(self.state()["steps"]["B7"]["skipped"], "nothing taken from var")
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+        self.assertNotIn("exchange_var", self.state())
+
+    def test_too_little_room_stops_before_anything_is_copied(self):
+        with mock.patch.object(restore_var, "fs_usage", return_value={"free_bytes": 10}):
+            out, _ = self.restore(self.runner(), answers=("",))
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("and the pool has 0 KiB free", str(out.code))
+        self.assertIn("stops: the taken directories need", out.out)
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+        self.assertNotIn("var_switches", self.state())
+
+    def test_a_shifted_system_id_is_remapped_by_name(self):
+        """T-ids: `oomd` is 990 in the backup and 985 here; its files get 985, other numbers stay."""
+        self.backup(machine=self.MACHINE, passwd="oomd:x:990:990::/:/sbin/nologin\n", group="oomd:x:990:\n")
+        self.put("/usr/lib/passwd", "oomd:x:985:985::/:/sbin/nologin\n")
+        self.put("/usr/lib/group", "oomd:x:985:\n")
+        runner = self.runner()
+        runner.owners.update({self.VAR + "/lib/oomd": (990, 990), self.VAR + "/lib/oomd/state": (990, 4711)})
+        out, _ = self.restore(runner, answers=("",), var_take=["lib/oomd"])
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("2 entries of user oomd: 985 here, was 990", out.out)
+        self.assertIn("1 entries of group oomd: 985 here, was 990", out.out)
+        restored = POOL + "/var.restored/lib/oomd"
+        self.assertEqual((runner.owners[restored], runner.owners[restored + "/state"]), ((985, 985), (985, 4711)))
+        self.assertEqual(self.state()["steps"][restore_var.COPY_STEP]["remapped"], 2)
+
+    def test_an_account_missing_here_stops(self):
+        self.backup(machine=self.MACHINE, passwd="oomd:x:990:990::/:/sbin/nologin\n", group="")
+        runner = self.runner()
+        runner.owners[self.VAR + "/lib/oomd/state"] = (990, 0)
+        out, _ = self.restore(runner, answers=("",), var_take=["lib/oomd"])
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("accounts that do not exist here: user oomd (990)", str(out.code))
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+
+    def test_a_crash_in_the_copy_is_repaired_by_the_rerun(self):
+        out, _ = self.restore(self.runner(fail=["cp", "-a", "--reflink=auto"]), answers=("",))
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertTrue(self.exists(POOL + "/var.restored"))
+        out, asked = self.restore(self.rerun_runner(), answers=("y",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Apply?", "Reboot now?"])  # the answers were confirmed before the crash
+        self.assertEqual(self.taken(), self.DEFAULT)
+
+    def test_after_the_copy_only_the_exchange_is_left(self):
+        out, _ = self.restore(self.runner(fail=["mv", "-T", "--exchange"]), answers=("",))
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn(restore_var.COPY_STEP, self.state()["steps"])
+        runner = self.rerun_runner()
+        out, asked = self.restore(runner, answers=())
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, ["Reboot now?"])
+        self.assertNotIn(["cp", "-a"], [c[:2] for c, _ in runner.calls])
+        self.assertEqual(self.read(POOL + "/var/usrlocal/bin/hello.sh"), "echo hello\n")
+
+    def test_a_dry_run_shows_the_plan_and_changes_nothing(self):
+        runner = self.runner(dry_run=True)
+        out, asked = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked, [])
+        self.assertIn("B7.copy  copy from the backup into var.restored", out.out)
+        self.assertFalse(self.exists(POOL + "/var.restored"))
+        self.assertEqual(runner.mutating_calls(), [])
