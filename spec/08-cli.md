@@ -11,7 +11,7 @@ smartsnap check
 smartsnap status [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
-smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--dry-run]
+smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--dry-run]
 ```
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
@@ -25,7 +25,7 @@ smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file F
 - Without a terminal on stdin nothing is asked and the answer is no (exit 4), and the message names the flags. The questions and messages go to stderr, the plan to stdout, so `--dry-run` output can be redirected.
 - `--dry-run` prints the template with the defaults and the flags applied, and asks nothing.
 - Not a template: an irreversible step is confirmed on its own by typing text (`disk enroll` and `disk remove`, 5.2; `savepoint remove`, 5.9), and a single warning with the default no stays one question (`exclude add` on a Steam directory, 5.7). A question that is not yet a template (`install`, 5.2 steps 5 and 6) keeps `[y/N]`.
-- `restore system` takes exactly one of `--backup-root` (a disk opened by hand) and `--device` (the tool opens it, E.21); `--passphrase-file` only with `--device`.
+- `restore system` takes exactly one of `--backup-root` (a disk opened by hand) and `--device` (the tool opens it, E.21); `--passphrase-file` only with `--device`. `--reboot` answers `Reboot now? [y/N]` (A6, B9) with yes in advance.
 - `restore system` deliberately has no `--yes`: it runs once, with reboots, by a person at the console; the VM tests give it a pseudo-terminal (`vmtests/scenario.py`).
 
 `restore system` uses the template in B6 and B7. `--etc-take` and `--etc-keep PATH` preset one file of the `/etc` plan (7.6, path relative to `/etc`); `--var-take` and `--var-keep DIR` preset one directory of the `var` plan (7.5, path relative to `/var`): take it from the backup, or keep this system's. `keep` means the same in both: the new system's version stays.

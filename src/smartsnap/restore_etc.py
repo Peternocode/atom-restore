@@ -42,7 +42,7 @@ NEVER_GROUPS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("runtime state tied to numeric ids", ("systemd/system.control", "systemd/system.control/*")),
     # written by `install` in step C4 with the binary they start and the new key; config.toml is the person's (7.6)
     ("smartsnap's own generated files", ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
-                                         UDEV_RULE_PATH[len("/etc/"):])),
+                                         UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop")),
 )
 # Files the installer writes from the person's choices: when they differ, the old one is the default (7.6).
 KNOWN_USER_SETTINGS = frozenset(("locale.conf", "vconsole.conf", "X11/xorg.conf.d/00-keyboard.conf"))

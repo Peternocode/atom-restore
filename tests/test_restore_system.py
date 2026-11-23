@@ -19,6 +19,7 @@ NVIDIA = "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stab
 # The fstab line of E.21 with the btrfs UUID of the recorded fresh system (fresh-findmnt-sysroot.txt)
 POOL_LINE = "UUID=bc31db78-3db7-4263-a087-d4cf7aaa90d4 /var/mnt/btr_pool btrfs subvolid=5,compress=zstd:1,nofail 0 0"
 DEVICE = "/dev/mapper/luks-c9cd284e-09eb-4ba3-9c31-8cf1eee785c6"
+DISK_LUKS = "dc7b0513-914e-43a1-8fdc-afabbdac2189"  # the backup disk, when a test puts it on LUKS
 
 
 UID, GID = os.getuid(), os.getgid()  # the owner of the files the test writes stands for the user `tester`
@@ -37,6 +38,8 @@ class Fresh(helpers.SubvolumeRunner):
                                   helpers.fixture("fresh-findmnt-sysroot.txt"), "")],
                          dry_run=dry_run, exchange=exchange, fail=fail)
         self.pool_mounted = pool_mounted
+        self.disk_source = None  # the mapper of the backup disk when the test has it on LUKS (E.21, the continuation)
+        self.rebooted = False
         self.kargs = helpers.fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
         self.fresh_diff = helpers.fixture("fresh-config-diff.txt")
@@ -53,6 +56,14 @@ class Fresh(helpers.SubvolumeRunner):
         w = self.world
         if self.fail and argv[:len(self.fail)] == self.fail:
             return 1, "", "injected failure"
+        if argv[:5] == ["findmnt", "-n", "-o", "SOURCE", "--target"]:  # the disk is a directory of the test
+            return (0, self.disk_source + "\n", "") if self.disk_source else (1, "", "")
+        if argv[:3] == ["lsblk", "-J", "-b"] and self.disk_source and argv[-1] == self.disk_source:
+            return 0, helpers.lsblk_out(helpers.node(self.disk_source, type_="crypt", fstype="btrfs", children=[
+                helpers.node("/dev/vdz2", fstype="crypto_LUKS", label="smartsnap-backup", uuid=DISK_LUKS)])), ""
+        if argv == ["systemctl", "reboot"]:
+            self.rebooted = True
+            return 0, "", ""
         if argv[:3] == ["findmnt", "-J", "-M"]:
             return (0, helpers.fixture("fresh-findmnt-pool.json"), "") if self.pool_mounted else (1, "", "")
         if argv[0] == "mount":
@@ -296,7 +307,7 @@ class PhaseATests(RestoreWorld):
         runner = Fresh(self, pool_mounted=True)
         out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Do this?"])  # phase B's, none for phase A
+        self.assertEqual(asked, ["Do this?", "Reboot now?"])  # phase B's and B9's, none for phase A
         self.assertEqual([c for c in runner.mutating_calls() if c[0] == "rpm-ostree"], [])
         self.assertEqual(self.state()["steps"]["A6"]["skipped"], "nothing staged")
 
@@ -305,8 +316,8 @@ class PhaseATests(RestoreWorld):
         runner = Fresh(self, pool_mounted=True)
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "kargs", "--append=mitigations=off"]])
-        self.assertIn("Reboot now, then run the same command again", out.out)
+        self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "kargs", "--append=mitigations=off"], ["systemctl", "reboot"]])
+        self.assertIn("Rebooting.", out.out)  # answered yes
         self.assertEqual(self.state()["steps"]["A5"]["kargs"], ["mitigations=off"])
         self.assertEqual(self.state()["reboot"], {"after": "A", "boot_id": "boot-1"})
 
@@ -314,7 +325,8 @@ class PhaseATests(RestoreWorld):
         again.kargs, again.staged = runner.kargs, runner.staged
         out, asked = self.restore(again)
         self.assertIn("still the same boot", out.out)
-        self.assertEqual((asked, again.mutating_calls()), ([], []))
+        # the same boot (the reboot did not happen): the question again and nothing else (E.21)
+        self.assertEqual((asked, again.mutating_calls()), (["Reboot now?"], [["systemctl", "reboot"]]))
 
         self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")
         self.put("/proc/cmdline", "BOOT_IMAGE=x " + runner.kargs + "\n")
@@ -559,7 +571,7 @@ class EtcTests(RestoreWorld):
         """Section 8: Enter takes the defaults; nothing else is asked."""
         out, asked = self.restore(self.runner(), answers=(True, ""))
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Do this?", "Take these?"])
+        self.assertEqual(asked, ["Do this?", "Take these?", "Reboot now?"])
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
@@ -567,7 +579,7 @@ class EtcTests(RestoreWorld):
         out, asked = self.restore(self.runner(), answers=(True, "n", "1 4", "", "y"))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Do this?", "Take these?", "Numbers to switch (1-4), an empty line ends:",
-                                 "Numbers to switch (1-4), an empty line ends:", "Apply?"])
+                                 "Numbers to switch (1-4), an empty line ends:", "Apply?", "Reboot now?"])
         self.assertIn("1 take  chrony.conf: changed on both systems; the fresh one is kept (switched)", out.out)
         self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
@@ -600,7 +612,7 @@ class EtcTests(RestoreWorld):
         out, _ = self.restore(self.runner(fail=["restorecon", "-R", "/etc"]), etc_keep=["locale.conf"])
         self.assertIsInstance(out.code, errors.Failure)
         out, asked = self.restore(self.runner())
-        self.assertEqual(asked, ["Apply?"])
+        self.assertEqual(asked, ["Apply?", "Reboot now?"])
         self.assertIn("(the answers of an earlier run)", out.out)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.read("/etc/locale.conf"), "LANG=en_US.UTF-8\n")
@@ -693,7 +705,7 @@ class VarTests(RestoreWorld):
     def test_every_offered_directory_is_taken_by_default_and_var_exchanged(self):
         out, asked = self.restore(self.runner(), answers=("",))
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Take these?"])
+        self.assertEqual(asked, ["Take these?", "Reboot now?"])
         self.assertRegex(out.out, r"1 take  lib/flatpak +\d+ KiB  \(step C2 then installs nothing from the list\)")
         self.assertIn("not offered: lib/bluetooth (the backup is of another machine)", out.out)
         self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
@@ -782,7 +794,7 @@ class VarTests(RestoreWorld):
         self.assertTrue(self.exists(POOL + "/var.restored"))
         out, asked = self.restore(self.rerun_runner(), answers=("y",))
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Apply?"])  # the answers were confirmed before the crash
+        self.assertEqual(asked, ["Apply?", "Reboot now?"])  # the answers were confirmed before the crash
         self.assertEqual(self.taken(), self.DEFAULT)
 
     def test_after_the_copy_only_the_exchange_is_left(self):
@@ -792,7 +804,7 @@ class VarTests(RestoreWorld):
         runner = self.rerun_runner()
         out, asked = self.restore(runner, answers=())
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, [])
+        self.assertEqual(asked, ["Reboot now?"])
         self.assertNotIn(["cp", "-a"], [c[:2] for c, _ in runner.calls])
         self.assertEqual(self.read(POOL + "/var/usrlocal/bin/hello.sh"), "echo hello\n")
 
@@ -835,7 +847,7 @@ class PhaseCTests(RestoreWorld):
     def through_b(self, runner):
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertIn("Reboot now, then run the same command again", out.out)
+        self.assertIn("Rebooting.", out.out)  # answered yes
         self.assertEqual(self.state()["reboot"]["after"], "B")
         return out
 
@@ -843,7 +855,7 @@ class PhaseCTests(RestoreWorld):
         runner = self.runner()
         self.through_b(runner)
         out, asked = self.restore(runner)
-        self.assertEqual((out.code, asked), (0, []))
+        self.assertEqual((out.code, asked), (0, ["Reboot now?"]))  # the question again, nothing else (E.21)
         self.assertIn("Phase B asked for a reboot, and this is still the same boot.", out.out)
         self.assertNotIn("B9", self.state()["steps"])
 

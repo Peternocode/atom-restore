@@ -18,7 +18,7 @@ from .errors import EXIT_OK, Declined, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .preflight import CHECKS, pool_mount_problem, require_preflight
-from .progress import Progress, Step, exchange_step, run_phase, waiting_for_reboot, want_reboot
+from .progress import Progress, Step, exchange_step, remove_continuation, run_phase, waiting_for_reboot, want_reboot
 from . import restore_disk, restore_etc, restore_var
 from .restore_after import run_phase_c
 from .restore_os import run_phase_a
@@ -229,6 +229,8 @@ def _command_line(args: argparse.Namespace) -> str:
     parts = ["smartsnap", "restore", "system"] + (["--device", device] if device else ["--backup-root", args.backup_root])
     if args.date:
         parts += ["--date", args.date]
+    if getattr(args, "reboot", False):
+        parts.append("--reboot")
     return " ".join(parts)
 
 
@@ -269,6 +271,9 @@ def prepare(ctx: Context, args: argparse.Namespace,
     if state is None:
         progress.start(backup, ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
     progress.state["command"] = _command_line(args)
+    progress.state["auto_reboot"] = bool(getattr(args, "reboot", False))
+    uuid = restore_disk.luks_uuid(ctx, backup_root)
+    progress.state["continue_device"] = "/dev/disk/by-uuid/%s" % uuid if uuid else None
     return progress, bundle, home, var
 
 
@@ -354,20 +359,21 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
         if problems:
             raise VerificationError("/etc/fstab would fail at the next boot: %s" % "; ".join(problems))
         progress.record("B8", checked="every fstab line resolves")
-    code = run_b9(ctx, progress)
+    code = run_b9(ctx, progress, ask)
     if code is not None:
         return code
-    run_phase_c(ctx, progress, bundle, ask, os.path.abspath(args.backup_root))
+    run_phase_c(ctx, progress, bundle, ask, os.path.abspath(args.backup_root), getattr(args, "device", None))
+    remove_continuation(ctx, progress)
     return EXIT_OK
 
 
-def run_b9(ctx: Context, progress: Progress) -> Optional[int]:
+def run_b9(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -> Optional[int]:
     """B9 (7.4): the reboot that mounts the exchanged `home` and `var`. Asked for once; after it, each mount must be
     the subvolume the exchange recorded as the new one (by id, 7.2), else the next boot did not take it."""
     if progress.done("B9"):
         return None
     if progress.state.get("reboot", {}).get("after") != "B":
-        return want_reboot(ctx, progress, "B")
+        return want_reboot(ctx, progress, "B", ask)
     wrong = []
     for mount, key in ((HOME_MOUNT, "exchange_home"), ("/var", "exchange_var")):
         ex = progress.state.get(key)
@@ -410,7 +416,7 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
     waiting = waiting_for_reboot(ctx, progress)
     if waiting:
         print("Phase %s asked for a reboot, and this is still the same boot." % waiting)
-        return want_reboot(ctx, progress, waiting)
+        return want_reboot(ctx, progress, waiting, ask)
     code = run_phase_a(ctx, progress, bundle, ask)
     if code is not None:
         return code

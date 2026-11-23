@@ -1,0 +1,96 @@
+"""The restore that continues by itself (spec 7.1, 7.2, E.21): started once with `--device` and `--reboot` on a fresh
+system whose backup disk is closed, it opens the disk, reboots by itself after phase A and B9, and leaves an autostart
+entry that runs its copy on the pool after the next login; the end of the restore removes both.
+
+The login is not driven: the test runs the entry's command (without the terminal program) on a pseudo-terminal, as
+the terminal would, with `--passphrase-file` added: answers typed ahead are lost to `getpass`, which flushes the
+terminal's input when it turns the echo off (a person types after the prompt; the terminal path is a unit test).
+
+    python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_continue.py -v      (about 10 minutes)
+"""
+import shlex
+import unittest
+
+import scenario as sc
+import vm
+
+DISK = "continue-disk"
+AUTOSTART = "/etc/xdg/autostart/smartsnap-restore.desktop"
+COPY = sc.POOL + "/.smartsnap-restore/smartsnap"
+PASS = ["--passphrase-file", "/root/backup-pass"]
+
+
+class ContinueTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = sc.cached_source()
+        vm.backup_overlay(DISK, cls.source.disk)
+
+    @classmethod
+    def tearDownClass(cls):
+        vm.VM(name="continue-dst", backup=DISK).discard_backup()
+
+    def entry_command(self, v):
+        """The command of the autostart entry, without the terminal program and its flag."""
+        text = sc.sh(v, "cat %s" % AUTOSTART).stdout
+        exec_line = next(line for line in text.splitlines() if line.startswith("Exec="))
+        argv = shlex.split(exec_line[len("Exec="):])
+        self.assertEqual(argv[:2], ["konsole", "-e"])  # the KDE image
+        return argv[2:]
+
+    def closed(self, v):
+        """The backup disk is neither open nor mounted."""
+        self.assertNotIn("crypt", sc.sh(v, "lsblk -n -o TYPE /dev/vdb").stdout)
+
+    def test_one_command_then_the_passphrase_and_the_plans(self):
+        t = sc.Timer()
+        with vm.VM(name="continue-dst", backup=DISK) as v:
+            sc.prepare_target(v)
+            sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(sc.PASSPHRASE))
+            # the tool from the disk, as a person would take it: opened by hand once to copy it out, then closed
+            sc.open_disk(v)
+            sc.sh(v, "install -m 0755 %s/smartsnap/smartsnap /root/smartsnap && umount %s && cryptsetup close %s"
+                  % (sc.MOUNT, sc.MOUNT, sc.MAPPER))
+            self.closed(v)
+            t.lap("prepare the target")
+
+            before = v.boot_id()
+            out = sc.on_terminal(v, ["/root/smartsnap", "restore", "system", "--device", "/dev/vdb",
+                                     "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y"]).stdout  # pool, A
+            self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
+            self.assertIn("After the reboot and the login a terminal opens with: sudo %s restore system --device "
+                          "/dev/disk/by-uuid/" % COPY, out)
+            self.assertIn("Rebooting.", out)
+            v.wait_boot(before)
+            t.lap("phase A, the reboot by itself")
+
+            command = self.entry_command(v)
+            self.assertEqual(command[:5], ["sudo", COPY, "restore", "system", "--device"])
+            self.assertTrue(command[5].startswith("/dev/disk/by-uuid/"), command)
+            self.assertEqual(command[6:], ["--reboot"])
+            self.assertEqual(sc.sh(v, "stat -c %%a %s" % COPY).stdout.strip(), "700")
+            self.closed(v)
+
+            before = v.boot_id()
+            out = sc.on_terminal(v, command + PASS, ["y", "y", "y"]).stdout  # home, /etc, var
+            self.assertIn("B5  exchange", out)
+            self.assertIn("Rebooting.", out)
+            v.wait_boot(before)
+            t.lap("phase B, the reboot by itself")
+            self.closed(v)
+
+            out = sc.on_terminal(v, self.entry_command(v) + PASS, ["y"]).stdout  # phase C
+            self.assertTrue(out.rstrip().endswith("exit=0"), out)
+            self.assertIn("Report (7.7, C5):", out)
+            self.assertIn("sudo cryptsetup open /dev/vdb smartsnap-backup", out)  # C4 opens the disk the run closed
+            t.lap("phase C")
+            self.assertEqual(sc.sh(v, "ls %s %s 2>/dev/null; true" % (AUTOSTART, COPY)).stdout, "")  # both removed
+            self.closed(v)  # the run closed the disk it opened
+            self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
+            got = sc.manifest(v, sc.HOME)
+            self.assertEqual(sc.compare(self.source.final, got, skip=(".cache", "VMs")), [])
+            t.done()
+
+
+if __name__ == "__main__":
+    unittest.main()

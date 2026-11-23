@@ -2,6 +2,7 @@
 Flatpaks the backup has and this system lacks (C2), the report (C5), and the commands of C4."""
 from __future__ import annotations
 
+import os
 from typing import Callable, Dict, List, NamedTuple, Optional
 
 from .blockdev import lsblk
@@ -110,8 +111,19 @@ def report(ctx: Context, progress: Progress) -> None:
     progress.record("C5", reported=True)
 
 
-def c4_lines(ctx: Context, backup_root: str) -> List[str]:
-    """C4, printed: the restore runs from the disk, and `disk adopt` needs it closed (7.7)."""
+HAND_MOUNT = "/run/media/backup"  # where the lines of C4 open a disk that `--device` closed again (E.21)
+
+
+def c4_lines(ctx: Context, backup_root: str, device: Optional[str] = None) -> List[str]:
+    """C4, printed: the restore runs from the disk, and `disk adopt` needs it closed (7.7). `device`: the run opened
+    the disk itself and closes it at its end, so the lines open it again first."""
+    if device:
+        real = os.path.realpath(device)
+        return (["Step C4 (7.7), by hand: back up from this system to the same disk (install from it, then adopt it "
+                 "closed):",
+                 "  sudo mkdir -p %s && sudo cryptsetup open %s smartsnap-backup && sudo mount /dev/mapper/smartsnap-backup "
+                 "%s" % (HAND_MOUNT, real, HAND_MOUNT)]
+                + _c4_rest(HAND_MOUNT, "smartsnap-backup", real))
     source = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE", "-M", backup_root], check=False).stdout.strip()
     mapping, device = source.rsplit("/", 1)[-1] or "<mapping>", "<device>"
     if source.startswith("/dev/"):
@@ -120,19 +132,23 @@ def c4_lines(ctx: Context, backup_root: str) -> List[str]:
         except Failure:
             below = []
         device = below[0].path if below else device
-    return ["Step C4 (7.7), by hand: back up from this system to the same disk (the restore runs from it, and "
-            "adopting it needs it closed):",
-            "  sudo %s/smartsnap/smartsnap install --enable-timers" % backup_root,
+    return (["Step C4 (7.7), by hand: back up from this system to the same disk (the restore runs from it, and "
+             "adopting it needs it closed):"]
+            + _c4_rest(backup_root, mapping, device))
+
+
+def _c4_rest(backup_root: str, mapping: str, device: str) -> List[str]:
+    return ["  sudo %s/smartsnap/smartsnap install --enable-timers" % backup_root,
             "  sudo umount %s && sudo cryptsetup close %s" % (backup_root, mapping),
             "  sudo smartsnap disk adopt %s" % device,
             "  sudo smartsnap send      (its first transfer of home is incremental)"]
 
 
 def run_phase_c(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool],
-                backup_root: str) -> Optional[int]:
+                backup_root: str, device: Optional[str] = None) -> Optional[int]:
     run_phase(ctx, progress, "Phase C, after the reboot", [c1_step(ctx, progress), c2_step(ctx, progress, bundle)], ask)
     report(ctx, progress)
     print("Step C3 (container recipes) is deferred (7.7).")
-    for line in c4_lines(ctx, backup_root):
+    for line in c4_lines(ctx, backup_root, device):
         print(line)
     return None

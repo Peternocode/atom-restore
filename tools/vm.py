@@ -462,6 +462,10 @@ class VM:
         """Reboot the guest in the same QEMU (the credentials stay) and wait for ssh on the new boot."""
         before = self.boot_id()
         self.ssh("systemctl reboot", check=False, timeout=30)
+        self.wait_boot(before, timeout)
+
+    def wait_boot(self, before, timeout=BOOT_TIMEOUT):
+        """Wait for ssh on a boot other than `before`: after a reboot the guest started itself."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             time.sleep(5)

@@ -111,7 +111,8 @@ class RowTests(helpers.TestCase):
         """7.6: the generated files of 4.1 start a binary and need a key that only step C4 brings."""
         own = ["smartsnap/btrbk.conf", "smartsnap/btrbk-send.conf", "systemd/system/smartsnap-send.service",
                "systemd/system/smartsnap-notify@.service", "systemd/system/timers.target.wants/smartsnap-send.timer",
-               "udev/rules.d/90-smartsnap.rules"]
+               "udev/rules.d/90-smartsnap.rules",
+               "xdg/autostart/smartsnap-restore.desktop"]  # a capture taken while a restore runs (E.21)
         items, plan = self.plan([("A", p) for p in own + ["smartsnap/config.toml"]], [],
                                 {p: f("x") for p in own + ["smartsnap/config.toml"]}, {})
         self.assertEqual(plan.never, {"smartsnap's own generated files": len(own)})

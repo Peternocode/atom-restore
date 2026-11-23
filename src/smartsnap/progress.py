@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
+import zipfile
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from .context import Context, mv_has_exchange, subvolume_info
@@ -166,12 +168,78 @@ def boot_id(ctx: Context) -> str:
     return (ctx.host.read_text(BOOT_ID) or "").strip()
 
 
-def want_reboot(ctx: Context, progress: Progress, phase: str) -> int:
+def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str], bool]) -> int:
+    """A6 or B9: record the boot, prepare the continuation, then reboot when the person says so (`--reboot` says so
+    in advance, E.21); otherwise say what to run after the reboot."""
     if not ctx.runner.dry_run:
         progress.state["reboot"] = {"after": phase, "boot_id": boot_id(ctx)}
         progress.save()
+    for line in prepare_continuation(ctx, progress):
+        print(line)
+    if not ctx.runner.dry_run and (progress.state.get("auto_reboot") or ask("Reboot now?")):
+        print("Rebooting.")
+        sys.stdout.flush()
+        ctx.runner.run(["systemctl", "reboot"], mutating=True)
+        return EXIT_OK
     print("Reboot now, then run the same command again to continue:\n  %s" % progress.state.get("command", ""))
     return EXIT_OK
+
+
+# --- the continuation over a reboot (E.21) ----------------------------------------------------------------------------
+
+AUTOSTART = "/etc/xdg/autostart/smartsnap-restore.desktop"
+# The terminal programs of the image flavours, the first one present opens the continuation, and how each is told
+# to run a command
+TERMINALS = (("/usr/bin/konsole", ["-e"]), ("/usr/bin/ptyxis", ["--"]), ("/usr/bin/gnome-terminal", ["--"]))
+
+
+def running_tool() -> Optional[str]:
+    """The file this run was started from, when it is the built single file (a zipapp) that can be copied."""
+    path = os.path.realpath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    return path if path and zipfile.is_zipfile(path) else None
+
+
+def continuation_command(progress: Progress) -> Optional[List[str]]:
+    device = progress.state.get("continue_device")
+    if not device:
+        return None
+    return (["sudo", os.path.join(progress.directory, "smartsnap"), "restore", "system", "--device", device]
+            + (["--reboot"] if progress.state.get("auto_reboot") else []))
+
+
+def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:
+    """Copy the tool to the pool and write the autostart entry that runs it after the next login. Returns what to
+    tell the person."""
+    command = continuation_command(progress)
+    tool = running_tool()
+    if command is None:
+        return ["The backup disk is not a LUKS disk, so the restore does not continue by itself after the reboot."]
+    if tool is None:
+        return ["This run is not from the built smartsnap file, so the restore does not continue by itself after the "
+                "reboot."]
+    terminal = next(((path, flag) for path, flag in TERMINALS if ctx.host.exists(path)), None)
+    if ctx.runner.dry_run:
+        return []
+    copy = ctx.host.path(command[1])
+    if os.path.realpath(tool) != os.path.realpath(copy):
+        with open(tool, "rb") as fh:
+            atomic_write(copy, fh.read(), 0o700)
+    if terminal is None:
+        return ["No terminal program was found to open after the reboot; then run: %s" % shlex.join(command)]
+    entry = ("[Desktop Entry]\nType=Application\nName=Continue the smartsnap restore\nNoDisplay=true\n"
+             "Exec=%s\n" % shlex.join([os.path.basename(terminal[0])] + terminal[1] + command))
+    os.makedirs(ctx.host.path(os.path.dirname(AUTOSTART)), exist_ok=True)
+    atomic_write(ctx.host.path(AUTOSTART), entry.encode(), 0o644)
+    return ["After the reboot and the login a terminal opens with: %s" % shlex.join(command)]
+
+
+def remove_continuation(ctx: Context, progress: Progress) -> None:
+    """The restore is finished: the autostart entry and the copy of the tool go (E.21)."""
+    if ctx.runner.dry_run:
+        return
+    for path in (AUTOSTART, os.path.join(progress.directory, "smartsnap")):
+        if ctx.host.exists(path):
+            os.remove(ctx.host.path(path))
 
 
 def waiting_for_reboot(ctx: Context, progress: Progress) -> Optional[str]:

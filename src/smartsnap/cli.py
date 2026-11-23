@@ -152,6 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     where.add_argument("--backup-root", metavar="DIR", help="the backup disk, opened and mounted by hand")
     where.add_argument("--device", metavar="DEV", help="the backup disk's partition: the tool opens and mounts it (E.21)")
     rs.add_argument("--passphrase-file", metavar="FILE", help="with --device: read the passphrase from this private file")
+    rs.add_argument("--reboot", action="store_true", help="reboot without asking where the restore needs it (A6, B9)")
     rs.add_argument("--date")
     rs.add_argument("--etc-take", metavar="PATH", action="append", help="take this /etc file from the backup (7.6)")
     rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system (7.6)")
