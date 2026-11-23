@@ -18,13 +18,14 @@ from .errors import EXIT_OK, Declined, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .preflight import CHECKS, pool_mount_problem, require_preflight
-from .progress import Progress, Step, exchange_step, remove_continuation, run_phase, waiting_for_reboot, want_reboot
+from .progress import (Progress, Step, confirm_choices, exchange_step, remove_continuation, run_phase, waiting_for_reboot,
+                       want_reboot)
 from . import restore_disk, restore_etc, restore_var
 from .restore_after import run_phase_c
 from .restore_os import run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
-from .ui import LineReader, choose, terminal_line, yes_no
+from .ui import LineReader, terminal_line, yes_no
 
 DISK_CONFIG = "smartsnap/config.toml"  # copied to the disk by every send (E.16)
 
@@ -284,7 +285,6 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
         if take or keep:
             print("/etc was transferred already (B6); --etc-take and --etc-keep are not applied again")
         return
-    answered = restore_etc.SWITCHES in progress.state
     switches = restore_etc.merge_switches(progress, take, keep)
     booted = parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout).get("version")
     plan, old_files = restore_etc.build_plan(ctx, progress, bundle, switches, booted)
@@ -297,9 +297,8 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
     def show() -> List[str]:
         return ["Phase B, /etc:"] + ["  " + text for text in restore_etc.format_plan(plan)]
 
-    if not choose(line, len(items), show, lambda n: restore_etc.switch(items[n - 1]), answered and not (take or keep)):
-        raise Declined("nothing of /etc was done; the choices can also be given with --etc-take PATH and "
-                       "--etc-keep PATH")
+    confirm_choices(progress, restore_etc.SWITCHES, line, len(items), show, lambda n: restore_etc.switch(items[n - 1]),
+                    bool(take or keep), "/etc", "--etc-take PATH and --etc-keep PATH")
     restore_etc.save_switches(progress, plan)
     run_phase(ctx, progress, "Phase B, /etc", [step], None)
 
@@ -316,7 +315,6 @@ def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args
         plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, None, None))
         run_phase(ctx, progress, "Phase B, var", restore_var.steps(ctx, progress, plan, var.path), None)
         return
-    answered = restore_var.SWITCHES in progress.state
     plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, take, keep))
     steps = restore_var.steps(ctx, progress, plan, var.path)
     if ctx.runner.dry_run:
@@ -327,10 +325,10 @@ def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args
     def show() -> List[str]:
         return ["Phase B, var:"] + ["  " + text for text in restore_var.format_plan(plan)]
 
-    if items and not choose(line, len(items), show, lambda n: restore_var.switch(items[n - 1]),
-                            answered and not (take or keep)):
-        raise Declined("nothing of var was done; the choices can also be given with --var-take DIR and "
-                       "--var-keep DIR")
+    if items:
+        confirm_choices(progress, restore_var.SWITCHES, line, len(items), show,
+                        lambda n: restore_var.switch(items[n - 1]), bool(take or keep), "var",
+                        "--var-take DIR and --var-keep DIR")
     if not plan.taken():
         restore_var.save_switches(progress, plan)
         progress.record(restore_var.STEP, skipped="nothing taken from var")

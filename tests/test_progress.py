@@ -120,6 +120,46 @@ class RunPhaseTests(helpers.World):
         self.assertEqual(self.r.applied, [])
 
 
+class ConfirmChoicesTests(helpers.World):
+    """Section 8 for a resumable step: stored answers are applied and only `Apply?` is asked again, unless the flags
+    of this run change them."""
+
+    def ask(self, stored, preset, typed):
+        ctx = self.make_ctx(helpers.FakeRunner([]))
+        p = progress.Progress(ctx, POOL)
+        p.start({}, "t")
+        if stored:
+            p.state["x_switches"] = {"a": "keep"}
+        typed, asked = list(typed), []
+
+        def line(question):
+            asked.append(question)
+            return typed.pop(0) if typed else None
+        out = helpers.call(progress.confirm_choices, p, "x_switches", line, 1, lambda: ["  1 take  a"],
+                           lambda n: None, preset, "x", "--x-take A")
+        return out, asked
+
+    def test_new_answers_are_asked_with_the_whole_template(self):
+        out, asked = self.ask(stored=False, preset=False, typed=[""])
+        self.assertIsNone(out.code)
+        self.assertEqual(asked, ["Take these? [Y/n]"])
+
+    def test_stored_answers_ask_only_apply(self):
+        out, asked = self.ask(stored=True, preset=False, typed=["y"])
+        self.assertIsNone(out.code)
+        self.assertEqual(asked, ["Apply? [y/n/q]"])
+        self.assertIn("(the answers of an earlier run)", out.out)
+
+    def test_flags_of_this_run_ask_the_whole_template_again(self):
+        _, asked = self.ask(stored=True, preset=True, typed=[""])
+        self.assertEqual(asked, ["Take these? [Y/n]"])
+
+    def test_stopping_names_the_flags(self):
+        out, _ = self.ask(stored=False, preset=False, typed=[])
+        self.assertIsInstance(out.code, errors.Declined)
+        self.assertEqual(str(out.code), "nothing of x was done; the choices can also be given with --x-take A")
+
+
 class ExchangeStepTests(helpers.World):
     """Spec 7.4 (B5) and 7.5: the restored copy takes the live name, the old one is kept under a new name (D7)."""
     LIVE, RESTORED = POOL + "/var", POOL + "/var.restored"

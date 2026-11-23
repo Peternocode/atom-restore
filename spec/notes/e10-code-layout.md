@@ -35,7 +35,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `send` | 5.5, E.16 | core, blockdev, notify, render, snapshot, snapshots, state, target, ui |
 | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
-  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the reboots (7.2, E.21) | core |
+  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, progress, render |
   | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var, ui |

@@ -9,10 +9,10 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Set
 from .blockdev import lsblk
 from .bundle import Bundle
 from .context import Context
-from .errors import Declined, Failure, PreconditionError
-from .progress import Progress, Step, run_phase
+from .errors import Failure, PreconditionError
+from .progress import Progress, Step, confirm_choices, run_phase
 from .restore_var import taken_paths
-from .ui import LineReader, choose
+from .ui import LineReader
 
 SWITCHES = "flatpak_switches"  # in the state: the applications skipped at the template of C2, once confirmed
 
@@ -199,9 +199,7 @@ def run_phase_c(ctx: Context, progress: Progress, bundle: Bundle, line: LineRead
 
         def toggle(n: int) -> None:
             plan.skip ^= {items[n - 1].app}
-        answered = SWITCHES in progress.state and not skip
-        if not choose(line, len(items), show, toggle, answered):
-            raise Declined("nothing of phase C was done; the choices can also be given with --flatpak-skip APP")
+        confirm_choices(progress, SWITCHES, line, len(items), show, toggle, bool(skip), "phase C", "--flatpak-skip APP")
         progress.state[SWITCHES] = sorted(plan.skip)
         progress.save()
         run_phase(ctx, progress, TITLE, [c1, c2], None)

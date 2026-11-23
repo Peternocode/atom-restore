@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional
 from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, VerificationError
 from .files import atomic_write
+from .ui import LineReader, choose
 
 STATE_DIR = ".smartsnap-restore"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
@@ -76,6 +77,15 @@ class Step(NamedTuple):
     plan: Callable[[], List[str]]
     apply: Callable[[], Optional[Dict[str, Any]]]
     verify: Callable[[], bool]
+
+
+def confirm_choices(progress: Progress, key: str, line: LineReader, count: int, show: Callable[[], List[str]],
+                    toggle: Callable[[int], None], preset: bool, what: str, flags: str) -> None:
+    """The template of section 8 for a step of `restore system`, which can be resumed: when an earlier run stored its
+    answers under `key` and the flags of this run (`preset`) change none, only `Apply?` is asked again. Declined
+    when the person stops; storing the answers is the caller's, after its own checks."""
+    if not choose(line, count, show, toggle, key in progress.state and not preset):
+        raise Declined("nothing of %s was done; the choices can also be given with %s" % (what, flags))
 
 
 def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
