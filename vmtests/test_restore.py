@@ -31,7 +31,7 @@ class RestoreTest(unittest.TestCase):
             sc.prepare_target(v)
             sc.open_disk(v)
             t.lap("prepare the target, open the disk")
-            out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
+            out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
             t.lap("restore: pool and phase A")
             self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
             self.assertIn("Reboot now, then run the same command again", out)
@@ -40,7 +40,7 @@ class RestoreTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             t.lap("reboot after A")
-            out = sc.restore(v, ["y", "y", "y"], extra=["--var-take", "lib/smartsnap-ids"]).stdout  # home, /etc, var
+            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--var-take", "lib/smartsnap-ids"]).stdout  # home, /etc, var
             t.lap("restore: phase B (home, /etc, var)")
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)

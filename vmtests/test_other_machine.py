@@ -29,11 +29,11 @@ class OtherMachineTest(unittest.TestCase):
             self.assertIn("OtherMaker", sc.sh(v, "cat /sys/class/dmi/id/sys_vendor").stdout)
             sc.prepare_target(v, adapter=False)  # another machine has no adapter of the source's address
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
+            out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
             self.assertIn("Reboot now, then run the same command again", out)
             v.reboot()
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "y"]).stdout.replace("\r", "")  # home, /etc, var
+            out = sc.restore(v, ["y", "y", "y", "n"]).stdout.replace("\r", "")  # home, /etc, var
             for name in ("lib/bluetooth", "lib/fprint", "lib/boltd"):
                 self.assertRegex(out, r"not offered: %s \(" % name)
                 self.assertNotRegex(out, r"\d (take|keep) +%s " % name)

@@ -32,7 +32,7 @@ class ResumeTest(unittest.TestCase):
         with vm.VM(name="resume-dst", backup=DISK) as v:
             sc.prepare_target(v)
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y"]).stdout  # the pool, phase A
+            out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
             self.assertIn("Reboot now, then run the same command again", out)
             v.reboot()
             sc.open_disk(v)
@@ -67,7 +67,7 @@ class ResumeTest(unittest.TestCase):
             before = {s: killed[s]["done"] for s in killed}
             home_snapshots = sc.sh(v, "ls %s/_btrbk_snap" % sc.POOL).stdout
 
-            out = sc.restore(v, ["y", "y", "y"]).stdout.replace("\r", "")  # the same command again
+            out = sc.restore(v, ["y", "n"]).stdout.replace("\r", "")  # Apply? (the kept answers of B7), no reboot yet
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             for step in ("B1", "B2", "B4", "B5", "B6"):  # none of the finished steps is planned again
                 self.assertNotRegex(out, r"\n\s+%s\s" % step)
