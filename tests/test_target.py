@@ -24,6 +24,19 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(target.key_path(LUKS.upper()), "/etc/smartsnap/keys/%s.key" % LUKS)
 
 
+class ParseMarkerTests(unittest.TestCase):
+    """D6, E.14: the one reading of the marker, used by `send` and `disk adopt` alike."""
+
+    def test_the_fields_in_lower_case(self):
+        self.assertEqual(target.parse_marker(marker(target_id=LUKS.upper(), luks_uuid=LUKS.upper()), "here"),
+                         target.Marker(LUKS, BTRFS, "disk-a"))
+
+    def test_a_marker_without_luks_uuid_is_read_by_target_id(self):
+        m = json.loads(marker())
+        del m["luks_uuid"]
+        self.assertEqual(target.parse_marker(json.dumps(m), "here").luks_uuid, LUKS)
+
+
 class CheckMarkerTests(helpers.World):
     def check(self, text, fs_uuid=BTRFS, disk=DISK):
         target.check_marker(text, disk, fs_uuid)
@@ -45,9 +58,11 @@ class CheckMarkerTests(helpers.World):
             ("not json", "not a smartsnap marker"),
             ("[]", "not a smartsnap marker"),
             (marker(tool="other"), "not a smartsnap marker"),
-            (marker(format=2), "not a smartsnap marker"),
-            (marker(target_id="11111111-2222-3333-4444-555555555555"), "names another disk"),
-            (marker(target_id=""), "names another disk (none)"),
+            (marker(format=2), "has format 2, which this version of smartsnap does not read"),
+            (marker(luks_uuid="11111111-2222-3333-4444-555555555555"), "contradicts itself"),
+            (marker(target_id="11111111-2222-3333-4444-555555555555", luks_uuid="11111111-2222-3333-4444-555555555555"),
+             "names another disk"),
+            (marker(target_id="", luks_uuid=""), "names another disk (none)"),
             (marker(btrfs_uuid="11111111-2222-3333-4444-555555555555"), "not the one enrolled"),
         ]
         for text, words in cases:

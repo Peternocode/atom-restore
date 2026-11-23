@@ -7,7 +7,6 @@ typed the confirmation, the execution, which cleans up after itself whatever hap
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import os
 import re
@@ -23,7 +22,7 @@ from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
 from .runner import tail
 from .state import STATE_PATH, load_state, update_state
-from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text,
+from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
                      read_passphrase, readme_text)
 from .ui import human_size, terminal_line
 
@@ -268,16 +267,11 @@ def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, s
         r.run(["mount", "-o", "ro," + MOUNT_OPTIONS, mapper, ADOPT_MOUNT], mutating=True)
         mounted = True
         fs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ADOPT_MOUNT]).stdout.strip().lower()
-        try:
-            marker = json.loads(ctx.host.read_text(os.path.join(ADOPT_MOUNT, MARKER)) or "")
-        except ValueError:
-            marker = None
-        if not isinstance(marker, dict) or marker.get("tool") != "smartsnap":
-            raise Failure("%s has no smartsnap marker; it is not a smartsnap backup disk" % plan.device)
-        name = str(marker.get("name") or "")
-        if str(marker.get("luks_uuid", "")).lower() != plan.luks_uuid or str(marker.get("btrfs_uuid", "")).lower() != fs_uuid:
+        marker = parse_marker(ctx.host.read_text(os.path.join(ADOPT_MOUNT, MARKER)), plan.device)
+        name = marker.name
+        if marker.luks_uuid != plan.luks_uuid or marker.btrfs_uuid != fs_uuid:
             raise Failure("the marker of %s names another disk (LUKS %s, btrfs %s); this one is LUKS %s, btrfs %s"
-                          % (plan.device, marker.get("luks_uuid"), marker.get("btrfs_uuid"), plan.luks_uuid, fs_uuid))
+                          % (plan.device, marker.luks_uuid or "none", marker.btrfs_uuid or "none", plan.luks_uuid, fs_uuid))
         if plan.target and plan.target.btrfs_uuid.lower() != fs_uuid:
             raise Failure("config.toml has %s with btrfs %s, but the disk holds btrfs %s; edit or remove that [[target]] "
                           "first" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid))

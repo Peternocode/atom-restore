@@ -55,7 +55,7 @@ A disk that was never enrolled is ignored, whatever it contains.
 
 1. Refuse unless the device is a LUKS container labelled `smartsnap-backup`, neither open nor mounted, and not part of the running system. Print what it holds: the marker's name and the snapshots on it, after step 3.
 2. The passphrase is typed once on a terminal or read from `--passphrase-file`. It must open slot 0, where `disk enroll` put it (`cryptsetup open --test-passphrase --key-slot 0`); otherwise stop, nothing changed.
-3. Open it with the passphrase, mount it read-only and read the marker: its LUKS UUID is the device's, its btrfs UUID the mounted one's. A `[[target]]` of that LUKS UUID in `config.toml` (restored by B6) must have the same btrfs UUID; without one, a `[[target]]` with the marker's name is added (another disk of that name stops the run). Unmount and close.
+3. Open it with the passphrase, mount it read-only and read the marker by the same rule as `send` (E.14): its LUKS UUID is the device's, its btrfs UUID the mounted one's. A `[[target]]` of that LUKS UUID in `config.toml` (restored by B6) must have the same btrfs UUID; without one, a `[[target]]` with the marker's name is added (another disk of that name stops the run). Unmount and close.
 4. Require the user to type the disk's name to confirm: the next step changes the LUKS header, and a machine that still had the old key file can no longer open the disk with it.
 5. A new key file `/etc/smartsnap/keys/<luks-uuid>.key`; `cryptsetup luksKillSlot` of slot 1 (the lost key) when it is in use, then `luksAddKey --key-slot 1` of the new key file, both with the passphrase; check that the key file opens slot 1. Write the udev rule again and reload udev.
 

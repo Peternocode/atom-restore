@@ -635,12 +635,22 @@ class AdoptTests(World):
         self.assertEqual([c[1] for c in runner.mutating_calls() if c[0] == "cryptsetup"], ["open", "close"])
 
     def test_a_marker_of_another_disk_stops_after_closing(self):
-        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"tool": "smartsnap", "luks_uuid": "other",
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "smartsnap", "target_id": "other",
                                                                    "btrfs_uuid": BTRFS, "name": "x"}))
         out, runner = self.adopt()
         self.assertIsInstance(out.code, errors.Failure)
         self.assertIn("names another disk", str(out.code))
         self.assertEqual(runner.mutating_calls()[-1], ["cryptsetup", "close", "smartsnap-adopt"])
+
+    def test_a_marker_of_an_unknown_format_stops_before_the_header_is_changed(self):
+        # architecture review 2026-11-23: adopt checked only `tool`, `send` also the format; now both parse_marker
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 2, "tool": "smartsnap", "target_id": LUKS,
+                                                                   "btrfs_uuid": BTRFS, "name": "toshiba"}))
+        out, runner = self.adopt()
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn("has format 2", str(out.code))
+        self.assertFalse([c for c in runner.mutating_calls() if c[:2] in (["cryptsetup", "luksKillSlot"],
+                                                                         ["cryptsetup", "luksAddKey"])])
 
     def test_refusals_before_the_passphrase(self):
         self.restored_config()

@@ -10,7 +10,7 @@ import json
 import os
 import stat as statmod
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, List, NamedTuple, Optional
 
 from .config import Config, Target
 from .context import Context
@@ -111,24 +111,45 @@ def marker_text(ctx: Context, luks_uuid: str, btrfs_uuid: str, name: str) -> str
                       indent=2, sort_keys=True) + "\n"
 
 
-def check_marker(text: Optional[str], target: Target, filesystem_uuid: str) -> None:
-    """Raise Failure unless `text` (the marker file of the mounted disk) and the UUID of the mounted file system
-    both say that this is the disk that was enrolled as `target`."""
-    who = "%s (LUKS %s)" % (target.name, target.luks_uuid)
+class Marker(NamedTuple):
+    luks_uuid: str   # lower case; `target_id` in the file (E.14)
+    btrfs_uuid: str  # lower case
+    name: str
+
+
+def parse_marker(text: Optional[str], where: str) -> Marker:
+    """The one reading of the marker file (D6, E.14): `send` and `disk adopt` both act on what this returns, so a
+    disk is recognised by the same rule wherever it is about to be written to. A file that is missing, is not a
+    smartsnap marker, has a format this version does not read (as restic and borg refuse an unknown repository
+    version), or contradicts itself is refused with a Failure; `where` names the disk in the message."""
     if text is None:
-        raise Failure("the disk opened for %s has no %s: it is not a smartsnap backup disk" % (who, MARKER))
+        raise Failure("%s has no %s: it is not a smartsnap backup disk" % (where, MARKER))
     try:
         marker: Any = json.loads(text)
     except ValueError:
         marker = None
-    if not isinstance(marker, dict) or marker.get("tool") != "smartsnap" or marker.get("format") != MARKER_FORMAT:
-        raise Failure("%s of the disk opened for %s is not a smartsnap marker" % (MARKER, who))
-    found: Dict[str, str] = {k: str(marker.get(k, "")).lower() for k in ("target_id", "btrfs_uuid")}
-    if found["target_id"] != target.luks_uuid.lower():
-        raise Failure("the marker of the disk opened for %s names another disk (%s)" % (who, found["target_id"] or "none"))
-    if found["btrfs_uuid"] != target.btrfs_uuid.lower() or filesystem_uuid.lower() != target.btrfs_uuid.lower():
+    if not isinstance(marker, dict) or marker.get("tool") != "smartsnap":
+        raise Failure("%s of %s is not a smartsnap marker" % (MARKER, where))
+    if marker.get("format") != MARKER_FORMAT:
+        raise Failure("%s of %s has format %r, which this version of smartsnap does not read (it reads %d); use the "
+                      "tool on that disk" % (MARKER, where, marker.get("format"), MARKER_FORMAT))
+    luks = str(marker.get("target_id") or "").lower()
+    if "luks_uuid" in marker and str(marker["luks_uuid"]).lower() != luks:
+        raise Failure("%s of %s contradicts itself (target_id %s, luks_uuid %s)"
+                      % (MARKER, where, luks or "none", marker["luks_uuid"]))
+    return Marker(luks, str(marker.get("btrfs_uuid") or "").lower(), str(marker.get("name") or ""))
+
+
+def check_marker(text: Optional[str], target: Target, filesystem_uuid: str) -> None:
+    """Raise Failure unless `text` (the marker file of the mounted disk) and the UUID of the mounted file system
+    both say that this is the disk that was enrolled as `target`."""
+    who = "%s (LUKS %s)" % (target.name, target.luks_uuid)
+    found = parse_marker(text, "the disk opened for " + who)
+    if found.luks_uuid != target.luks_uuid.lower():
+        raise Failure("the marker of the disk opened for %s names another disk (%s)" % (who, found.luks_uuid or "none"))
+    if found.btrfs_uuid != target.btrfs_uuid.lower() or filesystem_uuid.lower() != target.btrfs_uuid.lower():
         raise Failure("the file system of the disk opened for %s is not the one enrolled (enrolled %s, marker %s, "
-                      "mounted %s)" % (who, target.btrfs_uuid.lower(), found["btrfs_uuid"] or "none", filesystem_uuid.lower() or "none"))
+                      "mounted %s)" % (who, target.btrfs_uuid.lower(), found.btrfs_uuid or "none", filesystem_uuid.lower() or "none"))
 
 
 def read_passphrase(args: argparse.Namespace, new: bool = True) -> str:
