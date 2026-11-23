@@ -53,7 +53,7 @@ class NotifyUserTests(helpers.Machine):
 class NotifyCommandTests(helpers.Machine):
     JOURNAL = (["journalctl", "-u"], 0, "line 1\nline 2\nbtrbk failed (exit 2)\n", "")
 
-    def run_cmd(self, runner, cfg=None, config_path="/nonexistent/config.toml", argv=("notify", "--unit", "smartsnap-snapshot.service")):
+    def run_cmd(self, runner, cfg=None, config_path="/nonexistent/config.toml", argv=("notify", "--unit", "smartsnap-send.service")):
         args = cli.build_parser().parse_args(list(argv))
         result = helpers.call(notify.cmd_notify, self.ctx(runner, cfg, config_path=config_path), args)
         return result.code, result.out
@@ -63,9 +63,9 @@ class NotifyCommandTests(helpers.Machine):
         runner = FakeRunner([self.JOURNAL, (["runuser"], 0, "", "")])
         code, out = self.run_cmd(runner, config.Config(user="pedro"))
         self.assertEqual(code, 0)
-        self.assertIn("smartsnap: smartsnap-snapshot.service failed", out)
+        self.assertIn("smartsnap: smartsnap-send.service failed", out)
         sent = [c for c, _ in runner.calls if c[0] == "runuser"][0]
-        self.assertEqual(sent[-2], "smartsnap: smartsnap-snapshot.service failed")
+        self.assertEqual(sent[-2], "smartsnap: smartsnap-send.service failed")
         self.assertIn("btrbk failed (exit 2)", sent[-1])
         self.assertIn("--urgency=critical", sent)
 
@@ -82,14 +82,14 @@ class NotifyCommandTests(helpers.Machine):
     def test_journalctl_asked_for_exactly_this_unit(self):
         runner = FakeRunner([self.JOURNAL])
         self.run_cmd(runner, config.Config(user="pedro"))
-        self.assertEqual(runner.calls[0][0], ["journalctl", "-u", "smartsnap-snapshot.service", "-n", "12",
+        self.assertEqual(runner.calls[0][0], ["journalctl", "-u", "smartsnap-send.service", "-n", "12",
                                                "--no-pager", "-o", "cat"])
 
     def test_no_log_lines(self):
         runner = FakeRunner([(["journalctl", "-u"], 1, "", "no journal")])
         code, out = self.run_cmd(runner, config.Config())
         self.assertEqual(code, 0)
-        self.assertIn("no log lines found; see: journalctl -u smartsnap-snapshot.service", out)
+        self.assertIn("no log lines found; see: journalctl -u smartsnap-send.service", out)
 
     def test_it_always_succeeds_even_when_nobody_can_be_told(self):
         runner = FakeRunner([self.JOURNAL])

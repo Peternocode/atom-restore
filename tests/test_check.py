@@ -71,7 +71,8 @@ class CheckTests(CheckBase):
         self.set_state({}, {LUKS: {"last_success": stamp(2 * HOUR), "free_bytes": 500 << 30}})
         self.assertEqual(self.problems(), [])
 
-    def test_the_state_of_the_hourly_snapshot_is_ignored(self):
+    def test_the_state_of_the_local_snapshot_is_ignored(self):
+        # D9: what `check` judges is the backup on each disk; the record of the local snapshot is not a problem
         self.healthy(last_ok=False, last_error="old error", last_success=stamp(30 * 24 * HOUR))
         self.assertEqual(self.problems(), [])
 

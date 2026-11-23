@@ -324,7 +324,8 @@ class OldTimerTests(World):
 
 
 class ArchiveModelTests(World):
-    """M3.5: a machine installed before D9 has the hourly timer and two btrbk configs; they go."""
+    """M3.5: a machine installed before D9 has the hourly timer and two btrbk configs; they go.
+    Migration code (E.11): these tests are removed together with it."""
 
     OLD = ("/etc/smartsnap/btrbk-local.conf", "/etc/smartsnap/btrbk-send.conf",
            "/etc/systemd/system/smartsnap-snapshot.service", "/etc/systemd/system/smartsnap-snapshot.timer")
@@ -365,7 +366,8 @@ class ArchiveModelTests(World):
 
 class MovedUnitsTests(World):
     """E.8, E.11: the units moved from /etc/systemd/system to /usr/local/lib/systemd/system (T-hands-off: a copy in
-    /etc outranks a runtime mask in /run); an earlier install's copies go, and its enabled timers are re-enabled."""
+    /etc outranks a runtime mask in /run); an earlier install's copies go, and its enabled timers are re-enabled.
+    Migration code (E.11): these tests are removed together with it."""
     UNITS = ("smartsnap-check.service", "smartsnap-check.timer", "smartsnap-notify@.service",
              "smartsnap-send.service", "smartsnap-send.timer")
 
