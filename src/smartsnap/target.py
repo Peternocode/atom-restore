@@ -65,6 +65,13 @@ def close_mapping(ctx: Context, mapping: str, mutating: bool = True) -> None:
     _soft(ctx, ["cryptsetup", "close", mapping], mutating)
 
 
+def key_opens(ctx: Context, device: str, slot: int, key: Optional[str] = None, passphrase: Optional[str] = None) -> bool:
+    """Whether the key file or the passphrase opens key slot `slot` of `device`; nothing is opened."""
+    argv = ["cryptsetup", "open", "--test-passphrase", "--key-slot", str(slot)]
+    argv += ["--key-file", key, device] if key else ["--key-file=-", device]
+    return ctx.runner.run(argv, check=False, input=passphrase).returncode == 0
+
+
 @contextlib.contextmanager
 def luks_opened(ctx: Context, device: str, mapping: str, key: Optional[str] = None, passphrase: Optional[str] = None,
                 readonly: bool = False, mutating: bool = True) -> Iterator[str]:

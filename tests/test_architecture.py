@@ -66,6 +66,27 @@ def outside_imports(name):
     return found
 
 
+def spec_command_owners():
+    """{(command words): owner module} from the table "Owners of external commands" of spec E.10."""
+    text = helpers.spec_section("### E.10")
+    return {tuple(cmd.split()): owner for cmd, owner in re.findall(r"^\s*\| `([^`]+)` \| `(\w+)` \|$", text, re.M)}
+
+
+def command_literals(name):
+    """The leading string words of every list or tuple literal in the module: the argv of the commands it builds."""
+    with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.List, ast.Tuple)):
+            words = []
+            for elt in node.elts:
+                if not (isinstance(elt, ast.Constant) and isinstance(elt.value, str)):
+                    break
+                words.append(elt.value)
+            if words:
+                yield node.lineno, tuple(words)
+
+
 class LayoutTests(helpers.TestCase):
     def test_every_module_is_python_3_9(self):
         for name in modules():
@@ -78,6 +99,21 @@ class LayoutTests(helpers.TestCase):
         for name, allowed in table.items():
             if allowed is not None:
                 self.assertLessEqual(package_imports(name) - {"__init__"}, allowed, name)
+
+    def test_external_commands_are_built_only_by_their_owner(self):
+        owners = spec_command_owners()
+        self.assertTrue(owners, "the table of command owners in E.10 was not found")
+        for name in modules():
+            for line, words in command_literals(name):
+                for cmd, owner in owners.items():
+                    if words[:len(cmd)] == cmd and name != owner:
+                        self.fail("%s.py:%d builds `%s`, which spec E.10 gives to %s" % (name, line, " ".join(cmd), owner))
+
+    def test_the_owner_check_finds_a_command_outside_its_owner(self):
+        """The check above is not vacuous: the owner does build them."""
+        built = {words for _, words in command_literals("target")}
+        for cmd in spec_command_owners():
+            self.assertTrue(any(w[:len(cmd)] == cmd for w in built), cmd)
 
     def test_every_module_has_its_test_file(self):
         """Spec E.15: the tests of `disk.py` are in `test_disk.py`, and nowhere else is searched."""

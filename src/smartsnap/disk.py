@@ -22,7 +22,7 @@ from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
 from .state import STATE_PATH, load_state, update_state
 from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
-                     luks_opened, mounted, read_passphrase, readme_text)
+                     key_opens, luks_opened, mounted, read_passphrase, readme_text)
 from .ui import human_size, terminal_line
 
 log = logging.getLogger("smartsnap")
@@ -205,12 +205,6 @@ class AdoptPlan(NamedTuple):
     target: Optional[Target]  # its [[target]] in config.toml, or None when one is to be added from the marker
 
 
-def _opens(ctx: Context, device: str, slot: int, key: Optional[str] = None, passphrase: Optional[str] = None) -> bool:
-    argv = ["cryptsetup", "open", "--test-passphrase", "--key-slot", str(slot)]
-    argv += ["--key-file", key, device] if key else ["--key-file=-", device]
-    return ctx.runner.run(argv, check=False, input=passphrase).returncode == 0
-
-
 def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
     """What can be known without the passphrase. Refuses with the reason."""
     real = os.path.realpath(device)
@@ -229,7 +223,7 @@ def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
         reasons.append("it is, or is part of, what the running system stands on")
     luks_uuid = (top.uuid or "").lower()
     target = next((t for t in ctx.cfg.targets if t.luks_uuid.lower() == luks_uuid), None)
-    if target and ctx.host.exists(key_path(luks_uuid)) and _opens(ctx, real, 1, key=key_path(luks_uuid)):
+    if target and ctx.host.exists(key_path(luks_uuid)) and key_opens(ctx, real, 1, key=key_path(luks_uuid)):
         reasons.append("it is already this machine's backup disk %s: its key file opens it; `smartsnap send` uses it"
                        % target.name)
     if reasons:
@@ -240,7 +234,7 @@ def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
 def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, str, List[str]]:
     """Open with the passphrase, read-only: (name, btrfs UUID, snapshots) from the marker and the disk."""
     r = ctx.runner
-    if not _opens(ctx, plan.device, 0, passphrase=passphrase):
+    if not key_opens(ctx, plan.device, 0, passphrase=passphrase):
         raise Failure("the passphrase does not open slot 0 of %s, where `disk enroll` put it; nothing was changed"
                       % plan.device)
     with luks_opened(ctx, plan.device, ADOPT_MAPPING, passphrase=passphrase, readonly=True) as mapper, \
@@ -294,7 +288,7 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
               input=passphrase)
     r.run(["cryptsetup", "luksAddKey", "--key-slot", "1", "--key-file=-", plan.device, key], mutating=True,
           input=passphrase)
-    if not _opens(ctx, plan.device, 1, key=key):
+    if not key_opens(ctx, plan.device, 1, key=key):
         raise Failure("the new key file %s does not open slot 1 of %s; the disk still opens with its passphrase. "
                       "Run `smartsnap disk adopt %s` again" % (key, plan.device, plan.device))
     if not plan.target:
