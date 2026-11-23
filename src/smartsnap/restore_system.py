@@ -16,15 +16,15 @@ from .config import Config, load_config
 from .context import Context, is_subvolume, pool_fstab, subvolume_info, system_device
 from .errors import EXIT_OK, Declined, PreconditionError, VerificationError
 from .files import atomic_write
-from .parsers import (parse_fstab, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
+from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight
 from .progress import (Progress, Step, confirm_choices, exchange_step, remove_continuation, run_phase, waiting_for_reboot,
                        want_reboot)
 from . import restore_disk, restore_etc, restore_var
 from .restore_after import run_phase_c
-from .restore_os import run_phase_a
+from .restore_os import booted_deployment, run_phase_a
 from .render import pool_fstab_line
-from .snapshots import SAVEPOINT, Snapshot, choose_snapshot, parse_date, target_snapshots
+from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
 from .ui import LineReader, terminal_line, yes_no
 
 DISK_CONFIG = "smartsnap/config.toml"  # copied to the disk by every send (E.16)
@@ -95,7 +95,7 @@ def describe_backup(home: Snapshot, var: Snapshot, bundle: Bundle) -> Dict[str, 
 # --- phase B: the data (7.4), `home` -----------------------------------------------------------------------
 
 NOT_BACKED_UP = "NOT-BACKED-UP.txt"
-HOME_MOUNT = "/var/home"  # where `home` is mounted (3.1)
+HOME_MOUNT = dict(SUBVOLUME_MOUNTS)["home"]  # where `home` is mounted (3.1, snapshots.SUBVOLUME_MOUNTS)
 NOT_BACKED_UP_TEXT = """This directory was excluded from the backups (smartsnap, spec 5.7): it is a subvolume of its own,
 which snapshots do not contain. `smartsnap restore system` recreated it empty on %s.
 Its earlier content was not in the backup and was not restored.
@@ -123,7 +123,7 @@ class PhaseB:
         if name not in passwd:
             raise PreconditionError("the backup belongs to the user %r, who does not exist here; create the user with "
                                     "that name first (spec 7.1)" % name)
-        rel = os.path.relpath(old_home.replace("/home/", "/var/home/", 1), "/var/home")
+        rel = resolve_path(old_home)[1]  # /home/<user> of the old machine is <user> inside `home` (3.1)
         uid = os.stat(self.ctx.host.path(os.path.join(self.home.path, rel))).st_uid
         if uid != passwd[name].uid:
             raise PreconditionError("%s/ in the backup belongs to uid %d, but %s here has uid %d; give the user the "
@@ -286,7 +286,7 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
             print("/etc was transferred already (B6); --etc-take and --etc-keep are not applied again")
         return
     switches = restore_etc.merge_switches(progress, take, keep)
-    booted = parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout).get("version")
+    booted = booted_deployment(ctx).get("version")
     plan, old_files = restore_etc.build_plan(ctx, progress, bundle, switches, booted)
     step = restore_etc.etc_step(ctx, progress, bundle, plan, old_files)
     if ctx.runner.dry_run or not step.plan():
@@ -375,7 +375,7 @@ def run_b9(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -> Opti
     if progress.state.get("reboot", {}).get("after") != "B":
         return want_reboot(ctx, progress, "B", ask)
     wrong = []
-    for mount, key in ((HOME_MOUNT, "exchange_home"), ("/var", "exchange_var")):
+    for mount, key in ((HOME_MOUNT, "exchange_home"), (dict(SUBVOLUME_MOUNTS)["var"], "exchange_var")):
         ex = progress.state.get(key)
         if not ex:
             continue

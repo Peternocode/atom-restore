@@ -19,6 +19,12 @@ INSTALL_BOUND_KARGS = frozenset(("root", "ostree", "rd.luks.uuid", "rd.luks.name
 
 # --- the steps ---------------------------------------------------------------------
 
+def booted_deployment(ctx: Context) -> Dict[str, Any]:
+    """What `rpm-ostree status` says of the booted deployment (`parse_rpm_ostree_status`): the one place that asks
+    it during a restore (architecture review, 2026-11-23)."""
+    return parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
+
+
 def rpm_ostree_status(ctx: Context) -> Dict[str, Any]:
     res = ctx.runner.run(["rpm-ostree", "status", "--json"])
     try:
@@ -60,7 +66,7 @@ class PhaseA:
     def __init__(self, ctx: Context, bundle: Bundle) -> None:
         self.ctx, self.bundle = ctx, bundle
         self.recorded = bundle.read_json("image.json")
-        self.booted = parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
+        self.booted = booted_deployment(ctx)
 
     def check_image(self) -> None:
         """A2: the image name must be the same (2.2)."""
@@ -145,7 +151,7 @@ def verify_a6(ctx: Context, progress: Progress) -> None:
     """After the reboot of phase A: the staged deployment is the booted one, with the arguments and packages."""
     cmdline = kargs_tokens(ctx.host.read_text("/proc/cmdline") or "")
     missing = [t for t in progress.data("A5").get("kargs", []) if t not in cmdline]
-    booted = parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
+    booted = booted_deployment(ctx)
     missing += [p for p in progress.data("A4").get("packages", []) if p not in booted["layered_requested"]]
     reference = progress.data("A3").get("reference")
     if reference and booted["reference"] != reference:
