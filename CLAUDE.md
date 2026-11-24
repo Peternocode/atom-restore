@@ -10,6 +10,9 @@
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.
+- A commit that implements or changes a decision of the spec names its sections in a trailer, in the block with
+  `Co-Authored-By`: `Spec: 7.2, E.21` (since 2026-11-24; older commits have none). The commits of a section and the
+  files they touched: `git log -E --grep='^Spec:.*\bE\.21\b' --stat`.
 
 Run the unit tests (no root, standard library only):
 
