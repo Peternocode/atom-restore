@@ -122,7 +122,7 @@ def render_units(cfg: Config) -> Dict[str, str]:
             "ExecStart=%s check\n" % INSTALL_BIN),
         CHECK_TIMER: (
             "[Unit]\n"
-            "Description=smartsnap: daily check\n\n"
+            "Description=smartsnap: check backups and free space on a schedule\n\n"
             "[Timer]\n"
             "OnCalendar=daily\n"
             "Persistent=true\n"

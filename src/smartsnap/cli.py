@@ -44,7 +44,7 @@ CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the s
 PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
 # `install` puts btrbk on a system that lacks it, so it cannot require it up front; it checks it itself.
 INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btrbk",)}
-# `send` is started by udev when a disk is plugged in and by the daily timer, so an `exclude add` or a `capture`
+# `send` is started by udev when a disk is plugged in and by its timer, so an `exclude add` or a `capture`
 # that happens to be going (a copy of a large directory can take minutes) is no reason to fail and notify: it
 # waits for the lock. Spec E.12, E.16.
 SEND = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}

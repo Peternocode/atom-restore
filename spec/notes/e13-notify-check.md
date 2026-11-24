@@ -4,7 +4,7 @@
 
 **Delivery** (`notify_user`, shared with later commands such as `send`): through the session bus of the configured user, `runuser -u <user> -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus notify-send --app-name=smartsnap --urgency=<u> -- <title> <body>`. The `--` makes text that looks like an option stay text. No session (`/run/user/<uid>/bus` missing), an unknown user, a missing tool or a refusal are logged and mean "not delivered", never an error. Whether `runuser` and the bus work from a root process under SELinux was **T-notify [test]**: the unit tests use a fake runner, so it was checked on the host by running `sudo smartsnap notify --unit smartsnap-snapshot.service`; **confirmed 2026-11-15, the notification appeared on the desktop** (run from a root shell via sudo; from a system service started by systemd it is confirmed once an `OnFailure=` actually fires).
 
-**`check`** (module `check.py`, profile "reads", daily timer). Problems it reports, each as one sentence:
+**`check`** (module `check.py`, profile "reads", `smartsnap-check.timer`). Problems it reports, each as one sentence:
 
 | Problem | Source |
 |---|---|

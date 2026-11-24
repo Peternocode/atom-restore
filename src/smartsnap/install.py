@@ -30,7 +30,7 @@ OLD_TIMER = "btrbk.timer"           # the schedule of the first instruction; sma
 LARGE_FILE_BYTES = 1 << 30
 LARGE_FILES_SHOWN = 10
 TIMERS = (SEND_TIMER, CHECK_TIMER)
-# The timers whose command exists. A daily timer that runs a command which is not there yet only fails and
+# The timers whose command exists. A timer that runs a command which is not there yet only fails and
 # notifies, which is worse than no timer. Both exist now; a new timer joins the list with its command (spec E.11).
 READY_TIMERS = (SEND_TIMER, CHECK_TIMER)
 
@@ -287,7 +287,7 @@ def format_plan(plan: InstallPlan) -> str:
     if plan.obsolete or plan.obsolete_timer:
         out.append("from before the mirror model (spec D9), removed:")
         if plan.obsolete_timer:
-            out.append("  %s is enabled; it is disabled (nothing takes hourly snapshots any more)" % OBSOLETE_TIMER)
+            out.append("  %s is enabled; it is disabled (snapshots are taken by send now)" % OBSOLETE_TIMER)
         for p in plan.obsolete:
             out.append("  %s" % p)
     if plan.moved:

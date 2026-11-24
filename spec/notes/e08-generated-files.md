@@ -111,7 +111,7 @@ ExecStart=/usr/local/bin/smartsnap check
 
 ```
 [Unit]
-Description=smartsnap: daily check
+Description=smartsnap: check backups and free space on a schedule
 
 [Timer]
 OnCalendar=daily

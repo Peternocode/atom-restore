@@ -1,6 +1,6 @@
 """`smartsnap send` (spec 5.5, D9, E.16): mirror the current state to every enrolled backup disk that is connected.
 
-Started by udev when an enrolled disk appears and by the daily timer (E.8), or by hand. For each connected enrolled
+Started by udev when an enrolled disk appears and by its timer (`mirror.send_every`, E.8), or by hand. For each connected enrolled
 disk, in one process and with the cleanup in `finally`: open it with its key file, mount it read-only, check that
 it is the disk that was enrolled, only then make it writable; remove the savepoints the user removed since the last
 send; let btrbk remove incomplete backups; capture, take the mirror snapshot and send it (btrbk prunes both sides);

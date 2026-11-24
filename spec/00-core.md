@@ -16,7 +16,7 @@ Every factual claim below carries one of three marks:
 smartsnap is a thin command-line wrapper around btrbk. btrbk stays the engine for snapshots, incremental transfer and retention. smartsnap adds what btrbk does not do:
 
 1. capture system state that lives outside the snapshotted subvolumes (`/etc`, image reference, kernel arguments, package and Flatpak lists);
-2. run backups on events (the backup disk plugged in, a daily timer that finds it connected) and report results and problems;
+2. run backups on events (the backup disk plugged in, its timer (`send_every`, 5.5) that finds it connected) and report results and problems;
 3. restore single paths from any snapshot, on any Linux system;
 4. restore a full working state onto a freshly installed Bazzite.
 
@@ -132,7 +132,7 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 ## 4. Architecture
 
 ```
-   udev: enrolled LUKS UUID appears, or the daily timer finds it connected
+   udev: enrolled LUKS UUID appears, or its timer (`send_every`) finds it connected
                                    |
                             smartsnap send
           |                |                 |                        |
