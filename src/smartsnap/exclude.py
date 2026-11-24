@@ -280,7 +280,7 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
     except (SmartsnapError, OSError) as exc:
         raise Failure("%s\n%s is now an excluded subvolume, but the exclusion is not recorded in %s. "
                       "The old directory, with the original data, is at %s. Fix the cause, then run "
-                      "`smartsnap exclude add %s` again to record it, and remove the old directory yourself "
+                      "`sudo smartsnap exclude add %s` again to record it, and remove the old directory yourself "
                       "(rm -rf --one-file-system %s) once you are sure the new one is complete."
                       % (exc, plan.path, ctx.config_path, old, plan.path, old))
     if os.path.islink(old) or not os.path.isdir(old):

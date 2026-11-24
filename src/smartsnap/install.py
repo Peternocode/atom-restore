@@ -210,7 +210,7 @@ def choice_lines(plan: InstallPlan, choices: Choices) -> List[str]:
         else:
             out.append("  %d %-4s enable %s" % (n, "yes" if choices.enable else "no", ", ".join(timers_to_enable(plan))))
             if plan.large_files:
-                out.append("         %d file(s) of 1 GiB or more enter every snapshot (above); `smartsnap exclude add` "
+                out.append("         %d file(s) of 1 GiB or more enter every snapshot (above); `sudo smartsnap exclude add` "
                            "keeps them out" % len(plan.large_files))
     out.append("  switch an item by its number at the question, or with --enable-timers and --keep-btrbk-timer")
     return out
@@ -295,7 +295,7 @@ def format_plan(plan: InstallPlan) -> str:
         out += ["  %s" % p for p in plan.moved]
     if plan.large_files:
         out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
-                   "`smartsnap exclude add` on the directory that holds them):")
+                   "`sudo smartsnap exclude add` on the directory that holds them):")
         for path, size in plan.large_files[:LARGE_FILES_SHOWN]:
             out.append("  %6.1f GiB  %s" % (size / float(1 << 30), path))
         if len(plan.large_files) > LARGE_FILES_SHOWN:
@@ -379,7 +379,7 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
     if disabled_old and rest and not choices.enable:
         # Not "done" without saying it: from here on nothing takes snapshots by itself.
         print("warning: the old schedule is off and no smartsnap timer is enabled, so only plugging in the backup disk "
-              "backs up now. Enable the timers with `smartsnap install --enable-timers`, or run `smartsnap send` "
+              "backs up now. Enable the timers with `sudo smartsnap install --enable-timers`, or run `sudo smartsnap send` "
               "yourself.")
 
     # What was installed has to run.

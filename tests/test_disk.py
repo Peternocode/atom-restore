@@ -401,7 +401,7 @@ class FailureTests(World):
         exc, _ = self.enroll()
         self.assertIsInstance(exc, errors.Failure)
         self.assertIn("recorded in %s" % self.config_path, str(exc))
-        self.assertIn("run `smartsnap install`", str(exc))
+        self.assertIn("run `sudo smartsnap install`", str(exc))
         self.assertNotIn("not recorded", str(exc))
         self.assertEqual(config.load_config(self.config_path).targets[0].luks_uuid, LUKS)  # it really is recorded
         self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])

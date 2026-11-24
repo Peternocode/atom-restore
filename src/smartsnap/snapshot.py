@@ -25,7 +25,7 @@ def stamp(ctx: Context) -> str:
 
 def require_btrbk_conf(ctx: Context) -> None:
     if not ctx.host.exists(BTRBK_CONF):
-        raise PreconditionError("%s does not exist; run `smartsnap install` first" % BTRBK_CONF)
+        raise PreconditionError("%s does not exist; run `sudo smartsnap install` first" % BTRBK_CONF)
 
 
 def capture_now(ctx: Context) -> Tuple[str, int]:

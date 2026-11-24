@@ -257,7 +257,7 @@ class RemoveTests(SavepointWorld):
     def test_a_connected_disk_is_named_with_the_command_that_removes_its_copy(self):
         self.savepoint("20261118T0800")
         result, _ = self.cmd(["savepoint", "remove", "20261118T0800"], self.runner(connected=(LUKS,)), answer="yes\n")
-        self.assertIn("disk-a is connected: run `smartsnap send`", result.out)
+        self.assertIn("disk-a is connected: run `sudo smartsnap send`", result.out)
 
     def test_a_size_that_cannot_be_read_does_not_stop_the_removal(self):
         self.savepoint("20261118T0800")

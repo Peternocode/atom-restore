@@ -143,10 +143,10 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
                 atomic_write(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, luks_uuid, name).encode(), 0o644)
                 block = target_block(luks_uuid, btrfs_uuid, name)
                 stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s. Add this to it "
-                         "yourself, then run `udevadm control --reload` after `smartsnap install`:\n%s" % (ctx.config_path, block))
+                         "yourself, then run `udevadm control --reload` after `sudo smartsnap install`:\n%s" % (ctx.config_path, block))
                 edit_config(ctx.config_path, block)
                 stage = ("the disk is encrypted, formatted and recorded in %s, but the udev rule that starts a backup when it "
-                         "is plugged in was not written: run `smartsnap install` to write it" % ctx.config_path)
+                         "is plugged in was not written: run `sudo smartsnap install` to write it" % ctx.config_path)
                 cfg = load_config(ctx.config_path)
                 os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
                 atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
@@ -177,7 +177,7 @@ def cmd_disk_enroll(ctx: Context, args: argparse.Namespace) -> int:
     print("  cryptsetup luksHeaderBackup %s --header-backup-file <somewhere safe>" % plan.device)
     print("The key file lives on this machine's encrypted disk and is lost with it; the passphrase is what "
           "opens the backup disk on a new system.")
-    print("Unplug and plug the disk in again, or run `smartsnap send`, to make the first backup.")
+    print("Unplug and plug the disk in again, or run `sudo smartsnap send`, to make the first backup.")
     return EXIT_OK
 
 
@@ -273,7 +273,7 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
     name, btrfs_uuid, snaps = read_adopted(ctx, plan, passphrase)
     name = plan.target.name if plan.target else name
     if not plan.target and name in {t.name for t in ctx.cfg.targets}:
-        raise Failure("a backup disk named %r is already enrolled here; remove it first (`smartsnap disk remove %s`)"
+        raise Failure("a backup disk named %r is already enrolled here; remove it first (`sudo smartsnap disk remove %s`)"
                       % (name, name))
     print("the disk %s: %d snapshot(s), the newest %s" % (name, len(snaps), snaps[-1] if snaps else "none"))
     typed = terminal_line("To go on, type the name of the disk (%s):" % name)
@@ -290,7 +290,7 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
           input=passphrase)
     if not key_opens(ctx, plan.device, 1, key=key):
         raise Failure("the new key file %s does not open slot 1 of %s; the disk still opens with its passphrase. "
-                      "Run `smartsnap disk adopt %s` again" % (key, plan.device, plan.device))
+                      "Run `sudo smartsnap disk adopt %s` again" % (key, plan.device, plan.device))
     if not plan.target:
         edit_config(ctx.config_path, target_block(plan.luks_uuid, btrfs_uuid, name))
     cfg = load_config(ctx.config_path)

@@ -65,7 +65,7 @@ def cmd_savepoint_create(ctx: Context, args: argparse.Namespace) -> int:
         labels[name] = label
         write_labels(ctx, labels)
     print("savepoint %s%s taken; it goes to the backup disk with the next send, and stays until "
-          "`smartsnap savepoint remove %s`" % (name, ' "%s"' % label if label else "", name))
+          "`sudo smartsnap savepoint remove %s`" % (name, ' "%s"' % label if label else "", name))
     return EXIT_OK
 
 
@@ -110,7 +110,7 @@ def table(rows: List[Dict[str, Any]]) -> List[str]:
 def cmd_savepoint_list(ctx: Context, args: argparse.Namespace) -> int:
     rows = savepoint_rows(ctx)
     if not rows:
-        print("no savepoints; take one with `smartsnap savepoint create \"why\"`")
+        print("no savepoints; take one with `sudo smartsnap savepoint create \"why\"`")
         return EXIT_OK
     print("\n".join(table(rows)))
     return EXIT_OK
@@ -212,5 +212,5 @@ def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
     present = luks_devices(ctx)
     for t in ctx.cfg.targets:
         if t.luks_uuid.lower() in present:
-            print("%s is connected: run `smartsnap send` to remove its copy now" % t.name)
+            print("%s is connected: run `sudo smartsnap send` to remove its copy now" % t.name)
     return EXIT_OK

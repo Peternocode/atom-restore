@@ -246,6 +246,30 @@ class HelpTests(TestCase):
         self.assertIsNone(NOT_IN_HELP.search("--date 2026-11-14 (the end of that day), /dev/sdb"))
 
 
+class MessageTests(TestCase):
+    ROOTLESS = ("list", "restore path", "savepoint list", "help")  # section 8: these run without root
+    TOLD = re.compile(r"(?i)\b(?:run|with|consider)\s+`smartsnap ([a-z]+(?: [a-z]+)?)")
+
+    def told_to_run(self):
+        """(file, line, command) of every message in the code that tells the person to run a smartsnap command."""
+        src = os.path.join(helpers.ROOT, "src", "smartsnap")
+        for name in sorted(os.listdir(src)):
+            if name.endswith(".py"):
+                with open(os.path.join(src, name), encoding="utf-8") as fh:
+                    for n, line in enumerate(fh, 1):
+                        for m in self.TOLD.finditer(line):
+                            yield name, n, m.group(1)
+
+    def test_a_command_the_person_is_told_to_run_has_sudo_where_it_needs_root(self):
+        for name, n, words in self.told_to_run():
+            self.assertTrue(any(words == r or words.startswith(r + " ") for r in self.ROOTLESS),
+                            "%s:%d tells the person to run `smartsnap %s` without sudo" % (name, n, words))
+
+    def test_the_check_finds_what_it_is_for(self):
+        self.assertEqual(self.TOLD.findall("run `smartsnap send` to remove it"), ["send"])
+        self.assertEqual(self.TOLD.findall("run `sudo smartsnap send`"), [])
+
+
 class UsageTests(TestCase):
     def test_usage_errors_exit_2(self):
         for argv in ([], ["bogus"], ["restore"], ["restore", "system"], ["disk"], ["exclude", "add"]):

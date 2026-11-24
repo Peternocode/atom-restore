@@ -267,7 +267,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
     if not cfg.targets:
         if args.if_connected:
             return EXIT_OK
-        raise PreconditionError("no backup disk is enrolled; run `smartsnap disk enroll <device>` first")
+        raise PreconditionError("no backup disk is enrolled; run `sudo smartsnap disk enroll <device>` first")
     require_btrbk_conf(ctx)
     connected = _connected(ctx)
     if not connected:
