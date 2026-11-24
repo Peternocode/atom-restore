@@ -273,6 +273,24 @@ class SpecToTests(helpers.TestCase):
             self.assertTrue(named or recorded_result(tid), "%s of section 9 is in no test file and has no recorded "
                             "result in the spec" % tid)
 
+    def test_the_index_names_every_test_that_reads_a_section(self):
+        """The column "Read by a test" of spec/README.md: a test that takes a section as its expected values is named
+        in the row of the file that holds it."""
+        with open(os.path.join(helpers.SPEC_DIR, "README.md"), encoding="utf-8") as fh:
+            rows = {m.group(1): m.group(2) for m in re.finditer(r"^\| `([\w.-]+\.md)` \|.*\|([^|]*)\|$", fh.read(), re.M)}
+        headings = {}
+        for f in helpers.spec_files():
+            with open(f, encoding="utf-8") as fh:
+                headings.update((line.rstrip("\n"), os.path.basename(f)) for line in fh if line.startswith("#"))
+        checked = set()
+        for path, text in test_files("tests").items():
+            for heading in set(re.findall(r'spec_section\("([^"]+)"\)', text)) - {"heading"}:
+                holder = next(f for h, f in headings.items() if h.startswith(heading))
+                checked.add(holder)
+                self.assertIn("`%s`" % os.path.basename(path), rows[holder],
+                              "%s reads %s of %s; the index does not say so" % (path, heading, holder))
+        self.assertTrue({"08-cli.md", "e10-code-layout.md", "e08-generated-files.md"} <= checked, checked)
+
     def test_the_lists_are_read_from_the_spec(self):
         steps = restore_steps()
         self.assertTrue({"A1", "A4", "B7", "B9", "C2", "C5"} <= set(steps), steps)

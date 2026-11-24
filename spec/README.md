@@ -11,46 +11,50 @@ lists them).
 **Read at the start of every session:** `00-core.md` and `10-plan.md`. Then read the files that the current
 step touches (the "read when" column). Nothing else needs to be read in full.
 
-| File | Sections | Read when |
-|---|---|---|
-| `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always |
-| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q22 | always: what is done, what is next |
-| `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` |
-| `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` |
-| `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option (`test_spec.py` compares it with the parser) |
-| `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test |
-| `appendices.md` | A Development machine, B Decision log, C Related tools, D Sources | looking for why something was decided |
-| `notes/` | E Implementation notes, one file per note (below) | working on the module the note describes |
+| File | Sections | Read when | Read by a test |
+|---|---|---|---|
+| `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always | |
+| `10-plan.md` | 10 Milestones and where to start, 11 Open questions Q1–Q22 | always: what is done, what is next | |
+| `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` | |
+| `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7 |
+| `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option | `test_spec.py`: commands, options, exit codes |
+| `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test | `test_spec.py`: the table of T-* |
+| `appendices.md` | A Development machine, B Decision log, C Related tools, D Sources | looking for why something was decided | |
+| `notes/` | E Implementation notes, one file per note (below) | working on the module the note describes | below |
+
+"Read by a test": the test takes its expected values from that section, so the section and the code cannot
+disagree (E.15). Every file is also read by `test_spec.py` for rules 3 and 6 below (the index, the headings,
+the references). `test_spec.py` fails when a test reads a section that this column does not name.
 
 ## Implementation notes (`notes/`)
 
 Details that were fixed while writing the code. Where a note and the code differ, the code is authoritative
 for the exact text; the notes explain why.
 
-| File | Note | Module or topic |
-|---|---|---|
-| `e01-capture.md` | E.1 Capture bundle | `capture` |
-| `e02-schemas.md` | E.2 Schemas of the bundle (format 1) | `manifest.json`, `image.json`, `machine.json`, `subvolumes.json` |
-| `e03-configuration.md` | E.3 Configuration | `config` |
-| `e04-command-line.md` | E.4 Command line | `cli`, `runner` |
-| `e05-preflight.md` | E.5 Preflight | `preflight` |
-| `e06-tests-fixtures.md` | E.6 Tests and fixtures | `tests/fixtures` |
-| `e07-config-diff.md` | E.7 Findings from the recorded `config-diff` | restore of `/etc` (7.6) |
-| `e08-generated-files.md` | E.8 Generated files (compared byte for byte by `test_spec.py`) | `render` |
-| `e09-exclude.md` | E.9 `exclude` | `exclude` |
-| `e10-code-layout.md` | E.10 Code layout, module table (enforced by `test_architecture.py`) | all modules |
-| `e11-install.md` | E.11 `install` | `install` |
-| `e12-snapshot-state.md` | E.12 `snapshot`, `state.json`, waiting for the lock | `snapshot`, `state`, `lock` |
-| `e13-notify-check.md` | E.13 `notify` and `check` | `notify`, `check` |
-| `e14-disk.md` | E.14 `disk enroll` and `disk list` | `disk` |
-| `e15-test-layout.md` | E.15 Test layout | `tests/` |
-| `e16-send.md` | E.16 `send` and the backup target (the host test T-plug, T-foreign is written there) | `send`, `target` |
-| `e17-m3-commands.md` | E.17 `list`, `restore path`, `status` (M3) | `snapshots`, `restore_path`, `status` |
-| `e18-savepoints.md` | E.18 Savepoints and the move to the mirror (M3.5) | `savepoint`, `snapshot` |
-| `e19-vm-harness.md` | E.19 VM harness (M4) | `tools/vm.py`, level-2 tests |
-| `e20-vm-scenarios.md` | E.20 VM scenarios and test data (M5) | source and target VMs, data set and manifest of T-full |
-| `e21-restore-system.md` | E.21 `restore system` (M5) | `bundle`, `progress`, `restore_system` |
-| `e22-disk-readme.md` | E.22 README on the backup disk (M6) | `target.readme_text`, `disk enroll`, `send` |
+| File | Note | Module or topic | Read by a test |
+|---|---|---|---|
+| `e01-capture.md` | E.1 Capture bundle | `capture` | |
+| `e02-schemas.md` | E.2 Schemas of the bundle (format 1) | `manifest.json`, `image.json`, `machine.json`, `subvolumes.json` | |
+| `e03-configuration.md` | E.3 Configuration | `config` | |
+| `e04-command-line.md` | E.4 Command line | `cli`, `runner` | |
+| `e05-preflight.md` | E.5 Preflight | `preflight` | |
+| `e06-tests-fixtures.md` | E.6 Tests and fixtures | `tests/fixtures` | |
+| `e07-config-diff.md` | E.7 Findings from the recorded `config-diff` | restore of `/etc` (7.6) | |
+| `e08-generated-files.md` | E.8 Generated files | `render` | `test_spec.py`: every file, byte for byte |
+| `e09-exclude.md` | E.9 `exclude` | `exclude` | |
+| `e10-code-layout.md` | E.10 Code layout, module table | all modules | `test_architecture.py`: the module table, the owners of commands |
+| `e11-install.md` | E.11 `install` | `install` | |
+| `e12-snapshot-state.md` | E.12 `snapshot`, `state.json`, waiting for the lock | `snapshot`, `state`, `lock` | |
+| `e13-notify-check.md` | E.13 `notify` and `check` | `notify`, `check` | |
+| `e14-disk.md` | E.14 `disk enroll` and `disk list` | `disk` | |
+| `e15-test-layout.md` | E.15 Test layout | `tests/` | |
+| `e16-send.md` | E.16 `send` and the backup target (the host test T-plug, T-foreign is written there) | `send`, `target` | |
+| `e17-m3-commands.md` | E.17 `list`, `restore path`, `status` (M3) | `snapshots`, `restore_path`, `status` | |
+| `e18-savepoints.md` | E.18 Savepoints and the move to the mirror (M3.5) | `savepoint`, `snapshot` | |
+| `e19-vm-harness.md` | E.19 VM harness (M4) | `tools/vm.py`, level-2 tests | |
+| `e20-vm-scenarios.md` | E.20 VM scenarios and test data (M5) | source and target VMs, data set and manifest of T-full | |
+| `e21-restore-system.md` | E.21 `restore system` (M5) | `bundle`, `progress`, `restore_system` | |
+| `e22-disk-readme.md` | E.22 README on the backup disk (M6) | `target.readme_text`, `disk enroll`, `send` | `test_spec.py`: `README.txt`, byte for byte |
 
 ## Rules for editing
 
