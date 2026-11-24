@@ -20,6 +20,7 @@ noted. The full list is in build/mutants-report.txt.
 """
 import ast
 import collections
+import difflib
 import io
 import os
 import re
@@ -86,6 +87,13 @@ def wording_only(diff):
     return all(" " in a for a, b in zip(old_strings, new_strings) if a != b)
 
 
+def split_name(name):
+    """(module, function) of a mutant: `smartsnap.target.x_check_marker__mutmut_3`, or for a method
+    `smartsnap.progress.x\u01c1Progress\u01c1record__mutmut_2`."""
+    m = re.match(r"(.+?)\.x[_\u01c1](.+?)__mutmut_\d+$", name)
+    return m.group(1), m.group(2).split("\u01c1")[-1]
+
+
 LOGGER_CALLS = {"debug", "info", "warning", "error", "exception", "critical"}
 _trees = {}
 
@@ -103,9 +111,7 @@ def _is_message(node):
 def inside_message(name, diff):
     """True when every changed line of the mutant lies inside a message: a `raise`, a `print` or a logger call of the
     function that `name` (`smartsnap.target.x_check_marker__mutmut_3`) mutates."""
-    module, _, rest = name.partition(".x")
-    function = re.sub(r"__mutmut_\d+$", "", rest)
-    function = (function[1:] if function.startswith("_") else function).split("\u01c1")[-1]  # x_f, or xǁClassǁf
+    module, function = split_name(name)
     path = os.path.join(ROOT, "src", *module.split(".")) + ".py"
     if path not in _trees:
         with open(path, encoding="utf-8") as fh:
@@ -124,6 +130,29 @@ def inside_message(name, diff):
     return True
 
 
+_mutated = {}
+
+
+def mutant_diff(name, status):
+    """The change of one mutant as a unified diff, read from the mutated copy in mutants/ (where mutmut keeps every
+    mutant beside the original function), as `mutmut show` prints it but without starting it once per mutant."""
+    module, _ = split_name(name)
+    path = os.path.join(ROOT, "mutants", "src", *module.split(".")) + ".py"
+    if path not in _mutated:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        lines = text.splitlines()
+        _mutated[path] = {n.name: lines[n.lineno - 1:n.end_lineno] for n in ast.walk(ast.parse(text))
+                          if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and "__mutmut_" in n.name}
+    funcs = _mutated[path]
+    local = name[len(module) + 1:]
+    original = funcs.get(re.sub(r"__mutmut_\d+$", "__mutmut_orig", local), [])
+    mutated = [line.replace(local, re.sub(r"__mutmut_\d+$", "__mutmut_orig", local)) for line in funcs.get(local, [])]
+    file = "src/%s.py" % module.replace(".", "/")
+    body = difflib.unified_diff(original, mutated, file, file, n=1, lineterm="")
+    return "# %s: %s\n%s\n" % (name, status, "\n".join(body))
+
+
 def results():
     """{mutant name: status} of the last run."""
     out = run([tool("mutmut"), "results", "--all", "true"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -138,12 +167,11 @@ def report():
     counts = collections.defaultdict(collections.Counter)
     logic = []
     for name, status in sorted(statuses.items()):
-        module = name.split(".x_")[0]
+        module = split_name(name)[0]
         if status == "not checked":
             continue
         if status == "survived":
-            diff = run([tool("mutmut"), "show", name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                       text=True).stdout
+            diff = mutant_diff(name, status)
             if wording_only(diff) or inside_message(name, diff):
                 status = "survived: message"
             else:
