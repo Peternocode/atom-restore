@@ -27,7 +27,7 @@ from .runner import Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
 from .restore_system import cmd_restore_system
-from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove
+from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove, resolve_remove
 from .snapshots import cmd_list
 from .status import cmd_status
 
@@ -43,6 +43,7 @@ log = logging.getLogger("smartsnap")
 READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
 CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the system or its backups
 PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
+VIEWS = {"preflight": False, "config": True, "lock": False}     # reads only files anyone may read: no root (5.9)
 # `install` puts btrbk on a system that lacks it, so it cannot require it up front; it checks it itself.
 INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btrbk",)}
 # `send` is started by udev when a disk is plugged in and by its timer, so an `exclude add` or a `capture`
@@ -104,6 +105,19 @@ class OverviewParser(argparse.ArgumentParser):
         return "\n".join(out) + "\n"
 
 
+class CommandParser(argparse.ArgumentParser):
+    """The parser of a command or a group. `help` in the place of an action is answered with the form of help that
+    exists, `smartsnap help GROUP` (section 8), instead of argparse's list of choices."""
+
+    def error(self, message: str) -> Any:  # -> NoReturn
+        if "invalid choice: 'help'" in message or "invalid choice: help " in message:
+            words = self.prog.split(" ", 1)[1]
+            self.print_usage(sys.stderr)
+            self.exit(EXIT_USAGE, "%s: error: 'help' is not an action; run 'smartsnap help %s' or "
+                                  "'smartsnap help %s ACTION'\n" % (self.prog, words, words))
+        super().error(message)
+
+
 def cmd_help(ctx: Context, args: argparse.Namespace) -> int:
     """`help [COMMAND...]` is `COMMAND... --help`, so the two can never differ; no command is the overview."""
     args.parser.parse_args(list(args.topic) + ["--help"])  # prints and exits 0; an unknown command exits 2
@@ -113,6 +127,8 @@ def cmd_help(ctx: Context, args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = OverviewParser(prog="smartsnap", description="Snapshots and restore for Bazzite, on top of btrbk.")
     p.overview = []
+    p.groups = {}    # name: (parser, dest of its action), for `main` to print the help of a group without one
+    p.commands = {}  # full name: parser, for `main` to report left-over words with the usage of their command
     p.add_argument("--version", action="version", version="smartsnap " + __version__)
     p.add_argument("-v", "--verbose", action="store_true", help="log every external command")
     p.add_argument("--dry-run", action="store_true", help="show what would be done, change nothing")
@@ -125,12 +141,13 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
 
     def parser(subparsers: Any, name: str, help: Optional[str], description: str, examples: Sequence[str],
-               section: Optional[str], full_name: str) -> argparse.ArgumentParser:
+               section: Optional[str], full_name: str, epilog: Optional[str] = None,
+               usage: Optional[str] = None) -> argparse.ArgumentParser:
         # `help=None` makes a hidden command: argparse lists a subcommand only if `help` is passed at all
         # (`help=argparse.SUPPRESS` prints "==SUPPRESS==" instead of hiding it).
         kwargs: Dict[str, Any] = {"parents": [common], "formatter_class": argparse.RawDescriptionHelpFormatter,
                                   "description": _fill(description) if description else None,
-                                  "epilog": _examples(examples) if examples else None}
+                                  "epilog": _examples(examples) if examples else epilog, "usage": usage}
         if help is not None:
             kwargs["help"] = help
         if section is not None:
@@ -141,20 +158,23 @@ def build_parser() -> argparse.ArgumentParser:
     def group(subparsers: Any, name: str, dest: str, metavar: str, help: str, description: str,
               section: Optional[str] = None) -> Any:
         """A command that only holds subcommands (`disk`, `exclude`, `savepoint`, `restore`)."""
-        g = parser(subparsers, name, help, description, (), section, name)
+        g = parser(subparsers, name, help, description, (), section, name,
+                   epilog="Run 'smartsnap help %s %s' for the options and examples of an action." % (name, metavar))
         gsub = g.add_subparsers(dest=dest, metavar=metavar, title="actions")
-        gsub.required = True
+        p.groups[name] = (g, dest)  # not required: without an action, `main` prints this help (section 8)
         return gsub
 
     def command(subparsers: Any, name: str, handler: Callable, profile: Dict[str, bool], help: Optional[str],
                 full_name: Optional[str] = None, description: str = "", examples: Sequence[str] = (),
-                section: Optional[str] = None) -> argparse.ArgumentParser:
-        c = parser(subparsers, name, help, description, examples, section, full_name or name)
-        c.set_defaults(handler=handler, profile=profile, command_name=full_name or name)
+                section: Optional[str] = None, resolve: Optional[Callable] = None,
+                usage: Optional[str] = None) -> argparse.ArgumentParser:
+        c = parser(subparsers, name, help, description, examples, section, full_name or name, usage=usage)
+        c.set_defaults(handler=handler, profile=profile, command_name=full_name or name, resolve=resolve)
+        p.commands[full_name or name] = c
         return c
 
     # the commands are plain parsers: by default a subparser is of its parent's class, here the overview
-    sub = p.add_subparsers(dest="command", metavar="COMMAND", parser_class=argparse.ArgumentParser)
+    sub = p.add_subparsers(dest="command", metavar="COMMAND", parser_class=CommandParser)
     sub.required = True
 
     inst = command(sub, "install", cmd_install, INSTALL, "install tools, configs and units", section="set up",
@@ -239,14 +259,20 @@ def build_parser() -> argparse.ArgumentParser:
                   description="Take a savepoint of every configured subvolume now.",
                   examples=("sudo smartsnap savepoint create before-driver-update",))
     spc.add_argument("label", nargs="?", help="why, shown by `savepoint list`")
-    command(sp, "list", cmd_savepoint_list, READS, "list savepoints", "savepoint list",
+    command(sp, "list", cmd_savepoint_list, VIEWS, "list savepoints", "savepoint list",
             description="The savepoints here and on the backup disks, with their labels.")
-    command(sp, "remove", cmd_savepoint_remove, CHANGES, "remove a savepoint here and, at its next send, on the disk",
-            "savepoint remove",
-            description="Delete the savepoint here at once and from each backup disk at its next send. You are "
-                        "asked to type the name to confirm.",
-            examples=("sudo smartsnap savepoint remove 20261120T1200",)).add_argument(
-        "name", help="the savepoint, as `savepoint list` names it")
+    spr = command(sp, "remove", cmd_savepoint_remove, CHANGES,
+                  "remove a savepoint here and, at its next send, on the disk", "savepoint remove",
+                  resolve=resolve_remove, usage="smartsnap savepoint remove [-h] [--confirm NAME] [NAME]",
+                  description="Delete the savepoint here at once and from each backup disk at its next send. It "
+                  "shows what the removal frees and asks before it deletes. Without a name it lists the savepoints.",
+                  examples=("sudo smartsnap savepoint remove 20261120T1200",
+                            "sudo smartsnap savepoint remove before-driver-update",
+                            "sudo smartsnap savepoint remove 20261120T1200 --confirm 20261120T1200"))
+    spr.add_argument("name", metavar="NAME", nargs="*",
+                     help="the savepoint: its NAME in `savepoint list`, or its label if no other savepoint has it")
+    spr.add_argument("--confirm", metavar="NAME",
+                     help="remove it without asking, by naming the same savepoint again (for scripts)")
     command(sub, "check", cmd_check, READS, "warn about stale backups and low space", section="inspect",
             description="Warn when the last backup of a disk is older than max_backup_age_days, or the free space "
             "on the pool or a disk is below min_free_local_gib or min_free_target_gib (the [check] table of "
@@ -328,6 +354,8 @@ def make_context(args: argparse.Namespace) -> Context:
 
 def run_command(args: argparse.Namespace) -> int:
     ctx = make_context(args)
+    if args.resolve is not None:  # reads only: a wrong or missing name is answered without root (E.4)
+        args.resolve(ctx, args)
     if args.profile["preflight"]:
         require_preflight(ctx, args.profile.get("skip_checks", ()))
     if args.profile["lock"] and not args.dry_run:
@@ -342,7 +370,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not argv:  # no command: the overview, as a usage error (section 8)
         sys.stderr.write(parser.format_help())
         return EXIT_USAGE
-    args = parser.parse_args(argv)  # usage errors exit with 2
+    args, extra = parser.parse_known_args(argv)  # usage errors exit with 2
+    if extra:  # reported by the command they were typed to, with its usage (section 8)
+        parser.commands.get(getattr(args, "command_name", None), parser).error(
+            "unrecognized arguments: %s" % " ".join(extra))
+    if args.command in parser.groups:
+        group, dest = parser.groups[args.command]
+        if getattr(args, dest) is None:  # a group without an action: its help, as a usage error (section 8)
+            sys.stderr.write(group.format_help())
+            return EXIT_USAGE
     logging.basicConfig(format="smartsnap: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
     try:
         return run_command(args)

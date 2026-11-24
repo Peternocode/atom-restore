@@ -87,10 +87,24 @@ class CliTests(TestCase):
         self.assertEqual(seen, [None, None])
 
     def test_every_command_has_a_known_profile(self):
-        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.INSTALL, cli.RESTORE, cli.HELP)
+        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.VIEWS, cli.INSTALL, cli.RESTORE, cli.HELP)
         for argv in (["install"], ["disk", "list"], ["exclude", "add", "/p"], ["capture"], ["list"], ["help"],
                      ["restore", "path", "/p"], ["restore", "system", "--backup-root", "/m"]):
             self.assertTrue(any(cli.build_parser().parse_args(argv).profile is p for p in profiles), argv)
+
+    def test_savepoint_list_needs_no_root(self):
+        # 5.9: it reads files anyone may read, like `list`; seen on the host, where it asked for sudo
+        with mock.patch.object(cli, "cmd_savepoint_list", lambda ctx, args: 0):
+            self.assertEqual(run_main(["savepoint", "list"], preflight=refuse)[0], 0)
+
+    def test_a_resolver_answers_before_the_preflight(self):
+        # E.4: `savepoint remove` without a name is answered without root, with the savepoints to choose from
+        def resolve(ctx, args):
+            raise errors.UsageError("name the savepoint to remove")
+        with mock.patch.object(cli, "resolve_remove", resolve):
+            code, _, err = run_main(["savepoint", "remove"], preflight=refuse)
+        self.assertEqual(code, 2)
+        self.assertIn("name the savepoint to remove", err)
 
     def test_verbose_and_dry_run_after_a_group(self):
         args = cli.build_parser().parse_args(["disk", "-v", "list", "--dry-run"])
@@ -238,6 +252,25 @@ class UsageTests(TestCase):
             code, _, _ = run_main(argv, preflight=ok)
             self.assertEqual(code, 2, argv)
 
+    def test_a_group_without_an_action_prints_its_help_as_a_usage_error(self):
+        for group in ("disk", "exclude", "savepoint", "restore"):
+            code, out, err = run_main([group])
+            self.assertEqual((code, out), (2, ""), group)
+            self.assertEqual(err, run_main(["help", group])[1], group)
+            self.assertIn("Run 'smartsnap help %s " % group, err)
+
+    def test_help_in_the_place_of_an_action_names_the_help_that_exists(self):
+        code, out, err = run_main(["savepoint", "help"])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("run 'smartsnap help savepoint'", err)
+        self.assertNotIn("choose from", err)
+
+    def test_left_over_words_are_reported_with_the_usage_of_their_command(self):
+        code, _, err = run_main(["send", "now"])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.startswith("usage: smartsnap send "), err)
+        self.assertIn("smartsnap send: error: unrecognized arguments: now", err)
+
     def test_version(self):
         code, out, _ = run_main(["--version"])
         self.assertEqual(code, 0)
@@ -245,8 +278,9 @@ class UsageTests(TestCase):
 
     def test_exit_code_mapping(self):
         self.assertEqual(
-            [c.exit_code for c in (errors.Failure, errors.PreconditionError, errors.Declined, errors.VerificationError)],
-            [1, 3, 4, 5])
+            [c.exit_code for c in (errors.Failure, errors.UsageError, errors.PreconditionError, errors.Declined,
+                                   errors.VerificationError)],
+            [1, 2, 3, 4, 5])
 
 
 

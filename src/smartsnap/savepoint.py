@@ -10,11 +10,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from typing import Any, Dict, List
+import sys
+from typing import Any, Dict, List, Optional
 
 from .blockdev import luks_devices
 from .context import Context
-from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
+from .errors import EXIT_OK, Declined, Failure, SmartsnapError, UsageError, VerificationError
 from .files import atomic_write
 from .parsers import parse_btrfs_du
 from .render import BTRBK_CONF, SAVEPOINT_GROUP
@@ -96,17 +97,63 @@ def savepoint_rows(ctx: Context) -> List[Dict[str, Any]]:
     return rows
 
 
+def table(rows: List[Dict[str, Any]]) -> List[str]:
+    """The lines of `savepoint list` for these rows; `savepoint remove` shows the same when it needs a name."""
+    wheres = [", ".join((["this machine"] if r["local"] else []) + r["disks"]) or "-" for r in rows]
+    width = max(len("WHERE"), *(len(w) for w in wheres))
+    lines = ["%-16s  %-16s  %-*s  %s" % ("NAME", "DATE", width, "WHERE", "LABEL")]
+    for r, where in zip(rows, wheres):
+        lines.append(("%-16s  %-16s  %-*s  %s" % (r["name"], r["date"] or "-", width, where, r["label"] or "")).rstrip())
+    return lines
+
+
 def cmd_savepoint_list(ctx: Context, args: argparse.Namespace) -> int:
     rows = savepoint_rows(ctx)
     if not rows:
         print("no savepoints; take one with `smartsnap savepoint create \"why\"`")
         return EXIT_OK
-    wheres = [", ".join((["this machine"] if r["local"] else []) + r["disks"]) or "-" for r in rows]
-    width = max(len("WHERE"), *(len(w) for w in wheres))
-    print("%-16s  %-16s  %-*s  %s" % ("NAME", "DATE", width, "WHERE", "LABEL"))
-    for r, where in zip(rows, wheres):
-        print(("%-16s  %-16s  %-*s  %s" % (r["name"], r["date"] or "-", width, where, r["label"] or "")).rstrip())
+    print("\n".join(table(rows)))
     return EXIT_OK
+
+
+def _remove_command(name: str) -> str:
+    return "sudo smartsnap savepoint remove %s" % name
+
+
+def _pick(problem: str, rows: List[Dict[str, Any]], name: Optional[str] = None) -> UsageError:
+    """A usage error that shows the savepoints and ends with the command to type (section 8)."""
+    if not rows:
+        return UsageError("%s; there are no savepoints" % problem)
+    return UsageError("\n".join([problem + ":"] + ["  " + line for line in table(rows)]
+                                + ["%s: %s" % ("did you mean" if name else "for example",
+                                               _remove_command(name or rows[-1]["name"]))]))
+
+
+def resolve_remove(ctx: Context, args: argparse.Namespace) -> str:
+    """The name of the savepoint that `savepoint remove` was given (5.9): its stamp, or a label that only it has.
+    Reads only, so that `main` runs it before the preflight (E.4) and a mistake is answered without root. Sets and
+    returns `args.savepoint`; `--confirm` must name the same savepoint."""
+    if getattr(args, "savepoint", None):
+        return args.savepoint
+    rows = savepoint_rows(ctx)
+    words = list(args.name)
+    if not words:
+        raise _pick("name the savepoint to remove", rows)
+    if len(words) > 1:
+        named = [r for r in rows if r["name"] in words]
+        raise _pick("one savepoint at a time, by its NAME", rows, named[0]["name"] if len(named) == 1 else None)
+    word = words[0]
+    found = [r for r in rows if r["name"] == word] or [r for r in rows if r["label"] == word]
+    if not found:
+        raise Failure("there is no savepoint %s; `smartsnap savepoint list` shows them" % word)
+    if len(found) > 1:
+        raise _pick("%d savepoints have the label %s; name one by its NAME" % (len(found), word), found)
+    row = found[0]
+    if args.confirm is not None and args.confirm not in (row["name"], row["label"]):
+        raise UsageError("--confirm %s does not name the savepoint %s; nothing was changed"
+                         % (args.confirm, row["name"]))
+    args.savepoint = row["name"]
+    return args.savepoint
 
 
 def exclusive_bytes(ctx: Context, path: str) -> int:
@@ -131,11 +178,9 @@ def _frees(ctx: Context, snaps: List[Snapshot]) -> str:
 
 
 def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
-    name = args.name
+    name = resolve_remove(ctx, args)
     snaps = [s for s in local_savepoints(ctx) if s.stamp == name]
     disks = _disk_savepoints(ctx).get(name, [])
-    if not snaps and not disks:
-        raise Failure("there is no savepoint %s; `smartsnap savepoint list` shows them" % name)
     label = read_labels(ctx, SAVEPOINTS_PATH).get(name)
     print("savepoint %s%s" % (name, ' "%s"' % label if label else ""))
     if snaps:
@@ -146,9 +191,10 @@ def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
     if ctx.runner.dry_run:
         print("dry run: nothing was changed")
         return EXIT_OK
-    # Deliberately no --yes: this is the one command that deletes a subvolume (section 8).
-    if not confirm("Remove savepoint %s? What only it holds is gone for good" % name):
-        raise Declined("not confirmed; nothing was changed")
+    # Deliberately no --yes: this is the one command that deletes a subvolume (section 8). --confirm names it again.
+    if args.confirm is None and not confirm("Remove savepoint %s? What only it holds is gone for good" % name):
+        how = "" if sys.stdin and sys.stdin.isatty() else "; without a terminal, pass --confirm %s" % name
+        raise Declined("not confirmed%s; nothing was changed" % how)
     for s in snaps:
         ctx.runner.run(["btrfs", "subvolume", "delete", s.path], mutating=True)
 

@@ -5,7 +5,7 @@ smartsnap install [--enable-timers] [--keep-btrbk-timer] [--yes]
 smartsnap disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> [--passphrase-file FILE] | disk remove <name> | disk list
 smartsnap exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
 smartsnap capture
-smartsnap savepoint create [<label>] | savepoint list | savepoint remove <name>
+smartsnap savepoint create [<label>] | savepoint list | savepoint remove [<name>] [--confirm NAME]
 smartsnap send [--if-connected]
 smartsnap check
 smartsnap status [--json]
@@ -20,6 +20,9 @@ smartsnap help [<command>...]
 **Help** (decided 2026-11-24, user; checked against clig.dev, the GNU standards, git, gh and cargo). `smartsnap help`, `smartsnap --help` and `-h` print the same overview; `smartsnap` without a command prints it to stderr and exits 2. The overview lists the commands by task, each with its one line: **set up** (`install`, `disk`, `exclude`), **back up** (`send`, `savepoint`), **inspect** (`check`, `status`, `list`), **restore** (`restore path`, `restore system`); then the global options, examples and "Run 'smartsnap help COMMAND'". `capture` is not listed (`send` and `savepoint create` run it), nor the hidden `notify`. `smartsnap help <command>...` is `smartsnap <command>... --help`: a description, every argument and option explained, and examples.
 
 - The text of the help lives in one place, the parser in `cli.py`; this section is the contract (the commands, arguments and options above, checked by `test_spec`), and the help is not copied here or into the notes.
+- A group without an action (`smartsnap savepoint`, `disk`, `exclude`, `restore`) prints its help, the same text as `smartsnap help savepoint` (its actions, each with its one line, and "Run 'smartsnap help savepoint ACTION'"), to stderr and exits 2, as `smartsnap` without a command does (clig.dev: concise help when a command that needs arguments gets none). `help` in the place of an action (`smartsnap savepoint help`) is not a third form of help: it is a usage error that names `smartsnap help savepoint` (clig.dev lists `app help sub` and `app sub --help`, not `app sub help`; decided 2026-11-24, user).
+- A usage error is shown with the usage of the command it is in (`smartsnap savepoint remove: error: …`), not of `smartsnap`.
+- Where the person named something that does not fit, the message says what to type, with the command at the end, and runs nothing it guessed (clig.dev: suggest, do not assume, above all for a change). `savepoint remove` is the case worked out (5.9).
 - It is written for the person, who has no spec: no section numbers ("(7.6)", "(E.21)", step names such as "B9").
 - Names and text say the task, never a period or value that the configuration can change ("daily", "hourly"); where a value matters the text names the setting (`max_backup_age_days`), or the program prints the value it uses. The same holds for messages and unit descriptions (decided 2026-11-24, user). `test_cli` checks the three.
 
@@ -31,7 +34,7 @@ smartsnap help [<command>...]
 - Every answer can be given in advance by a repeatable flag (below). A command that can be resumed (`restore system`, 7.2) keeps the answers in its state: a later run applies them without asking them again, but shows the resulting plan and asks `Apply?` once more.
 - Without a terminal on stdin nothing is asked and the answer is no (exit 4), and the message names the flags. The questions and messages go to stderr, the plan to stdout, so `--dry-run` output can be redirected.
 - `--dry-run` prints the template with the defaults and the flags applied, and asks nothing.
-- Not a template: an irreversible step is confirmed on its own by typing text (`disk enroll` and `disk remove`, 5.2; `savepoint remove`, 5.9), and a single warning with the default no stays one question (`exclude add` on a Steam directory, 5.7).
+- Not a template: an irreversible step is confirmed on its own by typing text (`disk enroll` and `disk remove`, 5.2; `savepoint remove`, 5.9, whose `--confirm NAME` answers it in advance by naming the savepoint again, as clig.dev advises for scripts), and a single warning with the default no stays one question (`exclude add` on a Steam directory, 5.7).
 - `restore system` takes exactly one of `--backup-root` (a disk opened by hand) and `--device` (the tool opens it, E.21); `--passphrase-file` only with `--device`. `--reboot` answers `Reboot now? [y/N]` (A6, B9) with yes in advance.
 - `restore system` deliberately has no `--yes`: it runs once, with reboots, by a person at the console; the VM tests give it a pseudo-terminal (`vmtests/scenario.py`).
 

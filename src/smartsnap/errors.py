@@ -17,6 +17,11 @@ class Failure(SmartsnapError):
     exit_code = EXIT_FAILED
 
 
+class UsageError(SmartsnapError):
+    """What the person typed does not name what the command needs; the message says what to type (section 8)."""
+    exit_code = EXIT_USAGE
+
+
 class PreconditionError(SmartsnapError):
     exit_code = EXIT_PRECONDITION
 

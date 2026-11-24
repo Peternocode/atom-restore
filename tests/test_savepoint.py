@@ -181,6 +181,72 @@ class RemoveTests(SavepointWorld):
         self.assertIn("savepoint list", str(result.code))
         self.assertFalse(runner.mutating_calls())
 
+    def test_without_a_name_the_savepoints_are_listed_with_the_command_to_type(self):
+        self.savepoint("20261118T0800", "before the update")
+        result, runner = self.cmd(["savepoint", "remove"])
+        self.assertIsInstance(result.code, errors.UsageError)
+        self.assertIn("20261118T0800", str(result.code))
+        self.assertTrue(str(result.code).endswith("for example: sudo smartsnap savepoint remove 20261118T0800"))
+        self.assertFalse(runner.mutating_calls())
+
+    def test_without_a_name_and_without_savepoints_it_says_so(self):
+        result, _ = self.cmd(["savepoint", "remove"])
+        self.assertIsInstance(result.code, errors.UsageError)
+        self.assertIn("there are no savepoints", str(result.code))
+
+    def test_a_line_pasted_from_list_is_answered_with_a_suggestion_and_removes_nothing(self):
+        # seen on the host: `savepoint remove savepoint 20261123T0942 "drill-2026-11-23"`, copied from `list`
+        self.savepoint("20261118T0800", "drill")
+        result, runner = self.cmd(["savepoint", "remove", "savepoint", "20261118T0800", "drill"], answer="yes\n")
+        self.assertIsInstance(result.code, errors.UsageError)
+        self.assertTrue(str(result.code).endswith("did you mean: sudo smartsnap savepoint remove 20261118T0800"))
+        self.assertFalse(runner.mutating_calls())
+
+    def test_a_label_that_only_one_savepoint_has_names_it(self):
+        self.savepoint("20261118T0800", "before the update")
+        self.savepoint("20261119T0800", "other")
+        result, runner = self.cmd(["savepoint", "remove", "before the update"], answer="yes\n")
+        self.assertEqual(result.code, 0)
+        self.assertEqual([c[-1] for c in runner.mutating_calls()],
+                         [SNAPS + "/home-savepoint.20261118T0800", SNAPS + "/var-savepoint.20261118T0800"])
+
+    def test_a_label_of_several_savepoints_is_refused_with_their_names(self):
+        self.savepoint("20261118T0800", "drill")
+        self.savepoint("20261119T0800", "drill")
+        result, runner = self.cmd(["savepoint", "remove", "drill"], answer="yes\n")
+        self.assertIsInstance(result.code, errors.UsageError)
+        self.assertIn("2 savepoints have the label drill", str(result.code))
+        self.assertIn("20261118T0800", str(result.code))
+        self.assertIn("20261119T0800", str(result.code))
+        self.assertFalse(runner.mutating_calls())
+
+    def test_a_name_wins_over_a_label_that_looks_like_one(self):
+        self.savepoint("20261118T0800")
+        self.savepoint("20261119T0800", "20261118T0800")
+        result, runner = self.cmd(["savepoint", "remove", "20261118T0800"], answer="yes\n")
+        self.assertEqual(result.code, 0)
+        self.assertIn(SNAPS + "/home-savepoint.20261118T0800", runner.mutating_calls()[0])
+
+    def test_confirm_with_the_same_savepoint_removes_it_without_a_terminal(self):
+        for confirm in ("20261118T0800", "before the update"):
+            self.savepoint("20261118T0800", "before the update")
+            result, runner = self.cmd(["savepoint", "remove", "20261118T0800", "--confirm", confirm])
+            self.assertEqual(result.code, 0, confirm)
+            self.assertEqual(len(runner.mutating_calls()), 2, confirm)
+
+    def test_confirm_with_another_name_changes_nothing(self):
+        self.savepoint("20261118T0800")
+        self.savepoint("20261119T0800")
+        result, runner = self.cmd(["savepoint", "remove", "20261118T0800", "--confirm", "20261119T0800"])
+        self.assertIsInstance(result.code, errors.UsageError)
+        self.assertIn("does not name the savepoint 20261118T0800", str(result.code))
+        self.assertFalse(runner.mutating_calls())
+
+    def test_without_a_terminal_the_message_names_confirm(self):
+        self.savepoint("20261118T0800")
+        result, _ = self.cmd(["savepoint", "remove", "20261118T0800"])
+        self.assertIn("pass --confirm 20261118T0800", str(result.code))
+
     def test_one_only_on_the_disk_is_recorded_for_the_disk(self):
         self.disk_state(savepoints=["20261101T1000"])
         result, runner = self.cmd(["savepoint", "remove", "20261101T1000"], answer="yes\n")
