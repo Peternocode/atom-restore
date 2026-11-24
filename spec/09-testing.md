@@ -6,6 +6,11 @@
 2. **VM integration.** Bazzite in QEMU/KVM with two virtual disks, driven over SSH. QEMU runs in a rootless container; no host packages and no host root. VM disks live in a nested no-CoW subvolume excluded from snapshots.
 3. **Host, non-destructive only.** `capture`, `snapshot`, `send` to a real USB disk, `restore path --to <scratch>`, `restore system --dry-run`. A real `restore system` is never run on the working machine.
 
+Levels 2 and 3 are not a luxury when level 1 agrees with the spec: the unit tests compare the code with the spec, so a
+spec that is wrong makes both wrong together, and only the real system checks the spec itself (example: the question
+`Reboot now?` that the restore asks since E.21, found by the VM tests on 2026-11-24 when the older scenarios did not
+answer it).
+
 The base VM image is produced once by running the real Bazzite installer (LUKS, default btrfs layout) and kept as a qcow2 backing file; each test starts from an overlay.
 
 ### 9.2 Named tests

@@ -25,6 +25,14 @@ Lint (development only, tools live in a venv, see E.15):
 
     tools/lint.sh                 # ruff, duplicate code, shellcheck, then a size and complexity report
 
+Measure the tests (development only, report only; tools in the same venv, E.15):
+
+    tools/measure.py coverage     # branch coverage of the unit tests
+    tools/measure.py mutants      # mutation testing of the modules of data safety, then the survivors to look at
+
+Before every commit the hook `tools/hooks/pre-commit` runs the unit tests and the lint; set up once per clone with
+`git config core.hooksPath tools/hooks`. Never commit with `--no-verify`.
+
 Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
 Build the single-file tool that gets installed (zipapp, reproducible):
 

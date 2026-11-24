@@ -227,7 +227,7 @@ class References(helpers.TestCase):
 
 # --- from the spec to the tests (2026-11-24): every step and every named test has a test that names it ---------
 
-def test_files(*dirs):
+def files_of_tests(*dirs):
     found = {}
     for d in dirs:
         for name in sorted(os.listdir(os.path.join(helpers.ROOT, d))):
@@ -259,7 +259,7 @@ class SpecToTests(helpers.TestCase):
     neither in a test file nor recorded as passed on the host, fails here (spec E.15)."""
 
     def test_every_step_of_the_restore_is_named_by_a_unit_test(self):
-        tests = test_files("tests")
+        tests = files_of_tests("tests")
         for step, action in restore_steps().items():
             if action.strip().startswith("Deferred"):
                 continue
@@ -267,7 +267,7 @@ class SpecToTests(helpers.TestCase):
             self.assertTrue(named, "step %s of section 7 is named by no unit test" % step)
 
     def test_every_named_test_is_in_a_test_file_or_recorded_as_passed(self):
-        tests = test_files("tests", "vmtests")
+        tests = files_of_tests("tests", "vmtests")
         for tid in named_tests():
             named = [p for p, text in tests.items() if p != "tests/test_spec.py" and re.search(r"\b%s\b" % re.escape(tid), text)]
             self.assertTrue(named or recorded_result(tid), "%s of section 9 is in no test file and has no recorded "
@@ -283,7 +283,7 @@ class SpecToTests(helpers.TestCase):
             with open(f, encoding="utf-8") as fh:
                 headings.update((line.rstrip("\n"), os.path.basename(f)) for line in fh if line.startswith("#"))
         checked = set()
-        for path, text in test_files("tests").items():
+        for path, text in files_of_tests("tests").items():
             for heading in set(re.findall(r'spec_section\("([^"]+)"\)', text)) - {"heading"}:
                 holder = next(f for h, f in headings.items() if h.startswith(heading))
                 checked.add(holder)

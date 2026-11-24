@@ -16,3 +16,24 @@ ignore = [
     "B904",  # `raise Failure(...)` inside `except`: the message is written for the person, the cause is in it
     "E741",  # short names such as `l` in comprehensions
 ]
+
+# Measuring the tests (tools/measure.sh, spec E.15): report only, never a gate.
+[tool.coverage.run]
+branch = true
+source = ["src/smartsnap"]
+data_file = "build/.coverage"
+
+[tool.coverage.report]
+skip_covered = true
+sort = "cover"
+
+[tool.mutmut]
+source_paths = ["src/smartsnap"]
+# The modules that data safety depends on (spec 2.1, the owners of E.10); `tools/measure.sh mutants FILE...` takes others
+only_mutate = ["src/smartsnap/disk.py", "src/smartsnap/target.py", "src/smartsnap/send.py", "src/smartsnap/savepoint.py",
+               "src/smartsnap/exclude.py", "src/smartsnap/restore_system.py", "src/smartsnap/restore_var.py",
+               "src/smartsnap/progress.py"]
+also_copy = ["spec/", "tools/", "vmtests/", "smartsnap"]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
+# test_architecture reads the source, which mutmut rewrites (its trampolines import outside the standard library)
+pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/test_architecture.py"]

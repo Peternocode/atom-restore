@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Before every commit (spec E.15): the unit tests, then the lint when its tools are installed. About 12 seconds.
+# Set up once per clone:   git config core.hooksPath tools/hooks
+#
+# It checks the working tree, not only what is staged: a change left out of the commit is tested with it. The VM
+# tests (level 2) are not run here. `git commit --no-verify` skips the hook; the project's rule is not to (CLAUDE.md).
+set -u
+root="$(git rev-parse --show-toplevel)" || exit 1
+cd "$root" || exit 1
+
+if ! out="$(python3 -m unittest discover -s tests 2>&1)"; then
+    printf '%s\n' "$out" | tail -n 40 >&2
+    echo "pre-commit: the unit tests fail; nothing was committed" >&2
+    exit 1
+fi
+
+tools/lint.sh >/dev/null 2>&1
+case $? in
+    0) ;;
+    3) echo "pre-commit: lint skipped, its tools are not installed (see tools/lint.sh)" >&2 ;;
+    *) echo "pre-commit: tools/lint.sh fails (run it to see why); nothing was committed" >&2
+       exit 1 ;;
+esac
