@@ -47,7 +47,7 @@ Implementation constraints:
 
 - Delivered as one executable file, standard library only, Python 3.9 or newer (the image has 3.14 [host]; older systems matter for `list` and `restore path`). The source is a package in `src/smartsnap/`; the delivered file is a zipapp built from it by `tools/build.py` (decided 2026-11-15, see E.10).
 - All external commands go through one runner that logs the command line, supports dry-run, and never uses a shell.
-- No command besides `disk enroll` can format anything; no command deletes a subvolume, with one exception: `savepoint remove` deletes the savepoint it names, after a confirmation (5.9, Q19). The other deletions are those of btrbk's retention inside `send` (5.3).
+- No command besides `disk enroll` can format anything; no command deletes a subvolume, with one exception: `savepoint remove` deletes the savepoint it names, after a confirmation (5.9, Q19). The other deletions are those of btrbk's retention inside `send` (5.3). Which modules may build these commands is the table of owners in E.10, which `test_architecture` enforces.
 
 ---
 

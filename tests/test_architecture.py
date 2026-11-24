@@ -67,9 +67,10 @@ def outside_imports(name):
 
 
 def spec_command_owners():
-    """{(command words): owner module} from the table "Owners of external commands" of spec E.10."""
+    """{(command words): {owner modules}} from the table "Owners of external commands" of spec E.10."""
     text = helpers.spec_section("### E.10")
-    return {tuple(cmd.split()): owner for cmd, owner in re.findall(r"^\s*\| `([^`]+)` \| `(\w+)` \|$", text, re.M)}
+    rows = re.findall(r"^\s*\| `([^`]+)` \| (`\w+`(?:, `\w+`)*) \|$", text, re.M)
+    return {tuple(cmd.split()): set(re.findall(r"`(\w+)`", owners)) for cmd, owners in rows}
 
 
 def command_literals(name):
@@ -106,14 +107,16 @@ class LayoutTests(helpers.TestCase):
         for name in modules():
             for line, words in command_literals(name):
                 for cmd, owner in owners.items():
-                    if words[:len(cmd)] == cmd and name != owner:
-                        self.fail("%s.py:%d builds `%s`, which spec E.10 gives to %s" % (name, line, " ".join(cmd), owner))
+                    if words[:len(cmd)] == cmd and name not in owner:
+                        self.fail("%s.py:%d builds `%s`, which spec E.10 gives to %s"
+                                  % (name, line, " ".join(cmd), ", ".join(sorted(owner))))
 
     def test_the_owner_check_finds_a_command_outside_its_owner(self):
-        """The check above is not vacuous: the owner does build them."""
-        built = {words for _, words in command_literals("target")}
-        for cmd in spec_command_owners():
-            self.assertTrue(any(w[:len(cmd)] == cmd for w in built), cmd)
+        """The check above is not vacuous: every owner named does build its command."""
+        for cmd, owner in spec_command_owners().items():
+            for name in owner:
+                built = {words for _, words in command_literals(name)}
+                self.assertTrue(any(w[:len(cmd)] == cmd for w in built), (cmd, name))
 
     def test_every_module_has_its_test_file(self):
         """Spec E.15: the tests of `disk.py` are in `test_disk.py`, and nowhere else is searched."""
