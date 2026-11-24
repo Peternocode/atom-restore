@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Measure the unit tests (spec E.15). Development only, report only: nothing here fails a build or is needed to
-build or run smartsnap.
+build or run smartsnap (`fuzz` exits 1 when it finds a crash, so that a long run can be scripted).
 
     tools/measure.py coverage              branch coverage of src/smartsnap by the unit tests
     tools/measure.py mutants [NAME...]     mutation testing of the modules in [tool.mutmut] of pyproject.toml,
                                            or only the mutants NAME (`smartsnap.target*`), then the report
     tools/measure.py report                the report of the last mutation run, without running anything
+    tools/measure.py fuzz [CASES [SEED]]   every reader of outside data (tests/fuzz.py) on CASES broken inputs
+                                           each (default 20000), from SEED (default: a new one, printed)
 
 The tools live in the virtual environment of tools/lint.sh (default ~/.venvs/smartsnap-dev; set
 SMARTSNAP_DEV_VENV to change it), with these three more:
@@ -213,6 +215,24 @@ def mutants(names):
     return report()
 
 
+def fuzz(argv):
+    """Standard library only: runs here, without the virtual environment."""
+    import random
+    sys.path[:0] = [os.path.join(ROOT, "tests"), os.path.join(ROOT, "src")]
+    import fuzz as fuzzer
+    cases = int(argv[0]) if argv else 20000
+    seed = int(argv[1]) if len(argv) > 1 else random.SystemRandom().randrange(1 << 31)
+    print("fuzz: %d cases per reader, seed %d (`tools/measure.py fuzz %d %d` repeats it)" % (cases, seed, cases, seed))
+    crashed = 0
+    for name, (_, parse, seeds, allowed) in sorted(fuzzer.targets().items()):
+        found = fuzzer.failures(parse, seeds, cases, seed, allowed)
+        crashed += bool(found)
+        print("%-26s %s" % (name, "%d crashes" % len(found) if found else "ok"))
+        for text, exc in found[:3]:
+            print("    %r\n      -> %s: %s" % (text[:300], type(exc).__name__, exc))
+    return 1 if crashed else 0
+
+
 def main(argv):
     if argv[:1] == ["coverage"] and len(argv) == 1:
         return coverage()
@@ -220,6 +240,8 @@ def main(argv):
         return mutants(argv[1:])
     if argv == ["report"]:
         return report()
+    if argv[:1] == ["fuzz"] and len(argv) <= 3:
+        return fuzz(argv[1:])
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2
 

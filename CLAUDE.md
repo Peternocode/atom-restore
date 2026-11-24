@@ -29,6 +29,7 @@ Measure the tests (development only, report only; tools in the same venv, E.15):
 
     tools/measure.py coverage     # branch coverage of the unit tests
     tools/measure.py mutants      # mutation testing of the modules of data safety, then the survivors to look at
+    tools/measure.py fuzz         # the readers of outside data on broken input (standard library only)
 
 Before every commit the hook `tools/hooks/pre-commit` runs the unit tests and the lint; set up once per clone with
 `git config core.hooksPath tools/hooks`. Never commit with `--no-verify`.

@@ -2,6 +2,7 @@ import datetime
 import json
 import unittest
 
+import fuzz
 import helpers
 from helpers import FakeRunner
 from smartsnap import cli, errors, snapshots
@@ -231,6 +232,16 @@ class ListCommandTests(SnapWorld):
 
     def test_the_profile_is_the_portable_one(self):
         self.assertIs(cli.build_parser().parse_args(["list"]).profile, cli.PORTABLE)
+
+
+class FuzzTests(helpers.TestCase):
+    """Broken versions of real input give a result or an error for the person, never a crash (fuzz.py, E.15)."""
+
+    def test_broken_input_never_crashes_a_reader(self):
+        found = fuzz.module_failures("snapshots")
+        self.assertTrue(found)
+        for name, crashes in found.items():
+            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
 
 
 if __name__ == "__main__":

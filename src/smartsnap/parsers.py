@@ -29,31 +29,76 @@ def parse_config_diff(text: str) -> List[ConfigDiffEntry]:
     return out
 
 
+# The JSON of a tool is checked for the shape the code relies on, so that output of another version is a ParseError
+# with the place named, never a TypeError deep in a command (found by fuzzing the parsers, M7, E.15).
+
+def _json(text: str, what: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise ParseError("%s is not valid JSON: %s" % (what, exc))
+
+
+def _type_name(value: Any) -> str:
+    return {dict: "an object", list: "a list", str: "a string", bool: "true or false", type(None): "null"}.get(
+        type(value), "a number")
+
+
+def _object(value: Any, what: str) -> Dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ParseError("%s: expected an object, found %s" % (what, _type_name(value)))
+    return value
+
+
+def _objects(value: Any, what: str) -> List[Dict[str, Any]]:
+    """A list of objects; a missing or null list is empty."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ParseError("%s: expected a list, found %s" % (what, _type_name(value)))
+    return [_object(v, what) for v in value]
+
+
+def _text(value: Any, what: str, default: Optional[str] = "") -> Optional[str]:
+    """A string; missing or null is `default`."""
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ParseError("%s: expected a string, found %s" % (what, _type_name(value)))
+    return value
+
+
+def _texts(value: Any, what: str) -> List[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ParseError("%s: expected a list of strings" % what)
+    return list(value)
+
+
 def parse_rpm_ostree_status(text: str) -> Dict[str, Any]:
     """Extract the booted deployment from `rpm-ostree status --json` (see spec 5.4)."""
-    try:
-        data = json.loads(text)
-    except ValueError as exc:
-        raise ParseError("rpm-ostree status is not valid JSON: %s" % exc)
-    booted = [d for d in data.get("deployments", []) if d.get("booted")]
+    data = _object(_json(text, "rpm-ostree status"), "rpm-ostree status")
+    booted = [d for d in _objects(data.get("deployments"), "rpm-ostree status: deployments") if d.get("booted")]
     if not booted:
         raise ParseError("rpm-ostree status lists no booted deployment")
     d = booted[0]
-    ref = d.get("container-image-reference")
+    what = "rpm-ostree status: the booted deployment"
+    ref = _text(d.get("container-image-reference"), what + ": container-image-reference")
     if not ref:
         raise ParseError("booted deployment has no container-image-reference (not an image-based system?)")
     return {
         "reference": ref,
-        "digest": d.get("container-image-reference-digest"),
-        "version": d.get("version"),
+        "digest": _text(d.get("container-image-reference-digest"), what, None),
+        "version": _text(d.get("version"), what + ": version", None),
         "timestamp": d.get("timestamp"),
-        "checksum": d.get("checksum"),
+        "checksum": _text(d.get("checksum"), what + ": checksum", None),
         "pinned": bool(d.get("pinned")),
-        "layered_requested": d.get("requested-packages", []),
-        "layered_installed": d.get("packages", []),
-        "local_packages": d.get("requested-local-packages", []),
-        "overrides_replace": d.get("requested-base-local-replacements", []),
-        "overrides_remove": d.get("requested-base-removals", []),
+        "layered_requested": _texts(d.get("requested-packages"), what + ": requested-packages"),
+        "layered_installed": _texts(d.get("packages"), what + ": packages"),
+        "local_packages": _texts(d.get("requested-local-packages"), what + ": requested-local-packages"),
+        "overrides_replace": _texts(d.get("requested-base-local-replacements"), what + ": requested-base-local-replacements"),
+        "overrides_remove": _texts(d.get("requested-base-removals"), what + ": requested-base-removals"),
     }
 
 
@@ -89,12 +134,19 @@ def _colon_records(text: str, kind: str, min_fields: int) -> Iterator[List[str]]
         yield fields
 
 
+def _number(field: str, kind: str, fields: List[str]) -> int:
+    if not field.isdigit():
+        raise ParseError("%s line has no number where the id belongs: %r" % (kind, ":".join(fields)))
+    return int(field)
+
+
 def parse_passwd(text: str) -> Dict[str, PasswdEntry]:
-    return {f[0]: PasswdEntry(f[0], int(f[2]), int(f[3]), f[5], f[6]) for f in _colon_records(text, "passwd", 7)}
+    return {f[0]: PasswdEntry(f[0], _number(f[2], "passwd", f), _number(f[3], "passwd", f), f[5], f[6])
+            for f in _colon_records(text, "passwd", 7)}
 
 
 def parse_group(text: str) -> Dict[str, int]:
-    return {f[0]: int(f[2]) for f in _colon_records(text, "group", 3)}
+    return {f[0]: _number(f[2], "group", f) for f in _colon_records(text, "group", 3)}
 
 
 class FstabEntry(NamedTuple):
@@ -136,19 +188,17 @@ class Mount(NamedTuple):
 
 def parse_findmnt(text: str) -> List[Mount]:
     """Parse `findmnt -J` output, flattening nested children."""
-    try:
-        data = json.loads(text)
-    except ValueError as exc:
-        raise ParseError("findmnt output is not valid JSON: %s" % exc)
+    what = "findmnt output"
+    data = _object(_json(text, what), what)
     out: List[Mount] = []
 
     def walk(nodes: List[Dict[str, Any]]) -> None:
         for n in nodes:
-            out.append(Mount(n.get("target", ""), n.get("source", ""), n.get("fstype", ""),
-                             parse_mount_options(n.get("options", ""))))
-            walk(n.get("children", []))
+            out.append(Mount(_text(n.get("target"), what), _text(n.get("source"), what), _text(n.get("fstype"), what),
+                             parse_mount_options(_text(n.get("options"), what) or "")))
+            walk(_objects(n.get("children"), what))
 
-    walk(data.get("filesystems", []))
+    walk(_objects(data.get("filesystems"), what))
     return out
 
 
@@ -254,30 +304,24 @@ def parse_snapshot_name(name: str) -> Optional[SnapshotName]:
 def parse_lsblk(text: str) -> List[Dict[str, Any]]:
     """Flatten `lsblk -J` into dicts with name, path, type, tran, uuid, fstype, label, size, model, mountpoints, parent
     (a field that lsblk was not asked for is None; the parent comes first, then its children)."""
-    try:
-        data = json.loads(text)
-    except ValueError as exc:
-        raise ParseError("lsblk output is not valid JSON: %s" % exc)
+    what = "lsblk output"
+    data = _object(_json(text, what), what)
     out: List[Dict[str, Any]] = []
 
     def walk(nodes: List[Dict[str, Any]], parent: Optional[str]) -> None:
         for n in nodes:
-            out.append({
-                "name": n.get("name"),
-                "path": n.get("path"),
-                "type": n.get("type"),
-                "tran": n.get("tran"),
-                "uuid": n.get("uuid"),
-                "fstype": n.get("fstype"),
-                "label": n.get("label"),
-                "size": n.get("size"),
-                "model": n.get("model"),
-                "mountpoints": [m for m in (n.get("mountpoints") or []) if m],
-                "parent": parent,
-            })
-            walk(n.get("children", []), n.get("name"))
+            fields = {k: _text(n.get(k), "%s: %s" % (what, k), None)
+                      for k in ("name", "path", "type", "tran", "uuid", "fstype", "label", "model")}
+            size = n.get("size")  # bytes with -b, else lsblk's text; blockdev reads what is not a number as 0
+            mountpoints = n.get("mountpoints")
+            if mountpoints is not None and not isinstance(mountpoints, list):
+                raise ParseError("%s: mountpoints: expected a list, found %s" % (what, _type_name(mountpoints)))
+            fields.update(size=size, parent=parent,
+                          mountpoints=[m for m in (_text(m, what + ": mountpoints", None) for m in mountpoints or []) if m])
+            out.append(fields)
+            walk(_objects(n.get("children"), what), fields["name"])
 
-    walk(data.get("blockdevices", []), None)
+    walk(_objects(data.get("blockdevices"), what), None)
     return out
 
 

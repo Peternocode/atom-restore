@@ -1,6 +1,8 @@
 import datetime
+import json
 import unittest
 
+import fuzz
 import helpers
 from helpers import fixture
 from smartsnap import errors, parsers
@@ -231,6 +233,22 @@ class Bluetooth(helpers.TestCase):
 
     def test_none(self):
         self.assertEqual(parsers.parse_bluetoothctl_list("No default controller available\n"), [])
+
+
+class FuzzTests(helpers.TestCase):
+    """Broken versions of real input give a result or an error for the person, never a crash (fuzz.py, E.15)."""
+
+    def test_broken_input_never_crashes_a_reader(self):
+        found = fuzz.module_failures("parsers")
+        self.assertTrue(found)
+        for name, crashes in found.items():
+            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
+
+    def test_the_fuzzer_finds_a_reader_that_crashes(self):
+        """Not vacuous: a reader that trusts the shape of its JSON is caught."""
+        crashes = fuzz.failures(lambda t: json.loads(t)["deployments"][0]["booted"],
+                                [helpers.fixture("rpm-ostree-status.json")], 200)
+        self.assertTrue(crashes)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ import json
 import os
 import unittest
 
+import fuzz
 import helpers
 from smartsnap import config, errors, target
 
@@ -172,6 +173,16 @@ class KeyOpensTests(helpers.World):
         self.assertEqual(runner.calls[0][0], ["cryptsetup", "open", "--test-passphrase", "--key-slot", "1",
                                               "--key-file=-", "/dev/sdz2"])
         self.assertEqual(runner.inputs[0], "secret words")
+
+
+class FuzzTests(helpers.TestCase):
+    """Broken versions of real input give a result or an error for the person, never a crash (fuzz.py, E.15)."""
+
+    def test_broken_input_never_crashes_a_reader(self):
+        found = fuzz.module_failures("target")
+        self.assertTrue(found)
+        for name, crashes in found.items():
+            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
 
 
 if __name__ == "__main__":

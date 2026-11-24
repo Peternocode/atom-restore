@@ -2,6 +2,7 @@
 import json
 import os
 
+import fuzz
 import helpers
 from fresh_system import RESTORE_HOME as HOME
 from fresh_system import Fresh, RestoreWorld
@@ -184,3 +185,13 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(self.state()["steps"]["C2"]["skipped"], "nothing to do")
         self.assertIn("C1  relabel what B7 took from the backup: restorecon -R /var/lib/flatpak", out.out)
         self.assertNotIn("flatpak", " ".join(" ".join(c) for c in runner.mutating_calls()))
+
+
+class FuzzTests(helpers.TestCase):
+    """Broken versions of real input give a result or an error for the person, never a crash (fuzz.py, E.15)."""
+
+    def test_broken_input_never_crashes_a_reader(self):
+        found = fuzz.module_failures("restore_after")
+        self.assertTrue(found)
+        for name, crashes in found.items():
+            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
