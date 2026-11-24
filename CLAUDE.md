@@ -33,6 +33,9 @@ Measure the tests (development only, report only; tools in the same venv, E.15):
 Before every commit the hook `tools/hooks/pre-commit` runs the unit tests and the lint; set up once per clone with
 `git config core.hooksPath tools/hooks`. Never commit with `--no-verify`.
 
+VM tests (level 2, `python3 -m unittest discover -s vmtests -v`, 10 to 40 minutes): when to run which is the default in
+spec E.20 ("When the VM tests run"); say which ran and why. `python3 tools/vm.py writes` shows what they wrote.
+
 Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
 Build the single-file tool that gets installed (zipapp, reproducible):
 

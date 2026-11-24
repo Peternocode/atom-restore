@@ -16,6 +16,11 @@ an excluded no-CoW subvolume (5.7).
     python3 tools/vm.py click [--name N] X Y [--double] [--shot S]   # input over QMP: the installer can be
     python3 tools/vm.py type  [--name N] TEXT [--shot S]              # driven without a VNC client (E.19)
     python3 tools/vm.py keys  [--name N] QCODE... [--shot S]
+    python3 tools/vm.py writes [SINCE]        # what the VM disks took on the host, per day (E.20)
+
+What the disk images of a run took on the host is appended to <vm dir>/writes.log when they are removed (and when a
+cache of the prepared source is made): the space the image had allocated, a lower bound of what was written, since
+a block written twice counts once.
 
 Logs of every run go to <vm dir>/logs/<name>-<time>/: the guest journal forwarded live over vsock from
 the first moment of the initrd (journal.log), and before power-off what ssh can collect (E.19).
@@ -431,10 +436,13 @@ class VM:
             if i == 2 and not self.owns_backup:
                 continue
             if os.path.exists(_path(name)):
+                if name.endswith(".qcow2"):
+                    record_written(name, "overlay of %s" % self.name)
                 os.remove(_path(name))
 
     def discard_backup(self):
         if os.path.exists(_path(self.files[2])):
+            record_written(self.files[2], "backup disk of %s" % self.name)
             os.remove(_path(self.files[2]))
 
     def put(self, local, remote):
@@ -474,6 +482,33 @@ class VM:
         raise HarnessError("no new boot after %d s; see %s" % (timeout, self.log_dir()))
 
 
+WRITES_LOG = "writes.log"
+
+
+def record_written(name, why):
+    """Append what the image `name` (in the VM directory) has allocated on the host to writes.log."""
+    st = os.stat(_path(name))
+    with open(_path(WRITES_LOG), "a") as fh:
+        fh.write("%s %d %s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), st.st_blocks * 512, name, why.replace(" ", "_")))
+
+
+def writes(since=""):
+    """What writes.log holds from `since` on (an ISO date or time, a prefix), per day and in all."""
+    days, total = {}, 0
+    try:
+        with open(_path(WRITES_LOG)) as fh:
+            for line in fh:
+                when, size = line.split()[:2]
+                if when >= since:
+                    days[when[:10]] = days.get(when[:10], 0) + int(size)
+                    total += int(size)
+    except FileNotFoundError:
+        pass
+    for day in sorted(days):
+        print("%s  %7.1f GB" % (day, days[day] / 1e9))
+    print("total       %7.1f GB%s" % (total / 1e9, " since %s" % since if since else ""))
+
+
 def backup_overlay(name, backing):
     """A backup disk `<name>.qcow2` that is an overlay on the read-only disk file `<backing>.qcow2` (in the VM directory):
     what a VM writes to it (`disk adopt` changes the LUKS header, the restore mounts it) stays out of `backing`.
@@ -510,6 +545,8 @@ def main(argv=None):
     sp.add_argument("--iso", required=True)
     sub.add_parser("seal")
     sub.add_parser("noop")
+    sp = sub.add_parser("writes")
+    sp.add_argument("since", nargs="?", default="")
     sp = sub.add_parser("journal-listen", help="internal: started by `boot`")
     sp.add_argument("--port", type=int, required=True)
     sp.add_argument("--out", required=True)
@@ -541,6 +578,8 @@ def main(argv=None):
             seal()
         elif a.cmd == "noop":
             noop()
+        elif a.cmd == "writes":
+            writes(a.since)
         elif a.cmd == "journal-listen":
             journal_listen(a.port, a.out, a.pidfile)
         else:

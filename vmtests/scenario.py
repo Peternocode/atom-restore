@@ -173,6 +173,7 @@ def cached_source():
             final = manifest(src, HOME)
             sh(src, "%s send" % TOOL)
         os.rename(os.path.join(vm.vm_dir(), building + ".qcow2"), os.path.join(vm.vm_dir(), disk + ".qcow2"))
+        vm.record_written(disk + ".qcow2", "cache of the prepared source")
         os.chmod(os.path.join(vm.vm_dir(), disk + ".qcow2"), 0o444)
         date = "%s-%s-%sT%s:%s" % (stamp[0:4], stamp[4:6], stamp[6:8], stamp[9:11], stamp[11:13])
         with open(listing + ".part", "w") as fh:  # last, so that a cache entry with a manifest is complete
