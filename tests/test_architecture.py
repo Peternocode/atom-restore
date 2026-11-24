@@ -111,6 +111,29 @@ class LayoutTests(helpers.TestCase):
                         self.fail("%s.py:%d builds `%s`, which spec E.10 gives to %s"
                                   % (name, line, " ".join(cmd), ", ".join(sorted(owner))))
 
+    def test_a_call_that_formats_deletes_or_moves_says_it_changes_the_system(self):
+        """`mutating=True` written at the call itself (E.10): the runner skips such a command in a dry run (E.4). The
+        steps of the restore run their apply only outside a dry run, so mutation testing cannot see this flag there;
+        this check does (M7, 2026-11-24)."""
+        changing = [("cryptsetup", "luksFormat"), ("cryptsetup", "luksKillSlot"), ("cryptsetup", "luksAddKey"),
+                    ("mkfs.btrfs",), ("btrfs", "subvolume", "delete"), ("btrfs", "subvolume", "snapshot"),
+                    ("rm",), ("mv", "-T")]
+        found = 0
+        for name in modules():
+            with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "run"
+                        and node.args and isinstance(node.args[0], ast.List)):
+                    continue
+                words = tuple(e.value for e in node.args[0].elts if isinstance(e, ast.Constant) and isinstance(e.value, str))
+                if any(words[:len(c)] == c for c in changing):
+                    found += 1
+                    flag = next((k.value for k in node.keywords if k.arg == "mutating"), None)
+                    self.assertTrue(isinstance(flag, ast.Constant) and flag.value is True,
+                                    "%s.py:%d runs `%s` without mutating=True" % (name, node.lineno, " ".join(words[:3])))
+        self.assertGreater(found, 10)
+
     def test_the_owner_check_finds_a_command_outside_its_owner(self):
         """The check above is not vacuous: every owner named does build its command."""
         for cmd, owner in spec_command_owners().items():

@@ -152,6 +152,23 @@ class VarTests(RestoreWorld):
         self.assertIn("B7", self.state()["steps"])
         self.assertIn("B8", self.state()["steps"])
 
+    def test_a_read_only_copy_of_var_stops_before_the_exchange(self):
+        """The check of the copy of B7: `var.restored` is a writable snapshot of the live `var`."""
+        runner = self.runner()
+        runner.readonly_snapshots.add(POOL + "/var.restored")
+        out, _ = self.restore(runner, answers=("",))
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertNotIn(restore_var.COPY_STEP, self.state()["steps"])
+        self.assertNotIn("exchange_var", self.state())  # the live var is untouched
+
+    def test_a_copy_that_differs_from_the_backup_stops_before_the_exchange(self):
+        """The check of the copy of B7 compares each taken directory with the backup's."""
+        runner = self.runner()
+        runner.short_copies.add(POOL + "/var.restored/lib/containers")
+        out, _ = self.restore(runner, answers=("",))
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertNotIn("exchange_var", self.state())
+
     def test_on_the_same_machine_bluetooth_is_offered(self):
         self.this_machine()
         out, _ = self.restore(self.runner(), answers=("",))

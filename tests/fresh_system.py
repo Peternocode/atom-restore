@@ -45,6 +45,11 @@ class Fresh(SubvolumeRunner):
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
         self.layered = []  # the requested packages of the staged deployment
+        # faults, for the checks after each step (7.2): snapshots that come out read-only, a receive whose
+        # result carries no received UUID
+        self.readonly_snapshots = set()
+        self.receive_without_uuid = False
+        self.short_copies = set()  # destinations of `cp -a` that come out one file short, the first one
         self.fresh_diff = fixture("fresh-config-diff.txt")
         self.restorecon = []
         self.flatpaks = ["org.mozilla.firefox"]  # system Flatpaks of the fresh system
@@ -102,11 +107,11 @@ class Fresh(SubvolumeRunner):
             src, dest = argv[2], argv[-1]
             target = dest + "/" + os.path.basename(src)
             shutil.copytree(w.path(src), w.path(target), symlinks=True)
-            self._new(target, received="recv-of-" + os.path.basename(src), ro=True)
+            self._new(target, received="-" if self.receive_without_uuid else "recv-of-" + os.path.basename(src), ro=True)
             return 0, "", "At subvol " + os.path.basename(src)
         if argv[:3] == ["btrfs", "subvolume", "snapshot"]:
             shutil.copytree(w.path(argv[3]), w.path(argv[4]), symlinks=True)
-            self._new(argv[4], parent=self.subvols[argv[3]]["uuid"])
+            self._new(argv[4], parent=self.subvols[argv[3]]["uuid"], ro=argv[4] in self.readonly_snapshots)
             return 0, "", ""
         if argv[:3] == ["btrfs", "subvolume", "create"]:
             os.mkdir(w.path(argv[3]))
@@ -179,6 +184,11 @@ class Fresh(SubvolumeRunner):
         if argv[:4] == ["cp", "-a", "--reflink=auto", "--no-target-directory"]:
             src, dst = argv[4], argv[5]
             shutil.copytree(w.path(src), w.path(dst), symlinks=True)
+            if dst in self.short_copies:
+                for root, _, names in sorted(os.walk(w.path(dst))):
+                    if names:
+                        os.remove(os.path.join(root, sorted(names)[0]))
+                        break
             for p, o in list(self.owners.items()):
                 if p == src or p.startswith(src + "/"):
                     self.owners[dst + p[len(src):]] = o
@@ -229,7 +239,7 @@ class RestoreWorld(World):
         write_bundle(self, home, files)
 
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_take=None, var_keep=None,
-                flatpak_skip=None):
+                flatpak_skip=None, reboot=False):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
         None answers every question with "y". `asked` holds the questions without their `[y/N]` hints."""
         answers = None if answers is None else list(answers)
@@ -247,7 +257,7 @@ class RestoreWorld(World):
         out = call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=RESTORE_DISK, date=date, etc_take=etc_take,
                                                                                     etc_keep=etc_keep, var_take=var_take,
                                                                                     var_keep=var_keep,
-                                                                                    flatpak_skip=flatpak_skip),
+                                                                                    flatpak_skip=flatpak_skip, reboot=reboot),
                            line=ask)
         return out, asked
 

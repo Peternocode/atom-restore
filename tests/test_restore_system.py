@@ -196,6 +196,24 @@ class PhaseBTests(RestoreWorld):
         self.assertEqual(out.code, 0, out)
         self.assertFalse(any("receive" in c for c in again.mutating_calls()))
 
+    def test_a_receive_without_a_received_uuid_stops_at_b1(self):
+        """The check of B1: what arrived must be a received subvolume, or no incremental send can follow (3.4)."""
+        runner = Fresh(self, pool_mounted=True)
+        runner.receive_without_uuid = True
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertNotIn("B1", self.state()["steps"])
+        self.assertFalse([c for c in runner.mutating_calls() if c[:3] == ["btrfs", "subvolume", "snapshot"]])
+
+    def test_a_read_only_copy_of_home_stops_at_b2(self):
+        """The check of B2: `home.restored` is a writable snapshot of what B1 received."""
+        runner = Fresh(self, pool_mounted=True)
+        runner.readonly_snapshots.add(POOL + "/home.restored")
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertIn("B1", self.state()["steps"])
+        self.assertNotIn("B2", self.state()["steps"])
+
     def test_an_fstab_line_that_would_fail_at_boot_is_reported(self):
         self.put("/etc/fstab", helpers.fixture("fresh-fstab") + POOL_LINE + "\n"
                  "UUID=bc31db78-3db7-4263-a087-d4cf7aaa90d4 /data btrfs subvol=data 0 0\n")

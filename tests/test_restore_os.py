@@ -2,7 +2,7 @@
 runs it, on the fresh system of fresh_system.Fresh, is at the end of this file."""
 
 import helpers
-from fresh_system import NVIDIA, POOL_LINE, Fresh, RestoreWorld
+from fresh_system import NVIDIA, POOL_LINE, RESTORE_DISK, Fresh, RestoreWorld
 
 from smartsnap import errors, restore_os
 
@@ -33,6 +33,14 @@ class PhaseATests(RestoreWorld):
         self.assertEqual(asked, ["Do this?", "Reboot now?"])  # phase B's and B9's, none for phase A
         self.assertEqual([c for c in runner.mutating_calls() if c[0] == "rpm-ostree"], [])
         self.assertEqual(self.state()["steps"]["A6"]["skipped"], "nothing staged")
+
+    def test_the_command_to_run_again_is_the_one_typed_with_its_choices(self):
+        """What the person types after the reboot (7.2): the same disk, the backup chosen by --date, and --reboot."""
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True,), date="2026-11-20", reboot=True)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.state()["command"],
+                         "smartsnap restore system --backup-root %s --date 2026-11-20 --reboot" % RESTORE_DISK)
 
     def test_a_missing_argument_is_added_then_a_reboot_is_asked_for_and_checked(self):
         self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")

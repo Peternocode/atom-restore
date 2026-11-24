@@ -143,6 +143,36 @@ class OpenedDiskTests(helpers.World):
                                                       ["cryptsetup", "close", self.MAPPING]])
         self.assertEqual(len(logs.output), 2)  # `umount` and `cryptsetup close`; `umount -l` worked
 
+    def test_a_release_command_that_cannot_start_is_logged_and_the_lazy_unmount_is_tried(self):
+        """A missing or hanging `umount` (the runner raises instead of returning a code) is a failed release too."""
+        runner = helpers.FakeRunner([], missing=("umount",))
+        ctx = self.make_ctx(runner)
+        with self.assertLogs("smartsnap", "WARNING") as logs:
+            target.unmount(ctx, self.MOUNT)
+        self.assertEqual(len(logs.output), 2)  # `umount`, then `umount -l`: neither raised
+        self.assertIn("umount -l", logs.output[1])
+
+
+class KeyOpensTests(helpers.World):
+    """`key_opens` asks cryptsetup about one key slot and opens nothing (E.14, `disk adopt`)."""
+
+    def ask(self, rc, **kw):
+        runner = helpers.FakeRunner([(["cryptsetup", "open", "--test-passphrase"], rc, "", "")])
+        return target.key_opens(self.make_ctx(runner), "/dev/sdz2", 1, **kw), runner
+
+    def test_a_key_file_is_named_on_the_command_line(self):
+        opens, runner = self.ask(0, key="/etc/smartsnap/keys/x.key")
+        self.assertTrue(opens)
+        self.assertEqual(runner.calls[0][0], ["cryptsetup", "open", "--test-passphrase", "--key-slot", "1",
+                                              "--key-file", "/etc/smartsnap/keys/x.key", "/dev/sdz2"])
+
+    def test_a_passphrase_goes_on_stdin(self):
+        opens, runner = self.ask(2, passphrase="secret words")
+        self.assertFalse(opens)
+        self.assertEqual(runner.calls[0][0], ["cryptsetup", "open", "--test-passphrase", "--key-slot", "1",
+                                              "--key-file=-", "/dev/sdz2"])
+        self.assertEqual(runner.inputs[0], "secret words")
+
 
 if __name__ == "__main__":
     unittest.main()
