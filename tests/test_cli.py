@@ -1,6 +1,8 @@
+import argparse
 import contextlib
 import io
 import os
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -85,8 +87,8 @@ class CliTests(TestCase):
         self.assertEqual(seen, [None, None])
 
     def test_every_command_has_a_known_profile(self):
-        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.INSTALL, cli.RESTORE)
-        for argv in (["install"], ["disk", "list"], ["exclude", "add", "/p"], ["capture"], ["list"],
+        profiles = (cli.READS, cli.CHANGES, cli.PORTABLE, cli.INSTALL, cli.RESTORE, cli.HELP)
+        for argv in (["install"], ["disk", "list"], ["exclude", "add", "/p"], ["capture"], ["list"], ["help"],
                      ["restore", "path", "/p"], ["restore", "system", "--backup-root", "/m"]):
             self.assertTrue(any(cli.build_parser().parse_args(argv).profile is p for p in profiles), argv)
 
@@ -151,6 +153,83 @@ class ErrorBoundaryTests(TestCase):
             code, _, err = run_main(["--config", p, "disk", "adopt", "/dev/x"], preflight=ok)
         self.assertEqual(code, 1)
         self.assertIn("pool must be str", err)
+
+
+def visible_parsers(parser=None, prefix=()):
+    """(command words, parser, its one-line help) of every command and group that --help shows, depth first."""
+    parser = parser or cli.build_parser()
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            shown = {a.dest: a.help for a in action._choices_actions}
+            for name, sub in action.choices.items():
+                if name in shown:
+                    yield prefix + (name,), sub, shown[name]
+                    yield from visible_parsers(sub, prefix + (name,))
+
+
+# What help text never says (section 8): a section of the spec, which the person does not have ("(7.6)", "(E.21)",
+# "(A6, B9)"), and a period that the configuration can change.
+NOT_IN_HELP = re.compile(r"\((?:\d+\.\d+|E\.\d+|[A-C]\d)|\b(?:daily|hourly|weekly|every (?:day|hour|week))\b", re.I)
+
+
+class HelpTests(TestCase):
+    def test_help_of_a_command_is_its_dash_dash_help(self):
+        for words, _, _ in visible_parsers():
+            self.assertEqual(run_main(["help"] + list(words)), run_main(list(words) + ["--help"]), words)
+        self.assertEqual(run_main(["help"]), run_main(["--help"]))
+        self.assertEqual(run_main(["-h"]), run_main(["--help"]))
+
+    def test_no_command_prints_the_overview_as_a_usage_error(self):
+        code, out, err = run_main([])
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, run_main(["help"])[1])
+
+    def test_help_of_an_unknown_command_is_a_usage_error(self):
+        code, out, err = run_main(["help", "nosuch"])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("invalid choice: 'nosuch'", err)
+
+    def test_the_overview_lists_every_command_once_by_task(self):
+        """Each command, or each subcommand of a group, is under one section; `capture`, which `send` runs, and
+        `help`, named at the end, are not listed."""
+        _, out, _ = run_main(["help"])
+        listed = {}
+        section = None
+        for line in out.splitlines():
+            if line[:1].isalpha() and line.endswith(":"):
+                section = line[:-1]
+            elif section in cli.SECTIONS and line.strip():
+                name = " ".join(line.split()[:2]) if line.split()[0] == "restore" else line.split()[0]
+                self.assertNotIn(name, listed, name)
+                listed[name] = section
+        self.assertEqual([s for s in cli.SECTIONS if s in listed.values()], list(cli.SECTIONS))
+        for words, _, _ in visible_parsers():
+            top = " ".join(words[:1])
+            whole = " ".join(words)
+            if words[0] in ("capture", "help"):
+                self.assertNotIn(top, listed)
+            elif len(words) == 1 or words[0] == "restore":
+                self.assertTrue(whole in listed or any(n.startswith(whole + " ") for n in listed), whole)
+        self.assertIn("smartsnap help COMMAND", out)
+
+    def test_every_command_and_option_is_explained(self):
+        for words, parser, line in visible_parsers():
+            self.assertTrue(line, words)
+            self.assertTrue(parser.description, words)
+            for action in parser._actions:
+                if action.help != argparse.SUPPRESS and not isinstance(action, argparse._SubParsersAction):
+                    self.assertTrue(action.help, (words, action.dest))
+
+    def test_help_names_no_spec_section_and_no_configurable_period(self):
+        texts = [("overview", run_main(["help"])[1])]
+        texts += [(" ".join(w), run_main(list(w) + ["--help"])[1]) for w, _, _ in visible_parsers()]
+        for name, text in texts:
+            self.assertIsNone(NOT_IN_HELP.search(text), (name, NOT_IN_HELP.search(text)))
+
+    def test_the_check_on_help_text_finds_what_it_is_for(self):
+        for bad in ("keep this /etc file (7.6)", "opens it (E.21)", "where it needs it (A6, B9)", "the daily timer"):
+            self.assertIsNotNone(NOT_IN_HELP.search(bad), bad)
+        self.assertIsNone(NOT_IN_HELP.search("--date 2026-11-14 (the end of that day), /dev/sdb"))
 
 
 class UsageTests(TestCase):

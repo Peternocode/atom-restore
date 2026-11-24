@@ -12,9 +12,16 @@ smartsnap status [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
 smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--flatpak-skip APP]... [--dry-run]
+smartsnap help [<command>...]
 ```
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
+
+**Help** (decided 2026-11-24, user; checked against clig.dev, the GNU standards, git, gh and cargo). `smartsnap help`, `smartsnap --help` and `-h` print the same overview; `smartsnap` without a command prints it to stderr and exits 2. The overview lists the commands by task, each with its one line: **set up** (`install`, `disk`, `exclude`), **back up** (`send`, `savepoint`), **inspect** (`check`, `status`, `list`), **restore** (`restore path`, `restore system`); then the global options, examples and "Run 'smartsnap help COMMAND'". `capture` is not listed (`send` and `savepoint create` run it), nor the hidden `notify`. `smartsnap help <command>...` is `smartsnap <command>... --help`: a description, every argument and option explained, and examples.
+
+- The text of the help lives in one place, the parser in `cli.py`; this section is the contract (the commands, arguments and options above, checked by `test_spec`), and the help is not copied here or into the notes.
+- It is written for the person, who has no spec: no section numbers ("(7.6)", "(E.21)", step names such as "B9").
+- Names and text say the task, never a period or value that the configuration can change ("daily", "hourly"); where a value matters the text names the setting (`max_backup_age_days`), or the program prints the value it uses. The same holds for messages and unit descriptions (decided 2026-11-24, user). `test_cli` checks the three.
 
 **How a command asks: the template of choices** (decided 2026-11-22, user; checked against clig.dev, GNU conventions and the installers apt, dnf, pacman, Anaconda, Calamares). Where a command offers a list of reversible choices, it shows them as one numbered table with a default for every item, and the default is what the command is run for. Then:
 
