@@ -138,6 +138,7 @@ class CheckTests(CheckBase):
         self.assertTrue([p for p in self.problems(cfg) if "free on" in p])
 
     def test_exclusions_that_became_plain_directories(self):
+        """T-exclude-guard, the warning of `check`."""
         self.healthy()
         plain = os.path.join(self.root, "excluded")
         os.makedirs(plain)

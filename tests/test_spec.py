@@ -225,5 +225,61 @@ class References(helpers.TestCase):
         self.assertEqual(found, ["5.5", "E.16", "7.6", "Q22"])
 
 
+# --- from the spec to the tests (2026-11-24): every step and every named test has a test that names it ---------
+
+def test_files(*dirs):
+    found = {}
+    for d in dirs:
+        for name in sorted(os.listdir(os.path.join(helpers.ROOT, d))):
+            if name.endswith(".py"):
+                with open(os.path.join(helpers.ROOT, d, name), encoding="utf-8") as fh:
+                    found["%s/%s" % (d, name)] = fh.read()
+    return found
+
+
+def restore_steps():
+    """{step: action} of the step tables of section 7 (`| A4 | Layer the recorded packages ... |`)."""
+    return dict(re.findall(r"^\| ([A-C][0-9]+) \| ([^|]*)\|", spec_section("## 7."), re.M))
+
+
+def named_tests():
+    """The ids of the table of section 9 (T-swap, T-full, ...)."""
+    return re.findall(r"^\| (T-[a-z0-9-]+) \|", spec_section("## 9."), re.M)
+
+
+def recorded_result(tid):
+    """A dated result of a test on the host or a measurement: the id, then "pass" or "measured" in the same sentence
+    or row, in the plan or a note."""
+    pattern = re.compile(r"%s\b[^.|]*(?:\bpass|\bmeasured)" % re.escape(tid))
+    return any(pattern.search(line) for line in helpers.spec_lines())
+
+
+class SpecToTests(helpers.TestCase):
+    """The spec is where the tests start: a step of the restore that no unit test names, or a named test that is
+    neither in a test file nor recorded as passed on the host, fails here (spec E.15)."""
+
+    def test_every_step_of_the_restore_is_named_by_a_unit_test(self):
+        tests = test_files("tests")
+        for step, action in restore_steps().items():
+            if action.strip().startswith("Deferred"):
+                continue
+            named = [p for p, text in tests.items() if p != "tests/test_spec.py" and re.search(r"\b%s\b" % step, text)]
+            self.assertTrue(named, "step %s of section 7 is named by no unit test" % step)
+
+    def test_every_named_test_is_in_a_test_file_or_recorded_as_passed(self):
+        tests = test_files("tests", "vmtests")
+        for tid in named_tests():
+            named = [p for p, text in tests.items() if p != "tests/test_spec.py" and re.search(r"\b%s\b" % re.escape(tid), text)]
+            self.assertTrue(named or recorded_result(tid), "%s of section 9 is in no test file and has no recorded "
+                            "result in the spec" % tid)
+
+    def test_the_lists_are_read_from_the_spec(self):
+        steps = restore_steps()
+        self.assertTrue({"A1", "A4", "B7", "B9", "C2", "C5"} <= set(steps), steps)
+        self.assertTrue(steps["C3"].strip().startswith("Deferred"))
+        self.assertTrue({"T-swap", "T-full", "T-mirror", "T-exclude-guard"} <= set(named_tests()))
+        self.assertFalse(recorded_result("T-no-such-test"))
+
+
 if __name__ == "__main__":
     unittest.main()

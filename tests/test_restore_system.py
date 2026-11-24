@@ -143,6 +143,7 @@ class PhaseBTests(RestoreWorld):
         self.assertEqual(self.state()["exchange_home"]["aside"], self.ASIDE)
 
     def test_a_user_with_another_uid_stops_before_anything_is_received(self):
+        """B3, checked before B1 receives anything."""
         self.put("/etc/passwd", "tester:x:%d:%d::/home/tester:/bin/bash\n" % (UID + 1, GID))
         runner = Fresh(self, pool_mounted=True)
         out, _ = self.restore(runner)

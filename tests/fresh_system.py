@@ -32,8 +32,8 @@ FRESH_UUIDS = ("bc31db78-3db7-4263-a087-d4cf7aaa90d4", "de3dfc63-1570-435e-80de-
 
 class Fresh(SubvolumeRunner):
     """The fresh system as recorded, on the btrfs model of `SubvolumeRunner`: `receive` and `snapshot` copy the
-    tree. The pool is mounted once `mount` ran; `rpm-ostree kargs --append` and `rebase` stage a deployment that
-    `kargs` and `status` then show."""
+    tree. The pool is mounted once `mount` ran; `rpm-ostree kargs --append`, `rebase` and `install` stage a deployment
+    that `kargs` and `status` then show (`layered`: the packages it requests)."""
 
     def __init__(self, world, pool_mounted=False, dry_run=False, exchange=True, fail=None):
         super().__init__(world, [(["findmnt", "-n", "-o", "SOURCE,UUID", "--nofsroot", "/sysroot"], 0,
@@ -44,6 +44,7 @@ class Fresh(SubvolumeRunner):
         self.rebooted = False
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
+        self.layered = []  # the requested packages of the staged deployment
         self.fresh_diff = fixture("fresh-config-diff.txt")
         self.restorecon = []
         self.flatpaks = ["org.mozilla.firefox"]  # system Flatpaks of the fresh system
@@ -81,12 +82,17 @@ class Fresh(SubvolumeRunner):
         if argv[:2] == ["rpm-ostree", "rebase"]:
             self.staged = argv[2]
             return 0, "", ""
+        if argv[:3] == ["rpm-ostree", "install", "--idempotent"]:
+            self.layered += [p for p in argv[3:] if p not in self.layered]
+            self.staged = self.staged or NVIDIA
+            return 0, "", ""
         if argv[:3] == ["rpm-ostree", "status", "--json"]:
             status = json.loads(fixture("fresh-rpm-ostree-status.json"))
             if self.staged:
                 booted = next(d for d in status["deployments"] if d.get("booted"))
                 status["deployments"].insert(0, dict(booted, booted=False, staged=True,
-                                                     **{"container-image-reference": self.staged}))
+                                                     **{"container-image-reference": self.staged,
+                                                        "requested-packages": list(self.layered)}))
             return 0, json.dumps(status), ""
         if argv[:3] == ["btrfs", "subvolume", "list"]:
             top = sorted((sv["id"], p[len(POOL) + 1:]) for p, sv in self.subvols.items()
@@ -204,12 +210,12 @@ class RestoreWorld(World):
         self.backup()
 
     def backup(self, home=RESTORE_HOME, reference=NVIDIA, version="44.20261012.1", kargs=None, subvolumes=None,
-               etc_diff="", etc_files=None, machine=None, passwd="", group=""):
+               etc_diff="", etc_files=None, machine=None, passwd="", group="", layered=()):
         """A `home` snapshot on the disk: the user's files and a bundle (E.2) with the excluded `.cache` (CoW) and
         `VMs` (no-CoW) of `tester`, which the snapshot does not contain (B4), and one of `var`."""
         self.put(home + "/tester/Documents/note.txt", "from the backup\n")
         files = {n: "x\n" for n in BUNDLE_REQUIRED}
-        files["image.json"] = json.dumps({"reference": reference, "version": version, "layered_requested": []})
+        files["image.json"] = json.dumps({"reference": reference, "version": version, "layered_requested": list(layered)})
         files["kargs.txt"] = kargs if kargs is not None else fixture("rpm-ostree-kargs.txt")
         files["machine.json"] = json.dumps(dict(machine or {}, user={"name": "tester", "uid": 1000, "gid": 1000,
                                                                       "home": "/home/tester"}))

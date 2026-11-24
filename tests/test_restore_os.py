@@ -109,12 +109,33 @@ class PhaseATests(RestoreWorld):
         self.assertNotIn("Phase B", out.out)
 
     def test_another_image_is_refused(self):
+        """A2: the same image, or nothing is done."""
         self.backup(reference="ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable")
         runner = Fresh(self, pool_mounted=True)
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("ghcr.io/ublue-os/bazzite,", str(out.code))
         self.assertEqual(runner.mutating_calls(), [])
+
+    def test_the_recorded_packages_are_layered_then_a_reboot_is_asked_for(self):
+        """A4: only the packages the fresh system lacks, staged with A5 for the one reboot of phase A."""
+        self.backup(layered=["htop", "langpacks-ru"])
+        runner = Fresh(self, pool_mounted=True)
+        out, asked = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("A4  layer the recorded packages: rpm-ostree install --idempotent htop langpacks-ru", out.out)
+        self.assertEqual(runner.mutating_calls(),
+                         [["rpm-ostree", "install", "--idempotent", "htop", "langpacks-ru"], ["systemctl", "reboot"]])
+        self.assertEqual(self.state()["steps"]["A4"]["packages"], ["htop", "langpacks-ru"])
+        self.assertEqual(asked, ["Do this?", "Reboot now?"])
+
+    def test_packages_the_fresh_system_already_requests_are_not_layered_again(self):
+        self.backup(layered=["htop"])
+        runner = Fresh(self, pool_mounted=True)
+        runner.layered, runner.staged = ["htop"], NVIDIA  # requested by a deployment staged before the restore
+        out, _ = self.restore(runner)
+        self.assertNotIn("rpm-ostree install", out.out)
+        self.assertEqual([c for c in runner.mutating_calls() if c[:2] == ["rpm-ostree", "install"]], [])
 
     def test_another_version_is_a_separate_question_and_rebases_to_its_build_tag(self):
         self.backup(version="44.20261001")

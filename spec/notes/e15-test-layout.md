@@ -12,7 +12,7 @@ The unit tests of level 1 (9.1) had grown to 449 with four private copies of "a 
 
 | Source | Used for | Where |
 |---|---|---|
-| This spec | the command line of section 8 (commands, arguments, options, exit codes), the text of every generated file (E.8), which module may import which and who builds which command (tables of E.10), the help text (section 8), the references between the two: every `module.function` the spec names is defined in that module, and every section a comment or string of the code names exists (2026-11-24; a reference that leads nowhere fails, a changed function body does not) | `test_spec.py`, `test_architecture.py`; they read the spec itself (`helpers.spec_section`, `helpers.code_blocks`) |
+| This spec | the command line of section 8 (commands, arguments, options, exit codes), the text of every generated file (E.8), which module may import which and who builds which command (tables of E.10), the help text (section 8), the references between the two: every `module.function` the spec names is defined in that module, and every section a comment or string of the code names exists (2026-11-24; a reference that leads nowhere fails, a changed function body does not); and that the tests start from the spec: every step of the tables of section 7 is named by a unit test (a step marked Deferred excepted), every test of the table of section 9 is in a test file or has a result recorded in the plan or a note | `test_spec.py`, `test_architecture.py`; they read the spec itself (`helpers.spec_section`, `helpers.code_blocks`) |
 | Recordings of the real system | everything a parser reads | `tests/fixtures/` (E.6) |
 | Written out in the test | behaviour: what was run, what is on disk, the exit code, the state | the test of the module |
 

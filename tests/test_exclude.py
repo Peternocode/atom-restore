@@ -854,6 +854,7 @@ class SteamGuardCommandTests(Base):
         return code, out.getvalue()
 
     def test_steam_directory_without_confirmation_is_declined_and_nothing_changes(self):
+        """T-exclude-guard, the question; `check` and the note of B4 are the rest of it (test_check, test_restore)."""
         code, out = self.run_add(self.steam)
         self.assertEqual(code, 4)
         self.assertIn("take saves and settings out of the backup", out)

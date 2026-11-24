@@ -86,7 +86,7 @@ class RestoreTest(unittest.TestCase):
             got = sc.manifest(v, sc.HOME)
             t.lap("manifest of the target")
             self.assertEqual(sc.compare(self.source, got, skip=(".cache", "VMs")), [])
-            for sub in (".cache", "VMs"):
+            for sub in (".cache", "VMs"):  # B4, and the last part of T-exclude-guard
                 self.assertTrue(got[sub]["subvolume"], sub)
                 self.assertEqual(sorted(p for p in got if p.startswith(sub + "/")), [sub + "/NOT-BACKED-UP.txt"])
             self.assertEqual(sc.sh(v, "restorecon -n -v -R %s" % sc.HOME).stdout, "")  # every label as the policy says
