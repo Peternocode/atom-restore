@@ -5,8 +5,11 @@ one of them fails, either the code broke the contract, or the contract changed a
 decide which, and change that one.
 """
 import argparse
+import ast
+import io
 import os
 import re
+import tokenize
 import unittest
 
 import helpers
@@ -125,6 +128,102 @@ class DiskReadmeContract(helpers.TestCase):
         name = re.search(r'backup disk "([^"]+)"', expected).group(1)
         newest = re.search(r"bazzite_home/(home\.\d{8}T\d{4})/", expected).group(1)
         self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name, newest), expected)
+
+
+# --- references between the spec and the code (2026-11-24): a reference that leads nowhere fails --------------
+
+# Where the Python of the project is; a module is named by its file name, which is unique across these.
+CODE_DIRS = ("src/smartsnap", "tests", "tools", "vmtests")
+# `<module>.<name>` in the spec that is not code: a file of that name, or a key that only looks like one.
+NOT_CODE_SUFFIXES = {"py", "toml", "json", "tar", "md", "conf", "log", "txt", "service", "timer"}
+NOT_CODE = {"vm.swappiness"}  # the sysctl, not tools/vm.py
+SPEC_REF = re.compile(r"`([a-z_][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)(?:\([^`]*\))?`")
+# A section in a comment or a string: E.10, Q22, D9, "spec 5.5", "(7.6)" or "(7.6, ...". Step names such as A6 or B9
+# are not sections.
+CODE_REF = re.compile(r"\b(E\.[0-9]+|Q[0-9]+|D[0-9]+)\b|\bspec (?:section )?([0-9]+(?:\.[0-9]+)?)\b|\(([0-9]+\.[0-9]+)[,)]")
+
+
+def code_modules():
+    """{module name: path} of every Python file of the project."""
+    found = {}
+    for d in CODE_DIRS:
+        for name in sorted(os.listdir(os.path.join(helpers.ROOT, d))):
+            if name.endswith(".py"):
+                assert name[:-3] not in found, "two modules named %s" % name
+                found[name[:-3]] = os.path.join(helpers.ROOT, d, name)
+    return found
+
+
+def defined_names(path):
+    """The functions, classes and assigned names that the file itself defines (not what it imports: the spec names
+    a function by the module that owns it)."""
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                names |= {n.id for n in ast.walk(target) if isinstance(n, ast.Name)}
+    return names
+
+
+def spec_code_references(text):
+    """(module, name) of every `module.name` in the text whose module is one of the project."""
+    modules = code_modules()
+    for m in SPEC_REF.finditer(text):
+        if m.group(1) in modules and m.group(2) not in NOT_CODE_SUFFIXES and "%s.%s" % m.groups() not in NOT_CODE:
+            yield m.groups()
+
+
+def spec_section_ids():
+    """The numbers of the headings (7.6, E.10, appendix B) and the rows of the decisions and questions (D9, Q22)."""
+    ids = set()
+    for line in helpers.spec_lines():
+        m = re.match(r"#+ (?:Appendix )?([0-9]+(?:\.[0-9]+)*|[A-E](?:\.[0-9]+)?)[.\s]", line)
+        ids |= {m.group(1)} if m else set()
+        m = re.match(r"\| ([DQ][0-9]+) \|", line)
+        ids |= {m.group(1)} if m else set()
+    return ids
+
+
+def code_section_references(source):
+    """(line, section) of every reference to a section in the comments and strings of the source."""
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        if tok.type in (tokenize.COMMENT, tokenize.STRING):
+            for m in CODE_REF.finditer(tok.string):
+                yield tok.start[0] + m.string.count("\n", 0, m.start()), m.group(1) or m.group(2) or m.group(3)
+
+
+class References(helpers.TestCase):
+    def test_every_function_the_spec_names_exists_in_its_module(self):
+        modules, names = code_modules(), {}
+        for path in helpers.spec_files():
+            with open(path, encoding="utf-8") as fh:
+                for module, name in spec_code_references(fh.read()):
+                    defined = names.setdefault(module, defined_names(modules[module]))
+                    self.assertTrue(name in defined, "%s names `%s.%s`, which %s.py does not define"
+                                  % (os.path.basename(path), module, name, module))
+
+    def test_every_section_the_code_names_exists_in_the_spec(self):
+        ids = spec_section_ids()
+        for path in code_modules().values():
+            with open(path, encoding="utf-8") as fh:
+                for line, ref in code_section_references(fh.read()):
+                    self.assertIn(ref, ids, "%s:%d refers to section %s of the spec, which does not exist"
+                                  % (os.path.relpath(path, helpers.ROOT), line, ref))
+
+    def test_the_checks_find_what_they_are_for(self):
+        """Not vacuous: real references are found, and a wrong one would be told apart."""
+        self.assertIn(("snapshots", "choose_snapshot"), set(spec_code_references("`snapshots.choose_snapshot`")))
+        self.assertEqual(list(spec_code_references("`config.toml`, `vm.swappiness`, `ctx.cfg`")), [])
+        self.assertNotIn("mv_has_exchange", defined_names(code_modules()["exclude"]))  # imported there, not defined
+        ids = spec_section_ids()
+        self.assertTrue({"7.6", "E.10", "D9", "Q22", "8", "B"} <= ids, ids)
+        found = [r for _, r in code_section_references('# spec 5.5, E.16 and (7.6)\nx = "Q22"\ny = 2.0  # (A6, B9)\n')]
+        self.assertEqual(found, ["5.5", "E.16", "7.6", "Q22"])
+
 
 if __name__ == "__main__":
     unittest.main()

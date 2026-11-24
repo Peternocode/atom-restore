@@ -62,3 +62,6 @@ for the exact text; the notes explain why.
 4. **Finding a section:** `grep -rn "^### 7.6" spec/` gives the file and the line; `Read` with `offset` and
    `limit` reads just that section.
 5. Details fixed during implementation (unit file text, JSON schemas, wording) go into `notes/`, as before.
+6. **Name code by the module that defines it** (`context.mv_has_exchange`, not a module that imports it), and
+   refer to the spec from code by section number (`E.16`, `7.6`, `Q22`). `test_spec.py` fails on a name or a
+   section that does not exist.
