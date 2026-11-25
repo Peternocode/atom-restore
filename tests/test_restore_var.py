@@ -141,6 +141,8 @@ class VarTests(RestoreWorld):
         self.assertRegex(out.out, r"1 take  lib/flatpak +\d+ KiB  \(step C2 then installs nothing from the list\)")
         self.assertIn("not offered: lib/bluetooth (the backup is of another machine)", out.out)
         self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
+        # what the fresh system lacks and the plan does not offer is named, not taken (lib/systemd: never)
+        self.assertIn("only in the backup, not offered: lib/oomd (--var-take DIR takes one)", out.out)
         self.assertEqual(self.taken(), self.DEFAULT)
         self.assertEqual(self.read(POOL + "/var/lib/flatpak/repo/objects/ab.file"), "runtime\n")
         self.assertFalse(self.exists(POOL + "/var/lib/flatpak/repo/fresh.file"))  # the directory is replaced
@@ -151,6 +153,12 @@ class VarTests(RestoreWorld):
         self.assertEqual(self.read(old + "/lib/flatpak/repo/fresh.file"), "the fresh system's\n")  # nothing deleted
         self.assertIn("B7", self.state()["steps"])
         self.assertIn("B8", self.state()["steps"])
+
+    def test_a_directory_the_fresh_system_has_is_not_named(self):
+        self.put(POOL + "/var/lib/oomd/fresh", "the fresh system's own\n")
+        out, _ = self.restore(self.runner(), answers=("",))
+        self.assertEqual(out.code, 0, out)
+        self.assertNotIn("only in the backup", out.out)
 
     def test_a_read_only_copy_of_var_stops_before_the_exchange(self):
         """The check of the copy of B7: `var.restored` is a writable snapshot of the live `var`."""
@@ -181,6 +189,7 @@ class VarTests(RestoreWorld):
         self.assertEqual(out.code, 0, out)
         self.assertRegex(out.out, r"1 keep  lib/flatpak +\d+ KiB  \(switched\)")
         self.assertRegex(out.out, r"4 take  lib/oomd +\d+ KiB  \(added with --var-take\)")
+        self.assertNotIn("only in the backup", out.out)
         self.assertEqual(self.taken(), ["lib/containers", "lib/oomd", "usrlocal"])
         self.assertEqual(self.read(POOL + "/var/lib/flatpak/repo/fresh.file"), "the fresh system's\n")
         self.assertEqual(self.state()["var_switches"], {"lib/flatpak": "keep", "lib/oomd": "take"})

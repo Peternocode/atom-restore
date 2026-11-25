@@ -48,6 +48,7 @@ class VarPlan:
     unavailable: List[Tuple[str, str]]   # offered, but not possible here: (path, why)
     free: Optional[int]                  # bytes free on the pool
     ids: "IdMap"
+    only_in_backup: List[str] = dataclasses.field(default_factory=list)  # not offered, and absent here (7.5)
 
     def taken(self) -> List[Directory]:
         return [d for d in self.directories if d.action == TAKE]
@@ -201,7 +202,30 @@ def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, st
     if unknown:
         raise PreconditionError("--var-keep names directories the plan offers; these are not in it: %s"
                                 % ", ".join(unknown))
-    return VarPlan(directories, unavailable, fs_usage(ctx, ctx.cfg.pool).get("free_bytes"), ids)
+    return VarPlan(directories, unavailable, fs_usage(ctx, ctx.cfg.pool).get("free_bytes"), ids,
+                   only_in_backup(ctx, source, {d.path for d in directories} | offered))
+
+
+def only_in_backup(ctx: Context, source: str, known: Set[str]) -> List[str]:
+    """The directories of the backup's `var` and `var/lib` that the plan does not offer and that this fresh system
+    does not have: something the person added, shown so that they can take it with --var-take (7.5). The fresh
+    system is the reference, so no list of what an image creates is needed; whether one is worth taking cannot be
+    seen, so none is offered."""
+    fresh = lambda p: ctx.host.path(os.path.join(ctx.cfg.pool, "var", p))  # noqa: E731  (the live var, as B7 copies)
+    found = []
+    for parent in ("", "lib"):
+        top = ctx.host.path(os.path.join(source, parent))
+        try:
+            names = sorted(os.listdir(top))
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(parent, name) if parent else name
+            if (path == "lib" or path in known or never_reason(path) or not os.path.isdir(os.path.join(top, name))
+                    or os.path.islink(os.path.join(top, name)) or os.path.lexists(fresh(path))):
+                continue
+            found.append(path)
+    return found
 
 
 def switch(d: Directory) -> None:
@@ -226,6 +250,8 @@ def format_plan(plan: VarPlan) -> List[str]:
             lines += ["%s         %s" % (" " * width, x) for x in plan.ids.shifted(d.owners)]
     for path, why in plan.unavailable:
         lines.append("not offered: %s (%s)" % (path, why))
+    if plan.only_in_backup:
+        lines.append("only in the backup, not offered: %s (--var-take DIR takes one)" % ", ".join(plan.only_in_backup))
     lines.append("to copy: %s; free on the pool: %s" % (human_size(plan.needed()),
                                                          human_size(plan.free) if plan.free is not None else "unknown"))
     lines += ["stops: " + p for p in plan.problems()]

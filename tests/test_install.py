@@ -580,6 +580,13 @@ class ProblemTests(World):
         w = self.plan().warnings
         self.assertEqual(len(w), 1)
         self.assertIn("snapper", w[0])
+        self.assertIn("(disable it: sudo snapper -c home delete-config)", w[0])  # no ujust on this system
+
+    def test_snapper_on_home_is_disabled_the_image_s_way_where_it_has_ujust(self):
+        self.put("/usr/bin/ujust", "")
+        out = "Config | Subvolume\n-------+----------\nhome   | /var/home\n"
+        self.runner = FakeRunner(rules(snapper=(0, out, "")))
+        self.assertIn("(disable it: ujust configure-snapshots)", self.plan().warnings[0])
 
     def test_snapper_on_something_else_is_fine(self):
         out = "Config | Subvolume\n-------+----------\nroot   | /\n"

@@ -199,9 +199,10 @@ def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str
 # --- the continuation over a reboot (E.21) ----------------------------------------------------------------------------
 
 AUTOSTART = "/etc/xdg/autostart/smartsnap-restore.desktop"
-# The terminal programs of the image flavours, the first one present opens the continuation, and how each is told
-# to run a command
-TERMINALS = (("/usr/bin/konsole", ["-e"]), ("/usr/bin/ptyxis", ["--"]), ("/usr/bin/gnome-terminal", ["--"]))
+# The first one present opens the continuation, with how it is told to run a command: the launcher of the desktop's
+# default terminal when the system has it (it asks the system, E.10), else the terminals of the image flavours
+TERMINALS = (("/usr/bin/xdg-terminal-exec", ["--"]), ("/usr/bin/konsole", ["-e"]), ("/usr/bin/ptyxis", ["--"]),
+             ("/usr/bin/gnome-terminal", ["--"]))
 
 
 def running_tool() -> Optional[str]:

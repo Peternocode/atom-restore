@@ -130,9 +130,12 @@ def snapper_problem(ctx: Context) -> Optional[str]:
     if res.returncode != 0:
         return None
     for line in res.stdout.splitlines():
-        if line.split("|")[-1].strip() in ("/home", "/var/home"):
+        cells = [c.strip() for c in line.split("|")]
+        if cells[-1] in ("/home", "/var/home"):
+            how = ("ujust configure-snapshots" if ctx.host.exists("/usr/bin/ujust")
+                   else "sudo snapper -c %s delete-config" % cells[0])  # the image's own way, when it has one
             return ("snapper has a configuration for the home directory; two tools must not manage snapshots of the "
-                    "same subvolume (disable it: ujust configure-snapshots)")
+                    "same subvolume (disable it: %s)" % how)
     return None
 
 

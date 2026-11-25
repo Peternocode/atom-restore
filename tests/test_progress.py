@@ -281,6 +281,12 @@ class ContinuationTests(helpers.World):
         self.assertEqual(runner.mutating_calls(), [["systemctl", "reboot"]])
         self.assertIn("--device %s --reboot\n" % self.DEVICE, self.entry())
 
+    def test_the_desktop_s_default_terminal_when_the_system_has_its_launcher(self):
+        self.put("/usr/bin/xdg-terminal-exec", "")
+        self.reboot()
+        self.assertIn("Exec=xdg-terminal-exec -- sudo %s restore system --device %s" % (self.copy(), self.DEVICE),
+                      self.entry())
+
     def test_another_terminal_when_there_is_no_konsole(self):
         os.remove(self.path("/usr/bin/konsole"))
         self.put("/usr/bin/ptyxis", "")

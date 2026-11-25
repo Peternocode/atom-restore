@@ -72,6 +72,8 @@ By default every offered directory is taken where possible (decided 2026-11-22, 
 
 Never taken, with or without request: `lib/rpm-ostree`, `lib/rpm-ostree-countme`, `lib/systemd`, the symlinks `lib/rpm` and `lib/selinux`, `cache`, `tmp`, `home`.
 
+**Only in the backup** (2026-11-26): a directory of the backup's `var` or `var/lib` that the table does not offer, that is not never taken, and that the fresh `var` does not have is named in one line of the plan (`only in the backup, not offered: …`), without its size; `--var-take DIR` takes it. The fresh system is the reference (E.10, what the target can tell), so the line holds what the person added (a service, a program's state), not what the image creates; whether such a directory is worth taking cannot be seen, so none is offered.
+
 Method: snapshot the current `var` to `<pool>/var.restored`; copy each selected directory from `<target>/bazzite_var/var.<ts>/` into it with `cp -a --reflink=auto`, replacing the directory there; exchange `var.restored` and `var` as in B5. The running system is not modified, and the `var` snapshot is read straight from the backup disk without `btrfs receive`.
 
 Ownership: compare the captured `passwd`/`group` with the current system. For every numeric id that maps to a different name, list the affected files in the selected directories and remap them by name; ids with no counterpart stop the run.
