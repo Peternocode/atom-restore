@@ -36,7 +36,7 @@
 |---|---|---|
 | A1 | Choose a backup run; the same timestamp is used for `home` and `var` | both snapshots and a readable bundle exist |
 | A2 | Compare the image name in `image.json` with the booted one | names equal, else stop (non-goal) |
-| A3 | If the version differs and the user wants the old one: `rpm-ostree rebase` to the recorded tag; digest only on request | staged deployment shows the reference |
+| A3 | If the version differs and the user wants the old one: `rpm-ostree rebase` to the recorded tag; digest only on request | staged deployment shows the reference and the recorded digest (E.21) |
 | A4 | Layer the recorded packages, if any | staged deployment lists them |
 | A5 | Add kernel arguments present in `kargs.txt` and absent now, after showing the difference | `rpm-ostree kargs` |
 | A6 | Reboot if A3–A5 changed anything | booted deployment matches |

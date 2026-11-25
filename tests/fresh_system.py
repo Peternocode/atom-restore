@@ -45,6 +45,8 @@ class Fresh(SubvolumeRunner):
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
         self.layered = []  # the requested packages of the staged deployment
+        self.registry = {}  # reference: the digest a rebase to it stages (none given: the status shows no digest)
+        self.staged_digest = None  # set by a rebase; otherwise the staged deployment keeps the booted image
         # faults, for the checks after each step (7.2): snapshots that come out read-only, a receive whose
         # result carries no received UUID
         self.readonly_snapshots = set()
@@ -85,7 +87,7 @@ class Fresh(SubvolumeRunner):
                 return 0, "", ""
             return 0, self.kargs + "\n", ""
         if argv[:2] == ["rpm-ostree", "rebase"]:
-            self.staged = argv[2]
+            self.staged, self.staged_digest = argv[2], self.registry.get(argv[2], "")
             return 0, "", ""
         if argv[:3] == ["rpm-ostree", "install", "--idempotent"]:
             self.layered += [p for p in argv[3:] if p not in self.layered]
@@ -98,6 +100,8 @@ class Fresh(SubvolumeRunner):
                 status["deployments"].insert(0, dict(booted, booted=False, staged=True,
                                                      **{"container-image-reference": self.staged,
                                                         "requested-packages": list(self.layered)}))
+                if self.staged_digest is not None:
+                    status["deployments"][0]["container-image-reference-digest"] = self.staged_digest or None
             return 0, json.dumps(status), ""
         if argv[:3] == ["btrfs", "subvolume", "list"]:
             top = sorted((sv["id"], p[len(POOL) + 1:]) for p, sv in self.subvols.items()
@@ -219,13 +223,14 @@ class RestoreWorld(World):
         self.mkdir(RESTORE_DISK + "/bazzite_var/var." + RESTORE_STAMP)
         self.backup()
 
-    def backup(self, home=RESTORE_HOME, reference=NVIDIA, version="44.20261012.1", kargs=None, subvolumes=None,
+    def backup(self, home=RESTORE_HOME, reference=NVIDIA, version="44.20261012.1", digest=None, kargs=None, subvolumes=None,
                etc_diff="", etc_files=None, machine=None, passwd="", group="", layered=()):
         """A `home` snapshot on the disk: the user's files and a bundle (E.2) with the excluded `.cache` (CoW) and
         `VMs` (no-CoW) of `tester`, which the snapshot does not contain (B4), and one of `var`."""
         self.put(home + "/tester/Documents/note.txt", "from the backup\n")
         files = {n: "x\n" for n in BUNDLE_REQUIRED}
-        files["image.json"] = json.dumps({"reference": reference, "version": version, "layered_requested": list(layered)})
+        files["image.json"] = json.dumps({"reference": reference, "version": version, "digest": digest,
+                                          "layered_requested": list(layered)})
         files["kargs.txt"] = kargs if kargs is not None else fixture("rpm-ostree-kargs.txt")
         files["machine.json"] = json.dumps(dict(machine or {}, user={"name": "tester", "uid": 1000, "gid": 1000,
                                                                       "home": "/home/tester"}))

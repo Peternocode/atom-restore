@@ -30,7 +30,7 @@ Device names are not stable: `sda` was the backup disk on 14 Nov and a different
 | snapper | would need layering | present in image, still not used | `snbk` absent; `snbk restore` covers snapshots only |
 | `var` on restore | take everything except automatically detected exceptions | lists and recipes; named directories only | classification is the riskiest part; little of `var` is irreplaceable |
 | `lib/selinux` | ask the user | not a `var` matter | symlink to `/etc/selinux` |
-| Image on restore | digest first, tag as fallback | tag first | ~90-day registry retention |
+| Image on restore | digest first, tag as fallback | tag of the build, checked against the recorded digest (2026-11-26) | the tag is readable and lives as long as the digest (3.5, measured); the digest proves the content. The first reason, "~90-day registry retention", did not hold for tagged builds |
 | btrbk config | one file | local and send files | cleanup is skipped while a target is absent |
 | Disk unlock | crypttab + mount unit | inside `smartsnap send` | one testable sequence; pattern could not be confirmed from documentation |
 | Key for backup disk | key file on the system disk | key file plus passphrase slot | key file is lost together with the system disk |

@@ -123,7 +123,7 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 
 ### 3.5 Other
 
-- Bazzite images stay in the registry for about 90 days [doc]. Rebase by tag is the normal path; rebase by digest works only for recent backups.
+- The builds of a Bazzite image are tagged `<tag>-<version>` (`stable-45.20261117.1`), and that tag names the same digest as the build had when it was booted [registry, 2026-11-26: `skopeo list-tags` and `skopeo inspect` of `bazzite-nvidia-open`; the oldest of 47 such tags, `stable-43.20260415`, about seven months old, still resolves, by its tag and by its digest; the booted `45.20261117.1` has the digest of `stable-45.20261117.1`]. The earlier note here ("about 90 days" [doc]) did not hold for tagged builds, and its source was not found again. How long a tag stays is the image's decision and not promised; a build whose tag is gone cannot be returned to by either. Rebase by the tag of the build is the path; the digest the backup recorded is the check that the tag still names that build (E.21, A3).
 - `snapper` and `btrfs-assistant` ship in the image, `snbk` does not [host]. `ujust configure-snapshots` can enable snapper on `/var/home`; it must stay disabled to avoid two tools managing snapshots of the same subvolume.
 - `compress=zstd:1` from fstab is not in effect on any mount, because the kernel command line has only `rootflags=subvol=root` [host]; known Fedora Atomic issue [doc].
 

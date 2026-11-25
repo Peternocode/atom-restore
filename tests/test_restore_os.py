@@ -161,6 +161,35 @@ class PhaseATests(RestoreWorld):
         self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])
         self.assertIn("Reboot now", out.out)
 
+    RECORDED = "sha256:" + "a" * 64
+
+    def rebase_to(self, digest):
+        """A3 with the backup's digest recorded, where the tag of the build stages `digest`."""
+        self.backup(version="44.20261001", digest=self.RECORDED)
+        runner = Fresh(self, pool_mounted=True)
+        runner.registry[NVIDIA + "-44.20261001"] = digest
+        return runner, self.restore(runner, answers=(True, True))[0]
+
+    def test_the_build_tag_that_names_the_recorded_digest_is_staged(self):
+        """3.5, E.21: the tag of a build and the digest the backup recorded name the same content (on the host,
+        2026-11-26: `stable-45.20261117.1` and the booted digest)."""
+        _, out = self.rebase_to(self.RECORDED)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("Reboot now", out.out)
+
+    def test_a_build_tag_that_names_other_content_stops_a3(self):
+        runner, out = self.rebase_to("sha256:" + "b" * 64)
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertIn("the backup recorded " + self.RECORDED, str(out.code))
+        self.assertIn("rpm-ostree cleanup -p", str(out.code))
+        self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])  # nothing after
+        self.assertNotIn("A3", self.state()["steps"])
+
+    def test_a_staged_build_without_a_digest_is_not_taken_for_the_recorded_one(self):
+        _, out = self.rebase_to("")
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertIn("(none shown)", str(out.code))
+
     def test_declining_the_older_version_keeps_the_installed_one(self):
         self.backup(version="44.20261001")
         runner = Fresh(self, pool_mounted=True)

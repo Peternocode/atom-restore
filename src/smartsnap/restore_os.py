@@ -104,7 +104,15 @@ class PhaseA:
                 return True
             pending = pending_deployment(rpm_ostree_status(ctx))
             dep = pending or next(d for d in rpm_ostree_status(ctx)["deployments"] if d.get("booted"))
-            return dep.get("container-image-reference") == target
+            if dep.get("container-image-reference") != target:
+                return False
+            digest = dep.get("container-image-reference-digest")
+            if rec.get("digest") and digest != rec["digest"]:  # the tag of the build now names other content
+                raise VerificationError(
+                    "%s is staged with the digest %s, but the backup recorded %s: the tag now names another build. "
+                    "Nothing else was changed; `rpm-ostree cleanup -p` removes the staged deployment"
+                    % (target, digest or "(none shown)", rec["digest"]))
+            return True
 
         wanted_pkgs = list(rec.get("layered_requested") or [])
 
