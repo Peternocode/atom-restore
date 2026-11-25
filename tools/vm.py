@@ -6,6 +6,8 @@ QEMU runs in a rootless podman container (tools/vm/Containerfile); the host need
 an excluded no-CoW subvolume (5.7).
 
     python3 tools/vm.py build                 # the QEMU container image
+    python3 tools/vm.py fetch                 # what the tests take from outside, once (E.19): the only step but
+                                              # `build` that uses the network; the VMs have none (E.15)
     python3 tools/vm.py install --iso PATH    # once: the real installer, by hand over VNC -> base.qcow2
     python3 tools/vm.py seal                  # once, after the first boot: base.qcow2 becomes read-only
     python3 tools/vm.py noop                  # boot an overlay, run a command over ssh, power off, discard
@@ -61,6 +63,13 @@ CPUS = 4
 BOOT_TIMEOUT = 600
 HOST_BTRBK = "/var/usrlocal/bin/btrbk"
 
+# What the tests take from outside, fetched once by `fetch` into the VM directory (E.19): the busybox image of the
+# containers of the data set (E.20), pinned by the digest of its amd64 manifest and saved under the name the data
+# script uses. A new version is a change of this line.
+BUSYBOX = "docker.io/library/busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+BUSYBOX_NAME = "docker.io/library/busybox:latest"
+BUSYBOX_ARCHIVE = "busybox.tar"
+
 
 class HarnessError(Exception):
     pass
@@ -95,6 +104,26 @@ def container(argv, name=None, detach=False, iso_dir=None):
 
 def build():
     _run(["podman", "build", "-t", IMAGE, CONTAINERFILE_DIR])
+
+
+def fetch():
+    """The assets of the tests into the VM directory; one that is there already is kept (E.19)."""
+    path = _path(BUSYBOX_ARCHIVE)
+    if os.path.exists(path):
+        print("fetch: %s is there" % path)
+        return
+    _run(["skopeo", "copy", "-q", "--override-os", "linux", "--override-arch", "amd64", "docker://" + BUSYBOX,
+          "docker-archive:%s.part:%s" % (path, BUSYBOX_NAME)])
+    os.rename(path + ".part", path)
+    print("fetch: %s" % path)
+
+
+def asset(name):
+    """The path of a fetched asset; a missing one is a stop with what to run, never a download (E.15)."""
+    path = _path(name)
+    if not os.path.exists(path):
+        raise HarnessError("no %s in %s; run python3 tools/vm.py fetch" % (name, vm_dir()))
+    return path
 
 
 def _path(name):
@@ -324,11 +353,11 @@ class VM:
         return log_dir
 
     def channel_args(self):
-        """Everything the harness talks to the guest through: network with the ssh port, QMP, vsock for
-        the journal, and the credentials (E.19)."""
+        """Everything the harness talks to the guest through: network with the ssh port and nothing beyond the
+        host (`restrict=on`, E.15), QMP, vsock for the journal, and the credentials (E.19)."""
         with open(self.key() + ".pub") as f:
             pubkey = f.read()
-        return (["-nic", "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
+        return (["-nic", "user,model=virtio-net-pci,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
                  "-serial", "file:/vm/" + self.files[3], "-qmp", "unix:/vm/%s,server=on,wait=off" % self.files[4],
                  "-device", "vhost-vsock-pci,guest-cid=%d" % self.port]
                 + _credential("journal.forward_to_socket", "vsock:2:%d" % self.vsock_port)
@@ -541,6 +570,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="vm.py", description=__doc__.split("\n", 1)[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("build")
+    sub.add_parser("fetch")
     sp = sub.add_parser("install")
     sp.add_argument("--iso", required=True)
     sub.add_parser("seal")
@@ -572,6 +602,8 @@ def main(argv=None):
     try:
         if a.cmd == "build":
             build()
+        elif a.cmd == "fetch":
+            fetch()
         elif a.cmd == "install":
             install(a.iso)
         elif a.cmd == "seal":

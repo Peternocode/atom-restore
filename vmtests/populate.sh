@@ -67,15 +67,17 @@ install -m 0644 -o root -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/sub/r
 # offered on another one. The name is the address of a Bluetooth adapter that does not exist here.
 install -D -m 0644 /dev/stdin /var/lib/bluetooth/AA:BB:CC:DD:EE:FF/settings <<<'[General]'
 
-# A system Flatpak that the base image lacks, on a runtime it has (T-full: C2 installs it when lib/flatpak is not taken)
-flatpak install --system -y --noninteractive flathub org.gnome.Calculator >/dev/null
+# A system Flatpak that the base image lacks, on a runtime it has (T-full: C2 installs it when lib/flatpak is not taken),
+# from a repository on this machine: the VM has no network (E.15)
+REPO="$FLATPAK_REPO" bash "$LOCAL_FLATPAK" --system
+flatpak install --system -y --noninteractive smartsnap-test org.smartsnap.Hello >/dev/null
 
 # The containers (T-full): a busybox image and one created container each, as root (var/lib/containers, 7.5) and as the
 # user (in home, so it moves with it). Created, not running: the test starts them on the restored system.
-podman pull -q docker.io/library/busybox:latest >/dev/null
+podman load -q <"$BUSYBOX" >/dev/null  # fetched once on the host (tools/vm.py fetch), not pulled: no network
 podman create --name smartsnap-root busybox sleep 3600 >/dev/null
 loginctl enable-linger "$U"
 until [ -d "/run/user/$(id -u "$U")" ]; do sleep 1; done
 rootless() { (cd "$H" && runuser -u "$U" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" "$@"); }  # not from root's directory
-rootless podman pull -q docker.io/library/busybox:latest >/dev/null
+rootless podman load -q <"$BUSYBOX" >/dev/null
 rootless podman create --name smartsnap-user busybox sleep 3600 >/dev/null

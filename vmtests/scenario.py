@@ -36,9 +36,24 @@ def prepare_source(v):
     sh(v, "SUDO_USER=tester %s install --yes" % TOOL)
 
 
+FLATPAK_REPO = DIST + "/flatpak-repo"  # under /var/tmp: not a directory that B7 offers (7.5)
+
+
+def local_flatpak(v):
+    """The Flatpak repository on the machine and its remote `smartsnap-test` (local-flatpak.sh): the source installs
+    from it, and T-full's target needs the remote for C2, as a real system has Flathub."""
+    sh(v, "mkdir -p %s" % DIST)
+    v.put(os.path.join(HERE, "local-flatpak.sh"), DIST + "/local-flatpak.sh")
+    sh(v, "REPO=%s bash %s/local-flatpak.sh --system" % (FLATPAK_REPO, DIST))
+
+
 def populate(v):
+    """The data set (populate.sh), with what it needs from outside brought in without the network (E.15)."""
     v.put(os.path.join(HERE, "populate.sh"), DIST + "/populate.sh")
-    sh(v, "TOOL=%s bash %s/populate.sh" % (TOOL, DIST))
+    v.put(os.path.join(HERE, "local-flatpak.sh"), DIST + "/local-flatpak.sh")
+    v.put(vm.asset(vm.BUSYBOX_ARCHIVE), DIST + "/busybox.tar")
+    sh(v, "chmod 0644 %s/busybox.tar && TOOL=%s FLATPAK_REPO=%s LOCAL_FLATPAK=%s/local-flatpak.sh BUSYBOX=%s/busybox.tar "
+          "bash %s/populate.sh" % (DIST, TOOL, FLATPAK_REPO, DIST, DIST, DIST))
 
 
 def enroll(v, device="/dev/vdb"):
@@ -124,17 +139,18 @@ CACHE_PREFIX = "cache-"
 
 
 def cache_key():
-    """A hash of what the prepared source depends on: the build, btrbk, the data scripts, the code of the functions that
-    build the source (not the target's: a change there must not cost a rebuild) and the base image (its size and time:
-    hashing 14 GB would cost more than it saves)."""
+    """A hash of what the prepared source depends on: the build, btrbk, the data scripts, the fetched busybox, the code
+    of the functions that build the source (not the target's: a change there must not cost a rebuild) and the base
+    image (its size and time: hashing 14 GB would cost more than it saves)."""
     h = hashlib.sha256()
     tool = os.path.join(HERE, "..", "build", "smartsnap")
-    for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py")):
+    for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
+                 os.path.join(HERE, "local-flatpak.sh"), vm.asset(vm.BUSYBOX_ARCHIVE)):
         with open(path, "rb") as fh:
             h.update(hashlib.sha256(fh.read()).digest())
-    for function in (sh, prepare_source, populate, enroll, manifest, cached_source):
+    for function in (sh, prepare_source, populate, enroll, manifest, cached_source):  # not local_flatpak: the target's
         h.update(inspect.getsource(function).encode())
-    h.update(repr((DIST, TOOL, POOL, HOME, PASSPHRASE)).encode())
+    h.update(repr((DIST, TOOL, POOL, HOME, PASSPHRASE, FLATPAK_REPO)).encode())
     base = os.stat(os.path.join(vm.vm_dir(), vm.BASE))
     h.update(("%d %d" % (base.st_size, base.st_mtime_ns)).encode())
     return h.hexdigest()[:16]

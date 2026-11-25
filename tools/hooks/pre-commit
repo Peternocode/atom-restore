@@ -4,17 +4,27 @@
 #
 # It checks the working tree, not only what is staged: a change left out of the commit is tested with it. The VM
 # tests (level 2) are not run here. `git commit --no-verify` skips the hook; the project's rule is not to (CLAUDE.md).
+#
+# Both run without the network (E.15): in a network namespace of their own with only a loopback that is down, as the
+# same user (`--map-current-user`, so a check of the uid sees the real one). A test or tool that reaches out fails
+# here instead of downloading. Where the kernel allows no user namespace the hook says so and runs them as they are.
 set -u
 root="$(git rev-parse --show-toplevel)" || exit 1
 cd "$root" || exit 1
 
-if ! out="$(python3 -m unittest discover -s tests 2>&1)"; then
+offline=(unshare --map-current-user --net --)
+if ! "${offline[@]}" true 2>/dev/null; then
+    echo "pre-commit: no network namespace here; the tests run with the network" >&2
+    offline=()
+fi
+
+if ! out="$("${offline[@]}" python3 -m unittest discover -s tests 2>&1)"; then
     printf '%s\n' "$out" | tail -n 40 >&2
     echo "pre-commit: the unit tests fail; nothing was committed" >&2
     exit 1
 fi
 
-tools/lint.sh >/dev/null 2>&1
+"${offline[@]}" tools/lint.sh >/dev/null 2>&1
 case $? in
     0) ;;
     3) echo "pre-commit: lint skipped, its tools are not installed (see tools/lint.sh)" >&2 ;;

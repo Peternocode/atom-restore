@@ -13,7 +13,9 @@ sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))
 import vm  # noqa: E402
 
 
-class WritesTests(helpers.TestCase):
+class VMDirCase(helpers.TestCase):
+    """A VM directory of its own, empty."""
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -26,6 +28,8 @@ class WritesTests(helpers.TestCase):
         with open(os.path.join(self.dir, name), "wb") as fh:
             fh.write(b"x" * size)
 
+
+class WritesTests(VMDirCase):
     def summary(self, since=""):
         out = io.StringIO()
         with redirect_stdout(out):
@@ -60,6 +64,39 @@ class WritesTests(helpers.TestCase):
         self.assertIn("total           3.0 GB", self.summary())
         self.assertIn("2026-11-24      1.0 GB", self.summary())
         self.assertIn("total           0.5 GB since 2026-11-24T10", self.summary("2026-11-24T10"))
+
+
+class AssetTests(VMDirCase):
+    """What the tests take from outside (E.15, E.19): fetched once by `fetch`, never downloaded by a run."""
+
+    def test_a_missing_asset_stops_the_run_with_what_to_run(self):
+        with self.assertRaisesRegex(vm.HarnessError, r"no busybox\.tar in .*; run python3 tools/vm\.py fetch"):
+            vm.asset(vm.BUSYBOX_ARCHIVE)
+
+    def test_fetch_keeps_an_asset_that_is_there_and_downloads_nothing(self):
+        self.image(vm.BUSYBOX_ARCHIVE, 10)
+        with mock.patch.object(vm, "_run") as run, redirect_stdout(io.StringIO()):
+            vm.fetch()
+        run.assert_not_called()
+        self.assertEqual(vm.asset(vm.BUSYBOX_ARCHIVE), os.path.join(self.dir, vm.BUSYBOX_ARCHIVE))
+
+    def test_fetch_takes_the_pinned_image_under_the_name_the_data_script_uses(self):
+        with mock.patch.object(vm, "_run") as run, mock.patch.object(vm.os, "rename") as rename, \
+                redirect_stdout(io.StringIO()):
+            vm.fetch()
+        argv = run.call_args[0][0]
+        self.assertEqual(argv[0], "skopeo")
+        self.assertRegex(argv[-2], r"^docker://docker\.io/library/busybox@sha256:[0-9a-f]{64}$")
+        self.assertTrue(argv[-1].endswith(".part:docker.io/library/busybox:latest"))
+        rename.assert_called_once()
+
+    def test_the_guest_network_reaches_nothing_beyond_the_host(self):
+        self.image("id_ed25519", 1)
+        self.image("id_ed25519.pub", 1)
+        argv = vm.VM(name="t").channel_args()
+        nic = argv[argv.index("-nic") + 1].split(",")
+        self.assertIn("restrict=on", nic)
+        self.assertTrue(any(o.startswith("hostfwd=tcp:127.0.0.1:") for o in nic))  # ssh still reaches the guest
 
 
 if __name__ == "__main__":

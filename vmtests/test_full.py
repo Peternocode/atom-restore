@@ -1,7 +1,7 @@
 """T-full (spec 9.2, E.20): the whole data set, restored onto a new overlay of the base image as onto a replaced and
 reinstalled system disk, from the savepoint (`--date`) and not from the newest backup, with `lib/flatpak` left out so
-that C2 installs the system Flatpak from the network. Then the containers start, and no unit fails besides those of
-the fresh system.
+that C2 installs the system Flatpak from its remote (a repository in the VM: no network, E.15). Then the containers
+start, and no unit fails besides those of the fresh system.
 
     python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_full.py -v      (about 15 minutes)
 """
@@ -44,6 +44,7 @@ class FullTest(unittest.TestCase):
             t.lap("phase B")
 
             v.reboot()
+            sc.local_flatpak(v)  # the remote of the backup's list, configured here as Flathub is on a real system
             sc.open_disk(v)
             out = sc.restore(v, ["y", "y", "y"]).stdout.replace("\r", "")  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
@@ -58,7 +59,7 @@ class FullTest(unittest.TestCase):
 
             # the system Flatpak that C2 installed, from the list of the backup
             apps = sc.sh(v, "flatpak list --system --app --columns=application").stdout.split()
-            self.assertIn("org.gnome.Calculator", apps)
+            self.assertIn("org.smartsnap.Hello", apps)
             self.assertIn("org.kde.kcalc", apps)  # the fresh system's own
             t.lap("flatpak")
 
