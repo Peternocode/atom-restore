@@ -99,5 +99,16 @@ class AssetTests(VMDirCase):
         self.assertTrue(any(o.startswith("hostfwd=tcp:127.0.0.1:") for o in nic))  # ssh still reaches the guest
 
 
+class BaseTests(helpers.TestCase):
+    def test_the_base_of_the_vm_tests_and_another_system_by_name(self):
+        with mock.patch.dict(os.environ, {"SMARTSNAP_VM_BASE": ""}):
+            self.assertEqual(vm.base_names(), ("base.qcow2", "base-vars.qcow2"))
+        with mock.patch.dict(os.environ, {"SMARTSNAP_VM_BASE": "kinoite"}):
+            self.assertEqual(vm.base_names(), ("kinoite.qcow2", "kinoite-vars.qcow2"))
+        for bad in ("../x", "a b", "x/y"):
+            with self.assertRaises(vm.HarnessError):
+                vm.base_names(bad)
+
+
 if __name__ == "__main__":
     unittest.main()

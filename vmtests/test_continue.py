@@ -35,7 +35,7 @@ class ContinueTest(unittest.TestCase):
         text = sc.sh(v, "cat %s" % AUTOSTART).stdout
         exec_line = next(line for line in text.splitlines() if line.startswith("Exec="))
         argv = shlex.split(exec_line[len("Exec="):])
-        self.assertEqual(argv[:2], ["konsole", "-e"])  # the KDE image
+        self.assertEqual(argv[:2], ["xdg-terminal-exec", "--"])  # the image has the launcher of the default terminal
         return argv[2:]
 
     def closed(self, v):

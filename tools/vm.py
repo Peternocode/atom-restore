@@ -9,6 +9,7 @@ an excluded no-CoW subvolume (5.7).
     python3 tools/vm.py fetch                 # what the tests take from outside, once (E.19): the only step but
                                               # `build` that uses the network; the VMs have none (E.15)
     python3 tools/vm.py install --iso PATH    # once: the real installer, by hand over VNC -> base.qcow2
+                                              # (SMARTSNAP_VM_BASE=NAME: another system -> NAME.qcow2, E.19)
     python3 tools/vm.py seal                  # once, after the first boot: base.qcow2 becomes read-only
     python3 tools/vm.py noop                  # boot an overlay, run a command over ssh, power off, discard
     python3 tools/vm.py boot [--name N]       # boot an overlay and leave it running
@@ -53,8 +54,20 @@ GUEST_USER = "tester"
 GUEST_PASSWORD = "tester"
 LUKS_PASSPHRASE = "smartsnap-vm"
 
-BASE = "base.qcow2"
-BASE_VARS = "base-vars.qcow2"
+def base_names(name=None):
+    """The disk and the UEFI variables of a base image: `base` is the Bazzite of the VM tests; another name, from
+    $SMARTSNAP_VM_BASE, is another system installed the same way (M9: `kinoite`), for recording it (E.19)."""
+    name = name or os.environ.get("SMARTSNAP_VM_BASE") or "base"
+    if not name.replace("-", "").isalnum():
+        raise HarnessError("SMARTSNAP_VM_BASE must be a plain name: %r" % name)
+    return name + ".qcow2", name + "-vars.qcow2"
+
+
+class HarnessError(Exception):
+    pass
+
+
+BASE, BASE_VARS = base_names()
 SYSTEM_DISK_GIB = 64
 BACKUP_DISK_GIB = 48
 MEMORY_MIB = 4096
@@ -69,10 +82,6 @@ HOST_BTRBK = "/var/usrlocal/bin/btrbk"
 BUSYBOX = "docker.io/library/busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
 BUSYBOX_NAME = "docker.io/library/busybox:latest"
 BUSYBOX_ARCHIVE = "busybox.tar"
-
-
-class HarnessError(Exception):
-    pass
 
 
 def vm_dir():
