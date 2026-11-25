@@ -12,6 +12,7 @@ def good_rules():
         (["btrfs", "subvolume", "list"], 0, fixture("btrfs-subvolume-list.txt"), ""),
         (["findmnt"], 0, GOOD_FINDMNT, ""),
         (["btrbk", "--version"], 0, "btrbk command line client, version 0.32.7\n", ""),
+        (["rpm-ostree", "status", "--json"], 0, fixture("rpm-ostree-status.json"), ""),
     ]
 
 
@@ -30,12 +31,24 @@ class PreflightTests(helpers.World):
         self.assertEqual(self.failures(ctx), [])
         preflight.require_preflight(ctx)
 
-    def test_a_fresh_kinoite_has_the_layout(self):
+    def test_a_fresh_kinoite_has_the_layout_and_is_refused_for_its_ostree_branch(self):
         """M9: the installer of Fedora Kinoite 44 makes the same top-level subvolumes (in another order) and mounts
-        them by name, so the checks of 2.3 that read the layout pass there too."""
-        rules = [(["btrfs", "subvolume", "list"], 0, fixture("kinoite-btrfs-subvolume-list.txt"), "")] + good_rules()[1:]
+        them by name, so the checks of 2.3 that read the layout pass there too. Q26 (a): it boots an ostree branch,
+        not a container image, and that is refused here, at `install`, naming the branch."""
+        rules = ([(["btrfs", "subvolume", "list"], 0, fixture("kinoite-btrfs-subvolume-list.txt"), "")]
+                 + good_rules()[1:3] + [(["rpm-ostree", "status", "--json"], 0, fixture("kinoite-rpm-ostree-status.json"), "")])
         ctx = self.ctx(FakeRunner(rules), fstab=fixture("kinoite-fstab"))
-        self.assertEqual(self.failures(ctx), [])
+        self.assertEqual(self.failures(ctx), ["booted from a container image"])
+        with self.assertRaisesRegex(errors.PreconditionError, r"ostree branch fedora:fedora/44/x86_64/kinoite"):
+            preflight.require_preflight(ctx)
+
+    def test_the_image_check_names_the_booted_image(self):
+        image = [r for r in preflight.run_preflight(self.ctx(FakeRunner(good_rules()))) if r.name.startswith("booted")]
+        self.assertEqual(image[0].detail, "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable")
+
+    def test_rpm_ostree_that_fails_fails_the_check(self):
+        rules = good_rules()[:3] + [(["rpm-ostree", "status", "--json"], 1, "", "error: daemon not running\n")]
+        self.assertIn("booted from a container image", self.failures(self.ctx(FakeRunner(rules))))
 
     def test_not_root_does_not_run_btrfs(self):
         r = FakeRunner(good_rules())

@@ -60,7 +60,8 @@ def rules(**over):
 
 
 LAYOUT_RULES = [(["btrfs", "subvolume", "list"], 0,
-                 "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\n", "")]
+                 "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\n", ""),
+                (["rpm-ostree", "status", "--json"], 0, helpers.fixture("rpm-ostree-status.json"), "")]
 
 
 class World(helpers.World):
@@ -611,7 +612,7 @@ class PreflightSkipTests(World):
         for profile in (cli.READS, cli.CHANGES, cli.PORTABLE):
             self.assertEqual(profile.get("skip_checks", ()), ())
         self.assertEqual({k for k, _ in preflight.CHECKS},
-                         {"ostree", "root", "layout", "fstab", "pool", "btrbk"})
+                         {"ostree", "image", "root", "layout", "fstab", "pool", "btrbk"})
 
 
 class CommandTests(World):

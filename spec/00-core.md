@@ -61,6 +61,7 @@ smartsnap checks these before any command other than `list` and `restore path`, 
 | Check | How |
 |---|---|
 | ostree/bootc system | `/run/ostree-booted` exists |
+| booted from a container image, not from an ostree branch (Q26) | `rpm-ostree status --json`: the booted deployment has a `container-image-reference` |
 | root filesystem is btrfs with top-level subvolumes `home` and `var` | `btrfs subvolume list` on the pool |
 | fstab mounts them by name | lines with `subvol=home` and `subvol=var` |
 | pool top level (`subvolid=5`) is mounted at the configured path | `findmnt` |

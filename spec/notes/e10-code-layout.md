@@ -59,7 +59,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `mkfs.btrfs` | `disk` |
   | `btrfs subvolume delete` | `savepoint`, `send` |
   | `rm` | `exclude`, `restore_var` |
-  | `rpm-ostree` | `capture`, `restore_os`, `restore_after` |
+  | `rpm-ostree` | `capture`, `preflight`, `restore_os`, `restore_after` |
   | `ostree admin` | `capture`, `restore_etc` |
 
 - **Lock.** Commands of the "changes" profile (E.4) hold an `flock` on `/run/lock/smartsnap.lock` while they run, taken after the preflight and skipped in `--dry-run`. The file holds the pid and the command of the holder. A second such command does not wait: it exits 3 and names the one that is running. The kernel releases the lock when the process ends, so there is never a stale lock; child processes do not inherit it. btrbk keeps its own lock. **Decided with `snapshot` (E.12):** the scheduled command waits for the lock up to 10 minutes (profile key `lock_wait`); since D9 that is `send` (E.16) and `savepoint create` (5.9); every other command still refuses at once.

@@ -6,7 +6,7 @@ from typing import List, NamedTuple, Optional, Sequence
 
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
-from .parsers import parse_btrbk_version, parse_findmnt, parse_fstab, parse_subvolume_list
+from .parsers import parse_btrbk_version, parse_findmnt, parse_fstab, parse_rpm_ostree_status, parse_subvolume_list
 from .runner import tail
 
 log = logging.getLogger("smartsnap")
@@ -23,6 +23,19 @@ class CheckResult(NamedTuple):
 def _check_ostree(ctx: Context) -> CheckResult:
     ok = ctx.host.exists("/run/ostree-booted")
     return CheckResult("ostree/bootc system", ok, "/run/ostree-booted present" if ok else "/run/ostree-booted missing")
+
+
+def _check_image(ctx: Context) -> CheckResult:
+    """Booted from a container image (2.3; Q26: a system booted from an ostree branch is refused here, at
+    `install`, and not by every `send` after it)."""
+    name = "booted from a container image"
+    res = ctx.runner.run(["rpm-ostree", "status", "--json"], check=False)
+    if res.returncode != 0:
+        return CheckResult(name, False, "rpm-ostree status failed: %s" % tail(res.stderr, 1))
+    try:
+        return CheckResult(name, True, parse_rpm_ostree_status(res.stdout)["reference"])
+    except Failure as exc:
+        return CheckResult(name, False, str(exc))
 
 
 def _check_root(ctx: Context) -> CheckResult:
@@ -91,7 +104,7 @@ check_btrbk = _check_btrbk  # also used by `install`, which decides for itself w
 
 # The checks of spec 2.3 by name. A command profile may skip some (`install` has to be able to put btrbk
 # on a system that does not have it yet); nothing else may be skipped.
-CHECKS = (("ostree", _check_ostree), ("root", _check_root), ("layout", _check_layout),
+CHECKS = (("ostree", _check_ostree), ("image", _check_image), ("root", _check_root), ("layout", _check_layout),
           ("fstab", _check_fstab), ("pool", _check_pool_mounted), ("btrbk", _check_btrbk))
 
 
