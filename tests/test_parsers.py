@@ -53,6 +53,12 @@ class RpmOstree(helpers.TestCase):
         with self.assertRaises(errors.ParseError):
             parsers.parse_rpm_ostree_status('{"deployments": [{"booted": true}]}')
 
+    def test_a_kinoite_installed_from_its_iso_is_refused_by_its_branch(self):
+        """M9: Fedora's ISO deploys an ostree branch, not a container image (Q26); the refusal names the branch."""
+        with self.assertRaisesRegex(errors.ParseError, r"comes from the ostree branch fedora:fedora/44/x86_64/kinoite, "
+                                                       r"not from a container image"):
+            parsers.parse_rpm_ostree_status(fixture("kinoite-rpm-ostree-status.json"))
+
     def test_bad_json(self):
         with self.assertRaises(errors.ParseError):
             parsers.parse_rpm_ostree_status("nope")

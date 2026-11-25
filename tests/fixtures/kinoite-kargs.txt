@@ -1,0 +1,1 @@
+ostree=/ostree/boot.0/fedora/2cf407d901b4a32b5e722ba6e0651bb09ffdaea16568f520e60d29ae56d48864/0 rd.luks.uuid=luks-e0636314-8966-48d4-b7ee-1ea4c1ddc680 rhgb quiet root=UUID=ab075043-6704-4500-aa64-a59759bb1edc vconsole.keymap=us rootflags=subvol=root rw

@@ -14,6 +14,13 @@ class KargsTests(helpers.TestCase):
         self.assertEqual(restore_os.missing_kargs("root=UUID=old rd.luks.uuid=luks-old quiet x=1", "root=UUID=new quiet"),
                          ["x=1"])
 
+    def test_a_fresh_kinoite_and_a_fresh_bazzite_differ_only_in_what_an_installation_binds(self):
+        """M9: two installations by Fedora's installer (another stateroot, `fedora` against `default`, another LUKS
+        and root UUID): only what the image of the backup added is missing."""
+        kinoite, bazzite = helpers.fixture("kinoite-kargs.txt"), helpers.fixture("fresh-kargs.txt")
+        self.assertEqual(restore_os.missing_kargs(kinoite, bazzite), [])
+        self.assertEqual(restore_os.missing_kargs(bazzite, kinoite), ["bluetooth.disable_ertm=1"])  # Bazzite's own
+
     def test_the_tag_of_one_build(self):
         self.assertEqual(restore_os.version_reference(NVIDIA, "44.20261012.1"), NVIDIA + "-44.20261012.1")
 

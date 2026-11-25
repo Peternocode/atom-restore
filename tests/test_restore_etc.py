@@ -83,6 +83,22 @@ class RecordedTests(helpers.TestCase):
         self.assertIn("udev/hwdb.bin", keep)  # generated, and present on the fresh system
 
 
+class KinoiteTests(helpers.TestCase):
+    """M9: the fresh /etc of Fedora Kinoite 44 (94 entries) next to that of the fresh Bazzite (103). B6 takes its
+    reference from the fresh system, so the image's own files need no list: restored onto a fresh installation of
+    the same image, even with every file different, nothing the system wrote itself is taken."""
+
+    def test_a_fresh_kinoite_onto_a_fresh_kinoite_takes_only_the_known_user_settings(self):
+        diff_ = parse_config_diff(helpers.fixture("kinoite-config-diff.txt"))
+        paths = [e.path for e in diff_ if e.flag != "D"]
+        files = {p: d() if any(q.startswith(p + "/") for q in paths) else f("old " + p) for p in paths}
+        fresh = {p: (v if v.kind != "file" else f("fresh " + p)) for p, v in files.items()}
+        plan = etc.decide(diff_, diff_, files, fresh)
+        self.assertLessEqual({i.path for i in plan.taken()}, set(etc.KNOWN_USER_SETTINGS))
+        self.assertIn("systemd/system.control/user-968.slice.d", {p for p in paths if etc.never_group(p)})
+        self.assertNotIn("bazzite", paths)  # the image bookkeeping of 7.6 is Bazzite's own
+
+
 class RowTests(helpers.TestCase):
     """T-etc: one file for every row of the 7.6 tables."""
 

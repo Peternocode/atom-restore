@@ -30,6 +30,13 @@ class PreflightTests(helpers.World):
         self.assertEqual(self.failures(ctx), [])
         preflight.require_preflight(ctx)
 
+    def test_a_fresh_kinoite_has_the_layout(self):
+        """M9: the installer of Fedora Kinoite 44 makes the same top-level subvolumes (in another order) and mounts
+        them by name, so the checks of 2.3 that read the layout pass there too."""
+        rules = [(["btrfs", "subvolume", "list"], 0, fixture("kinoite-btrfs-subvolume-list.txt"), "")] + good_rules()[1:]
+        ctx = self.ctx(FakeRunner(rules), fstab=fixture("kinoite-fstab"))
+        self.assertEqual(self.failures(ctx), [])
+
     def test_not_root_does_not_run_btrfs(self):
         r = FakeRunner(good_rules())
         ctx = self.ctx(r, euid=1000)

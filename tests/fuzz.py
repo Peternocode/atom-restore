@@ -161,12 +161,14 @@ def targets():
     from smartsnap import config_edit, errors, parsers, restore_after, snapshots, target
     fx = _fixture
     rows = {
-        "parse_config_diff": ("parsers", parsers.parse_config_diff, [fx("ostree-config-diff.txt"), fx("fresh-config-diff.txt")]),
+        "parse_config_diff": ("parsers", parsers.parse_config_diff, [fx("ostree-config-diff.txt"), fx("fresh-config-diff.txt"),
+                                                                     fx("kinoite-config-diff.txt")]),
         "parse_rpm_ostree_status": ("parsers", parsers.parse_rpm_ostree_status,
-                                    [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
+                                    [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json"),
+                                     fx("kinoite-rpm-ostree-status.json")]),
         "parse_passwd": ("parsers", parsers.parse_passwd, [fx("etc-passwd"), fx("usr-lib-passwd")]),
         "parse_group": ("parsers", parsers.parse_group, [fx("etc-group"), fx("usr-lib-group")]),
-        "parse_fstab": ("parsers", parsers.parse_fstab, [fx("fstab"), fx("fresh-fstab")]),
+        "parse_fstab": ("parsers", parsers.parse_fstab, [fx("fstab"), fx("fresh-fstab"), fx("kinoite-fstab")]),
         "parse_findmnt": ("parsers", parsers.parse_findmnt, [fx("findmnt-btrfs.json"), fx("fresh-findmnt-pool.json")]),
         "parse_subvolume_list": ("parsers", parsers.parse_subvolume_list,
                                  [fx("btrfs-subvolume-list.txt"), fx("btrfs-subvolume-list-nested.txt")]),

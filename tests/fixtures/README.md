@@ -20,6 +20,7 @@ Recorded on the base VM image (the fresh installation of E.19) on 2026-11-21, as
 `fresh-findmnt-sysroot.txt` (`findmnt -n -o SOURCE,UUID --nofsroot /sysroot`; `/` itself is composefs),
 `fresh-findmnt-pool.json` (`findmnt -J -M /var/mnt/btr_pool` after `mount -o subvolid=5`; unmounted it exits 1
 with no output), `fresh-btrfs-subvolume-list.txt`.
+Recorded on a fresh Fedora Kinoite 44.1.7 (M9, 2026-11-26), installed from `Fedora-Kinoite-ostree-x86_64-44-1.7.iso` into the VM with encryption, the user `tester` made by its first-boot setup, sealed and booted once as an overlay, as root over ssh, the same commands as the `fresh-*` files: `kinoite-config-diff.txt` (94 entries; the `ssh/ssh_host_*` entries come from the harness), `kinoite-rpm-ostree-status.json` (an ostree branch, no container image: Q26), `kinoite-kargs.txt`, `kinoite-fstab`, `kinoite-findmnt-sysroot.txt`, `kinoite-btrfs-subvolume-list.txt`.
 Also on the base VM image, 2026-11-21: `btrfs-subvolume-show-home.txt` (the `home` subvolume of the fresh
 system) and `btrfs-subvolume-show-received.txt` (a `home` snapshot after `btrfs send | btrfs receive` on the same
 file system, `Received UUID` set, `Flags: readonly`), `btrfs-property-ro.txt` (`btrfs property get -ts … ro`).

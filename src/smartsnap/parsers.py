@@ -86,6 +86,10 @@ def parse_rpm_ostree_status(text: str) -> Dict[str, Any]:
     what = "rpm-ostree status: the booted deployment"
     ref = _text(d.get("container-image-reference"), what + ": container-image-reference")
     if not ref:
+        origin = d.get("origin")
+        if isinstance(origin, str) and origin:  # an ostree branch, as Fedora's own ISOs install (M9, Q26)
+            raise ParseError("the booted deployment comes from the ostree branch %s, not from a container image; "
+                             "smartsnap needs a system booted from an image (spec 2.3)" % origin)
         raise ParseError("booted deployment has no container-image-reference (not an image-based system?)")
     return {
         "reference": ref,
