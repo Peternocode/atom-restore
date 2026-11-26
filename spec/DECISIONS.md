@@ -57,3 +57,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0038](adr/0038-where-and-how-an-untested-image-is-warned-about.md) | Where and how an image that is not a flagship is warned about | decision | proposed |
 | [0039](adr/0039-neutral-layout-of-the-backup-disk.md) | The snapshots on the backup disk go under snapshots/<subvolume>, not bazzite_<subvolume> | decision | accepted |
 | [0040](adr/0040-the-image-in-list.md) | How `list` shows the image of each snapshot | decision | accepted |
+| [0041](adr/0041-a-real-restore-of-the-working-machine.md) | One supervised real restore of the working machine | decision | accepted |

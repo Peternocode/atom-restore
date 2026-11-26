@@ -4,7 +4,7 @@
 
 1. **Unit tests, no root.** Parsing of `config-diff`, `rpm-ostree status`, `lsblk`, btrbk snapshot names; snapshot selection by date; `/etc` filter; id remapping; machine match; plan rendering. Run against fixture files and directory trees.
 2. **VM integration.** Bazzite in QEMU/KVM with two virtual disks, driven over SSH. QEMU runs in a rootless container; no host packages and no host root. VM disks live in a nested no-CoW subvolume excluded from snapshots.
-3. **Host, non-destructive only.** `capture`, `snapshot`, `send` to a real USB disk, `restore path --to <scratch>`, `restore system --dry-run`. A real `restore system` is never run on the working machine.
+3. **Host, non-destructive only.** `capture`, `snapshot`, `send` to a real USB disk, `restore path --to <scratch>`, `restore system --dry-run`. A real `restore system` is not run on the working machine, except the one supervised run of M12, after a full image of its disk (ADR-0041).
 
 Levels 2 and 3 are not a luxury when level 1 agrees with the spec: the unit tests compare the code with the spec, so a
 spec that is wrong makes both wrong together, and only the real system checks the spec itself (example: the question

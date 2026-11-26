@@ -15,7 +15,7 @@
 | M9 | Checks on the Fedora Atomic family (decided 2026-11-26, user; Bazzite stays the only supported system, 2.3 unchanged). 1. Install a fresh Kinoite in the VM; record its `ostree admin config-diff`, `rpm-ostree status --json` and the layout of its subvolumes as a second fixture beside those of the fresh Bazzite (E.6), and run the unit tests of B6 and of the preflight on them, to find the rules fitted to Bazzite. 2. Check that the installer of Kinoite makes a `var` subvolume (the assumption of 2.3). 3. The first VM run after M8, which is also the check of M8 (E.20). 4. What steps 1 to 3 find is fixed by the rule of E.10 (ask the target, list only meaning). Not part of it: support of other images in 2.3, a neutral prefix on the backup disk, user documentation and a release; each is decided apart, on signals of use | the records of Kinoite in the fixtures and the tests on them pass, or their differences are written down; the VM run without the network passed. **Status 2026-11-26: done.** Step 3: every VM test passed without the network (E.20), M8 closed. Steps 1 and 2: Kinoite 44.1.7 installed in the VM (E.19) and recorded (`tests/fixtures/kinoite-*`); its installer makes the same top-level `root`, `home` and `var` and mounts them by name, so the layout checks of 2.3 pass (`test_preflight`); its kernel arguments differ from Bazzite's only in what an installation binds, plus Bazzite's own `bluetooth.disable_ertm=1` (`test_restore_os`); B6, which takes its reference from the fresh system, takes nothing the system wrote itself on a fresh-to-fresh restore of Kinoite (`test_restore_etc`); the 22 entries only Bazzite's fresh `/etc` has (`bazzite/*`, `cardwire`, `.linuxbrew`, …) and the 13 only Kinoite's (`plasma-setup-done`, the `system.control` drop-ins of its setup user) are handled by that reference or by the never groups. Kinoite has `konsole` and no `xdg-terminal-exec` or `ujust`, which the fallbacks of E.10 cover. Found: a Kinoite from Fedora's ISO boots an ostree branch, not a container image, and `capture` refuses it: Q26, decided apart; the reader now names the branch |
 | M10 | Discipline by zones and a decision log (decided 2026-11-26, user, after a review of the project's discipline against best practices: the delivered program, development, and the formats on the backup disk follow different rules; a rule of the program had leaked into development, and choices of the assistant stood in the spec as decisions). Steps in 10.2 | the decision log and its guard test exist and every decision of this milestone is a record in it; the zones are written in section 4; each layer of checking has a test of what it covers (fuzzer, lint, mutation modules); golden files of the disk formats are read and written by the tests; the items of 10.2 are done or recorded as rejected or deferred; one VM run on the Bazzite base passed; the architecture review run again, numbers before and after. **Status 2026-11-26: done.** Steps 1 to 6 and items 26 to 28 (added during it) are done; 36 records in the log (`spec/DECISIONS.md`), 4 of them `proposed`. Found on the way and fixed: `read_tar` on a damaged archive and phase A trusting the shape of `rpm-ostree status` (the fuzzer, E.15), `check` and `status` trusting the shape of `state.json` (the property tests), no unit test reaching the apply of C1 (mutation testing, E.15), a race in T-resume (E.20). The VM run passed (E.20: 37.6 GB instead of 57.5 GB); fuzzing and mutation of the changed functions in E.15. The architecture again, before (`fc1ddb4`) and after: 38 modules both, 185 and 186 internal edges (`render` and `snapshots` take the prefix from `parsers`), no cycles; `selinuxenabled` asked in one module instead of two; `test_architecture` passes. Open, for the user: item 17 (the digest of a staged deployment, when the host stages an update), the golden files of format 1 to look at once (ADR-0034), and the `proposed` records (`tools/decisions.py report`) |
 | M11 | **The flagships** (decided 2026-11-26, user, ADR-0037): Bazzite, Silverblue and Kinoite are supported; every other image that passes the checks of 2.3 is used with a warning that it is untested, not refused. Silverblue and Kinoite come when Fedora installs them from bootable container images (the F46 plan), the same mechanism as Bazzite. Steps, none started: 1. the warning for an image that is not a flagship (`install`, `restore system`), the flagship names as a table of meaning (E.10); 2. when Fedora's images exist: install Silverblue in the VM and record it beside Kinoite (E.6), the terminal of the continuation on GNOME (E.21), the checks of 2.3 for them; 3. the texts for the person (`--help`, the README of the disk, E.22); 4. the prefix `bazzite_` on the disk (E.2): decided, `snapshots/<subvolume>` as format 2, built with step 2 (ADR-0039); 5. Q26 (b) only if installs from an ostree branch must still be restored then | flagships pass the VM tests on their bases (run when the user asks, E.20); other images get the warning. **Status 2026-11-26:** planned; waits for Fedora's move to bootable containers |
-
+| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-26:** planned |
 ### 10.1 Where to start
 
 M0 and M1 are independent and start in parallel; nothing in M1 needs the answers from M0.
@@ -154,6 +154,41 @@ Agreed 2026-11-26 (user), with automatic commits: only what does not wait for Fe
    **Step 4 decided 2026-11-26 (user, ADR-0039):** `snapshots/home` and `snapshots/var` instead of `bazzite_home`
    and `bazzite_var`, as format 2 of the disk; `send` moves an old disk by renaming, the readers read both. Carried
    out with step 2, not now.
+
+### 10.4 M12: steps
+
+Agreed 2026-11-26 (user): the fixes that the run needs, then the run. Steps 1 to 4 with automatic commits; 5 and 6
+are the user's.
+
+1. **Phase A next to the automatic updates** (E.21). The image of the family updates itself when online (on Bazzite
+   `uupd.timer`, daily, `Persistent=true`: also soon after a boot that missed it), and rpm-ostree runs one
+   transaction at a time, so A3 to A5 can fail with "Transaction in progress". Before each call of rpm-ostree that
+   changes the system, phase A waits while `rpm-ostree status --json` shows a `transaction`, with a message and a
+   limit, as the lock does (E.12); the target is asked, no update service is named (E.10). A6 checks what the
+   booted deployment has (the arguments, the packages, after A3 the image), not that nothing is staged: an update
+   staged by the system after the reboot is named in one line, not an error.
+2. **A3 pins the system** (found 2026-11-26): the tag of a build (`:stable-45.20261117.1`) never moves, so after
+   the rebase the automatic updates find nothing, silently. When A3 ran, the end of the restore prints the command
+   that returns to the moving tag of the recorded reference (`rpm-ostree rebase …:stable`), not run: it is a
+   download, the person chooses when.
+3. **The spec and the code of `lib/flatpak` agree**: 7.5 says the taken directory is "followed by `flatpak
+   update`", the code runs no update; the line follows the code (the restore needs no network for it; the system
+   updates its Flatpaks itself).
+4. **Tests.** Unit tests on the doubles (a transaction in progress, an update staged after the reboot, the hint of
+   step 2); in the VM, which has no network (E.15), a concurrent transaction made locally (an `rpm-ostree kargs`
+   started in the background during phase A); the VM tests of `restore system` run once.
+5. **Preparation on the host, by the user:** the passphrase of the backup disk tested (`cryptsetup open
+   --test-passphrase`: after the wipe it is the only key, D5); the current build installed and sent, `status`
+   clean; `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
+   `~/NoBackup`, which is excluded; what the backup does not hold, by the exclusions of `config.toml` (on
+   2026-11-26: `steamapps/common` 91 GB, `steamapps/downloading` 16 GB, `~/VMs` 28 GB, `~/NoBackup` 8.5 GB); a full
+   image of the whole disk (Windows and the EFI partition with it) taken from a live system onto a third disk and
+   read back. The installer keeps the EFI partition and Windows (dual boot, 2.2).
+6. **The run, by the user:** Bazzite of the same image (`bazzite-nvidia-open`), disk encryption, the user `pedro`;
+   the command of the README on the disk; the output of every phase kept. Offline works with the default answers
+   (A3 no, `lib/flatpak` taken; A4 needs the network only for layered packages, which this host has none of); an
+   ISO older than the backup is a downgrade of the image (7.3), so it is no older than the backup's version, or the
+   system is upgraded after the restore. What it finds is fixed, then 9.1 and E.20 say what was done.
 
 ## 11. Open questions
 
