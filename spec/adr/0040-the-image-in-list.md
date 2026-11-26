@@ -1,10 +1,9 @@
 ---
 id: ADR-0040
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [cli]
-revisit-when: the user reads the choices below
 ---
 
 # ADR-0040: How `list` shows the image of each snapshot
@@ -12,7 +11,8 @@ revisit-when: the user reads the choices below
 ## Context and Problem Statement
 
 The user asked (2026-11-26) that `list` show the image of each snapshot, the part of the discussion of ADR-0039
-that it left undecided. That a snapshot shows its image is the user's; how it is shown is the assistant's.
+that it left undecided. How it is shown was the assistant's proposal; accepted by the user the same day
+("принимаю ADR-0040").
 
 ## Considered Options
 

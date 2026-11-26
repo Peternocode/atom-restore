@@ -56,4 +56,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0037](adr/0037-the-flagships.md) | Bazzite, Silverblue and Kinoite are supported; other images get a warning | decision | accepted |
 | [0038](adr/0038-where-and-how-an-untested-image-is-warned-about.md) | Where and how an image that is not a flagship is warned about | decision | proposed |
 | [0039](adr/0039-neutral-layout-of-the-backup-disk.md) | The snapshots on the backup disk go under snapshots/<subvolume>, not bazzite_<subvolume> | decision | accepted |
-| [0040](adr/0040-the-image-in-list.md) | How `list` shows the image of each snapshot | decision | proposed |
+| [0040](adr/0040-the-image-in-list.md) | How `list` shows the image of each snapshot | decision | accepted |
