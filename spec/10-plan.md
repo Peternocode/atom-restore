@@ -59,7 +59,7 @@ when it is the user's, so the reasons live there and this list stays a list. One
 
 | # | Item | Default |
 |---|---|---|
-| A | Form of the decision log: one file per decision as in ADR-0009 of the `claude-skills` repository (MADR, status, decision-makers, supersession, a `Decision:` trailer, a guard test) | taken |
+| A | Form of the decision log: one file per decision as in ADR-0009 of the `claude-skills` repository (MADR, status, decision-makers, supersession, a `Decision:` trailer, a guard test), plus three things the ADR tools compared on 2026-11-26 have and it lacks: a **Confirmation** (MADR 4.0: how the decision is checked; here it names the tests that hold it, and the guard test checks that they exist, so a decision held by no check shows); a **revisit-when** condition for `proposed` and deferred records; a **warning when a commit changes a decision of the spec without a `Decision:` trailer** (AdrPlus checks before a commit whether a change needs a record, by an agent; here by the guard). The guard also checks the chains of supersession both ways and reports the `proposed` records and how long since each was touched (as `report-open-questions.ts` of foxhole). Not taken: `consulted`/`informed` (one person decides), a static site, a CLI of its own | taken |
 | 1 | The disk prefix `bazzite_` defined once, in `parsers`, as `SAVEPOINT_SUFFIX` is; a test | taken |
 | 2 | The Fedora Atomic Desktops as a secondary goal in 2.1, as an intention; 2.3 unchanged | taken |
 | 3 | `PhaseB` and `check_fstab` out of `restore_system` into a `restore_home` | deferred: it moves B1–B5, the exchange of the live `home`, for tidiness only |
