@@ -1,0 +1,26 @@
+---
+id: ADR-0014
+type: decision
+status: accepted
+decision-makers: [user]
+tags: [development]
+---
+
+# ADR-0014: Property-based tests with Hypothesis in tests/prop
+
+## Context and Problem Statement
+
+The fuzzer of E.15 breaks real output in known ways and has no feedback from coverage; the restore is checked step by
+step but not after an interruption at every step. Hypothesis (6.170 for the Python of the machine) generates
+structured inputs and stateful sequences and shrinks a failure to its smallest case.
+
+## Decision Outcome
+
+Hypothesis in the virtual environment; tests in `tests/prop/`, which the hook skips without it: a stateful test that
+interrupts `restore system` on the doubles after any step and checks that a rerun reaches the same state and
+removes nothing (D7, 7.2); round trips (the marker, snapshot names, edits of `config.toml`); structured inputs for
+the readers of JSON and tar.
+
+### Confirmation
+
+Pending: step 5 of M10 (10.2) writes the test.

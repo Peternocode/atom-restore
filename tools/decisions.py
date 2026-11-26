@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""The decision log of the spec (`spec/adr/`, index `spec/DECISIONS.md`; ADR-0001 says why and how). Development
+only, standard library only: nothing here is needed to build or run smartsnap.
+
+    tools/decisions.py report               the `proposed` records with how long since each was touched and when
+                                            to revisit it, and the accepted decisions that no test holds yet
+    tools/decisions.py check-message FILE   the commit-msg hook: warns (never refuses) when the staged change
+                                            touches a decision of the spec and the message has no `Decision:`
+
+The guard `tests/test_decisions.py` reads the records with the functions below.
+"""
+import ast
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ADR_DIR = os.path.join(ROOT, "spec", "adr")
+INDEX = os.path.join(ROOT, "spec", "DECISIONS.md")
+
+FILENAME = re.compile(r"^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+REF = re.compile(r"\bADR-(\d{4})\b")
+TYPES = {"decision", "finding", "fix"}
+STATUSES = {"proposed", "accepted", "rejected", "deprecated", "superseded"}
+REQUIRED = ("id", "type", "status", "decision-makers", "tags")
+# Each link and the field that must answer it in the record it names.
+LINKS = {"superseded_by": "supersedes", "supersedes": "superseded_by", "amends": "amended_by", "amended_by": "amends"}
+# A test named by a Confirmation: `tests/test_x.py`, `tests/test_x.py::Name` or `tests/test_x.py::Class.method`.
+TEST_REF = re.compile(r"`((?:tests|vmtests)/[\w/]+\.py)(?:::([\w.]+))?`")
+UNCHECKED = ("Pending:", "No check:")
+
+
+def parse_value(raw):
+    raw = raw.strip()
+    if raw.startswith("[") and raw.endswith("]"):
+        return [item.strip() for item in raw[1:-1].split(",") if item.strip()]
+    return raw
+
+
+def as_list(value):
+    return value if isinstance(value, list) else [value] if value else []
+
+
+def parse_record(name, text):
+    """(front matter, title, body) of one record; the front matter is the `key: value` subset used here."""
+    match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
+    if not match:
+        raise ValueError("%s: no front matter between '---' lines at the top" % name)
+    meta = {}
+    for line in match.group(1).splitlines():
+        key, sep, value = line.partition(":")
+        if not sep:
+            raise ValueError("%s: front matter line is not 'key: value': %r" % (name, line))
+        meta[key.strip()] = parse_value(value)
+    body = match.group(2)
+    heading = re.search(r"^# (ADR-\d{4}): (.+)$", body, re.M)
+    if not heading:
+        raise ValueError("%s: no '# ADR-NNNN: title' heading" % name)
+    if heading.group(1) != meta.get("id"):
+        raise ValueError("%s: heading says %s, front matter id is %s" % (name, heading.group(1), meta.get("id")))
+    return meta, heading.group(2).strip(), body
+
+
+def record_files():
+    return sorted(f for f in os.listdir(ADR_DIR) if f.endswith(".md"))
+
+
+def read_records():
+    """{file name: (front matter, title, body)} of every record."""
+    found = {}
+    for name in record_files():
+        with open(os.path.join(ADR_DIR, name), encoding="utf-8") as fh:
+            found[name] = parse_record(name, fh.read())
+    return found
+
+
+def confirmation(body):
+    """The text of the `### Confirmation` section, or None."""
+    m = re.search(r"^### Confirmation\n(.*?)(?=^#{1,3} |\Z)", body, re.M | re.S)
+    return m.group(1).strip() if m else None
+
+
+def unchecked(text):
+    """True when a Confirmation says the decision is not held by a test (yet)."""
+    return text.startswith(UNCHECKED)
+
+
+def test_exists(path, name):
+    """True when the file exists and, if a name is given, defines it (`Class` or `Class.method` or a function)."""
+    full = os.path.join(ROOT, path)
+    if not os.path.isfile(full):
+        return False
+    if not name:
+        return True
+    with open(full, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    scope = tree.body
+    for part in name.split("."):
+        node = next((n for n in scope if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == part), None)
+        if node is None:
+            return False
+        scope = node.body
+    return True
+
+
+# --- the commit-msg warning --------------------------------------------------------------------------------------
+
+# A changed line of the spec that states or changes a decision: a row of the decisions D or the questions Q, a row
+# of the step 0 of a milestone (`| 12 | ... |`), a row of Appendix B, or a sentence with "decided".
+DECISION_LINE = re.compile(r"^[+-](?:\| (?:[DQ][0-9]+|[A-Z]|[0-9]+) \||.*\b[Dd]ecided\b)")
+
+
+def spec_decision_lines(diff):
+    """The added or removed lines of a `git diff -U0` of the spec that touch a decision."""
+    return [line for line in diff.splitlines()
+            if not line.startswith(("+++", "---")) and DECISION_LINE.match(line)]
+
+
+def has_decision_trailer(message):
+    return re.search(r"^Decision: ADR-\d{4}$", message, re.M) is not None
+
+
+def check_message(path):
+    with open(path, encoding="utf-8") as fh:
+        message = "\n".join(line for line in fh.read().splitlines() if not line.startswith("#"))
+    diff = subprocess.run(["git", "-C", ROOT, "diff", "--cached", "-U0", "--", "spec/*.md", "spec/notes/*.md"],
+                          capture_output=True, text=True, check=False).stdout
+    lines = spec_decision_lines(diff)
+    if lines and not has_decision_trailer(message):
+        print("commit-msg: this change touches a decision of the spec, and the message has no `Decision: ADR-NNNN`"
+              " (ADR-0001). If it is a decision, add its record; if not, ignore this. First line found:\n  %s"
+              % lines[0][:160], file=sys.stderr)
+    return 0
+
+
+# --- the report --------------------------------------------------------------------------------------------------
+
+def last_touched(name):
+    """Seconds since the record was last committed, or None when it is not committed yet."""
+    out = subprocess.run(["git", "-C", ROOT, "log", "-1", "--format=%at", "--", os.path.join("spec", "adr", name)],
+                         capture_output=True, text=True, check=False).stdout.strip()
+    return time.time() - int(out) if out else None
+
+
+def report():
+    records = read_records()
+    proposed = [(n, m, t) for n, (m, t, _) in records.items() if m["status"] == "proposed"]
+    print("Proposed records: %d" % len(proposed))
+    for name, meta, title in proposed:
+        age = last_touched(name)
+        print("  %s  %s  (%s)\n      revisit when: %s" % (
+            meta["id"], title, "not committed" if age is None else "touched %d days ago" % (age // 86400),
+            meta.get("revisit-when", "-")))
+    open_checks = [(m["id"], t, confirmation(b)) for _, (m, t, b) in records.items()
+                   if m["status"] == "accepted" and m["type"] == "decision" and unchecked(confirmation(b) or "")]
+    print("\nAccepted decisions that no test holds yet: %d" % len(open_checks))
+    for rid, title, text in open_checks:
+        print("  %s  %s\n      %s" % (rid, title, text.splitlines()[0][:150]))
+    return 0
+
+
+def main(argv):
+    if argv[:1] == ["report"]:
+        return report()
+    if argv[:1] == ["check-message"] and len(argv) == 2:
+        return check_message(argv[1])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

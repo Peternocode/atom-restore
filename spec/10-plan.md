@@ -52,39 +52,39 @@ Details intentionally left to implementation, to be written into this document w
 
 ### 10.2 M10: steps
 
-Agreed 2026-11-26 (user) with the defaults below; in step 1 each item becomes a record of the decision log, `accepted`
-when it is the user's, so the reasons live there and this list stays a list. One VM run, at the end.
+Agreed 2026-11-26 (user) with the defaults below; in step 1 each item became a record of the decision log (index
+`spec/DECISIONS.md`), `accepted` when it is the user's, so the reasons live there and this list stays a list. One VM run, at the end.
 
 **Step 0, the items** (numbers used in the records; *deferred* and *not taken* are recorded too, with the reason):
 
-| # | Item | Default |
-|---|---|---|
-| A | Form of the decision log: one file per decision as in ADR-0009 of the `claude-skills` repository (MADR, status, decision-makers, supersession, a `Decision:` trailer, a guard test), plus three things the ADR tools compared on 2026-11-26 have and it lacks: a **Confirmation** (MADR 4.0: how the decision is checked; here it names the tests that hold it, and the guard test checks that they exist, so a decision held by no check shows); a **revisit-when** condition for `proposed` and deferred records; a **warning when a commit changes a decision of the spec without a `Decision:` trailer** (AdrPlus checks before a commit whether a change needs a record, by an agent; here by the guard). The guard also checks the chains of supersession both ways and reports the `proposed` records and how long since each was touched (as `report-open-questions.ts` of foxhole). Not taken: `consulted`/`informed` (one person decides), a static site, a CLI of its own | taken |
-| 1 | The disk prefix `bazzite_` defined once, in `parsers`, as `SAVEPOINT_SUFFIX` is; a test | taken |
-| 2 | The Fedora Atomic Desktops as a secondary goal in 2.1, as an intention; 2.3 unchanged | taken |
-| 3 | `PhaseB` and `check_fstab` out of `restore_system` into a `restore_home` | deferred: it moves B1–B5, the exchange of the live `home`, for tidiness only |
-| 4 | One function in `context` that says whether SELinux is enabled, for the four places that decide about labels | taken |
-| 5 | A test that `bazzite` appears only in the tables of meaning, the prefix and listed texts for the person | taken |
-| 6 | `restorecon`, `chcon`, `selinuxenabled` in the table of owners of E.10 | taken |
-| 7 | shellcheck over `vmtests/*.sh` | taken |
-| 8 | Only `test_restore` copies `lib/flatpak` for real; `test_continue` and `test_other_machine` keep it with `--var-keep`; `test_resume` interrupts a copy of a directory of its own (about 0.5 GB, `--var-take`); about 20 GB less per run. Replaces the reason in E.20 ("the fresh system with them is the realistic case") for these three | taken |
-| 9 | A test that every reader of outside data is a row of the fuzzer or an exemption with its reason: found by name (`parse_*`, `read_*`) and by what it parses (`json.loads`, `tarfile`, `tomllib`, `configparser`); the naming rule in E.10 | taken |
-| 10 | The readers of the backup disk in the fuzzer: `restore_etc.read_tar`, `bundle.open_bundle`, `parsers.parse_snapshot_name`, `snapshots.read_labels` | taken |
-| 11 | The rule of development in E.15: the best tool for the task, in the virtual environment; not taking one needs a reason other than "it is a dependency"; the mention of `mypy`, which neither the environment nor `lint.sh` has, removed | taken |
-| 12 | Hypothesis in the virtual environment, tests in `tests/prop/` that the hook skips without it: a stateful test that interrupts `restore system` on the doubles after any step and checks that a rerun reaches the same state and removes nothing; round trips (marker, snapshot names, edits of `config.toml`); structured inputs for the JSON and tar readers | taken |
-| 13 | Dependencies of the program (2.1): allowed when pure Python, packed into the file, supporting Python 3.9, and the gain named | taken |
-| 14 | The three zones in section 4: the delivered program, development, the formats on the backup disk; aim, constraints and checks of each, by reference | taken |
-| 15 | Before a milestone is closed: `tools/measure.py mutants` over the functions it changed, and `tools/measure.py fuzz` with a new seed | taken |
-| 16 | `/var/tmp/smartsnap-dist` in one place of the harness instead of three | taken |
-| 17 | The user checks on the host, when an update is staged, that `rpm-ostree status --json` shows the digest of the staged deployment (the assumption of A3, E.21) | taken |
-| 18 | Inputs on which the fuzzer found a crash kept as regression cases next to the golden files | taken |
-| 19 | A test that every `*.sh` and `*.py` of the project is under its linter | taken |
-| 20 | A test that the modules of `[tool.mutmut]` are the modules of data safety that E.15 names | taken |
-| 21 | A map of the layers in E.15: layer, the class of defects it catches, its known holes | taken |
-| 22 | The virtual environment declared in `pyproject.toml` as `[dependency-groups]` instead of comments in the scripts | taken |
-| 23 | Recorded as rejected, with the reason: overlays in RAM (14 GB of RAM, a run needs about 19 GB), compressed base images (the guest disks are LUKS: 9667 MB became 9641 MB), a narrower key of the cache of the source (a stale source would hide a fault of `send`) | taken |
-| 24 | Atheris (coverage-guided fuzzing): `proposed`, to be taken when a wheel exists for the Python of the development machine (none for 3.15 on 2026-11-26) | deferred |
-| 25 | Not taken, recorded: a field "oldest version that wrote this disk" (one format and one writer so far); OpenSSF Scorecard (made for a public repository with CI) | not taken |
+| # | Item | Default | Record |
+|---|---|---|---|
+| A | Form of the decision log: one file per decision as in record 0009 of the `claude-skills` repository (MADR, status, decision-makers, supersession, a `Decision:` trailer, a guard test), plus three things the ADR tools compared on 2026-11-26 have and it lacks: a **Confirmation** (MADR 4.0: how the decision is checked; here it names the tests that hold it, and the guard test checks that they exist, so a decision held by no check shows); a **revisit-when** condition for `proposed` and deferred records; a **warning when a commit changes a decision of the spec without a `Decision:` trailer** (AdrPlus checks before a commit whether a change needs a record, by an agent; here by the guard). The guard also checks the chains of supersession both ways and reports the `proposed` records and how long since each was touched (as `report-open-questions.ts` of foxhole). Not taken: `consulted`/`informed` (one person decides), a static site, a CLI of its own | taken | ADR-0001, ADR-0002 |
+| 1 | The disk prefix `bazzite_` defined once, in `parsers`, as `SAVEPOINT_SUFFIX` is; a test | taken | ADR-0003 |
+| 2 | The Fedora Atomic Desktops as a secondary goal in 2.1, as an intention; 2.3 unchanged | taken | ADR-0004 |
+| 3 | `PhaseB` and `check_fstab` out of `restore_system` into a `restore_home` | deferred: it moves B1–B5, the exchange of the live `home`, for tidiness only | ADR-0005 |
+| 4 | One function in `context` that says whether SELinux is enabled, for the four places that decide about labels | taken | ADR-0006 |
+| 5 | A test that `bazzite` appears only in the tables of meaning, the prefix and listed texts for the person | taken | ADR-0007 |
+| 6 | `restorecon`, `chcon`, `selinuxenabled` in the table of owners of E.10 | taken | ADR-0008 |
+| 7 | shellcheck over `vmtests/*.sh` | taken | ADR-0009 |
+| 8 | Only `test_restore` copies `lib/flatpak` for real; `test_continue` and `test_other_machine` keep it with `--var-keep`; `test_resume` interrupts a copy of a directory of its own (about 0.5 GB, `--var-take`); about 20 GB less per run. Replaces the reason in E.20 ("the fresh system with them is the realistic case") for these three | taken | ADR-0010 |
+| 9 | A test that every reader of outside data is a row of the fuzzer or an exemption with its reason: found by name (`parse_*`, `read_*`) and by what it parses (`json.loads`, `tarfile`, `tomllib`, `configparser`); the naming rule in E.10 | taken | ADR-0011 |
+| 10 | The readers of the backup disk in the fuzzer: `restore_etc.read_tar`, `bundle.open_bundle`, `parsers.parse_snapshot_name`, `snapshots.read_labels` | taken | ADR-0012 |
+| 11 | The rule of development in E.15: the best tool for the task, in the virtual environment; not taking one needs a reason other than "it is a dependency"; the mention of `mypy`, which neither the environment nor `lint.sh` has, removed | taken | ADR-0013 |
+| 12 | Hypothesis in the virtual environment, tests in `tests/prop/` that the hook skips without it: a stateful test that interrupts `restore system` on the doubles after any step and checks that a rerun reaches the same state and removes nothing; round trips (marker, snapshot names, edits of `config.toml`); structured inputs for the JSON and tar readers | taken | ADR-0014 |
+| 13 | Dependencies of the program (2.1): allowed when pure Python, packed into the file, supporting Python 3.9, and the gain named | taken | ADR-0015 |
+| 14 | The three zones in section 4: the delivered program, development, the formats on the backup disk; aim, constraints and checks of each, by reference | taken | ADR-0016 |
+| 15 | Before a milestone is closed: `tools/measure.py mutants` over the functions it changed, and `tools/measure.py fuzz` with a new seed | taken | ADR-0017 |
+| 16 | `/var/tmp/smartsnap-dist` in one place of the harness instead of three | taken | ADR-0018 |
+| 17 | The user checks on the host, when an update is staged, that `rpm-ostree status --json` shows the digest of the staged deployment (the assumption of A3, E.21) | taken | ADR-0019 |
+| 18 | Inputs on which the fuzzer found a crash kept as regression cases next to the golden files | taken | ADR-0020 |
+| 19 | A test that every `*.sh` and `*.py` of the project is under its linter | taken | ADR-0021 |
+| 20 | A test that the modules of `[tool.mutmut]` are the modules of data safety that E.15 names | taken | ADR-0022 |
+| 21 | A map of the layers in E.15: layer, the class of defects it catches, its known holes | taken | ADR-0023 |
+| 22 | The virtual environment declared in `pyproject.toml` as `[dependency-groups]` instead of comments in the scripts | taken | ADR-0024 |
+| 23 | Recorded as rejected, with the reason: overlays in RAM (14 GB of RAM, a run needs about 19 GB), compressed base images (the guest disks are LUKS: 9667 MB became 9641 MB), a narrower key of the cache of the source (a stale source would hide a fault of `send`) | taken | ADR-0025, ADR-0026, ADR-0027 |
+| 24 | Atheris (coverage-guided fuzzing): `proposed`, to be taken when a wheel exists for the Python of the development machine (none for 3.15 on 2026-11-26) | deferred | ADR-0028 |
+| 25 | Not taken, recorded: a field "oldest version that wrote this disk" (one format and one writer so far); OpenSSF Scorecard (made for a public repository with CI) | not taken | ADR-0029, ADR-0030 |
 
 **Step 1, the decision log** (the base: every later item is a record). The first record is the practice itself (item
 A), adapted: the spec stays the one source of what is true now and refers to records by number; a record says why,

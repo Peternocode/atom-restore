@@ -1,0 +1,24 @@
+---
+id: ADR-0011
+type: decision
+status: accepted
+decision-makers: [user]
+tags: [development, disk-format]
+---
+
+# ADR-0011: Every reader of outside data is fuzzed or exempted with a reason
+
+## Context and Problem Statement
+
+The table of fuzzed readers (E.15) was chosen by hand ("readers with recorded output") and missed the readers of the
+backup disk. A list that is complete only by care becomes incomplete unnoticed.
+
+## Decision Outcome
+
+A test finds the readers by name (`parse_*`, `read_*`) and by what they parse (`json.loads`, `tarfile`, `tomllib`,
+`configparser`) and fails on one that is neither a row of the fuzzer nor an exemption with its reason. The naming
+rule goes into E.10.
+
+### Confirmation
+
+Pending: step 3 of M10 (10.2) writes the test.

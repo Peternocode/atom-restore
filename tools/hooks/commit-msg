@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# After the message is written (ADR-0001): warns, and never refuses, when the staged change touches a decision of
+# the spec and the message has no `Decision: ADR-NNNN` trailer. Set up with the pre-commit hook (core.hooksPath).
+set -u
+root="$(git rev-parse --show-toplevel)" || exit 0
+python3 -B "$root/tools/decisions.py" check-message "$1" || true
+exit 0

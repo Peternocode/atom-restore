@@ -1,0 +1,50 @@
+# Decision log: index
+
+This file is the index, not the log: each row links to one record under `spec/adr/` (ADR-0001 says why and how,
+ADR-0002 the details of how it is kept). The spec says what is true now; a record says why, who decided, what was
+rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9 and section 11.
+
+- **New record:** `spec/adr/NNNN-slug.md` with the next free number, front matter first (`id`, `type`, `status`,
+  `decision-makers`, `tags`; `revisit-when` for a `proposed` or deferred one), then a row here, in the same commit.
+  That commit, and every later one that carries the decision out, ends with the trailer `Decision: ADR-NNNN`.
+- **Who decides:** `accepted` and `rejected` only on the user's word (`decision-makers: [user]`); a choice of the
+  assistant is `proposed` until the user answers (CLAUDE.md).
+- **Changing a decision:** a new record that supersedes or amends the old one; in the old one only the status fields
+  change. Its body stays as written, except its Confirmation.
+- **Dates and history** come from git: `git log --diff-filter=A --format=%ad -- spec/adr/<file>`; the commits of a
+  record: `git log --format='%h %s' --grep='^Decision: ADR-0001$'`.
+- **Check:** `tests/test_decisions.py` (with the unit tests); **report:** `tools/decisions.py report`.
+
+| ADR | Title | Type | Status |
+|---|---|---|---|
+| [0001](adr/0001-decision-log-madr-records-beside-the-spec.md) | A decision log of MADR records beside the spec | decision | accepted |
+| [0002](adr/0002-how-the-log-is-kept.md) | How the log is kept: the details chosen while building it | decision | proposed |
+| [0003](adr/0003-disk-prefix-defined-once.md) | The disk prefix bazzite_ is defined once, in parsers | decision | accepted |
+| [0004](adr/0004-fedora-atomic-desktops-secondary-goal.md) | The Fedora Atomic Desktops are a secondary goal; 2.3 is unchanged | decision | accepted |
+| [0005](adr/0005-restore-home-module-deferred.md) | Moving phase B of the home out of restore_system | decision | proposed |
+| [0006](adr/0006-one-question-whether-selinux-is-enabled.md) | One function says whether SELinux is enabled | decision | accepted |
+| [0007](adr/0007-bazzite-named-only-where-it-means.md) | The word bazzite appears only where it means something | decision | accepted |
+| [0008](adr/0008-selinux-commands-in-the-owners-table.md) | restorecon, chcon and selinuxenabled are in the table of owners | decision | accepted |
+| [0009](adr/0009-shellcheck-over-the-vm-scripts.md) | shellcheck runs over the shell scripts of the VM tests | decision | accepted |
+| [0010](adr/0010-fewer-copies-of-lib-flatpak-in-a-vm-run.md) | Only test_restore copies lib/flatpak in a VM run | decision | accepted |
+| [0011](adr/0011-every-reader-of-outside-data-is-fuzzed.md) | Every reader of outside data is fuzzed or exempted with a reason | decision | accepted |
+| [0012](adr/0012-readers-of-the-backup-disk-fuzzed.md) | The readers of the backup disk are fuzzed | decision | accepted |
+| [0013](adr/0013-best-tool-for-development.md) | Development takes the best tool for the task, in the virtual environment | decision | accepted |
+| [0014](adr/0014-hypothesis-property-tests.md) | Property-based tests with Hypothesis in tests/prop | decision | accepted |
+| [0015](adr/0015-dependencies-of-the-program.md) | The program may take a pure-Python dependency packed into its file | decision | accepted |
+| [0016](adr/0016-three-zones.md) | Three zones with their own rules: the program, development, the disk formats | decision | accepted |
+| [0017](adr/0017-mutants-and-fuzz-before-closing-a-milestone.md) | Mutation and fuzzing runs before a milestone is closed | decision | accepted |
+| [0018](adr/0018-one-place-for-the-dist-directory.md) | The dist directory of the VM harness is defined once | decision | accepted |
+| [0019](adr/0019-digest-of-a-staged-deployment-checked-on-the-host.md) | The digest of a staged deployment is checked on the host | decision | accepted |
+| [0020](adr/0020-fuzz-crashes-kept-as-regression-cases.md) | Inputs that crashed a reader are kept as regression cases | decision | accepted |
+| [0021](adr/0021-every-script-under-its-linter.md) | Every shell and Python file is under its linter | decision | accepted |
+| [0022](adr/0022-mutated-modules-are-those-of-data-safety.md) | The mutated modules are the modules of data safety | decision | accepted |
+| [0023](adr/0023-map-of-the-layers-of-checking.md) | A map of the layers of checking in E.15 | decision | accepted |
+| [0024](adr/0024-dependency-groups-in-pyproject.md) | The virtual environment is declared in pyproject.toml | decision | accepted |
+| [0025](adr/0025-overlays-in-ram-rejected.md) | Overlays of the VM disks in RAM | decision | rejected |
+| [0026](adr/0026-compressed-base-images-rejected.md) | Compressed base images of the VMs | decision | rejected |
+| [0027](adr/0027-narrower-cache-key-rejected.md) | A narrower key of the cache of the prepared source | decision | rejected |
+| [0028](adr/0028-coverage-guided-fuzzing-with-atheris.md) | Coverage-guided fuzzing with Atheris | decision | proposed |
+| [0029](adr/0029-oldest-writer-field-not-taken.md) | A field naming the oldest version that wrote a disk | decision | rejected |
+| [0030](adr/0030-openssf-scorecard-not-taken.md) | OpenSSF Scorecard | decision | rejected |
+| [0031](adr/0031-provenance-of-the-decisions-of-the-spec.md) | Decisions of the spec without the mark of the user | finding | proposed |

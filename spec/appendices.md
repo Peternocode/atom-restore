@@ -24,6 +24,8 @@ Device names are not stable: `sda` was the backup disk on 14 Nov and a different
 
 ## Appendix B. Decision log
 
+The history before the decision log (ADR-0001, index `spec/DECISIONS.md`); new decisions are records there, and this table is not extended.
+
 | Topic | Earlier position | Current position | Reason |
 |---|---|---|---|
 | Own program | not needed, units suffice | thin wrapper | no tool automates restore onto a fresh install |

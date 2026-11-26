@@ -7,6 +7,11 @@
 - Current stage: section 10 of the spec (`spec/10-plan.md`): the milestone table, then in order.
 - One decision, one place: a fact lives in one spec file and the others refer to it by section number (`spec/README.md`, rules for editing).
 - Do not use sudo on the host. Commands that need root are run by the user, who pastes the output.
+- Decision log: `spec/DECISIONS.md` and `spec/adr/` (ADR-0001). The spec says what is true now; a record says why and
+  who decided. A choice the assistant makes while working, which the user has not answered, is written as a record with
+  `status: proposed`; `accepted` or `rejected` with `decision-makers: [user]` only on the user's word. A commit that
+  records or carries out a decision ends with `Decision: ADR-NNNN` next to `Spec:` (the `commit-msg` hook warns when a
+  change of a decision of the spec has none). `tools/decisions.py report` lists what is still `proposed`.
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.
