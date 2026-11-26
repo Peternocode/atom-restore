@@ -16,7 +16,7 @@ from . import __version__
 from .context import Context, resolve_user
 from .errors import EXIT_OK, Failure
 from .files import fsync_dir, write_new
-from .parsers import (PasswdEntry, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
+from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
                       parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
 from .runner import tail
 
@@ -39,6 +39,7 @@ ETC_TAR_STABLE = ("--format=posix", "--sort=name", "--pax-option=delete=atime,de
 class Bundle:
     files: Dict[str, bytes]
     warnings: List[str]
+    image: Optional[str] = None  # the name of the booted image (`parsers.image_name`), for the README (E.22)
 
 
 def _jdump(obj: Any) -> bytes:
@@ -156,7 +157,8 @@ def collect_bundle(ctx: Context) -> Bundle:
     files["etc-diff.txt"] = res.stdout.encode()
 
     res = ctx.runner.run(["rpm-ostree", "status", "--json"])
-    files["image.json"] = _jdump(parse_rpm_ostree_status(res.stdout))
+    booted = parse_rpm_ostree_status(res.stdout)
+    files["image.json"] = _jdump(booted)
 
     res = ctx.runner.run(["rpm-ostree", "kargs"])
     files["kargs.txt"] = res.stdout.encode()
@@ -202,7 +204,7 @@ def collect_bundle(ctx: Context) -> Bundle:
         "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())},
     }
     files["manifest.json"] = _jdump(manifest)
-    return Bundle(files, warnings)
+    return Bundle(files, warnings, image_name(booted["reference"]))
 
 
 def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:

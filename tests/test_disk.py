@@ -308,6 +308,7 @@ class ExecutionTests(World):
             text = fh.read()
         self.assertEqual(text, target.readme_text(config.Config(user="pedro"), LUKS, "disk-" + LUKS.replace("-", "")[:8]))  # E.22
         self.assertIn("(put the name of one of them in place of home.<time>)", text)  # an empty disk has none yet
+        self.assertIn("It has to boot\n   the same image as the old system", text)  # enroll takes no capture (E.22)
 
     def test_the_configuration_and_the_udev_rule(self):
         self.run_ok()

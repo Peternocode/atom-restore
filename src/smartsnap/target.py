@@ -112,11 +112,14 @@ def directories(subvolumes: List[str]) -> List[str]:
 README_NAME = "README.txt"
 
 
-def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = None) -> str:
+def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = None,
+                image: Optional[str] = None) -> str:
     """README.txt of a backup disk (spec 4.2, E.22): read by a person who has lost the machine and has opened this
     disk, so it begins with the one command that restores the system. Written by `disk enroll` and by every `send`;
     `newest` is the name of the newest `home` snapshot that `send` left on the disk (none on a fresh disk), so the
-    example of copying a file names a real directory."""
+    example of copying a file names a real directory. `image` is the name of the booted image
+    as the capture of `send` read it (`capture.Bundle`): the system to install is named by it, not by a list of
+    systems (M11, 10.3); `disk enroll` takes no capture and gives none, and the first `send` replaces its text."""
     user = cfg.user or "<user>"
     device = "/dev/disk/by-uuid/%s" % luks_uuid.lower()
     tool = "/run/media/$USER/%s/%s/smartsnap" % (LABEL, TOOL_DIR)
@@ -131,13 +134,14 @@ def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = 
               (MARKER, "which disk this is (JSON)"),
               (README_NAME, "this text")]
     return """\
-This is the smartsnap backup disk "{name}" of a Bazzite system, user {user}. It is encrypted (LUKS2):
-its passphrase opens it. Keep a copy of its LUKS header somewhere else:
+This is the smartsnap backup disk "{name}" of user {user} on {system}.
+It is encrypted (LUKS2): its passphrase opens it. Keep a copy of its LUKS header somewhere else:
     sudo cryptsetup luksHeaderBackup {device} --header-backup-file <file>
 
-RESTORE THE WHOLE SYSTEM ONTO A FRESH BAZZITE
+RESTORE THE WHOLE SYSTEM ONTO A FRESH INSTALLATION
 
-1. Install Bazzite of the same flavour, with disk encryption, and a user named {user}.
+1. Install the same system, with disk encryption, and a user named {user}. It has to boot
+   {same}: the restore refuses another one.
 2. Open this disk in the file manager (it asks for the passphrase), then run in a terminal:
 
     sudo python3 {tool} restore system --device {device} --reboot
@@ -168,6 +172,8 @@ WHAT IS ON THIS DISK
 <time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
 configuration and this text are refreshed by every backup.
 """.format(name=name, user=user, device=device, tool=tool, label=LABEL, home=home, tooldir=TOOL_DIR,
+           system="a system with the image " + image if image else "a system booted from a container image",
+           same="the same image, " + image if image else "the same image as the old system",
            example=newest or "home.<time>",
            which=("(here from %s, the newest when this text was written)" % newest if newest else
                   "(put the name of one of them in place of home.<time>)"),

@@ -178,12 +178,15 @@ class RefreshTests(SendWorld):
         self.assertEqual(os.stat(self.path(MOUNT + "/smartsnap/smartsnap")).st_mode & 0o7777, 0o755)
 
     def test_the_readme_is_written_for_this_disk(self):
-        """E.22: every send writes README.txt anew, naming this disk, its LUKS UUID and the user."""
+        """E.22: every send writes README.txt anew, naming this disk, its LUKS UUID, the user and the booted image
+        (the recorded status), which is the system to install (M11, 10.3)."""
         self.put(MOUNT + "/README.txt", "the text of an older version\n")
         self.send()
         with open(self.path(MOUNT + "/README.txt")) as fh:
             text = fh.read()
-        self.assertEqual(text, target.readme_text(self.cfg(), DISK_A.luks_uuid, DISK_A.name))
+        self.assertEqual(text, target.readme_text(self.cfg(), DISK_A.luks_uuid, DISK_A.name,
+                                                  image="ghcr.io/ublue-os/bazzite-nvidia-open"))
+        self.assertIn("boot\n   the same image, ghcr.io/ublue-os/bazzite-nvidia-open: the restore refuses another one", text)
         self.assertIn("--device /dev/disk/by-uuid/%s --reboot" % DISK_A.luks_uuid.lower(), text)
         self.assertIn('backup disk "%s"' % DISK_A.name, text)
 

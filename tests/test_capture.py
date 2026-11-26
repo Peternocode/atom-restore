@@ -53,6 +53,7 @@ class CollectTests(World):
         img = json.loads(b.files["image.json"])
         self.assertEqual(img["version"], "44.20261012.1")
         self.assertEqual(parsers.image_name(img["reference"]), "ghcr.io/ublue-os/bazzite-nvidia-open")
+        self.assertEqual(b.image, "ghcr.io/ublue-os/bazzite-nvidia-open")  # what the README of the disk names (E.22)
 
     def test_config_diff_stored_verbatim_and_validated(self):
         b, _ = self.collect()

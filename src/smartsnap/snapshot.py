@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from .capture import DEFAULT_BUNDLE_DIR, capture_bundle
 from .context import Context, pool_usage
@@ -28,13 +28,14 @@ def require_btrbk_conf(ctx: Context) -> None:
         raise PreconditionError("%s does not exist; run `sudo smartsnap install` first" % BTRBK_CONF)
 
 
-def capture_now(ctx: Context) -> Tuple[str, int]:
+def capture_now(ctx: Context) -> Tuple[str, int, Optional[str]]:
     """Write the capture bundle into `home` (5.4), so that the snapshot about to be taken carries it. Returns
-    "written" or "unchanged" and the number of warnings, which are printed to stderr."""
+    "written" or "unchanged", the number of warnings, which are printed to stderr, and the name of the booted
+    image (the README of the disk names it, E.22)."""
     bundle, written = capture_bundle(ctx, ctx.host.path(DEFAULT_BUNDLE_DIR))
     for w in bundle.warnings:
         print("warning: %s" % w, file=sys.stderr)
-    return ("written" if written else "unchanged"), len(bundle.warnings)
+    return ("written" if written else "unchanged"), len(bundle.warnings), bundle.image
 
 
 def btrbk(ctx: Context, verb: str, *filters: str, options: Tuple[str, ...] = ()) -> str:

@@ -138,6 +138,9 @@ Agreed 2026-11-26 (user), with automatic commits: only what does not wait for Fe
    `restore system`.
 2. **From step 3:** the texts for the person (`--help`, the README of the disk, E.22) get the wording that does not
    depend on step 2; what names the supported systems waits for it.
+   **Done 2026-11-26** (E.22): the README of the disk names the image of the backup, from the capture of the same
+   `send`, instead of "Bazzite", so it holds for every image (A2 refuses another one, 7.3); the overview of
+   `--help` says what smartsnap does (ADR-0036) and still names Bazzite, which step 2 changes into the flagships.
 3. **One targeted VM run** on the Bazzite base, about 20 GB: the tests that go through `install` and
    `restore system` (`test_restore`, `test_continue`), not the full run. A base of Aurora or Bluefin, to see the
    warning on a real system, only if the user asks (about 15 GB and a download).

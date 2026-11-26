@@ -47,6 +47,7 @@ class Sent:
     removed: List[str] = dataclasses.field(default_factory=list)     # savepoints removed from it in this run
     bundle: str = ""                                                  # "written" or "unchanged"
     capture_warnings: int = 0
+    image: Optional[str] = None                                       # the booted image, from the capture
 
     @property
     def total(self) -> int:
@@ -89,12 +90,12 @@ def _put(path: str, data: bytes, mode: int) -> None:
     atomic_write(path, data, mode)
 
 
-def refresh_tool(ctx: Context, mount_dir: str, target: Target) -> List[str]:
+def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[str]) -> List[str]:
     """Copy the tool, btrbk, the configuration and the generated files to `smartsnap/` on the disk, so that a new
     system can be restored from the disk alone (spec 4.2), and write README.txt anew (E.22). Returns what could not
     be copied, as warnings."""
     dest = os.path.join(mount_dir, TOOL_DIR)
-    readme = readme_text(ctx.cfg, target.luks_uuid, target.name, newest_mirror(ctx, "home"))
+    readme = readme_text(ctx.cfg, target.luks_uuid, target.name, newest_mirror(ctx, "home"), image)
     _put(os.path.join(mount_dir, README_NAME), readme.encode("utf-8"), 0o644)
     warnings: List[str] = []
     for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.toml", 0o644)):
@@ -197,7 +198,7 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
         sent = Sent()
         sent.removed = remove_savepoints(ctx, pending_removals(ctx, target), cfg.subvolumes)
         btrbk(ctx, "clean")  # incomplete backups of an interrupted run
-        sent.bundle, sent.capture_warnings = capture_now(ctx)
+        sent.bundle, sent.capture_warnings, sent.image = capture_now(ctx)
         for verb, group in (("run", MIRROR_GROUP), ("resume", SAVEPOINT_GROUP)):
             summary = parse_btrbk_summary(btrbk(ctx, verb, group))
             if summary.errors:
@@ -206,7 +207,7 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
             sent.incremental += summary.incremental
             sent.deleted += summary.deleted
         sent.savepoints = disk_savepoints(ctx, cfg.subvolumes)
-        sent.warnings = refresh_tool(ctx, mount_dir, target)
+        sent.warnings = refresh_tool(ctx, mount_dir, target, sent.image)
         sent.usage = fs_usage(ctx, TARGET_MOUNT)
         return sent
 

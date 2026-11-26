@@ -50,18 +50,23 @@ def is_flagship(image: str) -> bool:
     return any(image == base or image.startswith(base + "-") for base in FLAGSHIPS.values())
 
 
-def untested_image_warning(ctx: Context) -> Optional[str]:
-    """The warning of `install` and `restore system` when the booted image is not a flagship (ADR-0037, ADR-0038),
-    or None. Not a check of 2.3: such an image is used, not refused. A status that cannot be read gives None, since
-    the check "booted from a container image" already reports it."""
+def booted_image(ctx: Context) -> Optional[str]:
+    """The name of the booted image (`parsers.image_name`), or None when `rpm-ostree status` cannot tell it: the
+    check "booted from a container image" reports that, so here the warning is only left out."""
     res = ctx.runner.run(["rpm-ostree", "status", "--json"], check=False)
     if res.returncode != 0:
         return None
     try:
-        image = image_name(parse_rpm_ostree_status(res.stdout)["reference"])
+        return image_name(parse_rpm_ostree_status(res.stdout)["reference"])
     except Failure:
         return None
-    if is_flagship(image):
+
+
+def untested_image_warning(ctx: Context) -> Optional[str]:
+    """The warning of `install` and `restore system` when the booted image is not a flagship (ADR-0037, ADR-0038),
+    or None. Not a check of 2.3: such an image is used, not refused."""
+    image = booted_image(ctx)
+    if image is None or is_flagship(image):
         return None
     return ("this system runs the image %s, which smartsnap is not tested on (it is tested on %s). It is used as it "
             "is: every plan is still shown before anything changes, so read each one before you confirm it"

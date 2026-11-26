@@ -127,7 +127,8 @@ class DiskReadmeContract(helpers.TestCase):
         uuid = re.search(r"/dev/disk/by-uuid/([0-9a-f-]{36})", expected).group(1)
         name = re.search(r'backup disk "([^"]+)"', expected).group(1)
         newest = re.search(r"bazzite_home/(home\.\d{8}T\d{4})/", expected).group(1)
-        self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name, newest), expected)
+        image = re.search(r"on a system with the image (\S+)\.\n", expected).group(1)
+        self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name, newest, image), expected)
 
 
 # --- references between the spec and the code (2026-11-24): a reference that leads nowhere fails --------------

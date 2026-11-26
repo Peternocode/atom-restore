@@ -244,40 +244,35 @@ BAZZITE_ALLOWED = {
     ("restore_etc", "bazzite/*"): "the same row",
     ("preflight", "Bazzite"): "a table of meaning: the flagships, the images smartsnap is tested on (ADR-0037)",
     ("preflight", "ghcr.io/ublue-os/bazzite"): "the same row",
-    ("cli", "Snapshots and restore for Bazzite, on top of btrbk."): "a text for the person: the supported system (2.3)",
-    ("target", None): "the README on the disk (`target.readme_text`), a text for the person (E.22)",
+    ("cli", "Back up and restore the working state of a Bazzite system (data, /etc, applications), "
+            "on top of btrbk."):
+        "a text for the person: the supported system (2.3; M11 step 2 names the flagships)",
 }
 
 
 def string_constants(name):
-    """(string, is it inside `readme_text`) of every string literal of a module that is not a docstring."""
+    """Every string literal of a module that is not a docstring."""
     with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
     docstrings = {id(n.body[0].value) for n in ast.walk(tree)
                   if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
                   and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
-    readme = set()
-    for n in ast.walk(tree):
-        if isinstance(n, ast.FunctionDef) and n.name == "readme_text":
-            readme |= {id(c) for c in ast.walk(n)}
     for n in ast.walk(tree):
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings:
-            yield n.value, id(n) in readme
+            yield n.value
 
 
 class BazziteNamedOnlyWhereItMeans(helpers.TestCase):
     def test_the_code_names_bazzite_only_where_it_means_something(self):
         found = []
         for name in modules():
-            for text, in_readme in string_constants(name):
-                if "bazzite" in text.lower() and (name, text) not in BAZZITE_ALLOWED \
-                        and not (in_readme and (name, None) in BAZZITE_ALLOWED):
+            for text in string_constants(name):
+                if "bazzite" in text.lower() and (name, text) not in BAZZITE_ALLOWED:
                     found.append("%s: %r" % (name, text[:80]))
         self.assertEqual(found, [], "a rule fitted to Bazzite outside the allowed places (ADR-0007)")
 
     def test_every_allowed_place_still_exists(self):
-        present = {(name, text) for name in modules() for text, _ in string_constants(name)}
-        present |= {(name, None) for name in modules() for _, in_readme in string_constants(name) if in_readme}
+        present = {(name, text) for name in modules() for text in string_constants(name)}
         self.assertEqual(sorted(set(BAZZITE_ALLOWED) - present, key=str), [])
 
 

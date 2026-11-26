@@ -125,7 +125,8 @@ def cmd_help(ctx: Context, args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = OverviewParser(prog="smartsnap", description="Snapshots and restore for Bazzite, on top of btrbk.")
+    p = OverviewParser(prog="smartsnap", description="Back up and restore the working state of a Bazzite system "
+                                                     "(data, /etc, applications), on top of btrbk.")
     p.overview = []
     p.groups = {}    # name: (parser, dest of its action), for `main` to print the help of a group without one
     p.commands = {}  # full name: parser, for `main` to report left-over words with the usage of their command
