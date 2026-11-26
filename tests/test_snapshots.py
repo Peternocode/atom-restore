@@ -91,22 +91,37 @@ class DiscoveryTests(SnapWorld):
         self.assertIn("/mnt/nothing is not a directory", str(cm.exception))
 
 
-class ImageVersionTests(SnapWorld):
+class ImageTests(SnapWorld):
     IMAGE = ".smartsnap/capture/image.json"
+    NVIDIA = "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable"  # rpm-ostree-status.json
 
-    def versions(self):
-        return snapshots.image_versions(self.ctx(), snapshots.find_snapshots(self.ctx(), None, None))
+    def images(self):
+        return snapshots.images(self.ctx(), snapshots.find_snapshots(self.ctx(), None, None))
 
-    def test_the_version_of_the_bundle_in_a_home_snapshot_and_its_var_partner(self):
-        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"version": "44.20261012.1"})})
+    def test_the_image_of_the_bundle_in_a_home_snapshot_and_its_var_partner(self):
+        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"reference": self.NVIDIA,
+                                                                              "version": "44.20261012.1"})})
         self.snap(LOCAL_DIR, "var.20261116T0123")
-        self.assertEqual(self.versions(), {dt("20261116T0123"): "44.20261012.1"})
+        self.assertEqual(self.images(), {dt("20261116T0123"): ("ghcr.io/ublue-os/bazzite-nvidia-open", "44.20261012.1")})
 
-    def test_a_snapshot_without_a_bundle_or_with_a_broken_one_has_no_version(self):
+    def test_each_snapshot_says_its_own_image(self):
+        """ADR-0039: one directory holds the snapshots of every image the system booted (here a rebase to Aurora)."""
+        self.snap(LOCAL_DIR, "home.20261115T0002", {self.IMAGE: json.dumps({"reference": self.NVIDIA, "version": "44.1"})})
+        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps(
+            {"reference": "ostree-image-signed:docker://ghcr.io/ublue-os/aurora:stable", "version": "44.2"})})
+        self.assertEqual(sorted(self.images().values()),
+                         [("ghcr.io/ublue-os/aurora", "44.2"), ("ghcr.io/ublue-os/bazzite-nvidia-open", "44.1")])
+
+    def test_a_snapshot_without_a_bundle_or_with_a_broken_one_has_no_image(self):
         self.snap(LOCAL_DIR, "home.20261114T1557")
         self.snap(LOCAL_DIR, "home.20261115T0002", {self.IMAGE: "not json"})
-        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"version": 5})})
-        self.assertEqual(self.versions(), {})
+        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"version": 5, "reference": 7})})
+        self.snap(LOCAL_DIR, "home.20261117T0000", {self.IMAGE: json.dumps(["a list"])})
+        self.assertEqual(self.images(), {})
+
+    def test_a_part_that_is_missing_is_none(self):
+        self.snap(LOCAL_DIR, "home.20261116T0123", {self.IMAGE: json.dumps({"version": "44.1"})})
+        self.assertEqual(self.images(), {dt("20261116T0123"): (None, "44.1")})
 
 
 class DateTests(unittest.TestCase):
@@ -183,26 +198,29 @@ class ListCommandTests(SnapWorld):
         args = cli.build_parser().parse_args(["list"] + list(argv))
         return helpers.call(snapshots.cmd_list, self.ctx(), args)
 
-    def test_a_table_with_the_image_version_and_the_location(self):
-        self.snap(LOCAL_DIR, "home.20261116T0123", {".smartsnap/capture/image.json": json.dumps({"version": "44.1"})})
+    def test_a_table_with_the_image_its_version_and_the_location(self):
+        self.snap(LOCAL_DIR, "home.20261116T0123", {".smartsnap/capture/image.json": json.dumps(
+            {"reference": ImageTests.NVIDIA, "version": "44.1"})})
         self.snap(LOCAL_DIR, "var.20261116T0123")
         result = self.run_list()
         self.assertEqual(result.code, 0)
         lines = result.out.splitlines()
-        self.assertEqual(lines[0].split(), ["DATE", "SUBVOLUME", "IMAGE", "LOCATION", "KIND"])
-        self.assertEqual(lines[1].split(), ["2026-11-16", "01:23", "home", "44.1", "local", "mirror"])
-        self.assertEqual(lines[2].split(), ["2026-11-16", "01:23", "var", "44.1", "local", "mirror"])  # the var partner takes it
+        self.assertEqual(lines[0].split(), ["DATE", "SUBVOLUME", "IMAGE", "VERSION", "LOCATION", "KIND"])
+        # the table gives the last part of the name, --json the whole (E.17); the var partner takes both
+        self.assertEqual(lines[1].split(), ["2026-11-16", "01:23", "home", "bazzite-nvidia-open", "44.1", "local", "mirror"])
+        self.assertEqual(lines[2].split(), ["2026-11-16", "01:23", "var", "bazzite-nvidia-open", "44.1", "local", "mirror"])
+        self.assertEqual(lines[0].index("VERSION"), lines[1].index("44.1"))  # the column is as wide as the longest name
 
-    def test_a_missing_version_is_a_dash(self):
+    def test_a_missing_image_is_a_dash(self):
         self.snap(LOCAL_DIR, "home.20261116T0123")
-        self.assertEqual(self.run_list().out.splitlines()[1].split()[-3:], ["-", "local", "mirror"])
+        self.assertEqual(self.run_list().out.splitlines()[1].split()[-4:], ["-", "-", "local", "mirror"])
 
     def test_savepoints_are_marked_with_their_name_and_label(self):
         # 5.9, 6: a savepoint is listed like any snapshot, under its subvolume, and says what it is
         self.snap(LOCAL_DIR, "home-savepoint.20261118T0800")
         self.put("/var/lib/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "before the update"}}))
         line = self.run_list().out.splitlines()[1]
-        self.assertEqual(line.split()[:5], ["2026-11-18", "08:00", "home", "-", "local"])
+        self.assertEqual(line.split()[:6], ["2026-11-18", "08:00", "home", "-", "-", "local"])
         self.assertTrue(line.endswith('savepoint 20261118T0800 "before the update"'), line)
 
     def test_on_a_disk_the_labels_come_from_its_copy(self):
@@ -222,8 +240,8 @@ class ListCommandTests(SnapWorld):
         self.disk()
         result = self.run_list("--backup-root", DISK, "--json")
         rows = json.loads(result.out)
-        self.assertEqual([(r["date"], r["subvolume"], r["location"], r["image_version"]) for r in rows],
-                         [("2026-11-15T00:02", "home", "target", None), ("2026-11-15T00:02", "var", "target", None)])
+        self.assertEqual([(r["date"], r["subvolume"], r["location"], r["image"], r["image_version"]) for r in rows],
+                         [("2026-11-15T00:02", "home", "target", None, None), ("2026-11-15T00:02", "var", "target", None, None)])
         self.assertEqual(rows[0]["path"], DISK + "/bazzite_home/home.20261115T0002")
 
     def test_nothing_found(self):

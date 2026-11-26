@@ -317,7 +317,7 @@ EXEMPT = {
     "parsers._json": "the JSON step of the rows of parsers",
     "restore_etc.Reference.load_or_take": "reads the reference it took itself, through parse_config_diff and read_tar",
     "restore_etc.Reference._take": "writes an empty archive when there is nothing to take; what it reads goes through read_tar",
-    "snapshots.image_versions": "catches every error of image.json and gives no version",
+    "snapshots.images": "catches every error of image.json and gives no image",
     "target.read_passphrase": "reads what the person types; parses nothing",
 }
 

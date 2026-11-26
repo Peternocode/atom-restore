@@ -15,7 +15,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from .config import load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
-from .parsers import SAVEPOINT_SUFFIX, TARGET_DIR_PREFIX, parse_snapshot_name
+from .parsers import SAVEPOINT_SUFFIX, TARGET_DIR_PREFIX, image_name, parse_snapshot_name
 
 LOCAL = "local"
 TARGET = "target"
@@ -108,20 +108,31 @@ def savepoint_labels(ctx: Context, backup_root: Optional[str]) -> Dict[str, str]
     return read_labels(ctx, os.path.join(backup_root, SAVEPOINTS_ON_DISK) if backup_root else SAVEPOINTS_PATH)
 
 
-def image_versions(ctx: Context, snapshots: List[Snapshot]) -> Dict[datetime.datetime, str]:
-    """{moment: image version} from the capture bundles inside the `home` snapshots. A bundle is root-only and
-    lives in `home`, so the `var` snapshot of the same moment takes the version of its `home` partner."""
-    found: Dict[datetime.datetime, str] = {}
+class Image(NamedTuple):
+    name: Optional[str]     # `parsers.image_name` of the recorded reference: ghcr.io/ublue-os/bazzite-nvidia-open
+    version: Optional[str]  # 44.20261012.1
+
+
+def images(ctx: Context, snapshots: List[Snapshot]) -> Dict[datetime.datetime, Image]:
+    """{moment: the image it was taken on} from the capture bundles inside the `home` snapshots (E.17). A bundle is
+    root-only and lives in `home`, so the `var` snapshot of the same moment takes the image of its `home` partner.
+    Each snapshot says its own image: a disk holds snapshots of every image the system booted (ADR-0039)."""
+    found: Dict[datetime.datetime, Image] = {}
     for snap in snapshots:
         if snap.subvolume != "home":
             continue
         text = ctx.host.read_text(os.path.join(snap.path, BUNDLE_IMAGE), soft=True)
         try:
-            version = json.loads(text)["version"] if text else None
-        except (ValueError, KeyError, TypeError):
-            version = None
-        if isinstance(version, str):
-            found[snap.taken] = version
+            data = json.loads(text) if text else None
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            continue
+        ref, version = data.get("reference"), data.get("version")
+        name = image_name(ref) if isinstance(ref, str) and ref else None
+        version = version if isinstance(version, str) else None
+        if name or version:
+            found[snap.taken] = Image(name or None, version)
     return found
 
 
@@ -164,9 +175,10 @@ def resolve_path(path: str) -> Tuple[str, str, str]:
     raise Failure("%s is not in a backed-up subvolume: only /home (that is /var/home) and /var are" % full)
 
 
-def _row(snap: Snapshot, versions: Dict[datetime.datetime, str], labels: Dict[str, str]) -> Dict[str, Any]:
+def _row(snap: Snapshot, found: Dict[datetime.datetime, Image], labels: Dict[str, str]) -> Dict[str, Any]:
+    image = found.get(snap.taken, Image(None, None))
     return {"date": snap.taken.strftime("%Y-%m-%dT%H:%M"), "subvolume": snap.subvolume, "name": snap.name,
-            "image_version": versions.get(snap.taken), "location": snap.location, "path": snap.path,
+            "image": image.name, "image_version": image.version, "location": snap.location, "path": snap.path,
             "kind": snap.kind, "label": labels.get(snap.stamp) if snap.kind == SAVEPOINT else None}
 
 
@@ -178,16 +190,19 @@ def _kind(row: Dict[str, Any]) -> str:
 
 def cmd_list(ctx: Context, args: argparse.Namespace) -> int:
     snapshots = find_snapshots(ctx, args.backup_root, None)
-    versions = image_versions(ctx, snapshots)
+    found = images(ctx, snapshots)
     labels = savepoint_labels(ctx, args.backup_root)
-    rows = [_row(s, versions, labels) for s in snapshots]
+    rows = [_row(s, found, labels) for s in snapshots]
     if args.json:
         print(json.dumps(rows, indent=2, sort_keys=True))
     elif not rows:
         print("no snapshots found")
     else:
-        print("%-16s  %-9s  %-15s  %-8s  %s" % ("DATE", "SUBVOLUME", "IMAGE", "LOCATION", "KIND"))
-        for r in rows:
-            print("%-16s  %-9s  %-15s  %-8s  %s" % (r["date"].replace("T", " "), r["subvolume"], r["image_version"] or "-",
-                                                  r["location"], _kind(r)))
+        # the table names an image by its last part (bazzite-nvidia-open), --json by the whole name
+        short = [r["image"].rsplit("/", 1)[-1] if r["image"] else "-" for r in rows]
+        line = "%%-16s  %%-9s  %%-%ds  %%-15s  %%-8s  %%s" % max(len("IMAGE"), *map(len, short))
+        print(line % ("DATE", "SUBVOLUME", "IMAGE", "VERSION", "LOCATION", "KIND"))
+        for r, image in zip(rows, short):
+            print(line % (r["date"].replace("T", " "), r["subvolume"], image, r["image_version"] or "-",
+                          r["location"], _kind(r)))
     return EXIT_OK

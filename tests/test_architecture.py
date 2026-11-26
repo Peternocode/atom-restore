@@ -232,7 +232,7 @@ class FuzzedReaders(helpers.TestCase):
     def test_the_finder_sees_a_reader_by_its_name_and_by_its_call(self):
         found = readers()
         self.assertTrue({"parsers.parse_fstab", "state.load_state", "progress.Progress.load",
-                         "restore_etc.read_tar", "snapshots.image_versions"} <= found, found)
+                         "restore_etc.read_tar", "snapshots.images"} <= found, found)
         self.assertNotIn("parsers.unescape_mountinfo", found)
 
 
