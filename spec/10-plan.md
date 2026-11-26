@@ -120,6 +120,27 @@ runs of item 15; item 17 when the host stages an update.
 
 ---
 
+### 10.3 M11: what is done now
+
+Agreed 2026-11-26 (user), with automatic commits: only what does not wait for Fedora or for a decision of the user.
+
+1. **Step 1, the warning.** `install` and `restore system` print a warning when the booted image is not a flagship;
+   `send`, from its timer, does not. The flagships are a table of meaning (E.10) of image names
+   (`parsers.image_name`), and today it holds only Bazzite (`ghcr.io/ublue-os/bazzite` and its variants): the names
+   of Fedora's future images of Silverblue and Kinoite are not known yet, and they join it in step 2. The rpm-ostree
+   call belongs to `preflight` (owners, E.10); the table is one more allowed place of the word Bazzite
+   (`test_architecture.BAZZITE_ALLOWED`). Unit tests: a Bazzite image has no warning, another image (Aurora,
+   synthetic from the recorded status) has one, a system from an ostree branch keeps the refusal of 2.3. The
+   choices that are the assistant's (where to warn, the wording, the table holding Bazzite alone) are a `proposed`
+   record.
+2. **From step 3:** the texts for the person (`--help`, the README of the disk, E.22) get the wording that does not
+   depend on step 2; what names the supported systems waits for it.
+3. **One targeted VM run** on the Bazzite base, about 20 GB: the tests that go through `install` and
+   `restore system` (`test_restore`, `test_continue`), not the full run. A base of Aurora or Bluefin, to see the
+   warning on a real system, only if the user asks (about 15 GB and a download).
+4. **Stop** on anything at the level of the vision (what smartsnap promises, the format of the disk, the systems it
+   supports): the prefix `bazzite_` (step 4) is the user's, not part of this.
+
 ## 11. Open questions
 
 | # | Question | Closed by |
