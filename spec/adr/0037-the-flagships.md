@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [scope, vision]
+amended_by: ADR-0038
 ---
 
 # ADR-0037: Bazzite, Silverblue and Kinoite are supported; other images get a warning
@@ -33,4 +34,7 @@ licence and a public repository, which do not exist yet: Q27.
 
 ### Confirmation
 
-Pending: step 1 of M11 writes the warning and its test.
+The warning of step 1 of M11 (E.5, ADR-0038): `tests/test_preflight.py::PreflightTests.test_another_image_passes_the_checks_with_a_warning_that_names_it`,
+`tests/test_install.py::PlanTests.test_an_image_that_is_not_a_flagship_is_installed_with_a_warning`,
+`tests/test_restore_system.py::DiskAndPoolTests.test_a_system_that_is_not_a_flagship_is_restored_onto_with_a_warning`.
+Silverblue and Kinoite in the table: pending, step 2 of M11.

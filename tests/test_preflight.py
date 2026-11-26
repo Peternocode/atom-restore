@@ -50,6 +50,37 @@ class PreflightTests(helpers.World):
         rules = good_rules()[:3] + [(["rpm-ostree", "status", "--json"], 1, "", "error: daemon not running\n")]
         self.assertIn("booted from a container image", self.failures(self.ctx(FakeRunner(rules))))
 
+    def test_a_bazzite_image_and_its_variants_are_flagships(self):
+        """ADR-0037: the variants of an image are `<image>-<variant>`; a name that only starts the same is not one."""
+        for image in ("ghcr.io/ublue-os/bazzite", "ghcr.io/ublue-os/bazzite-nvidia-open", "ghcr.io/ublue-os/bazzite-deck-gnome"):
+            self.assertTrue(preflight.is_flagship(image), image)
+        for image in ("ghcr.io/ublue-os/aurora", "ghcr.io/ublue-os/bazzitex", "ghcr.io/someone/bazzite",
+                      "quay.io/fedora-ostree-desktops/kinoite"):
+            self.assertFalse(preflight.is_flagship(image), image)
+
+    def test_the_recorded_bazzite_has_no_warning(self):
+        self.assertIsNone(preflight.untested_image_warning(self.ctx(FakeRunner(good_rules()))))
+
+    def test_another_image_passes_the_checks_with_a_warning_that_names_it(self):
+        """ADR-0037: an image that is not a flagship is used, not refused (Aurora, synthetic from the recording)."""
+        aurora = fixture("rpm-ostree-status.json").replace("ublue-os/bazzite-nvidia-open:stable", "ublue-os/aurora:stable")
+        ctx = self.ctx(FakeRunner(good_rules()[:3] + [(["rpm-ostree", "status", "--json"], 0, aurora, "")]))
+        self.assertEqual(self.failures(ctx), [])
+        warning = preflight.untested_image_warning(ctx)
+        self.assertIn("the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on (it is tested on Bazzite)",
+                      warning)
+
+    def test_a_system_from_an_ostree_branch_keeps_the_refusal_and_gets_no_warning(self):
+        """Q26 (a): the branch is refused by the check of 2.3; the warning does not say it a second time."""
+        ctx = self.ctx(FakeRunner(good_rules()[:3] + [(["rpm-ostree", "status", "--json"], 0,
+                                                        fixture("kinoite-rpm-ostree-status.json"), "")]))
+        self.assertIn("booted from a container image", self.failures(ctx))
+        self.assertIsNone(preflight.untested_image_warning(ctx))
+
+    def test_a_status_that_fails_gives_no_warning(self):
+        rules = good_rules()[:3] + [(["rpm-ostree", "status", "--json"], 1, "", "error: daemon not running\n")]
+        self.assertIsNone(preflight.untested_image_warning(self.ctx(FakeRunner(rules))))
+
     def test_not_root_does_not_run_btrfs(self):
         r = FakeRunner(good_rules())
         ctx = self.ctx(r, euid=1000)

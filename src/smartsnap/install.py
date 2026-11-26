@@ -18,7 +18,7 @@ from .context import Context, pool_fstab, resolve_user, system_device, unit_enab
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
-from .preflight import check_btrbk
+from .preflight import check_btrbk, untested_image_warning
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, OLD_UNIT_DIR, SEND_TIMER,
                      UDEV_RULE_PATH, UNIT_DIR, moved_units, pool_fstab_line, render_all)
 from .runner import tail
@@ -254,7 +254,8 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
 
     files = [_action(ctx, path, text.encode("utf-8"), 0o644) for path, text in sorted(render_all(cfg).items())]
 
-    for problem in (pool_fstab_problem(ctx), compression_problem(ctx), snapper_problem(ctx)):
+    for problem in (untested_image_warning(ctx), pool_fstab_problem(ctx), compression_problem(ctx),
+                    snapper_problem(ctx)):
         if problem:
             warnings.append(problem)
     obsolete = [p for p in OBSOLETE_FILES if ctx.host.exists(p)]

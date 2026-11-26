@@ -242,6 +242,8 @@ BAZZITE_ALLOWED = {
     ("parsers", "bazzite_"): "the prefix of the directories on the backup disk, part of its format (E.2, ADR-0003)",
     ("restore_etc", "bazzite"): "a table of meaning: the image's own bookkeeping in /etc (7.6)",
     ("restore_etc", "bazzite/*"): "the same row",
+    ("preflight", "Bazzite"): "a table of meaning: the flagships, the images smartsnap is tested on (ADR-0037)",
+    ("preflight", "ghcr.io/ublue-os/bazzite"): "the same row",
     ("cli", "Snapshots and restore for Bazzite, on top of btrbk."): "a text for the person: the supported system (2.3)",
     ("target", None): "the README on the disk (`target.readme_text`), a text for the person (E.22)",
 }

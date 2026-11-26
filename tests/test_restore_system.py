@@ -60,6 +60,22 @@ class DiskAndPoolTests(RestoreWorld):
         self.assertEqual((asked, runner.mutating_calls()), ([], []))
         self.assertEqual(self.read("/etc/fstab"), helpers.fixture("fresh-fstab"))
 
+    def test_a_system_that_is_not_a_flagship_is_restored_onto_with_a_warning(self):
+        """ADR-0037, ADR-0038: the booted image is the one that is warned about; the plan still follows."""
+        aurora = "ostree-image-signed:docker://ghcr.io/ublue-os/aurora:stable"
+        self.backup(reference=aurora)
+        runner = Fresh(self, dry_run=True)
+        runner.booted_reference = aurora
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0)
+        self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on",
+                      out.out)
+        self.assertIn(POOL_LINE, out.out)
+
+    def test_a_flagship_gets_no_warning(self):
+        out, _ = self.restore(Fresh(self, dry_run=True))
+        self.assertNotIn("not tested on", out.out)
+
     def test_a_damaged_bundle_stops_before_anything_else(self):
         self.put("/etc/fstab", helpers.fixture("fresh-fstab") + POOL_LINE + "\n")
         self.put(HOME + "/.smartsnap/capture/kargs.txt", "changed\n")

@@ -44,6 +44,7 @@ class Fresh(SubvolumeRunner):
         self.rebooted = False
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
+        self.booted_reference = None  # another image than the recorded one booted (ADR-0038: not a flagship)
         self.layered = []  # the requested packages of the staged deployment
         self.registry = {}  # reference: the digest a rebase to it stages (none given: the status shows no digest)
         self.staged_digest = None  # set by a rebase; otherwise the staged deployment keeps the booted image
@@ -97,6 +98,9 @@ class Fresh(SubvolumeRunner):
             return 0, "", ""
         if argv[:3] == ["rpm-ostree", "status", "--json"]:
             status = json.loads(fixture("fresh-rpm-ostree-status.json"))
+            if self.booted_reference:
+                for d in status["deployments"]:
+                    d["container-image-reference"] = self.booted_reference
             if self.staged:
                 booted = next(d for d in status["deployments"] if d.get("booted"))
                 status["deployments"].insert(0, dict(booted, booted=False, staged=True,

@@ -17,7 +17,7 @@ from .context import Context, is_subvolume, pool_fstab, selinux_enabled, subvolu
 from .errors import EXIT_OK, Declined, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
-from .preflight import CHECKS, pool_mount_problem, require_preflight
+from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
 from .progress import (Progress, Step, confirm_choices, exchange_step, remove_continuation, run_phase, waiting_for_reboot,
                        want_reboot)
 from . import restore_disk, restore_etc, restore_var
@@ -242,6 +242,9 @@ def prepare(ctx: Context, args: argparse.Namespace,
     backup_root = os.path.abspath(args.backup_root)
     ctx.cfg = disk_config(ctx, backup_root)
     require_preflight(ctx, skip=("layout", "pool", "btrbk"))
+    untested = untested_image_warning(ctx)  # the system restored onto, not the one backed up (ADR-0038)
+    if untested:
+        print("warning: " + untested)
     plan, apply_pool = plan_pool(ctx)
     if plan:
         print("The pool (spec 7.2):")

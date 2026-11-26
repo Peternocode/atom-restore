@@ -133,6 +133,9 @@ Agreed 2026-11-26 (user), with automatic commits: only what does not wait for Fe
    synthetic from the recorded status) has one, a system from an ostree branch keeps the refusal of 2.3. The
    choices that are the assistant's (where to warn, the wording, the table holding Bazzite alone) are a `proposed`
    record.
+   **Done 2026-11-26** (E.5, E.11, E.21; record ADR-0038, `proposed`): `preflight.untested_image_warning` and
+   `preflight.FLAGSHIPS`; the warning is the first line of the plan of `install` and follows the preflight of
+   `restore system`.
 2. **From step 3:** the texts for the person (`--help`, the README of the disk, E.22) get the wording that does not
    depend on step 2; what names the supported systems waits for it.
 3. **One targeted VM run** on the Bazzite base, about 20 GB: the tests that go through `install` and

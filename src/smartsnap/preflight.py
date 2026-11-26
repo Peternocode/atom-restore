@@ -6,7 +6,8 @@ from typing import List, NamedTuple, Optional, Sequence
 
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
-from .parsers import parse_btrbk_version, parse_findmnt, parse_fstab, parse_rpm_ostree_status, parse_subvolume_list
+from .parsers import (image_name, parse_btrbk_version, parse_findmnt, parse_fstab, parse_rpm_ostree_status,
+                      parse_subvolume_list)
 from .runner import tail
 
 log = logging.getLogger("smartsnap")
@@ -36,6 +37,35 @@ def _check_image(ctx: Context) -> CheckResult:
         return CheckResult(name, True, parse_rpm_ostree_status(res.stdout)["reference"])
     except Failure as exc:
         return CheckResult(name, False, str(exc))
+
+
+# The flagships (ADR-0037): the images smartsnap is tested on, a table of meaning (E.10) by image name
+# (`parsers.image_name`). {name for the person: image}; a variant of an image is `<image>-<variant>`
+# (`bazzite-nvidia-open`, `bazzite-deck-gnome`). Fedora's images of Silverblue and Kinoite join it when they exist
+# (M11 step 2, ADR-0038).
+FLAGSHIPS = {"Bazzite": "ghcr.io/ublue-os/bazzite"}
+
+
+def is_flagship(image: str) -> bool:
+    return any(image == base or image.startswith(base + "-") for base in FLAGSHIPS.values())
+
+
+def untested_image_warning(ctx: Context) -> Optional[str]:
+    """The warning of `install` and `restore system` when the booted image is not a flagship (ADR-0037, ADR-0038),
+    or None. Not a check of 2.3: such an image is used, not refused. A status that cannot be read gives None, since
+    the check "booted from a container image" already reports it."""
+    res = ctx.runner.run(["rpm-ostree", "status", "--json"], check=False)
+    if res.returncode != 0:
+        return None
+    try:
+        image = image_name(parse_rpm_ostree_status(res.stdout)["reference"])
+    except Failure:
+        return None
+    if is_flagship(image):
+        return None
+    return ("this system runs the image %s, which smartsnap is not tested on (it is tested on %s). It is used as it "
+            "is: every plan is still shown before anything changes, so read each one before you confirm it"
+            % (image, ", ".join(sorted(FLAGSHIPS))))
 
 
 def _check_root(ctx: Context) -> CheckResult:

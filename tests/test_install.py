@@ -37,6 +37,7 @@ def rules(**over):
         "check_timer": (1, "disabled\n", ""),
         "active": (3, "inactive\n", ""),
         "version": (0, "smartsnap 0.1.0-m2\n", ""),
+        "status": (0, helpers.fixture("rpm-ostree-status.json"), ""),
     }
     r.update(over)
     return [
@@ -56,6 +57,7 @@ def rules(**over):
         (["systemctl", "enable", "--now"], 0, "", ""),
         (["systemctl", "reenable"], 0, "", ""),
         ([render.INSTALL_BIN, "--version"], *r["version"]),
+        (["rpm-ostree", "status", "--json"], *r["status"]),
     ]
 
 
@@ -116,6 +118,16 @@ class PlanTests(World):
         self.assertIsNone(p.old_timer)
         self.assertEqual(p.large_files, [])
         self.assertEqual(p.snapshot_dir, POOL + "/_btrbk_snap")
+
+    def test_an_image_that_is_not_a_flagship_is_installed_with_a_warning(self):
+        """ADR-0037, ADR-0038: Aurora (synthetic from the recorded status) passes, and the plan says it is untested."""
+        aurora = helpers.fixture("rpm-ostree-status.json").replace("bazzite-nvidia-open:stable", "aurora:stable")
+        self.runner = FakeRunner(rules(status=(0, aurora, "")))
+        p = self.plan()
+        self.assertEqual(len(p.warnings), 1)
+        self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on "
+                      "(it is tested on Bazzite)", install.format_plan(p))
+        self.assertEqual(p.config_kind, "new")  # the rest of the plan as on a flagship
 
     def test_the_snapshot_directory_is_created_once(self):
         # btrbk does not run without it, and a fresh system has none (spec E.11)
