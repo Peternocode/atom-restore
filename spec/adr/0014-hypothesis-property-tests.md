@@ -23,4 +23,5 @@ the readers of JSON and tar.
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+`tests/prop/test_restore_rerun.py::RerunAfterACrash` and `tests/prop/test_formats.py::RoundTrips`,
+`tests/prop/test_formats.py::StructuredInputs`; the hook runs them when Hypothesis is installed.

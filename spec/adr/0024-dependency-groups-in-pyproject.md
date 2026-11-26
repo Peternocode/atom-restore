@@ -18,4 +18,5 @@ They are declared in `pyproject.toml` as `[dependency-groups]` (PEP 735); the sc
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+No check: `pip install --group dev` from it makes the environment; `tools/lint.sh` and `tools/measure.py` point
+there.

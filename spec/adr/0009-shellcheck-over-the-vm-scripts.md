@@ -19,4 +19,4 @@ shellcheck runs over `vmtests/*.sh` too; ADR-0021 makes such a gap a failing tes
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+`tests/test_lint.py::EveryScriptIsLinted.test_every_shell_script_is_given_to_shellcheck`.

@@ -19,4 +19,5 @@ One constant, imported by the others.
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+No check: the constant `vm.GUEST_DIST` is imported by `vmtests/scenario.py`, and `populate.sh` refuses to run
+without the `TOOL` that scenario gives it.

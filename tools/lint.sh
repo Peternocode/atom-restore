@@ -4,9 +4,8 @@
 #   tools/lint.sh            run the checks that must pass, then print the size and complexity report
 #   tools/lint.sh --report   only the report
 #
-# The tools live in a virtual environment (default ~/.venvs/smartsnap-dev; set SMARTSNAP_DEV_VENV to change it):
-#   python3 -m venv ~/.venvs/smartsnap-dev
-#   ~/.venvs/smartsnap-dev/bin/pip install ruff pylint radon shellcheck-py
+# The tools live in a virtual environment (default ~/.venvs/smartsnap-dev; set SMARTSNAP_DEV_VENV to change it),
+# declared in pyproject.toml ([dependency-groups], how to make it is there).
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,8 +31,8 @@ if [ "${1:-}" != "--report" ]; then
     "$bin/pylint" --disable=all --enable=duplicate-code --min-similarity-lines=5 \
         --ignore-imports=y --ignore-signatures=y --score=n src/smartsnap tests || failed=1
 
-    step "shellcheck: shell scripts and the git hooks"
-    "$bin/shellcheck" tools/*.sh tools/hooks/* || failed=1
+    step "shellcheck: shell scripts, the git hooks and the scripts of the VM tests"
+    "$bin/shellcheck" tools/*.sh tools/hooks/* vmtests/*.sh || failed=1
 fi
 
 step "report: size (source lines of code per module)"

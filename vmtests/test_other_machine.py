@@ -33,17 +33,19 @@ class OtherMachineTest(unittest.TestCase):
             self.assertIn("Reboot now, then run the same command again", out)
             v.reboot()
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "y", "n"]).stdout.replace("\r", "")  # home, /etc, var
+            # lib/flatpak is kept: only test_restore copies it for real (ADR-0010)
+            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")  # home, /etc, var
             for name in ("lib/bluetooth", "lib/fprint", "lib/boltd"):
                 self.assertRegex(out, r"not offered: %s \(" % name)
                 self.assertNotRegex(out, r"\d (take|keep) +%s " % name)
-            self.assertRegex(out, r"\d take +lib/flatpak")  # the rest is offered as on the same machine
+            self.assertRegex(out, r"\d keep +lib/flatpak")  # the rest is offered as on the same machine
             self.assertRegex(out, r"\d take +usrlocal")
             self.assertIn("Reboot now, then run the same command again", out)
 
             v.reboot()
+            sc.local_flatpak(v)  # C2 installs the backup's list, lib/flatpak was kept
             sc.open_disk(v)
-            out = sc.restore(v, ["y"]).stdout
+            out = sc.restore(v, ["y", "y", "y"]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             # nothing of the source's adapter came (bluez's own `mesh` is in the fresh system)
             self.assertNotIn("AA:BB:CC:DD:EE:FF", sc.sh(v, "ls /var/lib/bluetooth").stdout)

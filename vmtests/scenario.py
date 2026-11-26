@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import vm  # noqa: E402,F401  (the tests import vm after this module put tools/ on the path)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DIST = "/var/tmp/smartsnap-dist"
+DIST = vm.GUEST_DIST
 TOOL = DIST + "/smartsnap"
 POOL = "/var/mnt/btr_pool"
 HOME = "/var/home/tester"

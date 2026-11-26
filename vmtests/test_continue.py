@@ -77,14 +77,16 @@ class ContinueTest(unittest.TestCase):
             self.closed(v)
 
             before = v.boot_id()
-            out = sc.on_terminal(v, command + PASS, ["y", "y", "y"]).stdout  # home, /etc, var
+            # lib/flatpak is kept: only test_restore copies it for real (ADR-0010); C2 then installs from the list
+            out = sc.on_terminal(v, command + PASS + ["--var-keep", "lib/flatpak"], ["y", "y", "y"]).stdout  # home, /etc, var
             self.assertIn("B5  exchange", out)
             self.assertIn("Rebooting.", out)
             v.wait_boot(before)
             t.lap("phase B, the reboot by itself")
             self.closed(v)
 
-            out = sc.on_terminal(v, self.entry_command(v) + PASS, ["y"]).stdout  # phase C
+            sc.local_flatpak(v)  # the remote of the backup's list, as Flathub is on a real system
+            out = sc.on_terminal(v, self.entry_command(v) + PASS, ["y", "y", "y"]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("Report (7.7, C5):", out)
             self.assertIn("sudo cryptsetup open /dev/vdb smartsnap-backup", out)  # C4 opens the disk the run closed

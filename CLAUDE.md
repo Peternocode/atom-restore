@@ -36,7 +36,11 @@ Measure the tests (development only, report only; tools in the same venv, E.15):
     tools/measure.py mutants      # mutation testing of the modules of data safety, then the survivors to look at
     tools/measure.py fuzz         # the readers of outside data on broken input (standard library only)
 
-Before every commit the hook `tools/hooks/pre-commit` runs the unit tests and the lint; set up once per clone with
+Property tests (Hypothesis, in the same venv; skipped without it, E.15):
+
+    ~/.venvs/smartsnap-dev/bin/python -m unittest discover -s tests/prop -t tests
+
+Before every commit the hook `tools/hooks/pre-commit` runs the unit tests, the property tests and the lint; set up once per clone with
 `git config core.hooksPath tools/hooks`. Never commit with `--no-verify`.
 
 VM tests (level 2, `python3 -m unittest discover -s vmtests -v`, 10 to 40 minutes): when to run which is the default in

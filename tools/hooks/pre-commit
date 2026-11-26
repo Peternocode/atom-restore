@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Before every commit (spec E.15): the unit tests, then the lint when its tools are installed. About 12 seconds.
+# Before every commit (spec E.15): the unit tests, the property tests and the lint when their tools are installed.
+# About 20 seconds.
 # Set up once per clone:   git config core.hooksPath tools/hooks
 #
 # It checks the working tree, not only what is staged: a change left out of the commit is tested with it. The VM
@@ -22,6 +23,19 @@ if ! out="$("${offline[@]}" python3 -m unittest discover -s tests 2>&1)"; then
     printf '%s\n' "$out" | tail -n 40 >&2
     echo "pre-commit: the unit tests fail; nothing was committed" >&2
     exit 1
+fi
+
+# The property tests (tests/prop, ADR-0014) need Hypothesis from the virtual environment; without it they are skipped
+# above and not run here. The profile of the hook is deterministic, so a commit is never refused by chance.
+venv_python="${SMARTSNAP_DEV_VENV:-$HOME/.venvs/smartsnap-dev}/bin/python"
+if [ -x "$venv_python" ] && "$venv_python" -c "import hypothesis" 2>/dev/null; then
+    if ! out="$("${offline[@]}" "$venv_python" -m unittest discover -s tests/prop -t tests 2>&1)"; then
+        printf '%s\n' "$out" | tail -n 40 >&2
+        echo "pre-commit: the property tests fail; nothing was committed" >&2
+        exit 1
+    fi
+else
+    echo "pre-commit: property tests skipped, Hypothesis is not installed (see pyproject.toml)" >&2
 fi
 
 "${offline[@]}" tools/lint.sh >/dev/null 2>&1

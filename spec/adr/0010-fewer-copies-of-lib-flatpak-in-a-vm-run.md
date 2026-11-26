@@ -28,4 +28,5 @@ and `test_other_machine` keep it with `--var-keep`; `test_resume` interrupts the
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+`vmtests/test_continue.py`, `vmtests/test_other_machine.py` and `vmtests/test_resume.py` keep it, and
+`vmtests/test_restore.py` copies it; how much less a run writes is shown by `tools/vm.py writes` (E.20).

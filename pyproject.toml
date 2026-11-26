@@ -1,8 +1,17 @@
-# Settings of the development tools only (spec E.15). Nothing here is needed to build or run smartsnap,
+# Settings of the development tools only (spec E.15, 4.3). Nothing here is needed to build or run smartsnap,
 # which stays standard library only.
 #
-#   ~/.venvs/smartsnap-dev/bin/ruff check
+# The virtual environment of development, made once (with the network, by hand):
+#   python3 -m venv ~/.venvs/smartsnap-dev
+#   ~/.venvs/smartsnap-dev/bin/pip install --group dev
 #
+[dependency-groups]
+dev = [
+    "ruff", "pylint", "radon", "shellcheck-py",   # tools/lint.sh
+    "coverage", "mutmut", "pytest",               # tools/measure.py
+    "hypothesis",                                 # tests/prop (ADR-0014)
+]
+
 [tool.ruff]
 line-length = 140
 target-version = "py39"          # the portable part runs on Python 3.9 (spec D8)

@@ -74,6 +74,7 @@ MEMORY_MIB = 4096
 INSTALL_MEMORY_MIB = 8192  # the live system keeps its changes in RAM; with 4 GiB the installer stalled
 CPUS = 4
 BOOT_TIMEOUT = 600
+GUEST_DIST = "/var/tmp/smartsnap-dist"  # where the build and the scripts of a test go in the guest (E.19)
 HOST_BTRBK = "/var/usrlocal/bin/btrbk"
 
 # What the tests take from outside, fetched once by `fetch` into the VM directory (E.19): the busybox image of the
@@ -489,7 +490,7 @@ class VM:
         argv = ["scp", "-q"] + [a if a != "-p" else "-P" for a in argv[1:]] + [local, "root@127.0.0.1:" + remote]
         _run(argv, capture=True, timeout=600)
 
-    def install_build(self, dist="/var/tmp/smartsnap-dist"):
+    def install_build(self, dist=GUEST_DIST):
         """The current build and btrbk next to it in the VM, as on a backup disk; `<dist>/smartsnap install`
         then places both (E.11, E.20). Returns the path of the tool in the VM."""
         tool = os.path.join(os.path.dirname(CONTAINERFILE_DIR), "..", "build", "smartsnap")

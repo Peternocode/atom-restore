@@ -18,4 +18,4 @@ A test fails when they differ.
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+`tests/test_measure.py::MutatedModules`.

@@ -18,4 +18,4 @@ A test fails when a `*.sh` or `*.py` file of the project is not under the linter
 
 ### Confirmation
 
-Pending: step 5 of M10 (10.2) writes the test.
+`tests/test_lint.py::EveryScriptIsLinted`.

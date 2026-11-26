@@ -44,7 +44,9 @@ class ResumeTest(unittest.TestCase):
             # outer shell's output is redirected too: otherwise ssh waits for it and the command returns only when
             # the restore has ended (found by three runs that never saw the cp)
             command = " ".join(shlex.quote(c) for c in
-                               ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT])
+                               ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
+                                # a directory of its own is copied and killed, not lib/flatpak (ADR-0010)
+                                "--var-keep", "lib/flatpak", "--var-take", "lib/smartsnap-resume"])
             sc.sh(v, "printf 'y\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
                   % shlex.quote("python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
                                 % (shlex.quote(sc.PTY), command)))
@@ -87,12 +89,14 @@ class ResumeTest(unittest.TestCase):
             self.assertEqual(sc.sh(v, "ls %s/_btrbk_snap" % sc.POOL).stdout, home_snapshots)  # B1 did not receive again
 
             v.reboot()
+            sc.local_flatpak(v)  # C2 installs the backup's list, lib/flatpak was kept
             sc.open_disk(v)
-            out = sc.restore(v, ["y"]).stdout
+            out = sc.restore(v, ["y", "y", "y"]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertEqual(sc.compare(self.source, sc.manifest(v, sc.HOME), skip=(".cache", "VMs")), [])
             self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
-            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak").stdout, "")
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/smartsnap-resume").stdout, "")
+            self.assertEqual(sc.sh(v, "ls /var/lib/smartsnap-resume | wc -l").stdout.strip(), "4000")
 
 
 if __name__ == "__main__":

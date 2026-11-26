@@ -5,7 +5,7 @@
 # containers of T-full and T-other-machine.
 set -euo pipefail
 
-TOOL=${TOOL:-/var/tmp/smartsnap-dist/smartsnap}
+TOOL=${TOOL:?set by scenario.populate}
 U=tester
 H=/var/home/$U
 
@@ -62,6 +62,11 @@ useradd --system --uid 700 --user-group --no-create-home smartsnap-ids
 install -d -m 0750 -o smartsnap-ids -g smartsnap-ids /var/lib/smartsnap-ids /var/lib/smartsnap-ids/sub
 install -m 0640 -o smartsnap-ids -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/state <<<'state'
 install -m 0644 -o root -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/sub/root-owned <<<'root'
+
+# A directory of its own for T-resume to kill a copy in (taken with --var-take; ADR-0010): 4000 files of 128 KiB,
+# so the copy lasts long enough to be caught, of zeros, so the backup disk (zstd) holds little of it.
+install -d -m 0755 /var/lib/smartsnap-resume
+for i in $(seq 4000); do head -c 131072 /dev/zero > "/var/lib/smartsnap-resume/f$i"; done
 
 # A directory that belongs to this machine's hardware (T-other-machine, 7.5): offered and taken on the same machine, not
 # offered on another one. The name is the address of a Bluetooth adapter that does not exist here.

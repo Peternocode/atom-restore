@@ -13,7 +13,7 @@ Decided 2026-11-21 (user). How the restore tests of 9.2 use the harness of E.19.
 
 **Another machine (T-other-machine)** is B with different SMBIOS values (`-smbios type=1,manufacturer=…,product=…,serial=…,uuid=…`); the Bluetooth address of the fake adapter in the data set does not exist on B either.
 
-**Harness additions** (`tools/vm.py`, done 2026-11-21): `VM(name, backup=<disk>)` attaches the named backup disk `<disk>.qcow2`, which `discard` keeps (so A's disk survives A and goes to B) and `discard_backup` removes; `VM(name, smbios={...})` sets SMBIOS type 1; `put(local, remote)` copies a file in with `scp`; `install_build()` puts `build/smartsnap` and the host's `btrbk` into `/var/tmp/smartsnap-dist/` of the VM, as they lie on a backup disk; `reboot()` reboots in the same QEMU (the credentials stay) and waits for ssh on a new boot id. The journal receiver detaches with `setsid -f` and writes its own pid file (a `Popen` left running raised `ResourceWarning` in the tests).
+**Harness additions** (`tools/vm.py`, done 2026-11-21): `VM(name, backup=<disk>)` attaches the named backup disk `<disk>.qcow2`, which `discard` keeps (so A's disk survives A and goes to B) and `discard_backup` removes; `VM(name, smbios={...})` sets SMBIOS type 1; `put(local, remote)` copies a file in with `scp`; `install_build()` puts `build/smartsnap` and the host's `btrbk` into `/var/tmp/smartsnap-dist/` of the VM (`vm.GUEST_DIST`, the one place the harness names it), as they lie on a backup disk; `reboot()` reboots in the same QEMU (the credentials stay) and waits for ssh on a new boot id. The journal receiver detaches with `setsid -f` and writes its own pid file (a `Popen` left running raised `ResourceWarning` in the tests).
 
 **VM tests** live in `vmtests/` (`python3 -m unittest discover -s vmtests -v`), outside `tests/`, so that level 1 never starts a VM; they import `tools/vm.py`.
 
@@ -94,3 +94,11 @@ A T-full run therefore needs about 9–17 GB beyond the base image, all deleted 
 | `swap` | 0.1 GB |
 
 The copy of the fresh system's `lib/flatpak` (7.2 GB, B7) is most of it: four tests take it. A run that needs only one of them writes about 10 GB, plus about 10 GB when the build changed and the cache is rebuilt.
+
+**Only `test_restore` copies `lib/flatpak`** (M10, ADR-0010). It is the scenario that checks the copy of B7 on the
+real directory; `test_continue` and `test_other_machine` keep it with `--var-keep lib/flatpak`, and `test_resume`
+kills the copy of a directory of its own, `lib/smartsnap-resume` (4000 files of 128 KiB of zeros, `populate.sh`,
+taken with `--var-take`). The three then install the backup's Flatpak in C2 from the local remote, as `test_full`
+does (`scenario.local_flatpak`). Expected: about 20 GB less per full run; measured by the next run. The reason above
+for keeping the fresh system's Flatpaks on A stays: it is about what the source has, not about what B7 copies.
+

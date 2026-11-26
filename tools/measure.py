@@ -10,8 +10,7 @@ build or run smartsnap (`fuzz` exits 1 when it finds a crash, so that a long run
                                            each (default 20000), from SEED (default: a new one, printed)
 
 The tools live in the virtual environment of tools/lint.sh (default ~/.venvs/smartsnap-dev; set
-SMARTSNAP_DEV_VENV to change it), with these three more:
-    ~/.venvs/smartsnap-dev/bin/pip install coverage mutmut pytest
+SMARTSNAP_DEV_VENV to change it), declared in pyproject.toml ([dependency-groups]).
 
 A mutant is a small change of the code (`>` for `>=`, a call removed, a string changed); a mutant that no test
 notices "survived". A survivor that changes only what a message says (its text or what it shows, inside a `raise`,
