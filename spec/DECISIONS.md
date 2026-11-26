@@ -55,3 +55,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0036](adr/0036-vision-backup-and-restore-of-the-working-state.md) | smartsnap backs up and restores the working state; btrbk and the system's tools are its engines | decision | accepted |
 | [0037](adr/0037-the-flagships.md) | Bazzite, Silverblue and Kinoite are supported; other images get a warning | decision | accepted |
 | [0038](adr/0038-where-and-how-an-untested-image-is-warned-about.md) | Where and how an image that is not a flagship is warned about | decision | proposed |
+| [0039](adr/0039-neutral-layout-of-the-backup-disk.md) | The snapshots on the backup disk go under snapshots/<subvolume>, not bazzite_<subvolume> | decision | accepted |
