@@ -59,6 +59,7 @@ class Fresh(SubvolumeRunner):
         self.flatpak_fails = set()
         self.owners = {}  # path: (uid, gid) where it is not the test's own: what `find` reports and `chown -h` sets
         self.unlabeled = ""  # what `restorecon -n -v` would still relabel
+        self.relabel_fixes = True  # a `restorecon -R` relabels it; False: the policy cannot (the step must fail)
         for n, i in (("root", 256), ("home", 257), ("var", 258)):
             self.add(POOL + "/" + n, i)
         world.put(POOL + "/home/tester/old-file", "the fresh system's\n")
@@ -149,7 +150,11 @@ class Fresh(SubvolumeRunner):
             return 0, "", ""
         if argv[0] == "restorecon":
             self.restorecon.append(argv)
-            return 0, self.unlabeled if "-n" in argv else "", ""
+            if "-n" in argv:
+                return 0, self.unlabeled, ""
+            if self.relabel_fixes:
+                self.unlabeled = ""
+            return 0, "", ""
         if argv[:3] == ["btrfs", "inspect-internal", "rootid"]:  # the subvolume mounted there: at boot, the pool's name
             return 0, "%d\n" % self.subvols[POOL + {"/var/home": "/home", "/var": "/var"}[argv[3]]]["id"], ""
         if argv == ["findmnt", "-n", "-o", "SOURCE", "-M", RESTORE_DISK]:  # the disk as the person opened it (7.1)

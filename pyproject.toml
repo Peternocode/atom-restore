@@ -42,7 +42,7 @@ source_paths = ["src/smartsnap"]
 only_mutate = ["src/smartsnap/disk.py", "src/smartsnap/target.py", "src/smartsnap/send.py", "src/smartsnap/savepoint.py",
                "src/smartsnap/exclude.py", "src/smartsnap/restore_system.py", "src/smartsnap/restore_var.py",
                "src/smartsnap/progress.py"]
-also_copy = ["spec/", "tools/", "vmtests/", "smartsnap"]
+also_copy = ["spec/", "tools/", "vmtests/", "smartsnap", "CLAUDE.md"]  # test_decisions reads CLAUDE.md
 pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
 # test_architecture reads the source, which mutmut rewrites (its trampolines import outside the standard library)
 pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/test_architecture.py"]

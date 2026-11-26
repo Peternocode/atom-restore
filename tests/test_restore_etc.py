@@ -342,6 +342,7 @@ class EtcTests(RestoreWorld):
     def test_labels_that_restorecon_would_still_change_fail_the_step(self):
         runner = self.runner()
         runner.unlabeled = "Would relabel /etc/sudoers.d/90-tester from unlabeled_t to etc_t\n"
+        runner.relabel_fixes = False
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertIn("step B6 did not have its effect", str(out.code))

@@ -45,9 +45,7 @@ def c1_step(ctx: Context, progress: Progress) -> Step:
     def plan() -> List[str]:
         return ["relabel what B7 took from the backup: restorecon -R %s" % " ".join(paths)] if paths else []
 
-    def apply() -> Dict[str, List[str]]:
-        if not selinux_enabled(ctx):
-            return {"relabelled": [], "selinux": "disabled"}
+    def apply() -> Dict[str, List[str]]:  # not reached without SELinux: verify finds the step done
         ctx.runner.run(["restorecon", "-R"] + paths, mutating=True)
         return {"relabelled": paths}
 

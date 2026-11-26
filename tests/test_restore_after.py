@@ -172,6 +172,34 @@ class PhaseCTests(RestoreWorld):
         self.assertIn("/var/home is subvolume 999, not the restored", str(out.code))
         self.assertNotIn("B9", self.state()["steps"])
 
+    def test_c1_relabels_what_b7_took_and_checks_it(self):
+        """C1 applied (found by mutation testing, M10: no test reached its apply, every run found the labels clean)."""
+        runner = self.runner()
+        self.through_b(runner)
+        state = self.state()
+        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak", "usrlocal"], "done": "x"}
+        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
+        self.reboot(2)
+        runner.unlabeled = "Would relabel /var/lib/flatpak/repo from user_tmp_t to var_lib_t\n"
+        runner.restorecon = []
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn(["restorecon", "-R", "/var/lib/flatpak", "/var/usrlocal"], runner.mutating_calls())
+        self.assertEqual(self.state()["steps"]["C1"]["relabelled"], ["/var/lib/flatpak", "/var/usrlocal"])
+        self.assertEqual(runner.restorecon[-1], ["restorecon", "-n", "-R", "-v", "/var/lib/flatpak", "/var/usrlocal"])
+
+    def test_c1_fails_when_the_labels_stay_wrong(self):
+        runner = self.runner()
+        self.through_b(runner)
+        state = self.state()
+        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
+        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
+        self.reboot(2)
+        runner.unlabeled, runner.relabel_fixes = "Would relabel /var/lib/flatpak/repo\n", False
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertNotIn("C1", self.state()["steps"])
+
     def test_c1_without_selinux_relabels_nothing(self):
         runner = self.runner()
         self.through_b(runner)

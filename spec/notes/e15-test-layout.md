@@ -104,6 +104,20 @@ the environment are declared in `pyproject.toml` (`[dependency-groups]`, PEP 735
 **Before a milestone is closed** (M10, ADR-0017): `tools/measure.py mutants` over the modules it changed, and
 `tools/measure.py fuzz` with a new seed; what they find is written here.
 
+- **M10, 2026-11-26.** Fuzzing: 3000 cases for each of the 30 readers, seeds 864457931 and 443675791: nothing.
+  Mutation of the functions M10 changed (817 mutants in 11 modules, 95 % killed or message only). They found that
+  no unit test reached the apply of C1: the double's `restorecon -n` was always clean, so the step was found done
+  and `restorecon -R` never ran, and even `Step("C1", plan, None, verify)` survived. The double now has labels that a
+  `restorecon -R` fixes (`fresh_system.Fresh.relabel_fixes`), C1 has tests that apply it and that fail it, and its
+  branch for a system without SELinux, which verify made unreachable, is gone. The other survivors are of the known
+  classes: the lines of the plan of `disk enroll` shown before the confirmation (their text), `check=` where the
+  caller reads the return code, the `encoding` spelling and a mode equal to the default under the test's umask
+  (`state.update_state`), `--` before an absolute path (`restore path`).
+- **Found by that run, not fixed:** `tools/measure.py mutants` mutates only the modules of `[tool.mutmut]`, so the
+  functions of other modules (here `state`, `parsers`, `restore_etc`, `restore_after`, `context`, `snapshots`) were
+  mutated in a copy of the project with a wider list; and mutmut copies only `also_copy`, which lacked `CLAUDE.md`
+  that `test_decisions` reads (added). A way for `mutants` to take other modules is left for when it is next needed.
+
 **The layers of checking** (M10, ADR-0023). Each layer catches a class of defects and has holes of its own; a defect
 that passes all of them passes through the holes that line up, so a hole is written here when it is found, and a list
 that a layer depends on is checked by a test where one can be.
