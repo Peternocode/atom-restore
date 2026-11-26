@@ -19,4 +19,5 @@ The labels of restored files (7.5, 7.6) are such a dependency, and their command
 
 ### Confirmation
 
-Pending: step 4 of M10 (10.2) writes the test.
+`tests/test_architecture.py`, which reads the table of owners of E.10 and fails on a command built outside its
+owners.

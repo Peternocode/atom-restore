@@ -302,6 +302,9 @@ def parse_btrfs_du(text: str) -> int:
     raise ParseError("no sizes in the output of btrfs filesystem du: %r" % text.strip()[:80])
 
 
+# The directory of a subvolume on the backup disk: bazzite_home, bazzite_var (4.2). A part of the format of the disk
+# (E.2), defined here because the portable `snapshots` reads it and `render` writes it (ADR-0003).
+TARGET_DIR_PREFIX = "bazzite_"
 SAVEPOINT_SUFFIX = "-savepoint"  # the snapshot_name of a savepoint: home-savepoint.<ts> (spec 5.3, 5.9)
 
 

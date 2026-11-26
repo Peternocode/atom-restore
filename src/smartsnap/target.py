@@ -17,7 +17,8 @@ from typing import Any, Iterator, List, NamedTuple, Optional
 from .config import Config, Target
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
-from .render import CONFIG_DIR, TARGET_DIR_PREFIX
+from .parsers import TARGET_DIR_PREFIX
+from .render import CONFIG_DIR
 from .runner import tail
 
 log = logging.getLogger("smartsnap")

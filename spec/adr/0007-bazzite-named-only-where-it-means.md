@@ -20,4 +20,5 @@ and the listed texts for the person.
 
 ### Confirmation
 
-Pending: step 4 of M10 (10.2) writes the test.
+`tests/test_architecture.py::BazziteNamedOnlyWhereItMeans`, with the allowed places and their reasons in
+`BAZZITE_ALLOWED`.

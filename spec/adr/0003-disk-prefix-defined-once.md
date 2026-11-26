@@ -22,4 +22,4 @@ and `snapshots` import it, and a test fails on the literal anywhere else.
 
 ### Confirmation
 
-Pending: step 4 of M10 (10.2) writes the test.
+`tests/test_architecture.py::BazziteNamedOnlyWhereItMeans` fails on the literal anywhere but `parsers`.

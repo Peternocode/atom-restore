@@ -1,7 +1,7 @@
 # smartsnap: design specification
 
 **Status:** draft 1, 2026-11-15. Supersedes the design sections of `smart-snap-report.en.md`, which remains as the discussion journal.
-**Target system:** Bazzite (Fedora Atomic, ostree/bootc) on btrfs inside LUKS.
+**Target system:** Bazzite (Fedora Atomic, ostree/bootc) on btrfs inside LUKS; the other Fedora Atomic Desktops are a secondary goal (2.1).
 
 Every factual claim below carries one of three marks:
 
@@ -44,6 +44,11 @@ Decisions that shape everything else:
 - Restore onto a fresh installation using only the backup disk, which carries the tool itself.
 - Backups driven by events rather than only by the clock, with visible success and failure.
 - No changes to the OS image: no layered packages.
+- **Bazzite first, the other Fedora Atomic Desktops second** (user, 2026-11-26; ADR-0004). Bazzite is the system
+  that is supported and tested (2.3). The others (Silverblue, Kinoite and the rest of the family) are an intention
+  that shapes the code: what the target system can tell is asked of it (E.10), the ostree backend is used only in
+  the modules named in E.10, and the code names Bazzite only where it means something (ADR-0007). Supporting one of
+  them is decided apart, on signals of use; for a system booted from an ostree branch the path is Q26 (b).
 
 ### 2.2 Non-goals
 

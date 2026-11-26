@@ -5,7 +5,7 @@ import os
 from typing import Dict, List
 
 from .config import DEFAULT_CONFIG_PATH, Config, validate_config
-from .parsers import SAVEPOINT_SUFFIX
+from .parsers import SAVEPOINT_SUFFIX, TARGET_DIR_PREFIX
 
 INSTALL_BIN = "/usr/local/bin/smartsnap"
 BTRBK_BIN = os.path.join(os.path.dirname(INSTALL_BIN), "btrbk")
@@ -16,7 +16,6 @@ UNIT_DIR = "/usr/local/lib/systemd/system"
 OLD_UNIT_DIR = "/etc/systemd/system"  # where `install` wrote the units before 2026-11-22; it moves them (E.11)
 UDEV_RULE_PATH = "/etc/udev/rules.d/90-smartsnap.rules"
 TARGET_MOUNT = "/run/smartsnap/target"
-TARGET_DIR_PREFIX = "bazzite_"  # the directory of a subvolume on the backup disk: bazzite_home, bazzite_var
 BTRBK_LOCKFILE = "/run/lock/btrbk.lock"
 BTRBK_CONF = os.path.join(CONFIG_DIR, "btrbk.conf")
 MIRROR_GROUP = "mirror"        # btrbk filter: the snapshot taken by `send`

@@ -110,6 +110,15 @@ def mv_has_exchange(runner: Runner) -> bool:
     return res.returncode == 0 and "--exchange" in res.stdout
 
 
+def selinux_enabled(ctx: Context) -> bool:
+    """Whether SELinux is enabled here: the one question the places that set or restore labels ask (`restore path`,
+    B4, B6, C1; ADR-0006). Without `selinuxenabled` the answer is no."""
+    try:
+        return ctx.runner.run(["selinuxenabled"], check=False).returncode == 0
+    except Failure:
+        return False
+
+
 def unit_enabled(ctx: Context, unit: str) -> Optional[str]:
     """`systemctl is-enabled`: its answer ("enabled", "enabled-runtime") when the unit is enabled, "" when it is not,
     None when systemctl is not there to ask."""

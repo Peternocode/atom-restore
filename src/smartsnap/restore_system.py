@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, is_subvolume, pool_fstab, subvolume_info, system_device
+from .context import Context, is_subvolume, pool_fstab, selinux_enabled, subvolume_info, system_device
 from .errors import EXIT_OK, Declined, PreconditionError, VerificationError
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
@@ -202,7 +202,7 @@ class PhaseB:
             os.chown(note, entry["uid"], entry["gid"])
         # A new subvolume is unlabeled_t, and restorecon here would label by the pool path: ask the policy for the
         # label of the place it will have, /var/home/<path> (E.21)
-        if ctx.runner.run(["selinuxenabled"], check=False).returncode == 0:
+        if selinux_enabled(ctx):
             final = os.path.join(HOME_MOUNT, entry["path"])
             label = ctx.runner.run(["matchpathcon", "-n", final]).stdout.strip()
             ctx.runner.run(["chcon", "-R", label, path], mutating=True)

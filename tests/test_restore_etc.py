@@ -331,6 +331,14 @@ class EtcTests(RestoreWorld):
         self.assertEqual(os.stat(self.path("/etc/sudoers.d")).st_mode & 0o7777, 0o750)
         self.assertEqual(self.state()["steps"]["B6"]["directories"], ["foo"])
 
+    def test_without_selinux_nothing_is_relabelled(self):
+        runner = self.runner()
+        runner.selinux = False
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.read("/etc/sudoers.d/90-tester"), "tester ALL=(ALL) ALL\n")
+        self.assertEqual(runner.restorecon, [])
+
     def test_labels_that_restorecon_would_still_change_fail_the_step(self):
         runner = self.runner()
         runner.unlabeled = "Would relabel /etc/sudoers.d/90-tester from unlabeled_t to etc_t\n"

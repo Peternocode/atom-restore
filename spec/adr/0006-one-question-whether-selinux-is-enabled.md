@@ -19,4 +19,6 @@ One function in `context` answers it; the four places call it.
 
 ### Confirmation
 
-Pending: step 4 of M10 (10.2) writes the test.
+`tests/test_restore_etc.py::EtcTests.test_without_selinux_nothing_is_relabelled` and
+`tests/test_restore_after.py::PhaseCTests.test_c1_without_selinux_relabels_nothing`; the one place is held by the
+table of owners (ADR-0008).

@@ -78,7 +78,7 @@ def describe(plan: EnrollPlan) -> str:
     return "\n".join(lines)
 
 
-def planned_commands(plan: EnrollPlan) -> List[str]:
+def planned_commands(plan: EnrollPlan, subvolumes: List[str]) -> List[str]:
     mapper = "/dev/mapper/" + ENROLL_MAPPING
     return [
         "cryptsetup luksFormat --type luks2 --label %s --batch-mode --key-file=- %s   (passphrase on stdin)" % (LABEL, plan.device),
@@ -86,7 +86,7 @@ def planned_commands(plan: EnrollPlan) -> List[str]:
         "cryptsetup open --key-file %s/<luks-uuid>.key %s %s" % (KEYS_DIR, plan.device, ENROLL_MAPPING),
         "mkfs.btrfs -q -L %s %s" % (LABEL, mapper),
         "mount -o %s %s %s" % (MOUNT_OPTIONS, mapper, ENROLL_MOUNT),
-        "write %s, README.txt and the directories smartsnap/, bazzite_home/, bazzite_var/ on it" % MARKER,
+        "write %s, README.txt and the directories %s on it" % (MARKER, ", ".join(d + "/" for d in ["smartsnap"] + directories(subvolumes))),
         "add a [[target]] named %s to config.toml and the rule for it to %s; udevadm control --reload"
         % (repr(plan.name) if plan.name else "disk-<first 8 of the LUKS UUID>", UDEV_RULE_PATH),
         "umount %s; cryptsetup close %s" % (ENROLL_MOUNT, ENROLL_MAPPING),
@@ -163,7 +163,7 @@ def cmd_disk_enroll(ctx: Context, args: argparse.Namespace) -> int:
     plan = plan_enroll(ctx, args.device, args.name)
     print(describe(plan))
     print("commands:")
-    for c in planned_commands(plan):
+    for c in planned_commands(plan, ctx.cfg.subvolumes):
         print("  " + c)
     if ctx.runner.dry_run:
         print("dry run: nothing was changed")

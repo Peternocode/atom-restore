@@ -129,13 +129,13 @@ A list of paths is not enough, because the comparison "equal or different" needs
 
 **Measured on the base VM image [T-etc-fresh, Q14], 2026-11-21:** the fresh diff contains every generated file of the recorded diff, so no pattern moves into the never-transferred groups. Of the 34 recorded `M`/`A` entries outside those groups, 27 are in the fresh diff (all the generated groups of E.7 and the installer choices `locale.conf`, `vconsole.conf`, `localtime`, `X11/xorg.conf.d/00-keyboard.conf`) and are decided by the content comparison above; the 7 that are absent are all user decisions (the two NetworkManager profiles and the old btrbk files), which the first row takes. The `D` entry is in both. Details in E.20.
 
-Followed by `restorecon -R /etc`.
+Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabled`).
 
 ### 7.7 Phase C: after the reboot
 
 | Step | Action |
 |---|---|
-| C1 | `restorecon -R` on directories taken into `/var` |
+| C1 | `restorecon -R` on directories taken into `/var`, when SELinux is enabled |
 | C2 | Install system Flatpaks from `flatpak-system.txt` that are missing, unless `lib/flatpak` was taken; asked with the template of section 8, each installed by default (`--flatpak-skip APP`). The applications only: the system overrides (`/var/lib/flatpak/overrides`, inside `lib/flatpak`) are not brought back, not covered by decision (Q24); the user's overrides come back with `home` |
 | C3 | Deferred (decided 2026-11-22, user): recipes are not recorded yet (5.4), and the containers come back with `home` (the user's) and with `lib/containers` (B7, taken by default) |
 | C4 | Printed, not run (the restore runs from the disk, which `disk adopt` needs closed): `<disk>/smartsnap/smartsnap install --enable-timers`, close the disk, `smartsnap disk adopt <device>` (5.2), `smartsnap send` |

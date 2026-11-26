@@ -8,7 +8,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Set
 
 from .blockdev import lsblk
 from .bundle import Bundle
-from .context import Context
+from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
 from .progress import Progress, Step, confirm_choices, run_phase
 from .restore_var import taken_paths
@@ -46,10 +46,14 @@ def c1_step(ctx: Context, progress: Progress) -> Step:
         return ["relabel what B7 took from the backup: restorecon -R %s" % " ".join(paths)] if paths else []
 
     def apply() -> Dict[str, List[str]]:
+        if not selinux_enabled(ctx):
+            return {"relabelled": [], "selinux": "disabled"}
         ctx.runner.run(["restorecon", "-R"] + paths, mutating=True)
         return {"relabelled": paths}
 
     def verify() -> bool:
+        if not selinux_enabled(ctx):
+            return True
         res = ctx.runner.run(["restorecon", "-n", "-R", "-v"] + paths, check=False)
         return res.returncode == 0 and not res.stdout.strip()
 

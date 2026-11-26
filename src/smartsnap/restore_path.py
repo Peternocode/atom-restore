@@ -11,7 +11,7 @@ import logging
 import os
 from typing import List, Optional
 
-from .context import Context
+from .context import Context, selinux_enabled
 from .errors import EXIT_OK, Failure, VerificationError
 from .snapshots import Snapshot, choose_snapshot, find_snapshots, parse_date, resolve_path
 
@@ -91,13 +91,6 @@ def _rootful_containers_running(ctx: Context) -> bool:
     return res.returncode == 0 and bool(res.stdout.strip())
 
 
-def _selinux_enabled(ctx: Context) -> bool:
-    try:
-        return ctx.runner.run(["selinuxenabled"], check=False).returncode == 0
-    except Failure:
-        return False
-
-
 def execute_restore(ctx: Context, plan: RestorePlan) -> None:
     r = ctx.runner
     host = ctx.host
@@ -116,7 +109,7 @@ def execute_restore(ctx: Context, plan: RestorePlan) -> None:
                       % (exc, where, plan.dest, "; to undo, move the previous version back" if plan.aside else ""))
     if not os.path.lexists(host.path(plan.dest)):
         raise VerificationError("%s is not there after the copy" % plan.dest)
-    if _selinux_enabled(ctx):
+    if selinux_enabled(ctx):
         r.run(["restorecon", "-R", "--", host.path(plan.dest)], mutating=True)
 
 

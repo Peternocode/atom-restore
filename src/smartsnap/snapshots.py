@@ -15,7 +15,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from .config import load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
-from .parsers import SAVEPOINT_SUFFIX, parse_snapshot_name
+from .parsers import SAVEPOINT_SUFFIX, TARGET_DIR_PREFIX, parse_snapshot_name
 
 LOCAL = "local"
 TARGET = "target"
@@ -76,7 +76,7 @@ def target_snapshots(ctx: Context, root: str) -> List[Snapshot]:
         raise PreconditionError("%s is not a directory; open the backup disk and mount it there first" % root)
     found: List[Snapshot] = []
     for entry in ctx.host.listdir(root) or []:
-        if entry.startswith("bazzite_"):
+        if entry.startswith(TARGET_DIR_PREFIX):
             found += _scan(ctx, os.path.join(root, entry), TARGET)
     return found
 

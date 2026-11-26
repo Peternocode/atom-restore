@@ -172,6 +172,19 @@ class PhaseCTests(RestoreWorld):
         self.assertIn("/var/home is subvolume 999, not the restored", str(out.code))
         self.assertNotIn("B9", self.state()["steps"])
 
+    def test_c1_without_selinux_relabels_nothing(self):
+        runner = self.runner()
+        self.through_b(runner)
+        state = self.state()
+        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
+        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
+        self.reboot(2)
+        runner.selinux = False
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("C1", self.state()["steps"])
+        self.assertEqual(runner.restorecon, [])
+
     def test_c2_is_skipped_when_b7_took_lib_flatpak(self):
         runner = self.runner()
         self.through_b(runner)

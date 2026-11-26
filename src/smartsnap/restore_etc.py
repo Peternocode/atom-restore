@@ -21,7 +21,7 @@ from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tup
 
 from .bundle import Bundle
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE
-from .context import Context
+from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
 from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
@@ -425,7 +425,8 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
             ctx.runner.run(["tar", *ETC_TAR_ATTRIBUTES, "--same-permissions", "-C", ctx.host.root, "--no-recursion",
                             "--null", "-T", "-", "-x", "-f", ctx.host.path(bundle.path("etc.tar"))],
                            input=b"".join(b"etc/" + m.encode() + b"\0" for m in members), text=False, mutating=True)
-        ctx.runner.run(["restorecon", "-R", "/etc"], mutating=True)
+        if selinux_enabled(ctx):
+            ctx.runner.run(["restorecon", "-R", "/etc"], mutating=True)
         return {"taken": [i.path for i in taken], "kept_aside": aside, "directories": dirs}
 
     def verify() -> bool:
@@ -433,6 +434,8 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
             now, want = live_file(ctx, i.path), old_files[i.path]
             if now is None or (now.kind, now.data, now.mode & 0o7777) != (want.kind, want.data, want.mode & 0o7777):
                 return False
+        if not selinux_enabled(ctx):
+            return True
         res = ctx.runner.run(["restorecon", "-n", "-R", "-v", "/etc"], check=False)
         return res.returncode == 0 and not res.stdout.strip()
 
