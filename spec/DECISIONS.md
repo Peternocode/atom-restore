@@ -53,3 +53,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0034](adr/0034-golden-files-frozen.md) | The golden files of a format are frozen, and the user sees them once | decision | accepted |
 | [0035](adr/0035-report-of-spec-unread-by-tests-not-taken.md) | A report of the sections of the spec that no test reads | decision | rejected |
 | [0036](adr/0036-vision-backup-and-restore-of-the-working-state.md) | smartsnap backs up and restores the working state; btrbk and the system's tools are its engines | decision | accepted |
+| [0037](adr/0037-the-flagships.md) | Bazzite, Silverblue and Kinoite are supported; other images get a warning | decision | accepted |
