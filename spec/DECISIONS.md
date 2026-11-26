@@ -49,3 +49,6 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0030](adr/0030-openssf-scorecard-not-taken.md) | OpenSSF Scorecard | decision | rejected |
 | [0031](adr/0031-provenance-of-the-decisions-of-the-spec.md) | Decisions of the spec without the mark of the user | finding | proposed |
 | [0032](adr/0032-test-files-by-zone.md) | The test files are assigned to the zones, and counted by zone | decision | accepted |
+| [0033](adr/0033-zones-by-rule-exceptions-next-to-the-rule.md) | The zone of a test file comes from a rule; exceptions stay next to their rule | decision | accepted |
+| [0034](adr/0034-golden-files-frozen.md) | The golden files of a format are frozen, and the user sees them once | decision | accepted |
+| [0035](adr/0035-report-of-spec-unread-by-tests-not-taken.md) | A report of the sections of the spec that no test reads | decision | rejected |

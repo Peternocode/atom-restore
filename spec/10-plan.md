@@ -85,7 +85,10 @@ Agreed 2026-11-26 (user) with the defaults below; in step 1 each item became a r
 | 23 | Recorded as rejected, with the reason: overlays in RAM (14 GB of RAM, a run needs about 19 GB), compressed base images (the guest disks are LUKS: 9667 MB became 9641 MB), a narrower key of the cache of the source (a stale source would hide a fault of `send`) | taken | ADR-0025, ADR-0026, ADR-0027 |
 | 24 | Atheris (coverage-guided fuzzing): `proposed`, to be taken when a wheel exists for the Python of the development machine (none for 3.15 on 2026-11-26) | deferred | ADR-0028 |
 | 25 | Not taken, recorded: a field "oldest version that wrote this disk" (one format and one writer so far); OpenSSF Scorecard (made for a public repository with CI) | not taken | ADR-0029, ADR-0030 |
-| 26 | The test files by zone (4.3): a table in E.15, a test that fails on a file in no zone, and the counts per zone in the hook and in the reports instead of one number (user, 2026-11-26, after the step 5 report) | taken | ADR-0032 |
+| 26 | The test files by zone (4.3): the zone from a rule, E.15 lists only what the rule cannot place, a test that fails on a file in no zone, and the counts per zone in the hook and in the reports instead of one number (user, 2026-11-26, after the step 5 report) | taken | ADR-0032, ADR-0033 |
+| 27 | The lists of exceptions in the tests stay next to their rule; the spec names them | taken | ADR-0033 |
+| 28 | The golden files frozen: a test fails on a change of `disk-format-<n>/` after it was added; the user sees format 1 once | taken | ADR-0034 |
+| 29 | A report of the sections of the spec that no test reads | not taken | ADR-0035 |
 
 **Step 1, the decision log** (the base: every later item is a record). The first record is the practice itself (item
 A), adapted: the spec stays the one source of what is true now and refers to records by number; a record says why,
@@ -110,7 +113,7 @@ every crash found fixed with its case kept.
 
 **Step 5, development** (items 7, 19, 16, 22, 12, 15, 20, 8).
 
-**Step 6, closing:** item 26 after the VM run; one full VM run on the Bazzite base (steps 4 and 5 change code that every scenario runs, and item
+**Step 6, closing:** items 26, 27 and 28 after the VM run; one full VM run on the Bazzite base (steps 4 and 5 change code that every scenario runs, and item
 8 changes the scenarios); the architecture review again, with the numbers before and after; the mutation and fuzzing
 runs of item 15; item 17 when the host stages an update.
 

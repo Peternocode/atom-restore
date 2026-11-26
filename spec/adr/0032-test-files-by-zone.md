@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [development, zones]
+amended_by: ADR-0033
 ---
 
 # ADR-0032: The test files are assigned to the zones, and counted by zone
