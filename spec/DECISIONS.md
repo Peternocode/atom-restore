@@ -48,3 +48,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0029](adr/0029-oldest-writer-field-not-taken.md) | A field naming the oldest version that wrote a disk | decision | rejected |
 | [0030](adr/0030-openssf-scorecard-not-taken.md) | OpenSSF Scorecard | decision | rejected |
 | [0031](adr/0031-provenance-of-the-decisions-of-the-spec.md) | Decisions of the spec without the mark of the user | finding | proposed |
+| [0032](adr/0032-test-files-by-zone.md) | The test files are assigned to the zones, and counted by zone | decision | accepted |
