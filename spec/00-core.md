@@ -13,7 +13,7 @@ Every factual claim below carries one of three marks:
 
 ## 1. Summary
 
-smartsnap is a thin command-line wrapper around btrbk. btrbk stays the engine for snapshots, incremental transfer and retention. smartsnap adds what btrbk does not do:
+smartsnap is a tool that backs up and restores the working state of a system (the user's data, `/etc`, the applications) for Bazzite; the other Fedora Atomic Desktops are a secondary goal (2.1). Snapshots, transfer and retention are done by btrbk (D1). The image is managed by the system's own tools: smartsnap only records which image it was and asks them to bring it back (it neither builds nor rolls back an image, 2.2; the tools today are `rpm-ostree` and `ostree admin` on the ostree backend, E.10; another backend is Q25). smartsnap itself does what neither they nor btrbk do (ADR-0036):
 
 1. capture system state that lives outside the snapshotted subvolumes (`/etc`, image reference, kernel arguments, package and Flatpak lists);
 2. run backups on events (the backup disk plugged in, its timer (`send_every`, 5.5) that finds it connected) and report results and problems;
@@ -24,7 +24,7 @@ Decisions that shape everything else:
 
 | # | Decision |
 |---|---|
-| D1 | btrbk is the engine; smartsnap never reimplements send/receive or retention. |
+| D1 | btrbk is the engine of the backup; smartsnap never reimplements its snapshots, transfer or retention. Where btrbk has no function, smartsnap calls btrfs directly: the restore receives a snapshot with `btrfs send \| btrfs receive` (B1, 3.4: btrbk has no restore). |
 | D2 | `home` and `var` are both snapshotted and sent. Snapshotting `var` is nearly free; it is insurance for state nobody wrote a recipe for. |
 | D3 | A system is restored **from lists and recipes** (image, `/etc` diff, Flatpak list, container recipes) plus the `home` snapshot. From the `var` snapshot only explicitly named directories are taken. There is no automatic classification of `var` in version 1. |
 | D4 | What goes into snapshots is decided per category by value, weight and recoverability (section 2.4). Heavy, re-downloadable data is excluded by placing it in nested subvolumes. |
