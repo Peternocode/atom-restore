@@ -144,6 +144,11 @@ Agreed 2026-11-26 (user), with automatic commits: only what does not wait for Fe
 3. **One targeted VM run** on the Bazzite base, about 20 GB: the tests that go through `install` and
    `restore system` (`test_restore`, `test_continue`), not the full run. A base of Aurora or Bluefin, to see the
    warning on a real system, only if the user asks (about 15 GB and a download).
+   **Done 2026-11-26** on the build of steps 1 and 2: `test_restore` (989 s) and `test_continue` (251 s) passed;
+   23.8 GB written (the source prepared again, since the build changed the key of its cache, 7.2 GB). `test_continue`
+   now also checks that the README names the image of the VM and that a flagship gets no warning. The other VM tests
+   did not run (E.20 would run them all for a change of `send`, `target` and `install`; this step is the run agreed
+   instead).
 4. **Stop** on anything at the level of the vision (what smartsnap promises, the format of the disk, the systems it
    supports): the prefix `bazzite_` (step 4) is the user's, not part of this.
 

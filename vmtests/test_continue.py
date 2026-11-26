@@ -54,6 +54,7 @@ class ContinueTest(unittest.TestCase):
             readme = sc.sh(v, "cat %s/README.txt" % sc.MOUNT).stdout
             self.assertIn("restore system --device /dev/disk/by-uuid/%s --reboot" % uuid, readme)
             self.assertIn("a user named tester", readme)
+            self.assertRegex(readme, r"the same image, ghcr\.io/ublue-os/bazzite[\w-]*: the restore refuses")  # M11
             sc.sh(v, "install -m 0755 %s/smartsnap/smartsnap /root/smartsnap && umount %s && cryptsetup close %s"
                   % (sc.MOUNT, sc.MOUNT, sc.MAPPER))
             self.closed(v)
@@ -63,6 +64,7 @@ class ContinueTest(unittest.TestCase):
             out = sc.on_terminal(v, ["/root/smartsnap", "restore", "system", "--device", "/dev/vdb",
                                      "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y"]).stdout  # pool, A
             self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
+            self.assertNotIn("not tested on", out)  # a flagship has no warning (ADR-0038)
             self.assertIn("After the reboot and the login a terminal opens with: sudo %s restore system --device "
                           "/dev/disk/by-uuid/" % COPY, out)
             self.assertIn("Rebooting.", out)
