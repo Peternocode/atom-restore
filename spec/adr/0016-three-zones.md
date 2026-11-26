@@ -22,4 +22,5 @@ environment, ADR-0013); the formats on the backup disk (a format number, golden 
 
 ### Confirmation
 
-Pending: step 2 of M10 writes the section; the checks it names are those of ADR-0011, ADR-0012 and ADR-0020.
+No check: a table (4.3) that names the checks of each zone; those of the formats on the disk are ADR-0011, ADR-0012
+and ADR-0020, and of the program `tests/test_architecture.py`.

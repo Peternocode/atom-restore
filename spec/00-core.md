@@ -173,5 +173,17 @@ LUKS2 (label smartsnap-backup)
 
 `smartsnap/` and `README.txt` are refreshed at the end of every successful `send`.
 
+### 4.3 Zones
+
+The project has three zones with different aims, so a rule of one is not carried into another by default (ADR-0016;
+a rule of the program had leaked into development, ADR-0013). Each zone's rules are written where it says; this table
+is where they are told apart.
+
+| Zone | What it is | Aim | Constraints | Checks |
+|---|---|---|---|---|
+| The program | `src/smartsnap/`, delivered as the one file `build/smartsnap` (E.10) | runs from the backup disk on a fresh system, with no network and nothing layered on the image | standard library only; a dependency only when it is pure Python, packed into the file by `tools/build.py`, supports Python 3.9, and its gain is named in a record of its own (ADR-0015; none is taken); Python 3.9 for the portable part (D8); no layered packages (2.1); the rules of section 8 and E.10 | the unit tests, `test_spec`, `test_architecture` (imports, Python 3.9, owners of commands), the VM tests, the drill |
+| Development | `tests/`, `vmtests/`, `tools/`, the virtual environment `~/.venvs/smartsnap-dev` | find defects early, at a low cost in time and in writes to the host's SSD | the best tool for the task, in the virtual environment; not taking one needs a reason other than that it is a dependency, and the reason is written (ADR-0013); the unit tests and the hook run without the environment; no network in a run (E.15); no root on the host (CLAUDE.md) | the hook, the lint, `tools/measure.py`, the map of the layers and the tests of their completeness (E.15) |
+| The formats on the backup disk | what is written to the disk and read later, by a newer version of the tool or by hand: the layout of 4.2, the marker, the capture bundle (E.2), the savepoint labels and `state.json` inside the snapshots | stays readable by every later version, and by a person without the tool (E.22) | a format number; a change only adds fields or takes a new number (E.2) | golden files read and written by the tests, the fuzzed readers and the inputs that once crashed them (E.15) |
+
 ---
 

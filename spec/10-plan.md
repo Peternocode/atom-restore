@@ -37,7 +37,7 @@ M1, first working session:
    smartsnap            development launcher: runs src/ in place (`sudo ./smartsnap capture`)
    src/smartsnap/       the package; unit and README templates are embedded as strings (E.10)
    tools/build.py       builds build/smartsnap, the single-file zipapp that is installed and put on the disk
-   tests/               unittest modules (standard library only; nothing to install on the host)
+   tests/               unittest modules (the unit tests are standard library only, 4.3)
    tests/fixtures/      captured outputs of rpm-ostree, ostree, lsblk, btrfs, findmnt
    spec/                the specification (spec/README.md is its index)
    ```
