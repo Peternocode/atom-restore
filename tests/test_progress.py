@@ -4,6 +4,7 @@ import os
 import stat
 import zipfile
 
+import fuzz
 import helpers
 from smartsnap import config, errors, progress
 
@@ -319,3 +320,6 @@ class ContinuationTests(helpers.World):
         progress.remove_continuation(self.make_ctx(runner), p)
         self.assertFalse(self.exists(progress.AUTOSTART))
         self.assertFalse(self.exists(self.copy()))
+
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "progress"

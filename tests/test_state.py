@@ -2,6 +2,8 @@ import os
 import tempfile
 import unittest
 
+import fuzz
+import helpers
 from helpers import TestCase
 from smartsnap import state
 
@@ -52,6 +54,10 @@ class StateTests(TestCase):
         with self.assertRaises(RuntimeError):
             state.update_state(self.path, bad)
         self.assertEqual(state.load_state(self.path)["local"], {"a": 1})
+
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "state"
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,4 +20,6 @@ of the fuzzer, seeded from the golden files of the disk format (step 3 of M10).
 
 ### Confirmation
 
-Pending: step 3 of M10 (10.2) writes the test.
+`tests/test_architecture.py::FuzzedReaders.test_every_reader_has_a_row_or_a_reason` holds the rows; they run in
+`tests/test_bundle.py::FuzzTests`, `tests/test_restore_etc.py::FuzzTests`, `tests/test_snapshots.py::FuzzTests` and
+`tests/test_parsers.py::FuzzTests`, seeded from the golden files of `tests/test_disk_format.py`.

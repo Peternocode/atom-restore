@@ -24,6 +24,7 @@ SAVEPOINT = "savepoint"  # one the user asked for (5.9)
 # The labels of the savepoints, {"version": 1, "savepoints": {"<timestamp>": "<label>"}}: on this machine, and its
 # copy in smartsnap/ on the disk (written by `send`), so that `list --backup-root` shows them anywhere (5.9).
 SAVEPOINTS_PATH = "/var/lib/smartsnap/savepoints.json"
+LABELS_VERSION = 1  # a file of another version gives no labels rather than wrong ones (E.2)
 SAVEPOINTS_ON_DISK = "smartsnap/savepoints.json"
 BUNDLE_IMAGE = ".smartsnap/capture/image.json"  # in a `home` snapshot: the capture bundle of that moment (5.4)
 # Where the subvolumes of the Fedora Atomic layout are mounted (3.1). `/home` is a symlink to `/var/home`.
@@ -96,8 +97,9 @@ def read_labels(ctx: Context, path: str) -> Dict[str, str]:
     not what a restore depends on)."""
     text = ctx.host.read_text(path, soft=True)
     try:
-        labels = json.loads(text)["savepoints"] if text else {}
-    except (ValueError, KeyError, TypeError):
+        data = json.loads(text) if text else {}
+        labels = data["savepoints"] if data and data.get("version") == LABELS_VERSION else {}
+    except (ValueError, KeyError, TypeError, AttributeError):
         return {}
     return {k: v for k, v in labels.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(labels, dict) else {}
 

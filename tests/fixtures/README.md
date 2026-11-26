@@ -14,6 +14,10 @@ with nested subvolumes, for tests; stays synthetic), `lsattr-*.txt`, `btrbk-summ
 Recorded on 2026-11-16, the first real `send`: `btrbk-resume-first.txt`, `btrbk-resume-noaction.txt`.
 Recorded on 2026-11-20 (M3.5): `btrfs-du-savepoint.txt`, `btrfs filesystem du -s --raw` of a savepoint ten minutes old.
 
+Golden files of the formats on the backup disk (M10, 2026-11-26, spec E.2): `disk-format-1/`, written by
+smartsnap's own writers from fixed inputs; never written again to make a test pass. Inputs that once crashed a
+reader: `fuzz-cases/<reader>/` (spec E.15).
+
 Recorded on the base VM image (the fresh installation of E.19) on 2026-11-21, as root over ssh: `fresh-fstab`,
 `fresh-kargs.txt` (`rpm-ostree kargs`), `fresh-rpm-ostree-status.json`, `fresh-config-diff.txt`
 (`ostree admin config-diff`, 103 entries; the `ssh/ssh_host_*` entries come from the harness, E.20),

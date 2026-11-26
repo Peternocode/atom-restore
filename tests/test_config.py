@@ -2,7 +2,8 @@ import os
 import tempfile
 import unittest
 
-import helpers  # noqa: F401 (puts src/ on sys.path)
+import fuzz
+import helpers
 from smartsnap import config, errors
 
 LUKS = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
@@ -98,6 +99,9 @@ class ConfigTests(helpers.TestCase):
                 fh.write("pool = = 1\n")
             with self.assertRaises(errors.Failure):
                 config.load_config(p)
+
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "config"
 
 
 if __name__ == "__main__":

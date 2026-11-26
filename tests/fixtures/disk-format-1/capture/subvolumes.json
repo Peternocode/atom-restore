@@ -1,0 +1,29 @@
+[
+  {
+    "gid": 1000,
+    "id": 271,
+    "mode": 493,
+    "nocow": false,
+    "path": "pedro/.cache",
+    "subvolume": "home",
+    "uid": 1000
+  },
+  {
+    "gid": 1000,
+    "id": 270,
+    "mode": 493,
+    "nocow": true,
+    "path": "pedro/.local/share/Steam/steamapps/common",
+    "subvolume": "home",
+    "uid": 1000
+  },
+  {
+    "gid": 1000,
+    "id": 280,
+    "mode": 493,
+    "nocow": false,
+    "path": "lib/machines",
+    "subvolume": "var",
+    "uid": 1000
+  }
+]

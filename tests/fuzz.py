@@ -8,7 +8,7 @@ and `tools/measure.py fuzz` many more with a new seed each time.
 import json
 import random
 
-import helpers  # noqa: F401  (puts src/ on the path)
+import helpers  # puts src/ on the path; FakeRunner and FIXED_NOW for the readers of files
 from smartsnap.errors import ParseError
 
 # Characters that mean something to one parser or another: separators, quotes, brackets, escapes, other scripts.
@@ -156,8 +156,110 @@ MARKER = json.dumps({"format": 1, "tool": "smartsnap", "target_id": "52f41072-43
                      "created": "2026-11-16T00:00:00Z"}, indent=2, sort_keys=True)
 
 
+GOLDEN = "disk-format-1"  # the golden files of the formats on the backup disk (tests/test_disk_format.py)
+PROGRESS = json.dumps({"format": 1, "started": "2026-11-15T10:00:00Z", "backup": {"home": "home.20261115T1000",
+                       "var": "var.20261115T1000", "disk": "52f41072-4363-4d8e-a64a-02baeebc0c94"},
+                       "steps": {"B1": {"done": "2026-11-15T10:01:00Z"}, "B2": {"received": "home.20261115T1000",
+                                                                                   "done": "2026-11-15T10:05:00Z"}}},
+                      indent=1, sort_keys=True)
+NMCONNECTION = "[connection]\nid=home\ntype=wifi\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=x\n"
+
+
+def _golden(name, binary=False):
+    import os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", GOLDEN, name)
+    with open(path, "rb") as fh:
+        data = fh.read()
+    return data.decode("latin-1") if binary else data.decode("utf-8")
+
+
+class _Scratch:
+    """One temporary root per reader that reads a file, not a text: the input is written to `rel`, then read."""
+
+    def __init__(self):
+        self.root = None
+
+    def ctx(self, runner=None):
+        import os
+        import tempfile
+        from smartsnap import config, context, runner as runner_mod
+        if self.root is None:
+            self.root = tempfile.mkdtemp(prefix="smartsnap-fuzz-")
+            import atexit
+            import shutil
+            atexit.register(shutil.rmtree, self.root, True)
+        os.makedirs(self.root, exist_ok=True)
+        return context.Context(runner or runner_mod.Runner(), context.Host(self.root), config.Config(), 0, {},
+                               lambda: helpers.FIXED_NOW, "fuzz")
+
+    def put(self, rel, data):
+        import os
+        path = os.path.join(self.root, rel.lstrip("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data if isinstance(data, bytes) else data.encode("utf-8", "surrogatepass"))
+        return path
+
+
+def _quiet(read):
+    """A reader that warns through the logger (a damaged state.json is set aside, E.12) without a test seeing it."""
+    import logging
+
+    def run(text):
+        logging.disable(logging.WARNING)
+        try:
+            return read(text)
+        finally:
+            logging.disable(logging.NOTSET)
+    return run
+
+
+def _disk_readers():
+    """The readers of what the backup disk and the pool hold (M10 step 3), each on its own scratch root."""
+    import io
+    import os
+    from smartsnap import bundle, config, progress, snapshots, state
+    home = "/snap/home.20261115T1000"
+
+    def read_bundle(text):
+        scratch = read_bundle.scratch
+        ctx = scratch.ctx()
+        if not read_bundle.copied:
+            for name in ("image.json", "kargs.txt", "machine.json", "etc-diff.txt", "etc.tar", "subvolumes.json",
+                         "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group", "fstab", "crypttab",
+                         "flatpak-system.txt", "flatpak-user.txt"):
+                scratch.put(os.path.join(home, bundle.BUNDLE_IN_HOME, name), _golden("capture/" + name, True).encode("latin-1"))
+            read_bundle.copied = True
+        scratch.put(os.path.join(home, bundle.BUNDLE_IN_HOME, "manifest.json"), text)
+        return bundle.open_bundle(ctx, home)
+    read_bundle.scratch, read_bundle.copied = _Scratch(), False
+
+    def on_file(rel, read):
+        scratch = _Scratch()
+
+        def run(text):
+            ctx = scratch.ctx()
+            return read(ctx, scratch.put(rel, text))
+        return run
+
+    from smartsnap import restore_etc
+    return {
+        "read_tar": ("restore_etc", lambda t: restore_etc.read_tar(io.BytesIO(t.encode("latin-1", "replace"))),
+                     [_golden("capture/etc.tar", True)]),
+        "_ini": ("restore_etc", lambda t: restore_etc._ini(t.encode("utf-8", "surrogatepass")), [NMCONNECTION]),
+        "open_bundle": ("bundle", read_bundle, [_golden("capture/manifest.json")]),
+        "read_labels": ("snapshots", on_file("/disk/savepoints.json", lambda ctx, p: snapshots.read_labels(ctx, "/disk/savepoints.json")),
+                        [_golden("savepoints.json")]),
+        "load_state": ("state", _quiet(on_file("/state.json", lambda ctx, p: state.load_state(p))), [_golden("state.json")]),
+        "Progress.load": ("progress", on_file("/pool/.smartsnap-restore/state.json",
+                                              lambda ctx, p: progress.Progress(ctx, "/pool").load()), [PROGRESS]),
+        "load_config": ("config", on_file("/config.toml", lambda ctx, p: config.load_config(p)), [CONFIG]),
+    }
+
+
 def targets():
-    """{name: (module, parse, seed texts, allowed errors)}; the test file of `module` runs its rows (E.15)."""
+    """{name: (module, parse, seed texts, allowed errors)}; the test file of `module` runs its rows (E.15). The name is
+    the reader's own (`Class.method` for a method), so that `test_architecture` can tell which readers have a row."""
     from smartsnap import config_edit, errors, parsers, restore_after, snapshots, target
     fx = _fixture
     rows = {
@@ -166,6 +268,8 @@ def targets():
         "parse_rpm_ostree_status": ("parsers", parsers.parse_rpm_ostree_status,
                                     [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json"),
                                      fx("kinoite-rpm-ostree-status.json")]),
+        "parse_rpm_ostree_deployments": ("parsers", parsers.parse_rpm_ostree_deployments,
+                                         [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
         "parse_passwd": ("parsers", parsers.parse_passwd, [fx("etc-passwd"), fx("usr-lib-passwd")]),
         "parse_group": ("parsers", parsers.parse_group, [fx("etc-group"), fx("usr-lib-group")]),
         "parse_fstab": ("parsers", parsers.parse_fstab, [fx("fstab"), fx("fresh-fstab"), fx("kinoite-fstab")]),
@@ -184,13 +288,84 @@ def targets():
         "parse_flatpak_list": ("restore_after", restore_after.parse_flatpak_list,
                                [fx("flatpak-system.txt"), fx("flatpak-user.txt")]),
         "parse_date": ("snapshots", snapshots.parse_date, ["2026-11-14", "2026-11-14 15:30", "20261114T1530"]),
+        "parse_snapshot_name": ("parsers", parsers.parse_snapshot_name,
+                                ["home.20261115T1000", "home-savepoint.20261114T1530_2", "var.20261115T1000"]),
+        "parse_btrbk_version": ("parsers", parsers.parse_btrbk_version, ["btrbk command line client, version 0.32.7\n"]),
+        "parse_lsattr_nocow": ("parsers", parsers.parse_lsattr_nocow, [fx("lsattr-cow.txt"), fx("lsattr-nocow.txt")]),
+        "parse_mount_options": ("parsers", parsers.parse_mount_options,
+                                ["subvol=home,compress=zstd:1,x-systemd.device-timeout=0", "rw,noatime,subvolid=5"]),
+        "plan_missing_keys": ("config_edit", lambda t: config_edit.plan_missing_keys(t, {"user": "pedro"}, "config.toml"),
+                              [CONFIG]),
     }
+    rows.update(_disk_readers())
     allowed = {"parsers": (ParseError,)}
     return {name: (module, parse, seeds, allowed.get(module, (errors.SmartsnapError,)))
             for name, (module, parse, seeds) in rows.items()}
 
 
+# Readers of outside data that have no row, and why (M10, ADR-0011): `test_architecture` finds every function named
+# parse_*/read_* or calling json.loads, tarfile.open, tomllib or configparser, and fails on one that is in neither.
+EXEMPT = {
+    "bundle.Bundle.read_bytes": "returns the bytes of a file that open_bundle verified; parses nothing",
+    "bundle.Bundle.read_text": "returns the text of a file that open_bundle verified; parses nothing",
+    "bundle.Bundle.read_json": "parses a file that open_bundle verified against the manifest, so it holds what capture wrote",
+    "capture.bundle_unchanged": "answers False on any error, and the bundle is then written again",
+    "check._parse": "takes one value of state.json, not a text; anything that is not such a time gives None",
+    "context.Host.read_text": "returns the text of a file; parses nothing",
+    "disk.read_adopted": "the marker it reads is parsed by target.parse_marker, which has a row",
+    "install._read": "returns the bytes of a file; parses nothing",
+    "parsers._json": "the JSON step of the rows of parsers",
+    "restore_etc.Reference.load_or_take": "reads the reference it took itself, through parse_config_diff and read_tar",
+    "restore_etc.Reference._take": "writes an empty archive when there is nothing to take; what it reads goes through read_tar",
+    "snapshots.image_versions": "catches every error of image.json and gives no version",
+    "target.read_passphrase": "reads what the person types; parses nothing",
+}
+
+
+def regression_cases(name):
+    """The inputs that once crashed the reader `name`, kept as cases (ADR-0020): `tests/fixtures/fuzz-cases/<name>/`."""
+    import os
+    directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "fuzz-cases", name)
+    if not os.path.isdir(directory):
+        return []
+    found = []
+    for case in sorted(os.listdir(directory)):
+        with open(os.path.join(directory, case), "rb") as fh:
+            found.append(fh.read().decode("utf-8", "surrogateescape"))
+    return found
+
+
 def module_failures(module, cases=300, seed=0):
     """{name: failures} of the rows of one module, for its test file."""
-    return {name: failures(parse, seeds, cases, seed, allowed)
-            for name, (mod, parse, seeds, allowed) in targets().items() if mod == module}
+    found = {}
+    for name, (mod, parse, seeds, allowed) in targets().items():
+        if mod == module:
+            found[name] = replay(parse, regression_cases(name), allowed) + failures(parse, seeds, cases, seed, allowed)
+    return found
+
+
+def replay(parse, texts, allowed):
+    """The kept cases that crash the reader again."""
+    found = []
+    for text in texts:
+        try:
+            parse(text)
+        except allowed:
+            pass
+        except Exception as exc:
+            found.append((text, exc))
+    return found
+
+
+class ModuleRows:
+    """Mixed into the `FuzzTests` of a module's test file with `module` set: broken versions of real input give a
+    result or an error for the person, never a crash (E.15). `test_architecture` checks that every module with rows
+    has one."""
+    module = ""
+
+    def test_broken_input_never_crashes_a_reader(self):
+        found = module_failures(self.module)
+        self.assertTrue(found)
+        for name, crashes in found.items():
+            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
+

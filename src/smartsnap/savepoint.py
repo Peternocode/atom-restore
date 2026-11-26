@@ -20,7 +20,7 @@ from .files import atomic_write
 from .parsers import parse_btrfs_du
 from .render import BTRBK_CONF, SAVEPOINT_GROUP
 from .snapshot import btrbk, capture_now, require_btrbk_conf
-from .snapshots import SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
+from .snapshots import LABELS_VERSION, SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
 from .state import STATE_PATH, load_state, update_state
 from .ui import confirm, human_size
 
@@ -34,7 +34,7 @@ def local_savepoints(ctx: Context) -> List[Snapshot]:
 def write_labels(ctx: Context, labels: Dict[str, str]) -> None:
     path = ctx.host.path(SAVEPOINTS_PATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    data = {"version": 1, "savepoints": dict(sorted(labels.items()))}
+    data = {"version": LABELS_VERSION, "savepoints": dict(sorted(labels.items()))}
     atomic_write(path, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o644)
 
 

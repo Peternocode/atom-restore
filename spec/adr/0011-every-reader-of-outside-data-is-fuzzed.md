@@ -21,4 +21,5 @@ rule goes into E.10.
 
 ### Confirmation
 
-Pending: step 3 of M10 (10.2) writes the test.
+`tests/test_architecture.py::FuzzedReaders` (every reader a row or an exemption, every module with rows
+runs them, and the finder itself).

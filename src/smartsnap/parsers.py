@@ -76,6 +76,18 @@ def _texts(value: Any, what: str) -> List[str]:
     return list(value)
 
 
+def parse_rpm_ostree_deployments(text: str) -> List[Dict[str, Any]]:
+    """Every deployment of `rpm-ostree status --json`, as objects, with the fields that the restore reads of them
+    checked for their type (phase A, E.21; found by the fuzzer, M10)."""
+    data = _object(_json(text, "rpm-ostree status"), "rpm-ostree status")
+    deployments = _objects(data.get("deployments"), "rpm-ostree status: deployments")
+    for d in deployments:
+        _texts(d.get("requested-packages"), "rpm-ostree status: requested-packages")
+        for key in ("container-image-reference", "container-image-reference-digest"):
+            _text(d.get(key), "rpm-ostree status: " + key, None)
+    return deployments
+
+
 def parse_rpm_ostree_status(text: str) -> Dict[str, Any]:
     """Extract the booted deployment from `rpm-ostree status --json` (see spec 5.4)."""
     data = _object(_json(text, "rpm-ostree status"), "rpm-ostree status")

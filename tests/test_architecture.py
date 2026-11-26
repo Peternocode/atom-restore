@@ -186,6 +186,56 @@ class LayoutTests(helpers.TestCase):
                     self.assertEqual([a.arg for a in methods["run"].args.args], ["self", "argv"])
 
 
+# What reads outside data (M10, ADR-0011): a function with one of these names, or one that calls one of these.
+READER_NAMES = ("parse_", "read_", "_parse", "_read", "load")
+READER_CALLS = {("json", "loads"), ("json", "load"), ("tarfile", "open"), ("tomllib", "loads"), ("tomllib", "load"),
+                ("configparser", "ConfigParser")}
+
+
+def readers():
+    """{"module.function" or "module.Class.method"} of every reader of outside data in the package."""
+    found = set()
+    for name in modules():
+        with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+
+        def visit(body, prefix):
+            for node in body:
+                if isinstance(node, ast.ClassDef):
+                    visit(node.body, prefix + node.name + ".")
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    calls = {(c.func.value.id, c.func.attr) for c in ast.walk(node) if isinstance(c, ast.Call)
+                             and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)}
+                    if node.name.startswith(READER_NAMES) or calls & READER_CALLS:
+                        found.add(prefix + node.name)
+        visit(tree.body, name + ".")
+    return found
+
+
+class FuzzedReaders(helpers.TestCase):
+    """Every reader of outside data is a row of the fuzzer or an exemption with its reason (E.15, ADR-0011), and the
+    test file of every module with rows runs them. A list kept complete only by care went incomplete once."""
+
+    def test_every_reader_has_a_row_or_a_reason(self):
+        import fuzz
+        rows = {"%s.%s" % (module, name) for name, (module, *_rest) in fuzz.targets().items()}
+        self.assertEqual(sorted(readers() - rows - set(fuzz.EXEMPT)), [], "readers with neither a row nor a reason")
+        self.assertEqual(sorted((rows | set(fuzz.EXEMPT)) - readers()), [], "rows or reasons for no reader")
+        self.assertEqual(sorted(rows & set(fuzz.EXEMPT)), [])
+
+    def test_the_test_file_of_every_module_with_rows_runs_them(self):
+        import fuzz
+        for module in sorted({m for m, *_rest in fuzz.targets().values()}):
+            with open(os.path.join(helpers.ROOT, "tests", "test_%s.py" % module), encoding="utf-8") as fh:
+                self.assertIn('module = "%s"' % module, fh.read(), "test_%s.py has no FuzzTests" % module)
+
+    def test_the_finder_sees_a_reader_by_its_name_and_by_its_call(self):
+        found = readers()
+        self.assertTrue({"parsers.parse_fstab", "state.load_state", "progress.Progress.load",
+                         "restore_etc.read_tar", "snapshots.image_versions"} <= found, found)
+        self.assertNotIn("parsers.unescape_mountinfo", found)
+
+
 class BuildTests(helpers.TestCase):
     def test_zipapp_runs_and_is_reproducible(self):
         sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))

@@ -3,13 +3,12 @@ packages and the kernel arguments of the backup, then the reboot A6 and its chec
 """
 from __future__ import annotations
 
-import json
 from typing import Any, Callable, Dict, List, Optional
 
 from .bundle import Bundle
 from .context import Context
-from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
-from .parsers import image_name, parse_rpm_ostree_status
+from .errors import EXIT_OK, PreconditionError, VerificationError
+from .parsers import image_name, parse_rpm_ostree_deployments, parse_rpm_ostree_status
 from .progress import Progress, Step, run_phase, want_reboot
 
 # Kernel arguments that belong to one installation and are never carried over (A5, E.21): compared by key.
@@ -26,11 +25,8 @@ def booted_deployment(ctx: Context) -> Dict[str, Any]:
 
 
 def rpm_ostree_status(ctx: Context) -> Dict[str, Any]:
-    res = ctx.runner.run(["rpm-ostree", "status", "--json"])
-    try:
-        return json.loads(res.stdout)
-    except ValueError as exc:
-        raise Failure("rpm-ostree status is not valid JSON: %s" % exc)
+    """`{"deployments": [...]}` of `rpm-ostree status --json`, each deployment checked by the parser."""
+    return {"deployments": parse_rpm_ostree_deployments(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)}
 
 
 def pending_deployment(status: Dict[str, Any]) -> Optional[Dict[str, Any]]:

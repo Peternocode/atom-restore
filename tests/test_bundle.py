@@ -2,6 +2,7 @@
 import json
 import os
 
+import fuzz
 import helpers
 from smartsnap import bundle, errors
 
@@ -82,3 +83,6 @@ class OpenBundleTests(helpers.World):
         with self.assertRaises(errors.VerificationError) as cm:
             bundle.open_bundle(self.ctx(), SNAP)
         self.assertIn("../x: bad manifest entry", str(cm.exception))
+
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "bundle"

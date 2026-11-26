@@ -16,12 +16,13 @@ import io
 import json
 import os
 import tarfile
+import zlib
 from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from .bundle import Bundle
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE
 from .context import Context
-from .errors import PreconditionError
+from .errors import Failure, PreconditionError
 from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
 from .progress import Progress, Step
@@ -102,18 +103,21 @@ def read_tar(fileobj: IO[bytes], paths: Optional[Set[str]] = None) -> Dict[str, 
     """The entries of a tar of /etc (members named `etc/<path>`), by path relative to /etc; only `paths` when
     given. Hard links and other kinds are left out."""
     out: Dict[str, EtcFile] = {}
-    with tarfile.open(fileobj=fileobj, mode="r|*") as tar:
-        for m in tar:
-            name = m.name[4:] if m.name.startswith("etc/") else None
-            if not name or (paths is not None and name not in paths):
-                continue
-            if m.isreg():
-                fh = tar.extractfile(m)
-                out[name] = EtcFile("file", m.mode, m.uid, m.gid, fh.read() if fh else b"")
-            elif m.isdir():
-                out[name] = EtcFile("dir", m.mode, m.uid, m.gid, b"")
-            elif m.issym():
-                out[name] = EtcFile("symlink", m.mode, m.uid, m.gid, m.linkname.encode())
+    try:
+        with tarfile.open(fileobj=fileobj, mode="r|*") as tar:
+            for m in tar:
+                name = m.name[4:] if m.name.startswith("etc/") else None
+                if not name or (paths is not None and name not in paths):
+                    continue
+                if m.isreg():
+                    fh = tar.extractfile(m)
+                    out[name] = EtcFile("file", m.mode, m.uid, m.gid, fh.read() if fh else b"")
+                elif m.isdir():
+                    out[name] = EtcFile("dir", m.mode, m.uid, m.gid, b"")
+                elif m.issym():
+                    out[name] = EtcFile("symlink", m.mode, m.uid, m.gid, m.linkname.encode())
+    except (tarfile.TarError, EOFError, zlib.error) as exc:  # a damaged archive (found by the fuzzer, M10)
+        raise Failure("an archive of /etc cannot be read (%s)" % exc)
     return out
 
 

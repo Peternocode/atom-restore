@@ -171,14 +171,8 @@ class ConfigKeysTests(helpers.TestCase):
         with self.assertRaises(TypeError):
             config_edit.toml_value(1.5)
 
-class FuzzTests(helpers.TestCase):
-    """Broken versions of real input give a result or an error for the person, never a crash (fuzz.py, E.15)."""
-
-    def test_broken_input_never_crashes_a_reader(self):
-        found = fuzz.module_failures("config_edit")
-        self.assertTrue(found)
-        for name, crashes in found.items():
-            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "config_edit"
 
 
 if __name__ == "__main__":

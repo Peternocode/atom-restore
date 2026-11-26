@@ -18,4 +18,5 @@ Each input that crashed a reader is kept as a case next to the golden files and 
 
 ### Confirmation
 
-Pending: step 3 of M10 (10.2) writes the test.
+The kept cases run with the rows of their module (`tests/fuzz.py`, `regression_cases`), in
+`tests/test_restore_etc.py::FuzzTests` and `tests/test_parsers.py::FuzzTests`.

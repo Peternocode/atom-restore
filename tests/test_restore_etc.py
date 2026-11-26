@@ -4,6 +4,7 @@ import json
 import os
 import tarfile
 
+import fuzz
 import helpers
 from fresh_system import POOL_LINE, Fresh, RestoreWorld
 
@@ -346,3 +347,6 @@ class EtcTests(RestoreWorld):
         self.assertIn("take  sudoers.d/90-tester", out.out)
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
         self.assertFalse(self.exists(POOL + "/.smartsnap-restore/fresh-etc"))
+
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "restore_etc"

@@ -241,14 +241,8 @@ class Bluetooth(helpers.TestCase):
         self.assertEqual(parsers.parse_bluetoothctl_list("No default controller available\n"), [])
 
 
-class FuzzTests(helpers.TestCase):
-    """Broken versions of real input give a result or an error for the person, never a crash (fuzz.py, E.15)."""
-
-    def test_broken_input_never_crashes_a_reader(self):
-        found = fuzz.module_failures("parsers")
-        self.assertTrue(found)
-        for name, crashes in found.items():
-            self.assertEqual([(t[:120], repr(e)) for t, e in crashes[:3]], [], name)
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "parsers"
 
     def test_the_fuzzer_finds_a_reader_that_crashes(self):
         """Not vacuous: a reader that trusts the shape of its JSON is caught."""
