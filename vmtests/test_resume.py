@@ -1,5 +1,5 @@
-"""T-resume (spec 9.2, E.21): `restore system` is killed in the middle of the B7 copy; the rerun finishes and does not
-repeat the steps that were done.
+"""T-resume (spec 9.2, E.21): `restore system` is killed with SIGKILL inside the B7 copy, after the copy of one
+directory and before the step is recorded; the rerun finishes and does not repeat the steps that were done.
 
     python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_resume.py -v      (about 10 minutes)
 """
@@ -40,23 +40,28 @@ class ResumeTest(unittest.TestCase):
             # the image's updater stages a new deployment after a while, and phase A would ask for another reboot
             sc.sh(v, "systemctl disable --now uupd.timer bootc-fetch-apply-updates.timer 2>/dev/null; true")
 
-            # phase B in the background on a terminal, killed as soon as cp copies the first taken directory. The
-            # outer shell's output is redirected too: otherwise ssh waits for it and the command returns only when
-            # the restore has ended (found by three runs that never saw the cp)
+            # The kill is not raced against the copy (2026-11-26: polling missed it). A `cp` first in PATH runs the
+            # real copy of this test's directory, then kills `restore system` (its parent) with SIGKILL before the step
+            # is recorded: a crash at the same point on every run, after the change and before its record (the other
+            # points, before and after every change, are tried on the doubles: tests/prop/test_restore_rerun.py).
+            shim = ('#!/bin/sh\ncase "$*" in *lib/smartsnap-resume*)\n'
+                    '  /usr/bin/cp "$@"; kill -KILL "$PPID"; touch /root/killed; exit 137;;\nesac\nexec /usr/bin/cp "$@"\n')
+            sc.sh(v, "rm -f /root/killed && mkdir -p /root/shim && printf %%s %s > /root/shim/cp && chmod 0755 /root/shim/cp"
+                  % shlex.quote(shim))
+            # phase B in the background on a terminal. The outer shell's output is redirected too: otherwise ssh waits
+            # for it and the command returns only when the restore has ended (found by three runs that never saw the cp)
             command = " ".join(shlex.quote(c) for c in
                                ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
                                 # a directory of its own is copied and killed, not lib/flatpak (ADR-0010)
                                 "--var-keep", "lib/flatpak", "--var-take", "lib/smartsnap-resume"])
             sc.sh(v, "printf 'y\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
-                  % shlex.quote("python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
+                  % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
                                 % (shlex.quote(sc.PTY), command)))
             deadline = time.time() + 600
-            cp_running = "grep -l -- '[-]-no-target-directory' /proc/[0-9]*/cmdline 2>/dev/null | head -n 1 | grep -q ."
-            while sc.sh(v, cp_running, check=False).returncode != 0:
+            while sc.sh(v, "test -e /root/killed", check=False).returncode != 0:
                 self.assertLess(time.time(), deadline, sc.sh(v, "tail -n 20 /root/first.log").stdout)
                 time.sleep(1)
-            sc.sh(v, "for f in $(grep -l -e '[r]estore.system' -e '[-]-no-target-directory' /proc/[0-9]*/cmdline "
-                     "2>/dev/null); do p=${f#/proc/}; kill -KILL ${p%/cmdline} 2>/dev/null; done; sleep 1")
+            sc.sh(v, "sleep 2; rm -rf /root/shim")  # the terminal of the first run ends with its child
             self.assertEqual(sc.sh(v, "grep -l -e '[r]estore.system' /proc/[0-9]*/cmdline 2>/dev/null | wc -l").stdout.strip(), "0")
 
             killed = self.state(v)["steps"]
