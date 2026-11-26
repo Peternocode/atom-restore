@@ -27,4 +27,4 @@ file in no zone or in two; the hook and the reports print the counts per zone.
 
 ### Confirmation
 
-Pending: item 26 of M10 writes the test.
+`tests/test_zones.py::EveryTestFileHasAZone`; the counts are printed by the hook (`tools/zones.py`).

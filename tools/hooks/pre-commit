@@ -38,6 +38,12 @@ else
     echo "pre-commit: property tests skipped, Hypothesis is not installed (see pyproject.toml)" >&2
 fi
 
+# What passed, by zone and level (4.3, E.15), not one number.
+counter=python3
+[ -x "$venv_python" ] && counter="$venv_python"
+echo "pre-commit: tests passed, by zone:" >&2
+"${offline[@]}" "$counter" -B tools/zones.py >&2
+
 "${offline[@]}" tools/lint.sh >/dev/null 2>&1
 case $? in
     0) ;;

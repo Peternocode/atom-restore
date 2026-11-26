@@ -7,6 +7,7 @@ never written again to make this test pass: a writer that changes it is a change
 such, and then a new directory `disk-format-<n>` is recorded beside it and the readers are tested on both.
 """
 import os
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -67,6 +68,32 @@ class Writers(helpers.World):
     def test_the_format_numbers_are_one_and_the_same_in_writer_and_reader(self):
         self.assertEqual({capture.BUNDLE_FORMAT, bundle.FORMAT, target.MARKER_FORMAT, state.STATE_VERSION,
                           snapshots.LABELS_VERSION}, {1})
+
+
+class Frozen(helpers.TestCase):
+    """ADR-0034: a golden file is never changed or removed after the commit that added it; a new format number records
+    a new directory instead (E.2). The hook tests the working tree, so a change fails before it is committed."""
+
+    def git(self, *argv):
+        try:
+            return subprocess.run(["git", "-C", helpers.ROOT] + list(argv), capture_output=True, text=True,
+                                  check=True).stdout
+        except (OSError, subprocess.CalledProcessError) as exc:
+            self.skipTest("no git history to check: %s" % exc)
+
+    def test_every_golden_file_is_as_it_was_added(self):
+        fixtures = os.path.relpath(helpers.FIXTURES, helpers.ROOT)
+        tracked = [p for p in self.git("ls-files", "--", fixtures).splitlines()
+                   if os.path.relpath(p, fixtures).startswith("disk-format-")]
+        self.assertTrue(tracked)
+        changed = [p for p in tracked if len(self.git("log", "--format=%h", "--", p).split()) > 1]
+        self.assertEqual(changed, [], "golden files changed after the commit that added them (ADR-0034)")
+        # a new directory of a new format may be added; what exists may not change
+        self.assertEqual(self.git("diff", "HEAD", "--name-only", "--diff-filter=MDRT", "--", os.path.join(fixtures, "disk-format-*")),
+                         "", "golden files changed or removed in the working tree (ADR-0034)")
+        removed = [line[2:].strip() for line in self.git("log", "--diff-filter=D", "--name-status", "--format=",
+                                                         "--", os.path.join(fixtures, "disk-format-*")).splitlines()]
+        self.assertEqual(removed, [])
 
 
 class Readers(helpers.World):

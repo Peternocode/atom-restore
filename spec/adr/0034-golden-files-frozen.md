@@ -23,4 +23,5 @@ The user is shown the golden files of format 1 once, to check that the first sna
 
 ### Confirmation
 
-Pending: item 28 of M10 writes the test.
+`tests/test_disk_format.py::Frozen`. The user is shown the golden files of format 1 in the report that closes
+M10.

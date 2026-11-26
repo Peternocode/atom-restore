@@ -38,4 +38,5 @@ with the practice of other projects).
 
 ### Confirmation
 
-Pending: item 26 of M10 writes the test.
+`tests/test_zones.py::EveryTestFileHasAZone` (placed once, no needless row, no row of a missing file); the
+names of the lists of exceptions in E.15 are checked by `tests/test_spec.py::References`.

@@ -76,6 +76,26 @@ at once that `check` and `status` trusted the shape of `state.json` (a list wher
 then `state.check_shape` checks the type of every key they read, and a file that fails it is set aside as a damaged
 one is (E.12).
 
+**Test files by zone** (M10, ADR-0032, ADR-0033; the zones of 4.3). Each test file belongs to one zone, and the
+reports give the number of tests per zone and level, not one number (`tools/zones.py`, which the hook prints). The
+zone comes from a rule: `tests/test_<x>.py` and `tests/prop/test_<x>.py` belong to the program when `<x>` is a module
+of `src/smartsnap`, to development when it is a tool of `tools/`; `vmtests/test_*.py` test the delivered program. The
+files the rule cannot place, and only those (`test_zones` fails on a file in no zone, on a row the rule makes
+needless, and on a row of a file that does not exist):
+
+| File | Zone | Why |
+|---|---|---|
+| `tests/test_spec.py` | program | the contract between the spec and the program: command line, generated files, steps |
+| `tests/test_architecture.py` | program | the structure of the program: modules, owners, readers, the word Bazzite |
+| `tests/test_disk_format.py` | disk formats | the golden files of E.2 |
+| `tests/prop/test_restore_rerun.py` | program | `restore system` interrupted and run again |
+| `tests/prop/test_formats.py` | disk formats | round trips of what is written to the disk, and documents of any values for its readers |
+
+The rows of the fuzzer that read the disk (E.15 above) run inside the test files of their modules and count there.
+The lists of exceptions of the tests stay next to their rule, each entry with its reason (ADR-0033):
+`fuzz.EXEMPT`, `test_architecture.BAZZITE_ALLOWED`, `test_spec.HIDDEN_COMMANDS`, `test_spec.GLOBAL_OPTIONS`,
+`test_spec.NOT_CODE`.
+
 **What keeps the lists of the layers complete** (M10): `test_lint` fails on a `*.py` or shell script outside the
 patterns of ruff or shellcheck (ADR-0021), `test_measure` on modules of `[tool.mutmut]` other than those named above
 (ADR-0022), `test_architecture` on a reader of outside data without a row of the fuzzer (E.10, ADR-0011). The tools of
