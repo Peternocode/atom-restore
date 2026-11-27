@@ -85,7 +85,7 @@ are the user's.
 ### 10.5 M13: steps
 
 Agreed 2026-11-27 (user): model A of the restore (ADR-0042). How the list is made and checked follows the practices
-found that day (ADR-0043, `proposed`). M12 starts when M13 is done. The questions marked "the user's" are decided
+found that day (ADR-0043, accepted by the user). M12 starts when M13 is done. The questions marked "the user's" are decided
 when the step comes.
 
 1. **The list and its format** (a new note E.23). One JSON file of the bundle, `differences.json`, written by every
@@ -96,7 +96,9 @@ when the step comes.
    E.23, so the list is in one place of the spec.
 2. **The rows of the program are found, not written from memory.** In the VM, two fresh installs of the base are
    compared with each other: what differs, minus the noise of step 5, is what makes an installation unique; that set
-   bounds the rows (a row outside it needs its own reason). Checked against the operations of `virt-sysprep`
+   bounds the rows. The two installs differ where a VM can: the disk serial, the model and MAC of the network card,
+   the version of the image. A row of what a VM cannot imitate (real firmware, TPM, GPU; an image not yet released)
+   has its source in its reason and says that it was not observed. Checked against the operations of `virt-sysprep`
    (`ssh-hostkeys`, `machine-id`, `dhcp-client-state`, `udev-persistent-net`, `random-seed`, …). Expected: the UUIDs
    in `fstab` and `crypttab`, the key file of the disk (D5), generated links (`resolv.conf`, `mtab`), the image's own
    bookkeeping when the image differs; and, kept on the same machine only, `machine-id`, `hostname`, the ssh host
@@ -112,8 +114,10 @@ when the step comes.
    `restore system`: the list of the backup, plus what is learnt only on the fresh system (another machine, another
    image), before the first question.
 5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
-   --checksum --itemize-changes` or `bsdtar --format=mtree` over `home`, `var` and `/etc`, plus the accounts, the
-   kernel arguments and the image. In the VM: a manifest of the source before `send`, one of the target after the
+   --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
+   see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also
+   works: a set of checks named in E.20 before the test is written (proposed: `graphical.target` is reached,
+   `systemctl --failed` is empty, the user logs in, the network is up). In the VM: a manifest of the source before `send`, one of the target after the
    restore; every observed difference is a row of the list or of the noise, every row of the list is observed or its
    condition did not hold. **The noise** (what a booted system changes by itself: the journal, caches, `random-seed`)
    is a separate short list, each row narrow (by attribute, not a whole directory) and with its reason, checked by a

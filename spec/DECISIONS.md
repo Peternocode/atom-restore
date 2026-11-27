@@ -59,7 +59,7 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0040](adr/0040-the-image-in-list.md) | How `list` shows the image of each snapshot | decision | accepted |
 | [0041](adr/0041-a-real-restore-of-the-working-machine.md) | One supervised real restore of the working machine | decision | accepted |
 | [0042](adr/0042-the-restored-system-is-the-old-one-except-one-list.md) | The restored system is the old one, except one list of differences | decision | accepted |
-| [0043](adr/0043-how-the-list-of-differences-is-made-and-checked.md) | How the list of differences is made and checked | decision | proposed |
+| [0043](adr/0043-how-the-list-of-differences-is-made-and-checked.md) | How the list of differences is made and checked | decision | accepted |
 | [0044](adr/0044-the-spec-for-an-agent-defects-rules-experiments.md) | The spec for an agent: defects fixed, two rules, the rest as experiments | decision | accepted |
 | [0045](adr/0045-experiment-a-smaller-mandatory-read.md) | Experiment H1, a smaller mandatory read | experiment | accepted |
 | [0046](adr/0046-experiment-no-history-in-the-mandatory-read.md) | Experiment H2, no chronicles or closed items in the mandatory read | experiment | accepted |
