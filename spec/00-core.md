@@ -26,7 +26,7 @@ Decisions that shape everything else:
 |---|---|
 | D1 | btrbk is the engine of the backup; smartsnap never reimplements its snapshots, transfer or retention. Where btrbk has no function, smartsnap calls btrfs directly: the restore receives a snapshot with `btrfs send \| btrfs receive` (B1, 3.4: btrbk has no restore). |
 | D2 | `home` and `var` are both snapshotted and sent. Snapshotting `var` is nearly free; it is insurance for state nobody wrote a recipe for. |
-| D3 | A system is restored **from lists and recipes** (image, `/etc` diff, Flatpak list, container recipes) plus the `home` snapshot. From the `var` snapshot only explicitly named directories are taken. There is no automatic classification of `var` in version 1. **To be replaced by M13** (2026-11-27, user, ADR-0042): the restored system equals the old one except for one list of differences (10.5). |
+| D3 | A system is restored **from lists and recipes** (image, `/etc` diff, Flatpak list, container recipes) plus the `home` snapshot. From the `var` snapshot only explicitly named directories are taken. There is no automatic classification of `var` in version 1. |
 | D4 | What goes into snapshots is decided per category by value, weight and recoverability (section 2.4). Heavy, re-downloadable data is excluded by placing it in nested subvolumes. |
 | D5 | The backup disk is LUKS2 with two key slots: a passphrase the user knows and a key file on the encrypted system disk. |
 | D6 | Disks are identified only by UUID after an explicit enrollment step. smartsnap never formats or writes to a disk it was not told to enroll. |

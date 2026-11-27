@@ -1,44 +1,87 @@
-### E.16 `send`, the backup target (M2, step 7)
+### E.16 `send`, the backup target
 
-**Since D9 (M3.5)**, step 5 below is replaced by this, still with the disk writable and verified:
+Modules `send.py` (the command), `target.py` (what an enrolled disk looks like and how to recognise it; `disk enroll`
+writes it, `send` checks it) and `blockdev.luks_devices` (which enrolled disks are connected). Profile `SEND`:
+"changes" with `lock_wait` 600 (E.4). The btrbk configuration is `/etc/smartsnap/btrbk.conf` (5.3, E.8).
 
-5. Delete from the disk the savepoints listed in `targets.<luks-uuid>.savepoints_to_remove` (put there by `savepoint remove`, E.18): `btrfs subvolume delete <mount>/bazzite_<sv>/<sv>-savepoint.<name>` for each subvolume where it exists; one that is already gone is fine. Then `btrbk clean`; `capture` (the bundle goes into the snapshot about to be taken); `btrbk run mirror` (snapshot of `home` and `var`, transfer, the retention on both sides, 5.3); `btrbk resume savepoint` (the savepoints the disk lacks, nothing created). The summaries of `run` and `resume` are added up into the counts. After the refresh, which now also copies `/var/lib/smartsnap/savepoints.json` to `smartsnap/savepoints.json`, the savepoint names found on the disk are recorded (`savepoints`), the removed ones leave `savepoints_to_remove`, and `local` gets the mirror snapshot (E.12). A failed send keeps `savepoints_to_remove` as it was.
+**Why `send` waits for the lock.** udev and the timer start it, so nobody is there to retry. An `exclude add`, a
+`capture` or a `savepoint create` that happens to be running is no reason to fail and notify; `send` waits up to 10
+minutes, then exits 3 naming the holder.
 
-`send --if-connected` (what the unit runs, from udev and from the timer) returns 0 without output when no disk is enrolled or none is connected; without the option both are exit 3 as before. `send` no longer has to wait for an hourly snapshot (there is none), so Q16 is moot; it still waits for the lock (an `exclude add`, a `capture`, a `savepoint create`). The config is `/etc/smartsnap/btrbk.conf`. **Two disks used in turn** (Q21): the SSD keeps one mirror snapshot, the parent of the disk sent to last; the other disk then gets a full transfer, without data loss. The text below is that of M2.
+**Which disks.** Every enrolled disk that is connected, in the order of `config.toml`, found by LUKS UUID
+(`luks_devices`). A LUKS disk that is not enrolled is not in the list, so it is never opened (T-foreign). None
+enrolled, `install` not run, or none connected is exit 3 and nothing is run; with `--if-connected` (what the unit runs,
+from udev and from the timer, 5.5) the last two are exit 0 without output. **Two disks used in turn** (Q21): the SSD
+keeps one mirror snapshot, the parent of the disk sent to last, so the other disk gets a full transfer, without data
+loss.
 
-Modules `send.py` (the command), `target.py` (what an enrolled disk looks like and how to recognise it; `disk enroll` writes it, `send` checks it) and `blockdev.luks_devices` (which enrolled disks are connected). Profile `SEND` = "changes" with `lock_wait` 600, the same as the scheduled `snapshot` (E.12).
+**Sequence for one disk** (`send_one`; the cleanup is in `finally`, so a failure never leaves the disk mounted or
+open):
 
-**Why `send` waits for the lock.** udev starts it when a disk is plugged in, so nobody is there to retry. An hourly snapshot or an `exclude add` that happens to be running is no reason to fail and notify; `send` waits up to 10 minutes, then exits 3 naming the holder.
-
-**Which disks.** Every enrolled disk that is connected, in the order of `config.toml`, found by LUKS UUID (`luks_devices`). A LUKS disk that is not enrolled is not in the list, so it is never opened (T-foreign). None enrolled, `install` not run, or none connected is exit 3 and nothing is run.
-
-**Sequence for one disk** (`send_one`; the cleanup is in `finally`, so a failure never leaves the disk mounted or open):
-
-1. `cryptsetup open --key-file /etc/smartsnap/keys/<luks-uuid>.key <device> smartsnap-target`. A missing key file is said before anything is opened.
-2. `mount -o ro,compress=zstd:3,noatime /dev/mapper/smartsnap-target /run/smartsnap/target`. **Deviation from 5.5: read-only first.** Nothing is written to a disk until it has proved to be the enrolled one.
-3. `target.check_marker`: `.smartsnap-target` is read by `target.parse_marker` (E.14: exists, `tool`, `format` 1), names this LUKS UUID, and **both** the marker and the mounted file system (`findmnt -o UUID`) have the enrolled btrfs UUID. The marker alone would pass a copy of the file onto another file system. Then the directories `smartsnap/` and `bazzite_<subvolume>` for every configured subvolume must exist; `send` never creates them (only `disk enroll` lays a disk out).
+1. `cryptsetup open --key-file /etc/smartsnap/keys/<luks-uuid>.key <device> smartsnap-target`. A missing key file is
+   said before anything is opened.
+2. `mount -o ro,compress=zstd:3,noatime /dev/mapper/smartsnap-target /run/smartsnap/target`. **Deviation from 5.5:
+   read-only first.** Nothing is written to a disk until it has proved to be the enrolled one.
+3. `target.check_marker`: `.smartsnap-target` is read by `target.parse_marker` (E.14: exists, `tool`, `format` 1),
+   names this LUKS UUID, and **both** the marker and the mounted file system (`findmnt -o UUID`) have the enrolled
+   btrfs UUID; the marker alone would pass a copy of the file onto another file system. Then the directories
+   `smartsnap/` and `bazzite_<subvolume>` for every configured subvolume must exist; `send` never creates them (only
+   `disk enroll` lays a disk out).
 4. `mount -o remount,rw`.
-5. `btrbk -c /etc/smartsnap/btrbk-send.conf clean` (incomplete backups of an interrupted run), then `resume` (E.12: it also applies the retention). The output of both is shown. A non-zero exit is a failure with the end of stderr; btrbk exits with 10 when a task aborted. The "Backup Summary" of `resume` is parsed by `parsers.parse_btrbk_summary` (format from the btrbk 0.32.7 source, `tests/fixtures/btrbk-summary.txt` is synthetic until the first real run is recorded): `***` received without a parent, `>>>` incrementally, `---` deleted, `!!!` an error; a summary with an error line is a failure even when the exit status is 0.
-6. `refresh_tool`: `README.txt` written anew (E.22); to `smartsnap/` on the disk, `smartsnap`, `btrbk`, `config.toml` (the one in use) and `generated/<name>` for every file of `render_all` (E.8). A file that already has these bytes and mode is not rewritten. **A source that is missing (a run from the sources, not from the installed file) is a warning**, printed and counted in `state.json`, not a failure: the backup itself succeeded.
-7. Used and free bytes of the disk (`statvfs`), then `umount`, `cryptsetup close`, by the release of the opened disk (E.14: a `umount` that fails is repeated as `umount -l`; every release failure is logged and never hides the real error).
+5. Delete the savepoints listed in `targets.<luks-uuid>.savepoints_to_remove` (put there by `savepoint remove`, E.18):
+   `btrfs subvolume delete <mount>/bazzite_<sv>/<sv>-savepoint.<name>` for each subvolume where it exists; one already
+   gone is fine. Then `btrbk clean` (incomplete backups of an interrupted run); `capture` (the bundle goes into the
+   snapshot about to be taken, E.12); `btrbk run mirror` (snapshot of `home` and `var`, transfer, the retention on both
+   sides, 5.3); `btrbk resume savepoint` (the savepoints the disk lacks, nothing created). The output is shown; a
+   non-zero exit is a failure with the end of stderr (btrbk exits 10 when a task aborted). The "Backup Summary" of
+   `run` and `resume` is parsed by `parsers.parse_btrbk_summary` (`***` received without a parent, `>>>`
+   incrementally, `---` deleted, `!!!` an error) and added up into the counts; a summary with an error line is a
+   failure even when the exit status is 0.
+6. `refresh_tool`: `README.txt` written anew (E.22); to `smartsnap/` on the disk, `smartsnap`, `btrbk`, `config.toml`
+   (the one in use), `savepoints.json` (from `/var/lib/smartsnap/`) and `generated/<name>` for every file of
+   `render_all` (E.8). A file that already has these bytes and mode is not rewritten. **A source that is missing (a
+   run from the sources, not from the installed file) is a warning**, printed and counted in `state.json`, not a
+   failure: the backup itself succeeded.
+7. The savepoint names found on the disk; used and free bytes of the disk (`statvfs`); then `umount`, `cryptsetup
+   close`, by the release of the opened disk (E.14: a `umount` that fails is repeated as `umount -l`; every release
+   failure is logged and never hides the real error).
 
-**State** (`targets.<luks-uuid>`, 5.6, E.12; the key is the UUID as written in `config.toml`, as `check` and `disk list` look it up): `name`, `last_attempt`, `last_ok`, `last_error`, `last_success` (kept when a later run fails), `snapshots_sent`, `snapshots_full`, `snapshots_deleted`, `warnings`, `used_bytes`, `free_bytes`. A failure of one disk is recorded and the next disk is still tried; the command ends with exit 1 naming the disks that failed. The recorded rate of change (5.6) comes with `status` (M3).
+**State** (`targets.<luks-uuid>`, 5.6, E.12; the key is the UUID as written in `config.toml`, as `check` and `disk list`
+look it up): `name`, `last_attempt`, `last_ok`, `last_error`, `last_success` (kept when a later run fails),
+`snapshots_sent`, `snapshots_full`, `snapshots_deleted`, `warnings`, `used_bytes`, `free_bytes`, `savepoints` (found on
+the disk), `savepoints_to_remove` (the removed ones leave it; a failed send keeps it as it was); `local` gets the mirror
+snapshot (E.12). A failure of one disk is recorded and the next disk is still tried; the command ends with exit 1
+naming the disks that failed.
 
-**Notification.** After a success: "smartsnap: <name> is backed up", with the counts and "Safe to unplug the disk" (`notify_user`, normal urgency, only when `user` is set). **Deviation from 5.5: the error is not notified by `send` itself.** A failed `send` fails `smartsnap-send.service`, and `OnFailure=` (E.8) notifies with the last lines of its log; a second notification from the command would say the same thing twice. Run by hand, the error is on the terminal.
+**Notification.** After a success: "smartsnap: <name> is backed up", with the counts and "Safe to unplug the disk"
+(`notify_user`, normal urgency, only when `user` is set). **Deviation from 5.5: the error is not notified by `send`
+itself.** A failed `send` fails `smartsnap-send.service`, and `OnFailure=` (E.8) notifies with the last lines of its
+log; a second notification from the command would say the same thing twice. Run by hand, the error is on the terminal.
 
-**A disk in use** (T-hands-off, 9.2). Before opening, `send` asks `lsblk` for mappings on the disk's device (`blockdev.open_mappings`, after `release_stale` has closed its own). One of another name means the person is working on the disk: `send` refuses (a failure, so a run from the timer notifies), names the mapping, its mount points and the commands to finish (`umount …; cryptsetup close …`), and the way to keep smartsnap away (`send.HANDS_OFF`). Nothing is opened, mounted or written.
+**A disk in use** (T-hands-off, 9.2). Before opening, `send` asks `lsblk` for mappings on the disk's device
+(`blockdev.open_mappings`, after `release_stale` has closed its own). One of another name means the person is working
+on the disk: `send` refuses (a failure, so a run from the timer notifies), names the mapping, its mount points and the
+commands to finish (`umount …; cryptsetup close …`), and the way to keep smartsnap away (`send.HANDS_OFF`). Nothing is
+opened, mounted or written.
 
-**Leftovers (T-plug).** A disk pulled out during the transfer, or a killed `send`, leaves the mount at `/run/smartsnap/target` and the mapping `/dev/mapper/smartsnap-target`. `release_stale` runs first, before any disk is touched: if either is there it is unmounted (lazily if it must be) and closed, with a warning; if the mapping is still there after that, the command stops with the commands to run by hand. The incomplete backup on the disk is removed by the next `btrbk clean`.
+**Leftovers (T-plug).** A disk pulled out during the transfer, or a killed `send`, leaves the mount at
+`/run/smartsnap/target` and the mapping `/dev/mapper/smartsnap-target`. `release_stale` runs first, before any disk is
+touched: if either is there it is unmounted (lazily if it must be) and closed, with a warning; if the mapping is still
+there after that, the command stops with the commands to run by hand. The incomplete backup on the disk is removed by
+the next `btrbk clean`.
 
-**Dry run** prints, for each connected disk, the commands above (read-only questions are asked, nothing is opened, mounted or written; no state is recorded).
+**Dry run** prints, for each connected disk, the commands above (read-only questions are asked, nothing is opened,
+mounted or written; no state is recorded).
 
-**First real run (2026-11-16, development machine, a 74.5 GiB USB disk enrolled with `--passphrase-file` and the phrase on stdin).** `snapshot`, `send --dry-run` and `send` worked as described: five snapshots sent (two full, three incremental: `home` of 14, 15 and 16 November, `var` of 15 and 16), the disk was released, `check` reported nothing; the transfer of about 38 GiB took no more than 12 minutes. The second `send` after a new `snapshot` sent **nothing**, which was the finding: the target schedule keeps the first snapshot of a day and `target_preserve_min no` kept nothing else (5.3), so the snapshots of 01:11 and 01:23 were not sent. Changed to `target_preserve_min latest` (E.8, appendix B) and **confirmed the same night**: the next `send` sent exactly the two missing snapshots, incrementally (`snapshots_full` 0). The two summaries are recorded in `tests/fixtures/`. **T-foreign passed on the real disk:** with the `target_id` of the marker edited, `send` refused ("names another disk"), exit 1, and afterwards nothing was mounted and `/dev/mapper/smartsnap-target` was gone. **T-plug passed on the real disk (the part that matters most):** with the disk opened and mounted by hand as `send` does and then pulled out and plugged in again, udev started `smartsnap-send.service` by itself, the journal says "an earlier send left /run/smartsnap/target mounted and /dev/mapper/smartsnap-target open behind; releasing it", and the run went on to "done, safe to unplug" in 5 seconds; the disk came back under another kernel name (`sda` became `sdb`), which does not matter because disks are found by UUID. `runuser` ran for the desktop notification (its session shows in the journal). An interruption in the middle of a transfer, where `btrbk clean` has an incomplete backup to remove, and the retention deleting on the target were both seen later (below). **The desktop notification "safe to unplug" from the service started by udev was seen on the screen** (T-notify for a system service, which E.13 had left open). The hourly timer and the daily check were already enabled and running on this machine, and the old `btrbk.timer` is disabled.
+**On the host** [host]: the sequence, `--dry-run`, incremental transfers (`snapshots_full` 0) and the release of the
+disk (2026-11-16); `target_preserve_min latest` (E.8) is what makes every send transfer the newest snapshot
+(2026-11-16); T-foreign: an edited `target_id` is refused, nothing left mounted or open (2026-11-16); T-plug: a disk
+pulled out and plugged in again is released and sent by the udev-started service, whatever its kernel name
+(2026-11-16); T-notify from the system service (2026-11-16); an interrupted transfer of `var` is removed by the next
+`clean`, which then sends incrementally from the last common snapshot (2026-11-21). The summaries are in
+`tests/fixtures/`.
 
-**Host, 2026-11-21: an interrupted transfer, recovered.** `btrbk.log` shows the `send` started at 09:26: `home` was received, the transfer of `var.20261121T0926` started at 09:27:18 and never finished (no `success` or `ERROR` line; the cause is not known, the user does not remember it). The next `send` at 09:28:44 ran `clean`, which removed the partial subvolume from the disk (`delete_garbled … var.20261121T0926`), and then sent `var.20261121T0928` incrementally from `var.20261121T0008`, the last snapshot both sides had; the retention removed the leftovers on both sides. So the step 5 path works on a real disk. What happened to the first run itself (its exit, its notification) is not recorded.
-
-**Known problem, open (Q16 in `10-plan.md`).** btrbk's lock file (`/run/lock/btrbk.lock`) is shared by both configs on purpose, and the smartsnap lock is held for the whole `send`. A first full transfer is long (38 GiB took about 12 minutes here, over USB; a larger `home` takes hours), during which the hourly `snapshot` waits 10 minutes and fails, and notifies, every hour.
-
-**Tests** (`test_send.py` 30, `test_target.py` 6, and in `test_parsers.py`, `test_context.py`): the commands and their order, the state, the notification, the refresh and its idempotence, each reason for refusing a foreign disk (no marker, another disk's marker, a marker on another file system, missing directories) with the checks that nothing was made writable and everything was released, an unenrolled disk never opened, failures of `clean` and `resume`, an error in the summary with exit 0, a missing key, failing cleanup, two disks with one failing, the preconditions, the profile, the dry run, and the leftovers of an interrupted run. **Not covered by unit tests: that `cryptsetup`, `mount` and `btrbk` accept these arguments and behave so on a real disk.** That is the host run of T-plug and T-foreign (M2 "done when"), by the user with a real disk:
+**Tests** (`test_send.py`, `test_target.py`, and in `test_parsers.py`, `test_context.py`): the commands and their order, the state, the notification, the refresh and its idempotence, each reason for refusing a foreign disk (no marker, another disk's marker, a marker on another file system, missing directories) with the checks that nothing was made writable and everything was released, an unenrolled disk never opened, failures of `clean` and `resume`, an error in the summary with exit 0, a missing key, failing cleanup, two disks with one failing, the preconditions, the profile, the dry run, and the leftovers of an interrupted run. **Not covered by unit tests: that `cryptsetup`, `mount` and `btrbk` accept these arguments and behave so on a real disk.** That is the host run of T-plug and T-foreign (M2 "done when"), by the user with a real disk:
 
 ```
 sudo build/smartsnap install --enable-timers        # once, from the built file
