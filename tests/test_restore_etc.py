@@ -202,16 +202,6 @@ class TarTests(helpers.TestCase):
                                "l": F("symlink", 0o640, 0, 10, b"../usr/x")})
 
 
-class NeverGroupsOfTheSpec(helpers.TestCase):
-    def test_the_groups_of_76_are_the_groups_of_the_code(self):
-        """7.6 names the groups and why; their patterns live in NEVER_GROUPS only (ADR-0044, F3)."""
-        section = helpers.spec_section("### 7.6")
-        table = section[section.index("**Never transferred**"):section.index("**For every other entry")]
-        in_spec = [row.split("|")[1].strip().lower() for row in table.splitlines()
-                   if row.startswith("| ") and not row.startswith("| Group")]
-        self.assertEqual(in_spec, [name for name, _ in etc.NEVER_GROUPS])
-
-
 # --- B6 through the command (7.6, T-etc), on the fresh system of fresh_system.Fresh ----------
 
 class EtcTests(RestoreWorld):

@@ -20,7 +20,7 @@ class CollectTests(World):
         self.assertEqual(sorted(b.files), sorted([
             "etc.tar", "etc-diff.txt", "image.json", "kargs.txt", "machine.json",
             "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group",
-            "flatpak-system.txt", "flatpak-user.txt", "subvolumes.json",
+            "flatpak-system.txt", "flatpak-user.txt", "subvolumes.json", "differences.json",
             "fstab", "crypttab", "manifest.json"]))
 
     def test_only_read_only_commands(self):
@@ -90,6 +90,17 @@ class CollectTests(World):
         for e in sv:
             self.assertEqual((e["uid"], e["gid"]), (os.getuid(), os.getgid()))
             self.assertIsInstance(e["mode"], int)
+
+    def test_the_list_of_differences_names_every_nested_subvolume(self):
+        """E.23: after the rules of the program, a row per nested subvolume of subvolumes.json."""
+        b, _ = self.collect()
+        rules = json.loads(b.files["differences.json"])["rules"]
+        self.assertEqual([(r["subvolume"], r["paths"]) for r in rules if r["what"] == "subvolume"], [
+            ("home", ["pedro/.cache"]),
+            ("home", ["pedro/.local/share/Steam/steamapps/common"]),
+            ("var", ["lib/machines"]),
+        ])
+        self.assertIn("differences.json", json.loads(b.files["manifest.json"])["files"])
 
     def test_subvolumes_json_empty_on_the_real_layout(self):
         b, _ = self.collect(subvols=(0, fixture("btrfs-subvolume-list.txt"), ""))

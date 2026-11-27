@@ -18,7 +18,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose`; `human_size` | — |
   | `fstree` | comparing two directory trees (E.9; B7 uses it too) | — |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
-  | `capture` | 5.4 | core |
+  | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes (E.23) | core, render, snapshots |
+  | `capture` | 5.4 | core, differences |
   | `blockdev` | block devices: `lsblk` entries, the disks the system stands on, the connected LUKS disks (E.14) | core |
   | `render` | generated files (E.8) | config, parsers |
   | `exclude` | 5.7 | core, config_edit, fstree, ui |
@@ -37,9 +38,9 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
-  | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, progress, render |
+  | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, differences, progress |
   | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var, ui |
-  | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, fstree, progress, ui |
+  | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, differences, fstree, progress, ui |
   | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
   | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_after, restore_disk, restore_etc, restore_os, restore_var, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |

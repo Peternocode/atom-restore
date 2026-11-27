@@ -128,6 +128,7 @@ Open detail: btrbk 0.32.7 has `send_compressed_data`; whether to enable it inste
 | `usr-lib-passwd`, `usr-lib-group`, `etc-passwd`, `etc-group` | copies of `/usr/lib/passwd`, `/usr/lib/group`, `/etc/passwd`, `/etc/group` (section 7.5 reads them as "captured `passwd`/`group`") |
 | `flatpak-system.txt`, `flatpak-user.txt` | application ids with remote and branch |
 | `subvolumes.json` | nested subvolumes inside `home` and `var`, with the no-CoW flag |
+| `differences.json` | the list of differences: how the restored system will differ from this one, and why (E.23) |
 | `fstab`, `crypttab` | for reference only; never restored |
 
 Directory and files are root-owned, mode 0700/0600: the bundle contains `/etc/shadow` and Wi-Fi keys.

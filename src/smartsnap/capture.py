@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from .context import Context, resolve_user
+from .differences import differences_json
 from .errors import EXIT_OK, Failure
 from .files import fsync_dir, write_new
 from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
@@ -186,7 +187,9 @@ def collect_bundle(ctx: Context) -> Bundle:
         warnings.append("the flatpak user list is empty, but %d application(s) are installed under %s; "
                         "the list was not recorded correctly" % (len(installed), app_dir))
 
-    files["subvolumes.json"] = _jdump(_collect_subvolumes(ctx, warnings))
+    subvolumes = _collect_subvolumes(ctx, warnings)
+    files["subvolumes.json"] = _jdump(subvolumes)
+    files["differences.json"] = differences_json(ctx.cfg, subvolumes)
 
     for fname, src in (("fstab", "/etc/fstab"), ("crypttab", "/etc/crypttab")):
         text = ctx.host.read_text(src, soft=True)

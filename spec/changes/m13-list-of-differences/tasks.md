@@ -14,6 +14,11 @@ are decided when the step comes.
    (`user`: the `[[exclude]]` of `config.toml`; `program`), a condition (`unless`: the same machine, the same image),
    the size when known. The rows of the program are one table in the code that a test compares with the table of
    E.23, so the list is in one place of the spec.
+   **Done 2026-11-28** (E.23, module `differences`): the rules of the program are the groups that 7.6 and 7.5 held
+   (their one place is now E.23 and `differences.PROGRAM_RULES`), plus a row per nested subvolume, `user` or `system`.
+   Not yet in the list: the rows of `account`, `kargs` and `image`, and the directories of `var` taken only on the
+   same machine (`lib/bluetooth`, `lib/fprint`, `lib/boltd`, with `unless`); they come with steps 2 and 3, where the
+   restore starts to use the list. `size` is `null` until step 4 shows sizes.
 2. **The rules of the program are found, not written from memory.** In the VM, two fresh installs of the base are
    compared with each other: what differs, minus the noise of step 5, is what makes an installation unique; that set
    bounds the rows. The two installs differ where a VM can: the disk serial, the model and MAC of the network card,

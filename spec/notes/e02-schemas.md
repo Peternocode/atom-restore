@@ -33,6 +33,8 @@
 [{"subvolume": "home", "path": "pedro/.cache", "id": 271, "nocow": false, "uid": 1000, "gid": 1000, "mode": 493}]
 ```
 
+`differences.json`: E.23.
+
 `image_name(reference)` strips the transport and tag (`ghcr.io/ublue-os/bazzite-nvidia-open`); step A2 compares these names.
 
 **Changing a format** (M10, 4.3). What is written to the backup disk is read later by a newer version of the tool,

@@ -1,0 +1,113 @@
+"""The list of differences: the rules by which a restored system differs from the one backed up (spec E.23, 10.5).
+
+The list is the rules, not every case (ADR-0057): what the program does not transfer on purpose, what the person
+excluded, and the nested subvolumes that no snapshot holds. `send` writes it into the bundle as `differences.json`
+(E.2); a restore shows the whole difference it finds, each line under the rule that explains it. The rules of the
+program are the one table below, which `tests/test_differences.py` compares with the table of E.23.
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
+
+from .config import Config
+from .errors import Failure
+from .render import UDEV_RULE_PATH
+from .snapshots import SUBVOLUME_MOUNTS, resolve_path
+
+ETC, VAR, SUBVOLUME = "etc", "var", "subvolume"
+PROGRAM, USER, SYSTEM = "program", "user", "system"
+NOT_TRANSFERRED = "not transferred"
+ALL_ATTRIBUTES = ("content", "mode", "owner", "xattrs")
+
+
+class Rule(NamedTuple):
+    """A rule of the program: `patterns` are matched against the path relative to /etc (`etc`) or to the subvolume
+    `var` (`var`)."""
+    what: str
+    name: str
+    patterns: Tuple[str, ...]
+    reason: str
+
+
+_ACCOUNTS = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")
+ETC_RULES: Tuple[Rule, ...] = (
+    Rule(ETC, "accounts", _ACCOUNTS + tuple(a + "-" for a in _ACCOUNTS) + (".pwd.lock",),
+         "the installer of the new system makes them"),
+    Rule(ETC, "install- or machine-bound",
+         ("fstab", "crypttab", "machine-id", "hostname", "resolv.conf", "mtab", "adjtime", "nvme/hostid",
+          "nvme/hostnqn", "sysconfig/anaconda", ".updated", ".rpm-ostree-shadow-mode-fixed*.stamp", ".fedora-kinoite-*",
+          "smartsnap/keys", "smartsnap/keys/*"),
+         "they name this installation or its hardware, or the system generates them"),
+    Rule(ETC, "image bookkeeping", ("bazzite", "bazzite/*"), "restored, they would misreport the installed image"),
+    Rule(ETC, "policy store", ("selinux/targeted", "selinux/targeted/*"), "the compiled SELinux policy of the image"),
+    Rule(ETC, "runtime state tied to numeric ids", ("systemd/system.control", "systemd/system.control/*"),
+         "runtime state of systemd that names numeric ids"),
+    # written by `install` in step C4 with the binary they start and the new key; config.toml is the person's (7.6)
+    Rule(ETC, "smartsnap's own generated files",
+         ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
+          UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop"),
+         "step C4 writes them again, with the binary they start and the new key"),
+)
+VAR_RULES: Tuple[Rule, ...] = (
+    Rule(VAR, "the state of the image's updater", ("lib/rpm-ostree", "lib/rpm-ostree-countme"),
+         "it describes the deployments of this installation"),
+    Rule(VAR, "the state of systemd", ("lib/systemd",), "it belongs to this installation"),
+    Rule(VAR, "links into the image and /etc", ("lib/rpm", "lib/selinux"),
+         "symlinks to /usr/share/rpm and /etc/selinux (3.2)"),
+    Rule(VAR, "caches and temporary files", ("cache", "tmp"), "nothing in them is the person's"),
+    Rule(VAR, "another subvolume", ("home",), "the mount point of the subvolume home, restored by phase B"),
+)
+PROGRAM_RULES: Tuple[Rule, ...] = ETC_RULES + VAR_RULES
+
+# The directories of `var` that are never taken (7.5), in the order of VAR_RULES.
+VAR_NEVER: Tuple[str, ...] = tuple(p for rule in VAR_RULES for p in rule.patterns)
+
+USER_REASON = "excluded by the person (5.7)"
+SYSTEM_REASON = "a nested subvolume made by another program; a snapshot does not descend into it (3.1)"
+
+
+def etc_rule(path: str) -> Optional[Rule]:
+    """The rule of /etc that `path` (relative to /etc) falls under, or None."""
+    for rule in ETC_RULES:
+        if any(fnmatch.fnmatchcase(path, p) for p in rule.patterns):
+            return rule
+    return None
+
+
+def _row(what: str, name: str, paths: Iterable[str], by: str, reason: str, **extra: Any) -> Dict[str, Any]:
+    row = {"what": what, "name": name, "paths": list(paths), "attributes": list(ALL_ATTRIBUTES),
+           "kind": NOT_TRANSFERRED, "by": by, "reason": reason, "unless": None, "size": None}
+    row.update(extra)
+    return row
+
+
+def _excluded(cfg: Config) -> set:
+    """(subvolume, path inside it) of every exclusion of config.toml that lies in a backed-up subvolume."""
+    found = set()
+    for exclude in cfg.excludes:
+        try:
+            subvolume, inside, _ = resolve_path(exclude.path)
+        except Failure:  # an exclusion outside home and var names no subvolume of the backup
+            continue
+        found.add((subvolume, inside))
+    return found
+
+
+def rows(cfg: Config, subvolumes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
+    `subvolumes.json`, the person's when config.toml excludes it."""
+    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason) for r in PROGRAM_RULES]
+    mounts = dict(SUBVOLUME_MOUNTS)
+    excluded = _excluded(cfg)
+    for sv in subvolumes:
+        mine = (sv["subvolume"], sv["path"]) in excluded
+        absolute = "%s/%s" % (mounts.get(sv["subvolume"], "/" + sv["subvolume"]), sv["path"])
+        out.append(_row(SUBVOLUME, absolute, [sv["path"]], USER if mine else SYSTEM,
+                        USER_REASON if mine else SYSTEM_REASON, subvolume=sv["subvolume"]))
+    return out
+
+
+def differences_json(cfg: Config, subvolumes: List[Dict[str, Any]]) -> bytes:
+    return (json.dumps({"rules": rows(cfg, subvolumes)}, indent=2, sort_keys=True) + "\n").encode()

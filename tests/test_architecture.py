@@ -240,8 +240,8 @@ class FuzzedReaders(helpers.TestCase):
 # fitted to Bazzite is found later at a cost. {(module, the string that names it): why it may}.
 BAZZITE_ALLOWED = {
     ("parsers", "bazzite_"): "the prefix of the directories on the backup disk, part of its format (E.2, ADR-0003)",
-    ("restore_etc", "bazzite"): "a table of meaning: the image's own bookkeeping in /etc (7.6)",
-    ("restore_etc", "bazzite/*"): "the same row",
+    ("differences", "bazzite"): "a table of meaning: the image's own bookkeeping in /etc (E.23)",
+    ("differences", "bazzite/*"): "the same row",
     ("preflight", "Bazzite"): "a table of meaning: the flagships, the images smartsnap is tested on (ADR-0037)",
     ("preflight", "ghcr.io/ublue-os/bazzite"): "the same row",
     ("cli", "Back up and restore the working state of a Bazzite system (data, /etc, applications), "

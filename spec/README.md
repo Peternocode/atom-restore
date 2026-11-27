@@ -23,7 +23,7 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 | `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always | |
 | `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions Q1–Q30 | always: what is done, what is next (M13: in `changes/`) | |
 | `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` | |
-| `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7; `test_restore_etc.py`: the groups never transferred of 7.6 |
+| `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7 |
 | `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option | `test_spec.py`: commands, options, exit codes |
 | `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test | `test_spec.py`: the table of T-* |
 | `appendices.md` | A Development machine, B Decision log before ADR-0001, C Related tools, D Sources | looking for why something was decided | |
@@ -63,6 +63,7 @@ for the exact text; the notes explain why.
 | `e20-vm-scenarios.md` | E.20 VM scenarios and test data (M5) | source and target VMs, data set and manifest of T-full | |
 | `e21-restore-system.md` | E.21 `restore system` (M5) | `bundle`, `progress`, `restore_system` | |
 | `e22-disk-readme.md` | E.22 README on the backup disk (M6) | `target.readme_text`, `disk enroll`, `send` | `test_spec.py`: `README.txt`, byte for byte |
+| `e23-differences.md` | E.23 The list of differences (M13) | `differences` | `test_differences.py`: the rules of the program |
 
 ## Rules for editing
 

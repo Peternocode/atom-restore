@@ -10,7 +10,6 @@ from __future__ import annotations
 import configparser
 import dataclasses
 import difflib
-import fnmatch
 import hashlib
 import io
 import json
@@ -22,29 +21,14 @@ from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tup
 from .bundle import Bundle
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE
 from .context import Context, selinux_enabled
+from .differences import etc_rule
 from .errors import Failure, PreconditionError
 from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
 from .progress import Progress, Step
-from .render import UDEV_RULE_PATH
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
 
-# The groups of 7.6 that are wrong on any new system; matched against the path relative to /etc.
-_ACCOUNTS = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")
-NEVER_GROUPS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    ("accounts", _ACCOUNTS + tuple(a + "-" for a in _ACCOUNTS) + (".pwd.lock",)),
-    ("install- or machine-bound", ("fstab", "crypttab", "machine-id", "hostname", "resolv.conf", "mtab", "adjtime",
-                                   "nvme/hostid", "nvme/hostnqn", "sysconfig/anaconda", ".updated",
-                                   ".rpm-ostree-shadow-mode-fixed*.stamp", ".fedora-kinoite-*",
-                                   "smartsnap/keys", "smartsnap/keys/*")),
-    ("image bookkeeping", ("bazzite", "bazzite/*")),
-    ("policy store", ("selinux/targeted", "selinux/targeted/*")),
-    ("runtime state tied to numeric ids", ("systemd/system.control", "systemd/system.control/*")),
-    # written by `install` in step C4 with the binary they start and the new key; config.toml is the person's (7.6)
-    ("smartsnap's own generated files", ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
-                                         UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop")),
-)
 # Files the installer writes from the person's choices: when they differ, the old one is the default (7.6).
 KNOWN_USER_SETTINGS = frozenset(("locale.conf", "vconsole.conf", "X11/xorg.conf.d/00-keyboard.conf"))
 SECRET_WORDS = ("psk", "password", "secret", "token", "key", "pass")
@@ -93,10 +77,9 @@ class EtcPlan:
 
 
 def never_group(path: str) -> Optional[str]:
-    for name, patterns in NEVER_GROUPS:
-        if any(fnmatch.fnmatchcase(path, p) for p in patterns):
-            return name
-    return None
+    """The group of 7.6 that `path` is never transferred by: a rule of /etc of the list of differences (E.23)."""
+    rule = etc_rule(path)
+    return rule.name if rule else None
 
 
 def read_tar(fileobj: IO[bytes], paths: Optional[Set[str]] = None) -> Dict[str, EtcFile]:

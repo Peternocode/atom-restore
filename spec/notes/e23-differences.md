@@ -1,0 +1,56 @@
+### E.23 The list of differences (M13)
+
+The rules by which a restored system differs from the one backed up, with their reasons (ADR-0042). The list is the
+rules, not every case (ADR-0057): a restore shows the whole difference it finds, each line under the rule that
+explains it, and a line that no rule explains as not explained. `send` writes it into every bundle as
+`differences.json` (5.4); module `differences`.
+
+**The rules of the program.** One table in the code (`differences.PROGRAM_RULES`), compared with this one by
+`tests/test_differences.py`; the patterns live in the code only. `etc` patterns are matched against the path relative
+to `/etc`, `var` patterns against the path inside the subvolume `var`. Step B6 does not transfer an entry of `/etc`
+that a rule of `etc` holds (7.6); step B7 never takes a directory of `var` that a rule of `var` holds (7.5).
+
+| What | Name | Reason |
+|---|---|---|
+| etc | accounts | the installer of the new system makes them |
+| etc | install- or machine-bound | they name this installation or its hardware, or the system generates them |
+| etc | image bookkeeping | restored, they would misreport the installed image |
+| etc | policy store | the compiled SELinux policy of the image |
+| etc | runtime state tied to numeric ids | runtime state of systemd that names numeric ids |
+| etc | smartsnap's own generated files | step C4 writes them again, with the binary they start and the new key |
+| var | the state of the image's updater | it describes the deployments of this installation |
+| var | the state of systemd | it belongs to this installation |
+| var | links into the image and /etc | symlinks to /usr/share/rpm and /etc/selinux (3.2) |
+| var | caches and temporary files | nothing in them is the person's |
+| var | another subvolume | the mount point of the subvolume home, restored by phase B |
+
+How these rules are checked against fresh installations, and how the restore comes to use them for the whole of
+`/etc` and `var`: M13 (10.5).
+
+**The rows of the bundle.** After the rules of the program, one row per nested subvolume of `subvolumes.json`
+(E.2): `by` is `user` when an `[[exclude]]` of `config.toml` names it (5.7), and `system` otherwise (a subvolume
+another program made, such as `var/lib/machines`; a snapshot does not descend into it, 3.1).
+
+`differences.json`, sorted keys, two spaces of indent:
+
+```json
+{"rules": [
+  {"what": "etc", "name": "accounts", "paths": ["passwd", "group", "…"],
+   "attributes": ["content", "mode", "owner", "xattrs"], "kind": "not transferred", "by": "program",
+   "reason": "the installer of the new system makes them", "unless": null, "size": null},
+  {"what": "subvolume", "subvolume": "home", "name": "/var/home/pedro/.cache", "paths": ["pedro/.cache"],
+   "attributes": ["content", "mode", "owner", "xattrs"], "kind": "not transferred", "by": "user",
+   "reason": "excluded by the person (5.7)", "unless": null, "size": null}
+]}
+```
+
+- `what`: `etc`, `var` or `subvolume` (10.5 step 1 also names `account`, `kargs` and `image`, which come with step 3).
+- `paths`: patterns relative to the tree `what` names; for `subvolume`, the path inside `subvolume`, and `name` is the
+  path on the running system.
+- `attributes`: what of the paths the rule concerns; every rule of today concerns all four.
+- `kind`: `not transferred`; the noise of step 5 will be `noise`.
+- `by`: `program`, `user` or `system`.
+- `unless`: a condition under which the rule does not hold (`same machine`, `same image`), or `null`; none has one yet.
+- `size`: bytes when known, else `null`; none is measured yet.
+
+Until the end of M13 the bundle that carries this file is compared with format 1 only in part (ADR-0059).

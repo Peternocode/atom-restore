@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from .bundle import Bundle
 from .capture import DMI_FIELDS, machine_identity
 from .context import Context, fs_usage, subvolume_info
+from .differences import VAR_NEVER
 from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
@@ -26,7 +27,7 @@ OFFERED = (("lib/flatpak", ALWAYS), ("lib/containers", ALWAYS), ("lib/bluetooth"
            ("lib/fprint", SAME_MACHINE), ("lib/boltd", SAME_MACHINE), ("usrlocal", ALWAYS))
 NOTES = {"lib/flatpak": "step C2 then installs nothing from the list",
          "usrlocal": "brings back the old /usr/local/bin/smartsnap and its units, not enabled; step C4 replaces them"}
-NEVER = ("lib/rpm-ostree", "lib/rpm-ostree-countme", "lib/systemd", "lib/rpm", "lib/selinux", "cache", "tmp", "home")
+NEVER = VAR_NEVER  # never taken (7.5): the rules of `var` of the list of differences (E.23)
 COPY_STEP, STEP = "B7.copy", "B7"
 SWITCHES = "var_switches"  # in the state: the answers of the template, present once they were confirmed
 CHOWN_BATCH = 200
