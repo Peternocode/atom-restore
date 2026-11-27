@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [restore, testing]
+amended_by: [ADR-0057]
 ---
 
 # ADR-0043: How the list of differences is made and checked

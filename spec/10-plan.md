@@ -16,7 +16,7 @@
 | M10 | Discipline by zones and a decision log | done 2026-11-26 (10.2); open for the user: ADR-0019, the golden files of format 1 once (ADR-0034), the `proposed` records |
 | M11 | **The flagships** (ADR-0037): Bazzite, Silverblue and Kinoite supported, other images used with a warning. Steps in 10.3 | steps 1 and 3 (what does not wait) done 2026-11-26; step 4 decided (ADR-0039); steps 2 and 5 wait for Fedora's container images |
 | M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-27:** planned; waits for M13 (user) |
-| M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, says how the restored system will differ from this one and why; `send` writes it, the backup side and the restore show it; an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Status 2026-11-27:** planned; waits for M14 |
+| M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, of the rules by which the restored system differs from this one, with their reasons; `send` writes it, the backup side shows it; the restore shows the whole difference as the system gives it, each line under its rule or as not explained (ADR-0057); an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Status 2026-11-27:** planned; waits for M14 |
 | M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Before M13. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
 
 ### 10.1 Where to start
@@ -85,16 +85,17 @@ are the user's.
 ### 10.5 M13: steps
 
 Agreed 2026-11-27 (user): model A of the restore (ADR-0042). How the list is made and checked follows the practices
-found that day (ADR-0043, accepted by the user). M12 starts when M13 is done. The questions marked "the user's" are decided
+found that day (ADR-0043, accepted by the user); the list labels the difference shown whole (ADR-0057). M12 starts when M13 is done. The questions marked "the user's" are decided
 when the step comes.
 
-1. **The list and its format** (a new note E.23). One JSON file of the bundle, `differences.json`, written by every
-   `send` (a new file of format 1, which only adds, E.2). A row: what (`subvolume`, `etc`, `var`, `account`, `kargs`,
+1. **The list and its format** (a new note E.23). The list is the rules: what the program does not transfer on
+   purpose, the `[[exclude]]` of the user, the noise; it does not try to name every case (ADR-0057). One JSON file of
+   the bundle, `differences.json`, written by every `send` (a new file of format 1, which only adds, E.2). A row: what (`subvolume`, `etc`, `var`, `account`, `kargs`,
    `image`), the path or pattern, the attributes it concerns (content, mode, owner, xattrs), the reason, who decided
    (`user`: the `[[exclude]]` of `config.toml`; `program`), a condition (`unless`: the same machine, the same image),
    the size when known. The rows of the program are one table in the code that a test compares with the table of
    E.23, so the list is in one place of the spec.
-2. **The rows of the program are found, not written from memory.** In the VM, two fresh installs of the base are
+2. **The rules of the program are found, not written from memory.** In the VM, two fresh installs of the base are
    compared with each other: what differs, minus the noise of step 5, is what makes an installation unique; that set
    bounds the rows. The two installs differ where a VM can: the disk serial, the model and MAC of the network card,
    the version of the image. A row of what a VM cannot imitate (real firmware, TPM, GPU; an image not yet released)
@@ -109,10 +110,13 @@ when the step comes.
    user is taken is the user's. `var`: the whole of the backup except the rows (replaces the table of 7.5; it is what
    an update of ostree does, 3.2). The local changes of SELinux by `semanage export` at capture and `semanage import`
    at the restore, not the compiled store. Every step keeps the old state beside it (D7).
-4. **Shown where the person decides.** The README of the disk: what is not on this disk and why, with sizes (E.22).
-   `install`: the same, next to the large files. A command that prints the list of the last capture, and `--json`.
-   `restore system`: the list of the backup, plus what is learnt only on the fresh system (another machine, another
-   image), before the first question.
+4. **Shown where the person decides.** Where only the backup exists, the rules: the README of the disk, what is not
+   on this disk and why, with sizes (E.22); `install`, the same, next to the large files; a command that prints the
+   list of the last capture, and `--json`. Where both sides exist, the whole difference (ADR-0057): `restore system`
+   computes it between the backup and the system it is restored onto and shows it before the first question, and
+   again as a report after the restore; paths and the attributes that differ for `/etc` and `var`, the accounts by
+   name, the kernel arguments and the image as values; each line under the rule that explains it, a line without
+   one as not explained, never dropped.
 5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
    --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
    see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also
