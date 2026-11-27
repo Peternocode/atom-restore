@@ -70,3 +70,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0051](adr/0051-experiment-a-hook-that-reminds-of-the-note.md) | Experiment H7, a hook that reminds of the note of a module (deferred) | experiment | proposed |
 | [0052](adr/0052-experiment-a-strict-gate-on-tested-sections.md) | Experiment H9, a commit that changes a section read by a test needs an accepted record (deferred) | experiment | proposed |
 | [0053](adr/0053-experiment-marks-of-assumed-facts.md) | Experiment H10, a mark for assumed facts and a report of them (deferred) | experiment | proposed |
+| [0054](adr/0054-no-rule-to-read-the-spec-with-read.md) | No rule that the agent reads the spec with the Read tool | decision | accepted |

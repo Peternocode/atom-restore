@@ -15,7 +15,7 @@ A hook that, when a module is changed and its note was not read in the session, 
 
 ## Change
 
-A PreToolUse hook on Edit and Write of `src/smartsnap/*.py`, using the table of notes and the transcript of the session.
+A PreToolUse hook on Edit and Write of `src/smartsnap/*.py`, using the table of notes and the transcript of the session; it counts the reads of Bash (`cat`, `sed -n`, `grep`) as well as of Read, as `tools/nav.py` does, since no rule makes the agent read with Read (ADR-0054).
 
 ## Metric
 

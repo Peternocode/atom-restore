@@ -245,11 +245,10 @@ is in its record.
    never-transferred groups of 7.6 in one place with a test (until M13 replaces them); the note in D3 removed.
 3. **The rules** in the rules for editing of `spec/README.md`: the spec is the current state and the plan, a record is
    why; a change rewrites the text, no patches.
-4. **The reads visible**: CLAUDE.md asks the agent to read the spec with the Read tool.
-5. **The experiments that run**: H1 and H2 (ADR-0045, ADR-0046) together, by moving the chronicles, the closed Q and
+4. **The experiments that run**: H1 and H2 (ADR-0045, ADR-0046) together, by moving the chronicles, the closed Q and
    the done steps of M10 out of the mandatory read, and a test of its budget; H6 (ADR-0047), the test that each
    module names its note. H3 (ADR-0048) runs with M13.
-6. **Revisit** each experiment when its record says; `tools/decisions.py report` lists them.
+5. **Revisit** each experiment when its record says; `tools/decisions.py report` lists them.
 
 ## 11. Open questions
 

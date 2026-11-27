@@ -5,6 +5,7 @@ status: accepted
 decision-makers: [user]
 tags: [spec, meta]
 amends: ADR-0001
+amended_by: ADR-0054
 ---
 
 # ADR-0044: The spec for an agent: defects fixed, two rules, the rest as experiments
