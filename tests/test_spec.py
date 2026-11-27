@@ -270,6 +270,25 @@ def recorded_result(tid):
     return any(pattern.search(line) for line in helpers.spec_lines())
 
 
+class ModulesNameTheirNotes(helpers.TestCase):
+    def test_the_docstring_of_each_module_names_the_note_that_describes_it(self):
+        """The table of notes of spec/README.md says which note describes a module; the module says it too, at the top,
+        so that reading the module leads to the note (ADR-0047)."""
+        with open(os.path.join(helpers.SPEC_DIR, "README.md"), encoding="utf-8") as fh:
+            rows = re.findall(r"^\| `e(\d+)-[\w-]+\.md` \| [^|]+ \| ([^|]+) \|", fh.read(), re.M)
+        missing = []
+        for number, modules in rows:
+            for module in re.findall(r"`(\w+)`", modules):
+                path = os.path.join(helpers.ROOT, "src", "smartsnap", module + ".py")
+                if not os.path.isfile(path):
+                    continue  # a name of the column that is not a module (`tools/vm.py`, a command)
+                with open(path, encoding="utf-8") as fh:
+                    doc = ast.get_docstring(ast.parse(fh.read())) or ""
+                if not re.search(r"\bE\.%d\b" % int(number), doc):
+                    missing.append("%s: E.%d" % (module, int(number)))
+        self.assertEqual(missing, [])
+
+
 class SpecToTests(helpers.TestCase):
     """The spec is where the tests start: a step of the restore that no unit test names, or a named test that is
     neither in a test file nor recorded as passed on the host, fails here (spec E.15)."""

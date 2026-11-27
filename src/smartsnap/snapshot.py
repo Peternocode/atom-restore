@@ -1,4 +1,4 @@
-"""Taking a snapshot (spec 5.3, 5.4, D9, E.12): capture the system state, then let btrbk act on one group.
+"""Taking a snapshot (spec 5.3, 5.4, D9, E.12, E.18): capture the system state, then let btrbk act on one group.
 
 There is no `snapshot` command any more. `send` takes the mirror snapshot this way, just before the transfer, and
 `savepoint create` takes a savepoint; both run btrbk on the one generated `btrbk.conf`.

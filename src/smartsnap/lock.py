@@ -1,4 +1,4 @@
-"""One smartsnap command that changes the system at a time (spec E.10).
+"""One smartsnap command that changes the system at a time (spec E.10, E.12).
 
 btrbk has its own lock, which covers only btrbk. This one keeps, for example, the scheduled `send`
 from writing the capture bundle while a manual `capture` writes it, or from snapshotting `home` in the
