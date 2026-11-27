@@ -58,3 +58,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0039](adr/0039-neutral-layout-of-the-backup-disk.md) | The snapshots on the backup disk go under snapshots/<subvolume>, not bazzite_<subvolume> | decision | accepted |
 | [0040](adr/0040-the-image-in-list.md) | How `list` shows the image of each snapshot | decision | accepted |
 | [0041](adr/0041-a-real-restore-of-the-working-machine.md) | One supervised real restore of the working machine | decision | accepted |
+| [0042](adr/0042-the-restored-system-is-the-old-one-except-one-list.md) | The restored system is the old one, except one list of differences | decision | accepted |
+| [0043](adr/0043-how-the-list-of-differences-is-made-and-checked.md) | How the list of differences is made and checked | decision | proposed |

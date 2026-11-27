@@ -15,8 +15,8 @@
 | M9 | Checks on the Fedora Atomic family (decided 2026-11-26, user; Bazzite stays the only supported system, 2.3 unchanged). 1. Install a fresh Kinoite in the VM; record its `ostree admin config-diff`, `rpm-ostree status --json` and the layout of its subvolumes as a second fixture beside those of the fresh Bazzite (E.6), and run the unit tests of B6 and of the preflight on them, to find the rules fitted to Bazzite. 2. Check that the installer of Kinoite makes a `var` subvolume (the assumption of 2.3). 3. The first VM run after M8, which is also the check of M8 (E.20). 4. What steps 1 to 3 find is fixed by the rule of E.10 (ask the target, list only meaning). Not part of it: support of other images in 2.3, a neutral prefix on the backup disk, user documentation and a release; each is decided apart, on signals of use | the records of Kinoite in the fixtures and the tests on them pass, or their differences are written down; the VM run without the network passed. **Status 2026-11-26: done.** Step 3: every VM test passed without the network (E.20), M8 closed. Steps 1 and 2: Kinoite 44.1.7 installed in the VM (E.19) and recorded (`tests/fixtures/kinoite-*`); its installer makes the same top-level `root`, `home` and `var` and mounts them by name, so the layout checks of 2.3 pass (`test_preflight`); its kernel arguments differ from Bazzite's only in what an installation binds, plus Bazzite's own `bluetooth.disable_ertm=1` (`test_restore_os`); B6, which takes its reference from the fresh system, takes nothing the system wrote itself on a fresh-to-fresh restore of Kinoite (`test_restore_etc`); the 22 entries only Bazzite's fresh `/etc` has (`bazzite/*`, `cardwire`, `.linuxbrew`, …) and the 13 only Kinoite's (`plasma-setup-done`, the `system.control` drop-ins of its setup user) are handled by that reference or by the never groups. Kinoite has `konsole` and no `xdg-terminal-exec` or `ujust`, which the fallbacks of E.10 cover. Found: a Kinoite from Fedora's ISO boots an ostree branch, not a container image, and `capture` refuses it: Q26, decided apart; the reader now names the branch |
 | M10 | Discipline by zones and a decision log (decided 2026-11-26, user, after a review of the project's discipline against best practices: the delivered program, development, and the formats on the backup disk follow different rules; a rule of the program had leaked into development, and choices of the assistant stood in the spec as decisions). Steps in 10.2 | the decision log and its guard test exist and every decision of this milestone is a record in it; the zones are written in section 4; each layer of checking has a test of what it covers (fuzzer, lint, mutation modules); golden files of the disk formats are read and written by the tests; the items of 10.2 are done or recorded as rejected or deferred; one VM run on the Bazzite base passed; the architecture review run again, numbers before and after. **Status 2026-11-26: done.** Steps 1 to 6 and items 26 to 28 (added during it) are done; 36 records in the log (`spec/DECISIONS.md`), 4 of them `proposed`. Found on the way and fixed: `read_tar` on a damaged archive and phase A trusting the shape of `rpm-ostree status` (the fuzzer, E.15), `check` and `status` trusting the shape of `state.json` (the property tests), no unit test reaching the apply of C1 (mutation testing, E.15), a race in T-resume (E.20). The VM run passed (E.20: 37.6 GB instead of 57.5 GB); fuzzing and mutation of the changed functions in E.15. The architecture again, before (`fc1ddb4`) and after: 38 modules both, 185 and 186 internal edges (`render` and `snapshots` take the prefix from `parsers`), no cycles; `selinuxenabled` asked in one module instead of two; `test_architecture` passes. Open, for the user: item 17 (the digest of a staged deployment, when the host stages an update), the golden files of format 1 to look at once (ADR-0034), and the `proposed` records (`tools/decisions.py report`) |
 | M11 | **The flagships** (decided 2026-11-26, user, ADR-0037): Bazzite, Silverblue and Kinoite are supported; every other image that passes the checks of 2.3 is used with a warning that it is untested, not refused. Silverblue and Kinoite come when Fedora installs them from bootable container images (the F46 plan), the same mechanism as Bazzite. Steps, none started: 1. the warning for an image that is not a flagship (`install`, `restore system`), the flagship names as a table of meaning (E.10); 2. when Fedora's images exist: install Silverblue in the VM and record it beside Kinoite (E.6), the terminal of the continuation on GNOME (E.21), the checks of 2.3 for them; 3. the texts for the person (`--help`, the README of the disk, E.22); 4. the prefix `bazzite_` on the disk (E.2): decided, `snapshots/<subvolume>` as format 2, built with step 2 (ADR-0039); 5. Q26 (b) only if installs from an ostree branch must still be restored then | flagships pass the VM tests on their bases (run when the user asks, E.20); other images get the warning. **Status 2026-11-26:** planned; waits for Fedora's move to bootable containers |
-| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-26:** planned |
-### 10.1 Where to start
+| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-27:** planned; waits for M13 (user) |
+| M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, says how the restored system will differ from this one and why; `send` writes it, the backup side and the restore show it; an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Status 2026-11-27:** planned |### 10.1 Where to start
 
 M0 and M1 are independent and start in parallel; nothing in M1 needs the answers from M0.
 
@@ -189,6 +189,47 @@ are the user's.
    (A3 no, `lib/flatpak` taken; A4 needs the network only for layered packages, which this host has none of); an
    ISO older than the backup is a downgrade of the image (7.3), so it is no older than the backup's version, or the
    system is upgraded after the restore. What it finds is fixed, then 9.1 and E.20 say what was done.
+
+### 10.5 M13: steps
+
+Agreed 2026-11-27 (user): model A of the restore (ADR-0042). How the list is made and checked follows the practices
+found that day (ADR-0043, `proposed`). M12 starts when M13 is done. The questions marked "the user's" are decided
+when the step comes.
+
+1. **The list and its format** (a new note E.23). One JSON file of the bundle, `differences.json`, written by every
+   `send` (a new file of format 1, which only adds, E.2). A row: what (`subvolume`, `etc`, `var`, `account`, `kargs`,
+   `image`), the path or pattern, the attributes it concerns (content, mode, owner, xattrs), the reason, who decided
+   (`user`: the `[[exclude]]` of `config.toml`; `program`), a condition (`unless`: the same machine, the same image),
+   the size when known. The rows of the program are one table in the code that a test compares with the table of
+   E.23, so the list is in one place of the spec.
+2. **The rows of the program are found, not written from memory.** In the VM, two fresh installs of the base are
+   compared with each other: what differs, minus the noise of step 5, is what makes an installation unique; that set
+   bounds the rows (a row outside it needs its own reason). Checked against the operations of `virt-sysprep`
+   (`ssh-hostkeys`, `machine-id`, `dhcp-client-state`, `udev-persistent-net`, `random-seed`, …). Expected: the UUIDs
+   in `fstab` and `crypttab`, the key file of the disk (D5), generated links (`resolv.conf`, `mtab`), the image's own
+   bookkeeping when the image differs; and, kept on the same machine only, `machine-id`, `hostname`, the ssh host
+   keys, the NVMe ids, `adjtime`. What counts as the same machine is the user's.
+3. **The restore by the list.** `/etc`: every entry of the backup except the rows (replaces the groups of 7.6 and the
+   default "keep the new file"). The accounts merged, not copied: users, groups, memberships, `subuid`/`subgid` of the
+   backup that the fresh system lacks, by name, with the numbers of `IdMap` (7.5); whether the password hash of the
+   user is taken is the user's. `var`: the whole of the backup except the rows (replaces the table of 7.5; it is what
+   an update of ostree does, 3.2). The local changes of SELinux by `semanage export` at capture and `semanage import`
+   at the restore, not the compiled store. Every step keeps the old state beside it (D7).
+4. **Shown where the person decides.** The README of the disk: what is not on this disk and why, with sizes (E.22).
+   `install`: the same, next to the large files. A command that prints the list of the last capture, and `--json`.
+   `restore system`: the list of the backup, plus what is learnt only on the fresh system (another machine, another
+   image), before the first question.
+5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
+   --checksum --itemize-changes` or `bsdtar --format=mtree` over `home`, `var` and `/etc`, plus the accounts, the
+   kernel arguments and the image. In the VM: a manifest of the source before `send`, one of the target after the
+   restore; every observed difference is a row of the list or of the noise, every row of the list is observed or its
+   condition did not hold. **The noise** (what a booted system changes by itself: the journal, caches, `random-seed`)
+   is a separate short list, each row narrow (by attribute, not a whole directory) and with its reason, checked by a
+   fresh system booted twice without a restore. Neither list is ever rewritten from an observed difference: a test
+   fails on an unexplained one, and a person changes a list with a reason.
+6. **For M12:** the same comparison as a recipe for the person (Q29): a manifest taken by the standard tools before the
+   wipe and kept off the backup disk, compared after the restore.
+7. **The VM tests**, all of them, once at the end (E.20).
 
 ## 11. Open questions
 
