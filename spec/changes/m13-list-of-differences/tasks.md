@@ -49,4 +49,11 @@ are decided when the step comes.
 6. **For M12:** the same comparison as a recipe for the person (Q29): a manifest taken by the standard tools before the
    wipe and kept off the backup disk, compared after the restore.
 7. **The VM tests**, all of them, once at the end (E.20).
+8. **The new format of the bundle** (ADR-0059). Until this step the writer's test of `test_disk_format` does not
+   compare the manifest of the bundle and accepts added files, and no build of M13 is installed on the host. Here:
+   the golden files of the new format are recorded beside those of format 1, the readers are tested on both, the
+   allowance is removed from the test, and the number is decided against ADR-0039 (the user's). The inputs of the
+   writer's test become data of the test itself (E.15), not the recordings of the host in `tests/fixtures/`: the golden
+   files freeze the format, not a sample of one system, and the recordings stay free to be updated. Moving this folder to
+   `history/changes/` makes the test strict again, so M13 cannot end without this step.
 

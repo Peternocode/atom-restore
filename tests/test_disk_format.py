@@ -23,6 +23,16 @@ STARTED = "2026-11-15T10:00:00Z"
 LABELS = {"20261114T1530": "before the driver update", "20261115T0900": "перед обновлением"}
 VERSION = "golden"  # the version string in the manifest is not part of the format
 
+# ADR-0059: while M13 runs (its folder of a change exists), the bundle it changes is not compared byte for byte: its
+# manifest may differ and files may be added under capture/. Moving the folder to history/ makes the test strict again.
+M13_CHANGE = os.path.join(helpers.ROOT, "spec", "changes", "m13-list-of-differences")
+M13_MAY_DIFFER = {os.path.join("capture", "manifest.json")}
+M13_MAY_ADD = "capture" + os.sep
+
+
+def m13_in_progress():
+    return os.path.isdir(M13_CHANGE)
+
 
 def golden_files(root=GOLDEN):
     """{relative path: bytes} of every file under `root`."""
@@ -61,9 +71,20 @@ class Writers(helpers.World):
             produce(self, dest)
             written = golden_files(dest)
         expected = golden_files()
+        if m13_in_progress():
+            added = set(written) - set(expected)
+            self.assertEqual({rel for rel in added if not rel.startswith(M13_MAY_ADD)}, set())
+            written = {rel: data for rel, data in written.items() if rel not in added}
+            expected = {rel: data for rel, data in expected.items() if rel not in M13_MAY_DIFFER}
+            written = {rel: data for rel, data in written.items() if rel not in M13_MAY_DIFFER}
         self.assertEqual(sorted(written), sorted(expected))
         for rel in sorted(expected):
             self.assertEqual(written[rel], expected[rel], "%s differs from the golden file of format 1 (E.2)" % rel)
+
+    def test_the_allowance_of_m13_names_only_the_bundle(self):
+        """ADR-0059: the allowance is narrow; nothing outside capture/ may differ, and it ends with the folder of M13."""
+        self.assertEqual({rel for rel in M13_MAY_DIFFER if not rel.startswith(M13_MAY_ADD)}, set())
+        self.assertTrue(os.path.isfile(os.path.join(M13_CHANGE, "tasks.md")) or not m13_in_progress())
 
     def test_the_format_numbers_are_one_and_the_same_in_writer_and_reader(self):
         self.assertEqual({capture.BUNDLE_FORMAT, bundle.FORMAT, target.MARKER_FORMAT, state.STATE_VERSION,

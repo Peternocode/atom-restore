@@ -18,11 +18,12 @@ system gives it, each line under its rule or as not explained (ADR-0057).
 - The rules shown where only the backup exists (the README of the disk E.22, `install` E.11, a new command 8); the
   whole difference shown by `restore system` before the first question and after the restore (7, E.21).
 - A new named test T-diff (9.2, E.20) and the checks that the restored system works (E.20).
+- A new format of the bundle, recorded once at the end (E.2, ADR-0059); until then no build of M13 on the host.
 
 ## What does not change
 
-The backup itself (btrbk, LUKS, `send`, savepoints), `restore path`, the restore of `home` (B1 to B5), the format of
-the disk (it only gains a file, E.2).
+The backup itself (btrbk, LUKS, `send`, savepoints), `restore path`, the restore of `home` (B1 to B5), the layout of
+the disk and its marker, and the reading of format 1 (an old disk stays readable).
 
 ## Status
 

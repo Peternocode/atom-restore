@@ -41,6 +41,8 @@ may ignore, or it takes a new format number. A reader refuses a number it does n
 stop with a message; the savepoint labels, which are only a help, are then not shown). Format 1 of each file is kept
 as golden files in `tests/fixtures/disk-format-1/` (E.6): the bundle, the marker `.smartsnap-target`, the savepoint
 labels and `state.json`; `test_disk_format` fails when this version writes them differently or cannot read them, and when a golden file changed or was removed after the commit that added it (ADR-0034).
+While M13 runs, the bundle is the exception (ADR-0059): its `manifest.json` is not compared and files may be added
+under `capture/`; the new format is recorded once, at the end of M13.
 A new number records `disk-format-<n>` beside it, and the readers are tested on both. The numbers: the bundle
 `format` (`capture.BUNDLE_FORMAT`, read by `bundle.FORMAT`), the marker `format` (`target.MARKER_FORMAT`), the labels
 `version` (`snapshots.LABELS_VERSION`) and `state.json` `version` (`state.STATE_VERSION`), all 1.
