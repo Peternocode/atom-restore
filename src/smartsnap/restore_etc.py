@@ -77,9 +77,10 @@ class EtcPlan:
 
 
 def never_group(path: str) -> Optional[str]:
-    """The group of 7.6 that `path` is never transferred by: a rule of /etc of the list of differences (E.23)."""
+    """The group of 7.6 that `path` is never transferred by: a rule of /etc of the list of differences (E.23) that
+    holds always; a rule with `unless` is not one until step 3 of M13 decides its condition."""
     rule = etc_rule(path)
-    return rule.name if rule else None
+    return rule.name if rule and rule.unless is None else None
 
 
 def read_tar(fileobj: IO[bytes], paths: Optional[Set[str]] = None) -> Dict[str, EtcFile]:

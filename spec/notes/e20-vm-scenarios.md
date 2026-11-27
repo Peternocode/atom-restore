@@ -39,6 +39,35 @@ Decided 2026-11-21 (user). How the restore tests of 9.2 use the harness of E.19.
 | Every VM test after M10 (the decision log, the formats on the disk, the property tests; ADR-0010: only `test_restore` copies `lib/flatpak`) | 2026-11-26 | six of seven passed in 2897 s, **37.6 GB written** (57.5 GB in the run before: the three scenarios that keep `lib/flatpak` saved about 20 GB, as expected; the cache of the source was rebuilt for the new `populate.sh`). `test_resume` failed in the test, not in the program: the copy of `lib/smartsnap-resume` (files of zeros, written sparse) ended before a poll over ssh once a second saw it. Polling faster would only narrow the race; the kill now comes from a `cp` first in `PATH` that copies that directory and kills `restore system` before the step is recorded, the same point on every run (the other points are tried on the doubles, `tests/prop/test_restore_rerun.py`). With it `test_resume` passed in 248 s, 2.7 GB |
 | T-etc-fresh | 2026-11-21 | measured, not a pass/fail test: the fresh `ostree admin config-diff` of an overlay (103 entries) against the recorded one (`tests/fixtures/ostree-config-diff.txt`, 104). The comparison by the rules of 7.6 is in 7.6; Q14. Besides the recorded entries the fresh diff has six `A ssh/ssh_host_*` files: the harness's ssh (E.19) makes sshd generate host keys on the first boot, so a VM's `/etc` is not quite that of an untouched installation in this one place; on a source VM the same keys exist, so 7.6 compares them like any file present on both |
 
+**The observation of installations** (M13 step 2, 2026-11-28; `vmtests/observe.py`, ADR-0043). A measurement, not
+a pass/fail test. Three bases, each installed by hand the same way (E.19): `base` (ISO of 2026-10-13, Bazzite
+44.20261012.1, the default hardware), `base2` (the same ISO, other hardware), `base3` (ISO of 2026-11-25, Bazzite
+45.20261125, the hardware of `base2`). A snapshot is the manifest of `/etc` and of `/var` without the subvolumes below
+it, with the SELinux labels, after the system has had no jobs for 30 s; 5031 entries in `/etc`, 419 354 in `/var` (of
+them `lib/flatpak` most). Each comparison changes one thing, and a path new at every boot is matched by its shape:
+
+| Comparison | Lines | What they are |
+|---|---|---|
+| noise: `base`, boot 1 against boot 2 | 50 | nothing in `/etc`; in `/var` the journal, `log/audit`, `log/boot.log`, `log/tuned`, `log/wtmp`, `lib/lastlog`, `lib/systemd/random-seed`, `lib/NetworkManager/timestamps`, `lib/plymouth/boot-duration`, `lib/setroubleshoot`, the caches of `plasmalogin` and `cups`, the private directories of systemd in `tmp` |
+| unique: `base` against `base2`, minus the noise | 57 | in `/etc`: `crypttab`, `fstab`, `machine-id`, `nvme/hostid`, `nvme/hostnqn`, `shadow` and `shadow-` (the salt of the hash), the six ssh host keys, `cups/subscriptions.conf` and `.O`, `localtime` (an installer choice: `base` was installed with Europe/London); in `/var`: the DHCP leases and `secret_key` of NetworkManager, `lib/chrony/drift`, `lib/plasmalogin` (15), `lib/rpm-ostree/history`, `log/anaconda` and `roothome/anaconda-ks.cfg` (12), the journal under its machine id, `log/tuned/tuned-ppd.log`, a lock file of `cups` |
+| image: `base2` against `base3`, minus what is unique and the noise | 552 971 | `/var/lib/flatpak` (550 771: the applications the ISO installs, other versions), and in `/etc` the defaults of the image: `selinux/targeted` (759), `pki` (327), `brltty` (446), presets of `systemd` (33), `xdg/autostart`, repositories, `tpm2-tss`, files of packages added or removed; every one of these is an entry that the fresh `/etc` copied from the image, not one the installer wrote |
+
+What the rules of E.23 explain: of the 57 unique lines, 46 (the groups of `/etc`, and the rules added from this
+observation: the ssh host keys, the record of the installation, the home of the login screen, the network leases,
+the identity of the network, the drift of the clock). The other 11: the journal under its machine id, `tuned-ppd.log`
+and the lock file of `cups` are noise of the kind step 5 lists; `cups/subscriptions.conf` is in the fresh diff and
+differs, so 7.6 keeps the fresh one; `localtime` is the person's choice and is taken. Of the image's lines the rules
+explain 1159 (the policy store, the login screen, caches); the rest are the defaults of the image in `/etc` and the
+applications of `/var/lib/flatpak`.
+
+Two facts found on the way. In a VM, systemd takes the machine id from the SMBIOS UUID when there is one: `base2` and
+`base3` have the same id, `8a0c6f2e…`, the UUID of their hardware, while `base` (no SMBIOS UUID) has a random one; a
+VM test of "the same machine" therefore gets the same machine id without any restore. And the new installer of
+`base3` shows a host name step ("transient, will use DHCP"); `/etc/hostname` was the same on all three.
+
+What VM cannot show, and was not observed: real firmware and its UEFI variables, a TPM, a GPU and its driver state,
+NVMe disks (the VM disks are virtio; `nvme/hostid` and `hostnqn` differ because the installer writes them).
+
 **When the VM tests run** (decided 2026-11-24, user: a default, not a gate, so that the cost is weighed against what a missed failure of the restore would cost, which is more than tens of GB written to an SSD rated for hundreds of TB).
 
 - **A change of behaviour** of a command runs the VM tests that call it (`grep -l` the command in `vmtests/`). A change of `restore_*`, `progress`, `target`, `disk`, `send` or `install` runs all of them: every scenario goes through these.

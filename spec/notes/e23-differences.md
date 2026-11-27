@@ -10,19 +10,25 @@ explains it, and a line that no rule explains as not explained. `send` writes it
 to `/etc`, `var` patterns against the path inside the subvolume `var`. Step B6 does not transfer an entry of `/etc`
 that a rule of `etc` holds (7.6); step B7 never takes a directory of `var` that a rule of `var` holds (7.5).
 
-| What | Name | Reason |
-|---|---|---|
-| etc | accounts | the installer of the new system makes them |
-| etc | install- or machine-bound | they name this installation or its hardware, or the system generates them |
-| etc | image bookkeeping | restored, they would misreport the installed image |
-| etc | policy store | the compiled SELinux policy of the image |
-| etc | runtime state tied to numeric ids | runtime state of systemd that names numeric ids |
-| etc | smartsnap's own generated files | step C4 writes them again, with the binary they start and the new key |
-| var | the state of the image's updater | it describes the deployments of this installation |
-| var | the state of systemd | it belongs to this installation |
-| var | links into the image and /etc | symlinks to /usr/share/rpm and /etc/selinux (3.2) |
-| var | caches and temporary files | nothing in them is the person's |
-| var | another subvolume | the mount point of the subvolume home, restored by phase B |
+| What | Name | Reason | Unless |
+|---|---|---|---|
+| etc | accounts | the installer of the new system makes them |  |
+| etc | install- or machine-bound | they name this installation or its hardware, or the system generates them |  |
+| etc | image bookkeeping | restored, they would misreport the installed image |  |
+| etc | policy store | the compiled SELinux policy of the image |  |
+| etc | runtime state tied to numeric ids | runtime state of systemd that names numeric ids |  |
+| etc | smartsnap's own generated files | step C4 writes them again, with the binary they start and the new key |  |
+| etc | ssh host keys | they identify this computer to ssh clients | same machine |
+| var | the state of the image's updater | it describes the deployments of this installation |  |
+| var | the state of systemd | it belongs to this installation |  |
+| var | links into the image and /etc | symlinks to /usr/share/rpm and /etc/selinux (3.2) |  |
+| var | caches and temporary files | nothing in them is the person's |  |
+| var | another subvolume | the mount point of the subvolume home, restored by phase B |  |
+| var | the record of the installation | the installer's log and answers of the new installation |  |
+| var | the home of the login screen | the login screen writes it itself |  |
+| var | network leases | the DHCP server gives new ones |  |
+| var | the identity of the network | it derives this computer's stable addresses | same machine |
+| var | the drift of the clock | it is measured on this computer's clock | same machine |
 
 How these rules are checked against fresh installations, and how the restore comes to use them for the whole of
 `/etc` and `var`: M13 (10.5).
@@ -50,7 +56,8 @@ another program made, such as `var/lib/machines`; a snapshot does not descend in
 - `attributes`: what of the paths the rule concerns; every rule of today concerns all four.
 - `kind`: `not transferred`; the noise of step 5 will be `noise`.
 - `by`: `program`, `user` or `system`.
-- `unless`: a condition under which the rule does not hold (`same machine`, `same image`), or `null`; none has one yet.
+- `unless`: a condition under which the rule does not hold, or `null`: `same machine` is `restore_var.same_machine`
+  (ADR-0061); until step 3 of M13 a rule with a condition is not applied by the restore.
 - `size`: bytes when known, else `null`; none is measured yet.
 
 Until the end of M13 the bundle that carries this file is compared with format 1 only in part (ADR-0059).

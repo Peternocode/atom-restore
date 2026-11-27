@@ -10,7 +10,7 @@ ROW_KEYS = {"what", "name", "paths", "attributes", "kind", "by", "reason", "unle
 
 def spec_rules():
     section = helpers.spec_section("### E.23")
-    table = section[section.index("| What | Name | Reason |"):section.index("How these rules are checked")]
+    table = section[section.index("| What | Name | Reason | Unless |"):section.index("How these rules are checked")]
     rows = [[c.strip() for c in line.split("|")[1:-1]] for line in table.splitlines() if line.startswith("| ")]
     return [tuple(r) for r in rows[1:]]
 
@@ -18,7 +18,7 @@ def spec_rules():
 class ProgramRulesOfTheSpec(helpers.TestCase):
     def test_the_rules_of_the_code_are_the_table_of_e23(self):
         """E.23 names the rules and why; their patterns live in the code only."""
-        self.assertEqual([(r.what, r.name, r.reason) for r in differences.PROGRAM_RULES], spec_rules())
+        self.assertEqual([(r.what, r.name, r.reason, r.unless or "") for r in differences.PROGRAM_RULES], spec_rules())
 
     def test_every_rule_has_patterns_and_names_are_unique(self):
         self.assertTrue(all(r.patterns for r in differences.PROGRAM_RULES))
@@ -34,6 +34,15 @@ class EtcRules(helpers.TestCase):
                            ("systemd/system.control/user-968.slice.d", "runtime state tied to numeric ids"),
                            ("systemd/system/smartsnap-send.timer", "smartsnap's own generated files")):
             self.assertEqual(differences.etc_rule(path).name, name, path)
+
+    def test_a_rule_of_the_same_machine_is_not_yet_a_group_of_76(self):
+        """E.23: until step 3 of M13 a rule with `unless` is not applied by the restore."""
+        from smartsnap import restore_etc
+        self.assertEqual(differences.etc_rule("ssh/ssh_host_ed25519_key").unless, "same machine")
+        self.assertIsNone(restore_etc.never_group("ssh/ssh_host_ed25519_key"))
+        self.assertNotIn("lib/chrony/drift", differences.VAR_NEVER)
+        self.assertNotIn("lib/NetworkManager/*.lease", differences.VAR_NEVER)
+        self.assertIn("log/anaconda", differences.VAR_NEVER)
 
     def test_the_persons_files_fall_under_none(self):
         """7.6: `smartsnap/config.toml` is the person's; a network profile is decided by comparison."""
@@ -65,7 +74,7 @@ class BundleRows(helpers.TestCase):
             self.assertEqual(set(row) - {"subvolume"}, ROW_KEYS, row["name"])
             self.assertEqual(row["kind"], "not transferred")
             self.assertEqual(row["attributes"], ["content", "mode", "owner", "xattrs"])
-            self.assertIsNone(row["unless"])
+            self.assertIn(row["unless"], (None, "same machine"))
 
     def test_the_file_is_the_rows_as_json(self):
         cfg = config.Config()

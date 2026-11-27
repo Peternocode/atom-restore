@@ -19,16 +19,18 @@ from .snapshots import SUBVOLUME_MOUNTS, resolve_path
 ETC, VAR, SUBVOLUME = "etc", "var", "subvolume"
 PROGRAM, USER, SYSTEM = "program", "user", "system"
 NOT_TRANSFERRED = "not transferred"
+SAME_MACHINE = "same machine"  # the rule does not hold on the same machine (`restore_var.same_machine`, ADR-0061)
 ALL_ATTRIBUTES = ("content", "mode", "owner", "xattrs")
 
 
 class Rule(NamedTuple):
     """A rule of the program: `patterns` are matched against the path relative to /etc (`etc`) or to the subvolume
-    `var` (`var`)."""
+    `var` (`var`). `unless`: the condition under which the rule does not hold, or None."""
     what: str
     name: str
     patterns: Tuple[str, ...]
     reason: str
+    unless: Optional[str] = None
 
 
 _ACCOUNTS = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")
@@ -49,6 +51,7 @@ ETC_RULES: Tuple[Rule, ...] = (
          ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
           UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop"),
          "step C4 writes them again, with the binary they start and the new key"),
+    Rule(ETC, "ssh host keys", ("ssh/ssh_host_*",), "they identify this computer to ssh clients", SAME_MACHINE),
 )
 VAR_RULES: Tuple[Rule, ...] = (
     Rule(VAR, "the state of the image's updater", ("lib/rpm-ostree", "lib/rpm-ostree-countme"),
@@ -58,11 +61,18 @@ VAR_RULES: Tuple[Rule, ...] = (
          "symlinks to /usr/share/rpm and /etc/selinux (3.2)"),
     Rule(VAR, "caches and temporary files", ("cache", "tmp"), "nothing in them is the person's"),
     Rule(VAR, "another subvolume", ("home",), "the mount point of the subvolume home, restored by phase B"),
+    Rule(VAR, "the record of the installation", ("log/anaconda", "roothome/anaconda-ks.cfg"),
+         "the installer's log and answers of the new installation"),
+    Rule(VAR, "the home of the login screen", ("lib/plasmalogin",), "the login screen writes it itself"),
+    Rule(VAR, "network leases", ("lib/NetworkManager/*.lease",), "the DHCP server gives new ones"),
+    Rule(VAR, "the identity of the network", ("lib/NetworkManager/secret_key",),
+         "it derives this computer's stable addresses", SAME_MACHINE),
+    Rule(VAR, "the drift of the clock", ("lib/chrony/drift",), "it is measured on this computer's clock", SAME_MACHINE),
 )
 PROGRAM_RULES: Tuple[Rule, ...] = ETC_RULES + VAR_RULES
 
-# The directories of `var` that are never taken (7.5), in the order of VAR_RULES.
-VAR_NEVER: Tuple[str, ...] = tuple(p for rule in VAR_RULES for p in rule.patterns)
+# The paths of `var` that are never taken (7.5): those of the rules that hold always, without a wildcard.
+VAR_NEVER: Tuple[str, ...] = tuple(p for rule in VAR_RULES if rule.unless is None for p in rule.patterns if "*" not in p)
 
 USER_REASON = "excluded by the person (5.7)"
 SYSTEM_REASON = "a nested subvolume made by another program; a snapshot does not descend into it (3.1)"
@@ -98,7 +108,7 @@ def _excluded(cfg: Config) -> set:
 def rows(cfg: Config, subvolumes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
     `subvolumes.json`, the person's when config.toml excludes it."""
-    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason) for r in PROGRAM_RULES]
+    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless) for r in PROGRAM_RULES]
     mounts = dict(SUBVOLUME_MOUNTS)
     excluded = _excluded(cfg)
     for sv in subvolumes:

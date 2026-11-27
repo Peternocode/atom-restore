@@ -29,8 +29,13 @@ are decided when the step comes.
    bookkeeping when the image differs; and, kept on the same machine only, `machine-id`, `hostname`, the ssh host
    keys, the NVMe ids, `adjtime`. The same machine is `restore_var.same_machine` (E.21), one definition for every
    rule with `unless: same machine` (ADR-0061).
-3. **The restore by the list.** `/etc`: every entry of the backup except the rows (replaces the groups of 7.6 and the
-   default "keep the new file"). The accounts merged, not copied: users, groups, memberships, `subuid`/`subgid` of the
+   **Done 2026-11-28** (E.20, "The observation of installations"; ADR-0062, `proposed`): three installations, noise
+   50 lines, unique 57, image 552 971. Six rules added to E.23 from it (three with `unless: same machine`); what is
+   left unexplained is listed there with what explains it.
+3. **The restore by the list.** `/etc`: every entry that the `config-diff` of the backup marks `A` or `M`, except the
+   rows; the other entries are the defaults of the old image, which the new image brings in its own version (the
+   observation of step 2: 256 such files differ between two images; ADR-0062). This replaces the groups of 7.6 and the
+   default "keep the new file". The accounts merged, not copied: users, groups, memberships, `subuid`/`subgid` of the
    backup that the fresh system lacks, by name, with the numbers of `IdMap` (7.5); whether the password hash of the
    user is taken is the user's. `var`: the whole of the backup except the rows (replaces the table of 7.5; it is what
    an update of ostree does, 3.2). The local changes of SELinux by `semanage export` at capture and `semanage import`
