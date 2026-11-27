@@ -270,6 +270,22 @@ def recorded_result(tid):
     return any(pattern.search(line) for line in helpers.spec_lines())
 
 
+# The budget of the mandatory read (ADR-0045, H1): the files CLAUDE.md asks to read at the start of every session.
+# 47 634 bytes when it was set (2026-11-27, after the chronicles went to history/plan.md, ADR-0046), from 79 KB.
+MANDATORY_READ_BUDGET = 50000
+
+
+class MandatoryRead(helpers.TestCase):
+    def test_the_files_read_at_the_start_of_every_session_stay_within_their_budget(self):
+        with open(os.path.join(helpers.ROOT, "CLAUDE.md"), encoding="utf-8") as fh:
+            first_rule = fh.read().split("\n- ", 2)[1]
+        files = re.findall(r"`(spec/[\w./-]+\.md)`", first_rule)
+        self.assertEqual(len(files), 3, first_rule)
+        size = sum(os.path.getsize(os.path.join(helpers.ROOT, f)) for f in files)
+        self.assertLessEqual(size, MANDATORY_READ_BUDGET, "the mandatory read grew to %d bytes: move what is not "
+                                                          "needed in every session behind the index" % size)
+
+
 class ModulesNameTheirNotes(helpers.TestCase):
     def test_the_docstring_of_each_module_names_the_note_that_describes_it(self):
         """The table of notes of spec/README.md says which note describes a module; the module says it too, at the top,

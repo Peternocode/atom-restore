@@ -8,6 +8,9 @@ Old versions of the spec are not in the tree: they were kept in `archive/` from
 commit `7255a13` and are read with `git show 7255a13:archive/<path>` (`git ls-tree -r --name-only 7255a13 archive`
 lists them).
 
+**Outside the spec:** `history/plan.md` holds what was taken out of `10-plan.md` (the chronicles of the milestones,
+the steps of M10, the full text of the closed questions); read it only when the question is how something went.
+
 **Read at the start of every session:** `00-core.md` and `10-plan.md`. Then read the files that the current
 step touches (the "read when" column). Nothing else needs to be read in full.
 

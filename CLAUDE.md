@@ -2,7 +2,8 @@
 
 - The spec is the directory `spec/`; it is the only source of decisions. Read `spec/README.md`, `spec/00-core.md` and `spec/10-plan.md`
   first, then the files the current step touches (the index says which). Do not read all of it.
-- `smart-snap-report.en.md` is a historical journal. If it disagrees with the spec, the spec is right.
+- `smart-snap-report.en.md` is a historical journal, and `history/` holds what was taken out of the spec. If either
+  disagrees with the spec, the spec is right.
 - Old versions of the spec exist only in git history (`spec/README.md` says where). Do not read or use them as context unless the user asks.
 - Current stage: section 10 of the spec (`spec/10-plan.md`): the milestone table, then in order.
 - One decision, one place: a fact lives in one spec file and the others refer to it by section number (`spec/README.md`, rules for editing).
