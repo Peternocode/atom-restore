@@ -74,3 +74,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0055](adr/0055-accepted-records-are-sealed-by-git.md) | An accepted record stays as it was accepted; git is the seal | decision | accepted |
 | [0056](adr/0056-h6-pointers-were-already-in-place.md) | H6 was measured with its pointers already in place | finding | proposed |
 | [0057](adr/0057-the-difference-shown-whole-the-list-labels-it.md) | The difference is shown whole, as the system gives it; the list labels it | decision | accepted |
+| [0058](adr/0058-the-layout-of-a-folder-of-a-change.md) | The layout of a folder of a change | decision | accepted |

@@ -4,6 +4,7 @@ type: experiment
 status: accepted
 decision-makers: [user]
 tags: [spec, experiment]
+amended_by: [ADR-0058]
 revisit-when: the end of M13
 ---
 

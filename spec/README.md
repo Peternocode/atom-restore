@@ -11,13 +11,17 @@ lists them).
 **Outside the spec:** `history/plan.md` holds what was taken out of `10-plan.md` (the chronicles of the milestones,
 the steps of M10, the full text of the closed questions); read it only when the question is how something went.
 
+**A change in progress:** `changes/<name>/` holds one milestone kept as a folder (ADR-0048, ADR-0058): `proposal.md`
+(why), `tasks.md` (the steps and their state), `delta/` (the new text of the sections it rewrites, until their code
+is written). It is not part of the spec: read it when working on that milestone; 10 points to it.
+
 **Read at the start of every session:** `00-core.md` and `10-plan.md`. Then read the files that the current
 step touches (the "read when" column). Nothing else needs to be read in full.
 
 | File | Sections | Read when | Read by a test |
 |---|---|---|---|
 | `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always | |
-| `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions Q1–Q30 | always: what is done, what is next | |
+| `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions Q1–Q30 | always: what is done, what is next (M13: in `changes/`) | |
 | `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` | |
 | `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7; `test_restore_etc.py`: the groups never transferred of 7.6 |
 | `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option | `test_spec.py`: commands, options, exit codes |

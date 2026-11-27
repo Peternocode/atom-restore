@@ -1,0 +1,52 @@
+# M13: tasks
+
+Moved from 10.5, where only a pointer is left; the numbers of the steps are those that ADR-0042, ADR-0043 and
+ADR-0057 cite. A step is marked **Done** with its date when its code and its delta are committed.
+
+Agreed 2026-11-27 (user): model A of the restore (ADR-0042). How the list is made and checked follows the practices
+found that day (ADR-0043); the list labels the difference shown whole (ADR-0057). The questions marked "the user's"
+are decided when the step comes.
+
+1. **The list and its format** (a new note E.23). The list is the rules: what the program does not transfer on
+   purpose, the `[[exclude]]` of the user, the noise; it does not try to name every case (ADR-0057). One JSON file of
+   the bundle, `differences.json`, written by every `send` (a new file of format 1, which only adds, E.2). A row: what (`subvolume`, `etc`, `var`, `account`, `kargs`,
+   `image`), the path or pattern, the attributes it concerns (content, mode, owner, xattrs), the reason, who decided
+   (`user`: the `[[exclude]]` of `config.toml`; `program`), a condition (`unless`: the same machine, the same image),
+   the size when known. The rows of the program are one table in the code that a test compares with the table of
+   E.23, so the list is in one place of the spec.
+2. **The rules of the program are found, not written from memory.** In the VM, two fresh installs of the base are
+   compared with each other: what differs, minus the noise of step 5, is what makes an installation unique; that set
+   bounds the rows. The two installs differ where a VM can: the disk serial, the model and MAC of the network card,
+   the version of the image. A row of what a VM cannot imitate (real firmware, TPM, GPU; an image not yet released)
+   has its source in its reason and says that it was not observed. Checked against the operations of `virt-sysprep`
+   (`ssh-hostkeys`, `machine-id`, `dhcp-client-state`, `udev-persistent-net`, `random-seed`, …). Expected: the UUIDs
+   in `fstab` and `crypttab`, the key file of the disk (D5), generated links (`resolv.conf`, `mtab`), the image's own
+   bookkeeping when the image differs; and, kept on the same machine only, `machine-id`, `hostname`, the ssh host
+   keys, the NVMe ids, `adjtime`. What counts as the same machine is the user's.
+3. **The restore by the list.** `/etc`: every entry of the backup except the rows (replaces the groups of 7.6 and the
+   default "keep the new file"). The accounts merged, not copied: users, groups, memberships, `subuid`/`subgid` of the
+   backup that the fresh system lacks, by name, with the numbers of `IdMap` (7.5); whether the password hash of the
+   user is taken is the user's. `var`: the whole of the backup except the rows (replaces the table of 7.5; it is what
+   an update of ostree does, 3.2). The local changes of SELinux by `semanage export` at capture and `semanage import`
+   at the restore, not the compiled store. Every step keeps the old state beside it (D7).
+4. **Shown where the person decides.** Where only the backup exists, the rules: the README of the disk, what is not
+   on this disk and why, with sizes (E.22); `install`, the same, next to the large files; a command that prints the
+   list of the last capture, and `--json`. Where both sides exist, the whole difference (ADR-0057): `restore system`
+   computes it between the backup and the system it is restored onto and shows it before the first question, and
+   again as a report after the restore; paths and the attributes that differ for `/etc` and `var`, the accounts by
+   name, the kernel arguments and the image as values; each line under the rule that explains it, a line without
+   one as not explained, never dropped.
+5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
+   --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
+   see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also
+   works: a set of checks named in E.20 before the test is written (proposed: `graphical.target` is reached,
+   `systemctl --failed` is empty, the user logs in, the network is up). In the VM: a manifest of the source before `send`, one of the target after the
+   restore; every observed difference is a row of the list or of the noise, every row of the list is observed or its
+   condition did not hold. **The noise** (what a booted system changes by itself: the journal, caches, `random-seed`)
+   is a separate short list, each row narrow (by attribute, not a whole directory) and with its reason, checked by a
+   fresh system booted twice without a restore. Neither list is ever rewritten from an observed difference: a test
+   fails on an unexplained one, and a person changes a list with a reason.
+6. **For M12:** the same comparison as a recipe for the person (Q29): a manifest taken by the standard tools before the
+   wipe and kept off the backup disk, compared after the restore.
+7. **The VM tests**, all of them, once at the end (E.20).
+
