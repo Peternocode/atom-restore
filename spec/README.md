@@ -70,3 +70,7 @@ for the exact text; the notes explain why.
 6. **Name code by the module that defines it** (`context.mv_has_exchange`, not a module that imports it), and
    refer to the spec from code by section number (`E.16`, `7.6`, `Q22`). `test_spec.py` fails on a name or a
    section that does not exist.
+7. **The spec is the current state and the plan; the log is why** (ADR-0001, ADR-0044). Why a thing is so, who decided
+   it and what was rejected is a record of `adr/`; the spec refers to it by number.
+8. **A change rewrites the text.** No patches ("since X, step 5 below is replaced by this"), no retelling of how it was
+   before: the text says what is true now, and the earlier text is in git.
