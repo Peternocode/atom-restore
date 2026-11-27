@@ -16,7 +16,10 @@
 | M10 | Discipline by zones and a decision log (decided 2026-11-26, user, after a review of the project's discipline against best practices: the delivered program, development, and the formats on the backup disk follow different rules; a rule of the program had leaked into development, and choices of the assistant stood in the spec as decisions). Steps in 10.2 | the decision log and its guard test exist and every decision of this milestone is a record in it; the zones are written in section 4; each layer of checking has a test of what it covers (fuzzer, lint, mutation modules); golden files of the disk formats are read and written by the tests; the items of 10.2 are done or recorded as rejected or deferred; one VM run on the Bazzite base passed; the architecture review run again, numbers before and after. **Status 2026-11-26: done.** Steps 1 to 6 and items 26 to 28 (added during it) are done; 36 records in the log (`spec/DECISIONS.md`), 4 of them `proposed`. Found on the way and fixed: `read_tar` on a damaged archive and phase A trusting the shape of `rpm-ostree status` (the fuzzer, E.15), `check` and `status` trusting the shape of `state.json` (the property tests), no unit test reaching the apply of C1 (mutation testing, E.15), a race in T-resume (E.20). The VM run passed (E.20: 37.6 GB instead of 57.5 GB); fuzzing and mutation of the changed functions in E.15. The architecture again, before (`fc1ddb4`) and after: 38 modules both, 185 and 186 internal edges (`render` and `snapshots` take the prefix from `parsers`), no cycles; `selinuxenabled` asked in one module instead of two; `test_architecture` passes. Open, for the user: item 17 (the digest of a staged deployment, when the host stages an update), the golden files of format 1 to look at once (ADR-0034), and the `proposed` records (`tools/decisions.py report`) |
 | M11 | **The flagships** (decided 2026-11-26, user, ADR-0037): Bazzite, Silverblue and Kinoite are supported; every other image that passes the checks of 2.3 is used with a warning that it is untested, not refused. Silverblue and Kinoite come when Fedora installs them from bootable container images (the F46 plan), the same mechanism as Bazzite. Steps, none started: 1. the warning for an image that is not a flagship (`install`, `restore system`), the flagship names as a table of meaning (E.10); 2. when Fedora's images exist: install Silverblue in the VM and record it beside Kinoite (E.6), the terminal of the continuation on GNOME (E.21), the checks of 2.3 for them; 3. the texts for the person (`--help`, the README of the disk, E.22); 4. the prefix `bazzite_` on the disk (E.2): decided, `snapshots/<subvolume>` as format 2, built with step 2 (ADR-0039); 5. Q26 (b) only if installs from an ostree branch must still be restored then | flagships pass the VM tests on their bases (run when the user asks, E.20); other images get the warning. **Status 2026-11-26:** planned; waits for Fedora's move to bootable containers |
 | M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-27:** planned; waits for M13 (user) |
-| M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, says how the restored system will differ from this one and why; `send` writes it, the backup side and the restore show it; an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Status 2026-11-27:** planned |### 10.1 Where to start
+| M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, says how the restored system will differ from this one and why; `send` writes it, the backup side and the restore show it; an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Status 2026-11-27:** planned; waits for M14 |
+| M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Before M13. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** step 1 done |
+
+### 10.1 Where to start
 
 M0 and M1 are independent and start in parallel; nothing in M1 needs the answers from M0.
 
@@ -230,6 +233,23 @@ when the step comes.
 6. **For M12:** the same comparison as a recipe for the person (Q29): a manifest taken by the standard tools before the
    wipe and kept off the backup disk, compared after the restore.
 7. **The VM tests**, all of them, once at the end (E.20).
+
+### 10.6 M14: steps
+
+Agreed 2026-11-27 (user, ADR-0044). The experiments are records of the log (type `experiment`); how each is measured
+is in its record.
+
+1. **The baseline**: `tools/nav.py report` over the transcripts of Claude Code (how the agent read the spec, what it
+   changed before reading the note of a module), written into the records of the experiments. **Done 2026-11-27.**
+2. **The defects** (ADR-0044): E.16 rewritten as it is now; the line of 7.5 on `flatpak update` follows the code; the
+   never-transferred groups of 7.6 in one place with a test (until M13 replaces them); the note in D3 removed.
+3. **The rules** in the rules for editing of `spec/README.md`: the spec is the current state and the plan, a record is
+   why; a change rewrites the text, no patches.
+4. **The reads visible**: CLAUDE.md asks the agent to read the spec with the Read tool.
+5. **The experiments that run**: H1 and H2 (ADR-0045, ADR-0046) together, by moving the chronicles, the closed Q and
+   the done steps of M10 out of the mandatory read, and a test of its budget; H6 (ADR-0047), the test that each
+   module names its note. H3 (ADR-0048) runs with M13.
+6. **Revisit** each experiment when its record says; `tools/decisions.py report` lists them.
 
 ## 11. Open questions
 

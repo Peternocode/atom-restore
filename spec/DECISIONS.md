@@ -60,3 +60,13 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0041](adr/0041-a-real-restore-of-the-working-machine.md) | One supervised real restore of the working machine | decision | accepted |
 | [0042](adr/0042-the-restored-system-is-the-old-one-except-one-list.md) | The restored system is the old one, except one list of differences | decision | accepted |
 | [0043](adr/0043-how-the-list-of-differences-is-made-and-checked.md) | How the list of differences is made and checked | decision | proposed |
+| [0044](adr/0044-the-spec-for-an-agent-defects-rules-experiments.md) | The spec for an agent: defects fixed, two rules, the rest as experiments | decision | accepted |
+| [0045](adr/0045-experiment-a-smaller-mandatory-read.md) | Experiment H1, a smaller mandatory read | experiment | accepted |
+| [0046](adr/0046-experiment-no-history-in-the-mandatory-read.md) | Experiment H2, no chronicles or closed items in the mandatory read | experiment | accepted |
+| [0047](adr/0047-experiment-each-module-points-to-its-note.md) | Experiment H6, each module names its note, with a test | experiment | accepted |
+| [0048](adr/0048-experiment-a-milestone-as-one-change-folder.md) | Experiment H3, M13 as one folder of a change | experiment | accepted |
+| [0049](adr/0049-experiment-evidence-outside-the-spec.md) | Experiment H4, the evidence outside the spec (deferred) | experiment | proposed |
+| [0050](adr/0050-experiment-notes-as-contracts.md) | Experiment H5, notes as contracts, not as retellings of the code (deferred) | experiment | proposed |
+| [0051](adr/0051-experiment-a-hook-that-reminds-of-the-note.md) | Experiment H7, a hook that reminds of the note of a module (deferred) | experiment | proposed |
+| [0052](adr/0052-experiment-a-strict-gate-on-tested-sections.md) | Experiment H9, a commit that changes a section read by a test needs an accepted record (deferred) | experiment | proposed |
+| [0053](adr/0053-experiment-marks-of-assumed-facts.md) | Experiment H10, a mark for assumed facts and a report of them (deferred) | experiment | proposed |

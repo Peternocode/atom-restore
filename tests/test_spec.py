@@ -73,6 +73,21 @@ class SpecLayout(helpers.TestCase):
                         self.assertNotIn(key, seen, "%s is in %s and in %s" % (key, seen.get(key), path))
                         seen[key] = path
 
+    def test_a_heading_starts_its_own_line_after_an_empty_one(self):
+        """A heading glued to the end of a line is no heading, and nothing that refers to it would notice (found
+        2026-11-27: `### 10.1` had been appended to the row of M13 by an edit that lost a newline)."""
+        for path in helpers.spec_files():
+            fenced, previous = False, ""
+            with open(path, encoding="utf-8") as fh:
+                for number, line in enumerate(fh, 1):
+                    if line.startswith("```"):
+                        fenced = not fenced
+                    if not fenced:
+                        self.assertNotRegex(line, r"^[^#\n].*#{2,4} (\d|[A-E]\.\d|Appendix)", "%s:%d" % (path, number))
+                        if line.startswith("#") and number > 1:
+                            self.assertEqual(previous.strip(), "", "%s:%d: no empty line before" % (path, number))
+                    previous = line
+
     def test_a_note_file_holds_the_note_its_name_says(self):
         for path in helpers.spec_files():
             name = os.path.basename(path)

@@ -3,7 +3,8 @@
 only, standard library only: nothing here is needed to build or run smartsnap.
 
     tools/decisions.py report               the `proposed` records with how long since each was touched and when
-                                            to revisit it, and the accepted decisions that no test holds yet
+                                            to revisit it, the experiments running (ADR-0044), and the accepted
+                                            decisions that no test holds yet
     tools/decisions.py check-message FILE   the commit-msg hook: warns (never refuses) when the staged change
                                             touches a decision of the spec and the message has no `Decision:`
 
@@ -22,7 +23,7 @@ INDEX = os.path.join(ROOT, "spec", "DECISIONS.md")
 
 FILENAME = re.compile(r"^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 REF = re.compile(r"\bADR-(\d{4})\b")
-TYPES = {"decision", "finding", "fix"}
+TYPES = {"decision", "finding", "fix", "experiment"}  # experiment: ADR-0044
 STATUSES = {"proposed", "accepted", "rejected", "deprecated", "superseded"}
 REQUIRED = ("id", "type", "status", "decision-makers", "tags")
 # Each link and the field that must answer it in the record it names.
@@ -155,6 +156,11 @@ def report():
             meta.get("revisit-when", "-")))
     open_checks = [(m["id"], t, confirmation(b)) for _, (m, t, b) in records.items()
                    if m["status"] == "accepted" and m["type"] == "decision" and unchecked(confirmation(b) or "")]
+    running = [(m["id"], t, m.get("revisit-when", "-")) for _, (m, t, _) in records.items()
+               if m["type"] == "experiment" and m["status"] == "accepted"]
+    print("\nExperiments running: %d" % len(running))
+    for rid, title, when in running:
+        print("  %s  %s\n      revisit when: %s" % (rid, title, when))
     print("\nAccepted decisions that no test holds yet: %d" % len(open_checks))
     for rid, title, text in open_checks:
         print("  %s  %s\n      %s" % (rid, title, text.splitlines()[0][:150]))
