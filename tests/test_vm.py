@@ -112,3 +112,30 @@ class BaseTests(helpers.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HardwareTests(VMDirCase):
+    """E.19: a base installed on other hardware boots on that hardware every time (M13 step 2)."""
+
+    def test_without_a_profile_the_machine_is_the_default_one(self):
+        self.assertEqual(vm.hardware("base.qcow2"), vm.DEFAULT_HARDWARE)
+        argv = vm.qemu_argv("t.qcow2", "t-vars.qcow2", 2)
+        self.assertIn("virtio-blk-pci,drive=system,serial=smartsnap-system,bootindex=0", argv)
+
+    def test_a_profile_beside_the_base_gives_its_disk_card_and_smbios(self):
+        with open(os.path.join(self.dir, "base2-hardware.json"), "w") as fh:
+            fh.write('{"disk_serial": "second", "nic_model": "e1000e", "mac": "52:54:00:00:00:02",'
+                     ' "smbios": {"manufacturer": "Other"}}')
+        hw = vm.hardware("base2.qcow2")
+        self.assertEqual((hw["disk_serial"], hw["nic_model"], hw["mac"], hw["smbios"]),
+                         ("second", "e1000e", "52:54:00:00:00:02", {"manufacturer": "Other"}))
+        self.assertIn("virtio-blk-pci,drive=system,serial=second,bootindex=0",
+                      vm.qemu_argv("t.qcow2", "t-vars.qcow2", 2, disk_serial=hw["disk_serial"]))
+        with mock.patch.object(vm, "BASE", "base2.qcow2"), mock.patch.object(vm.VM, "key", return_value=self.dir + "/k"):
+            with open(self.dir + "/k.pub", "w") as fh:
+                fh.write("ssh-ed25519 AAAA test\n")
+            machine = vm.VM(smbios={"serial": "S1"})
+            nic = machine.channel_args()[1]
+            smbios = machine.smbios_args()
+        self.assertTrue(nic.startswith("user,model=e1000e,restrict=on,") and nic.endswith(",mac=52:54:00:00:00:02"), nic)
+        self.assertEqual(smbios, ["-smbios", "type=1,manufacturer=Other,serial=S1"])

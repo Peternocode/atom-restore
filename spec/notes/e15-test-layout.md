@@ -90,6 +90,7 @@ needless, and on a row of a file that does not exist):
 | `tests/test_disk_format.py` | disk formats | the golden files of E.2 |
 | `tests/prop/test_restore_rerun.py` | program | `restore system` interrupted and run again |
 | `tests/prop/test_formats.py` | disk formats | round trips of what is written to the disk, and documents of any values for its readers |
+| `tests/test_observe.py` | development | the comparison of `vmtests/observe.py`, a measurement of installations (M13 step 2), not a test of the program |
 
 The rows of the fuzzer that read the disk (E.15 above) run inside the test files of their modules and count there.
 The lists of exceptions of the tests stay next to their rule, each entry with its reason (ADR-0033):

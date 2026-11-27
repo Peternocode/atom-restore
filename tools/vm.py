@@ -68,6 +68,26 @@ class HarnessError(Exception):
 
 
 BASE, BASE_VARS = base_names()
+
+# The machine a base image was installed on and its overlays boot on (E.19): the system disk's serial, the network
+# card and the SMBIOS type 1 fields. A base installed with other values keeps them in `<name>-hardware.json`, so that
+# every boot of it sees the machine it was installed on (M13 step 2: two installations on different hardware).
+DEFAULT_HARDWARE = {"disk_serial": "smartsnap-system", "nic_model": "virtio-net-pci", "mac": None, "smbios": {}}
+
+
+def hardware_file(base=None):
+    return (base or BASE)[:-len(".qcow2")] + "-hardware.json"
+
+
+def hardware(base=None):
+    """The hardware of `base` (default: the base of this run): the defaults, updated from its `-hardware.json`."""
+    hw = dict(DEFAULT_HARDWARE, smbios={})
+    try:
+        with open(_path(hardware_file(base))) as f:
+            hw.update(json.load(f))
+    except FileNotFoundError:
+        pass
+    return hw
 SYSTEM_DISK_GIB = 64
 BACKUP_DISK_GIB = 48
 MEMORY_MIB = 4096
@@ -146,20 +166,21 @@ def _check_vm_dir():
         raise HarnessError("%s does not exist. Create it inside an excluded no-CoW subvolume (E.19)" % d)
 
 
-def qemu_argv(disk, vars_file, vnc, extra=(), memory=MEMORY_MIB):
+def qemu_argv(disk, vars_file, vnc, extra=(), memory=MEMORY_MIB, disk_serial=DEFAULT_HARDWARE["disk_serial"]):
     return ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", str(CPUS),
             "-m", str(memory),
             "-drive", "if=pflash,format=qcow2,unit=0,readonly=on,file=" + FIRMWARE_CODE,
             "-drive", "if=pflash,format=qcow2,unit=1,file=/vm/" + vars_file,
             "-drive", "if=none,id=system,format=qcow2,discard=unmap,file=/vm/" + disk,
-            "-device", "virtio-blk-pci,drive=system,serial=smartsnap-system,bootindex=0",
+            "-device", "virtio-blk-pci,drive=system,serial=%s,bootindex=0" % disk_serial,
             "-vga", "virtio", "-device", "qemu-xhci", "-device", "usb-tablet",
             "-display", "none", "-vnc", "127.0.0.1:%d" % vnc] + list(extra)
 
 
-def install(iso, vnc=1):
+def install(iso, vnc=1, hw=None):
     """Boot the installer with an empty system disk. The person installs by hand over VNC (E.19); the
-    harness reaches the live system and later the installed one as VM `install` (ssh, screenshot, logs)."""
+    harness reaches the live system and later the installed one as VM `install` (ssh, screenshot, logs).
+    `hw`: other hardware than the defaults, kept beside the base for its later boots."""
     _check_vm_dir()
     if os.path.exists(_path(BASE)) and not os.access(_path(BASE), os.W_OK):
         raise HarnessError("%s is sealed; remove it by hand to install again" % _path(BASE))
@@ -168,16 +189,21 @@ def install(iso, vnc=1):
         raise HarnessError("no such ISO: %s" % iso)
     container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + BASE, "%dG" % SYSTEM_DISK_GIB])
     container(["cp", FIRMWARE_VARS, "/vm/" + BASE_VARS])
+    if hw:
+        with open(_path(hardware_file()), "w") as f:
+            json.dump(dict(DEFAULT_HARDWARE, **hw), f, indent=2, sort_keys=True)
     print("Installer on VNC 127.0.0.1:%d (krdc vnc://127.0.0.1:%d). In the installer:" % (vnc, 5900 + vnc))
     print("  whole disk, encryption on, passphrase %r; user %r, password %r" % (LUKS_PASSPHRASE, GUEST_USER, GUEST_PASSWORD))
     print("When it is done, let it reboot from the disk, log in once, wait for the first-boot setup,")
     print("then shut down from the desktop. QEMU exits with the VM. Then: python3 tools/vm.py seal")
     vm = VM(name="install")
+    smbios = vm.smbios_args()
     print("Logs: %s; ssh: python3 tools/vm.py ssh --name install -- CMD" % vm.prepare_run())
     extra = ["-drive", "if=none,id=cd,media=cdrom,readonly=on,file=/iso/" + os.path.basename(iso),
-             "-device", "ide-cd,drive=cd,bus=ide.0,bootindex=1"] + vm.channel_args()
+             "-device", "ide-cd,drive=cd,bus=ide.0,bootindex=1"] + vm.channel_args() + smbios
     try:
-        container(qemu_argv(BASE, BASE_VARS, vnc, extra, memory=INSTALL_MEMORY_MIB), name=vm.container,
+        container(qemu_argv(BASE, BASE_VARS, vnc, extra, memory=INSTALL_MEMORY_MIB,
+                            disk_serial=hardware()["disk_serial"]), name=vm.container,
                   iso_dir=os.path.dirname(iso))
     finally:
         vm._stop_listener()
@@ -350,11 +376,16 @@ class VM:
             container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + backup, "%dG" % BACKUP_DISK_GIB])
         extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
                  "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup"] + self.channel_args()
-        if self.smbios:
-            extra += ["-smbios", "type=1," + ",".join("%s=%s" % kv for kv in sorted(self.smbios.items()))]
+        extra += self.smbios_args()
         self.prepare_run()
-        container(qemu_argv(disk, vars_file, self.vnc, extra), name=self.container, detach=True)
+        container(qemu_argv(disk, vars_file, self.vnc, extra, disk_serial=hardware()["disk_serial"]),
+                  name=self.container, detach=True)
         self.wait_ssh(timeout)
+
+    def smbios_args(self):
+        """SMBIOS type 1 of the base's hardware, with the fields this VM was given over them."""
+        fields = dict(hardware()["smbios"], **self.smbios)
+        return ["-smbios", "type=1," + ",".join("%s=%s" % kv for kv in sorted(fields.items()))] if fields else []
 
     def prepare_run(self):
         """A new log directory and the journal receiver for it; returns the directory."""
@@ -367,7 +398,11 @@ class VM:
         host (`restrict=on`, E.15), QMP, vsock for the journal, and the credentials (E.19)."""
         with open(self.key() + ".pub") as f:
             pubkey = f.read()
-        return (["-nic", "user,model=virtio-net-pci,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22" % self.port,
+        hw = hardware()
+        nic = "user,model=%s,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22" % (hw["nic_model"], self.port)
+        if hw["mac"]:
+            nic += ",mac=" + hw["mac"]
+        return (["-nic", nic,
                  "-serial", "file:/vm/" + self.files[3], "-qmp", "unix:/vm/%s,server=on,wait=off" % self.files[4],
                  "-device", "vhost-vsock-pci,guest-cid=%d" % self.port]
                 + _credential("journal.forward_to_socket", "vsock:2:%d" % self.vsock_port)
@@ -583,6 +618,11 @@ def main(argv=None):
     sub.add_parser("fetch")
     sp = sub.add_parser("install")
     sp.add_argument("--iso", required=True)
+    sp.add_argument("--disk-serial", help="another serial of the system disk (default %s)" % DEFAULT_HARDWARE["disk_serial"])
+    sp.add_argument("--nic-model", help="another network card (default %s)" % DEFAULT_HARDWARE["nic_model"])
+    sp.add_argument("--mac", help="the MAC address of the network card (default QEMU's)")
+    sp.add_argument("--smbios", action="append", default=[], metavar="FIELD=VALUE",
+                    help="an SMBIOS type 1 field: manufacturer, product, serial, uuid")
     sub.add_parser("seal")
     sub.add_parser("noop")
     sp = sub.add_parser("writes")
@@ -615,7 +655,10 @@ def main(argv=None):
         elif a.cmd == "fetch":
             fetch()
         elif a.cmd == "install":
-            install(a.iso)
+            hw = {k: v for k, v in (("disk_serial", a.disk_serial), ("nic_model", a.nic_model), ("mac", a.mac)) if v}
+            if a.smbios:
+                hw["smbios"] = dict(f.split("=", 1) for f in a.smbios)
+            install(a.iso, hw=hw)
         elif a.cmd == "seal":
             seal()
         elif a.cmd == "noop":
