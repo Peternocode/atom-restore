@@ -64,6 +64,34 @@ def parse_record(name, text):
     return meta, heading.group(2).strip(), body
 
 
+# What may change in a record after it is accepted (ADR-0055): its status, its links, when to revisit it, and how it is
+# checked (the section Confirmation). Everything else stays as it was in the first commit where it was accepted.
+MUTABLE_FIELDS = ("status", "superseded_by", "amended_by", "revisit-when")
+# Accepted records whose fixed part was changed later, each with the user's word for it: {id: reason}.
+CORRECTIONS = {}
+
+
+def fixed_part(text):
+    """The text of a record without what may change after it is accepted (MUTABLE_FIELDS, the Confirmation)."""
+    head, sep, body = text.partition("\n---\n")
+    lines = [ln for ln in head.splitlines() if ln.partition(":")[0].strip() not in MUTABLE_FIELDS]
+    body = re.sub(r"^### Confirmation\n.*?(?=^## |\Z)", "", body, flags=re.S | re.M)
+    return "\n".join(lines) + sep + body
+
+
+def first_accepted(name):
+    """The text of the record in the first commit where its status is `accepted`, or None (never committed so)."""
+    path = os.path.join("spec", "adr", name)
+    commits = subprocess.run(["git", "-C", ROOT, "log", "--reverse", "--format=%H", "--", path],
+                             capture_output=True, text=True, check=False).stdout.split()
+    for commit in commits:
+        text = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (commit, path)],
+                              capture_output=True, text=True, check=False).stdout
+        if re.search(r"^status: accepted$", text, re.M):
+            return text
+    return None
+
+
 def record_files():
     return sorted(f for f in os.listdir(ADR_DIR) if f.endswith(".md"))
 

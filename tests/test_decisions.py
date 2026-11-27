@@ -109,6 +109,39 @@ class DecisionLog(helpers.TestCase):
         self.assertEqual(bad, [])
 
 
+class AcceptedRecordsStayAsAccepted(helpers.TestCase):
+    """ADR-0055: what an accepted record says stays as it was in the first commit where it was accepted; only its
+    status, links, revisit-when and Confirmation change, and a new record amends it otherwise. Git is the seal."""
+
+    def test_no_accepted_record_changed_its_fixed_part(self):
+        changed = []
+        for name in decisions.record_files():
+            with open(os.path.join(decisions.ADR_DIR, name), encoding="utf-8") as fh:
+                text = fh.read()
+            meta = decisions.parse_record(name, text)[0]
+            if meta["status"] == "proposed" or meta["id"] in decisions.CORRECTIONS:
+                continue
+            sealed = decisions.first_accepted(name)
+            if sealed is not None and decisions.fixed_part(sealed) != decisions.fixed_part(text):
+                changed.append(name)
+        self.assertEqual(changed, [], "changed after it was accepted; amend it with a new record (ADR-0055)")
+
+    def test_every_correction_names_an_accepted_record_and_a_reason(self):
+        for rid, reason in decisions.CORRECTIONS.items():
+            self.assertRegex(rid, r"^ADR-\d{4}$")
+            self.assertTrue(reason.strip())
+
+    def test_the_fixed_part_ignores_status_links_and_confirmation_and_nothing_else(self):
+        text = ("---\nid: ADR-0001\nstatus: accepted\ntags: [x]\n---\n\n# ADR-0001: x\n\nContext.\n\n"
+                "### Confirmation\n\nPending: x.\n\n## More Information\n\ny\n")
+        later = (text.replace("status: accepted", "status: superseded\nsuperseded_by: ADR-0002")
+                 .replace("Pending: x.", "`tests/test_spec.py`"))
+        self.assertEqual(decisions.fixed_part(text), decisions.fixed_part(later))
+        self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(text.replace("Context.", "Other.")))
+        self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(text.replace("tags: [x]", "tags: [y]")))
+        self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(text.replace("\ny\n", "\nz\n")))
+
+
 class Helpers(helpers.TestCase):
     """The pieces of the guard and of the commit-msg warning, on inputs whose answer is known."""
 
