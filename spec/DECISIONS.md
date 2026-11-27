@@ -76,4 +76,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0057](adr/0057-the-difference-shown-whole-the-list-labels-it.md) | The difference is shown whole, as the system gives it; the list labels it | decision | accepted |
 | [0058](adr/0058-the-layout-of-a-folder-of-a-change.md) | The layout of a folder of a change | decision | accepted |
 | [0059](adr/0059-the-bundle-may-differ-from-format-1-while-m13-runs.md) | While M13 runs, the bundle may differ from format 1; the new format is recorded once, at its end | decision | accepted |
-| [0060](adr/0060-details-of-the-first-list-of-differences.md) | Details of the first list of differences | decision | proposed |
+| [0060](adr/0060-details-of-the-first-list-of-differences.md) | Details of the first list of differences | decision | accepted |
+| [0061](adr/0061-one-same-machine-and-one-question-of-identity.md) | One definition of the same machine, and one question of the identity of the computer | decision | accepted |

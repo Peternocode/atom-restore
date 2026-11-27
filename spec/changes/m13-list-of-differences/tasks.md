@@ -27,20 +27,24 @@ are decided when the step comes.
    (`ssh-hostkeys`, `machine-id`, `dhcp-client-state`, `udev-persistent-net`, `random-seed`, …). Expected: the UUIDs
    in `fstab` and `crypttab`, the key file of the disk (D5), generated links (`resolv.conf`, `mtab`), the image's own
    bookkeeping when the image differs; and, kept on the same machine only, `machine-id`, `hostname`, the ssh host
-   keys, the NVMe ids, `adjtime`. What counts as the same machine is the user's.
+   keys, the NVMe ids, `adjtime`. The same machine is `restore_var.same_machine` (E.21), one definition for every
+   rule with `unless: same machine` (ADR-0061).
 3. **The restore by the list.** `/etc`: every entry of the backup except the rows (replaces the groups of 7.6 and the
    default "keep the new file"). The accounts merged, not copied: users, groups, memberships, `subuid`/`subgid` of the
    backup that the fresh system lacks, by name, with the numbers of `IdMap` (7.5); whether the password hash of the
    user is taken is the user's. `var`: the whole of the backup except the rows (replaces the table of 7.5; it is what
    an update of ostree does, 3.2). The local changes of SELinux by `semanage export` at capture and `semanage import`
-   at the restore, not the compiled store. Every step keeps the old state beside it (D7).
+   at the restore, not the compiled store. The identity of the computer (`machine-id`, `hostname`, the ssh host keys)
+   is one item of the template, not a line per file (ADR-0061). Every step keeps the old state beside it (D7).
 4. **Shown where the person decides.** Where only the backup exists, the rules: the README of the disk, what is not
    on this disk and why, with sizes (E.22); `install`, the same, next to the large files; a command that prints the
    list of the last capture, and `--json`. Where both sides exist, the whole difference (ADR-0057): `restore system`
    computes it between the backup and the system it is restored onto and shows it before the first question, and
    again as a report after the restore; paths and the attributes that differ for `/etc` and `var`, the accounts by
    name, the kernel arguments and the image as values; each line under the rule that explains it, a line without
-   one as not explained, never dropped.
+   one as not explained, never dropped. The item of the identity (ADR-0061): its default from `same_machine`, what
+   the default rests on (the fields that matched), and when to choose the other (the computer of the backup is still
+   in use); the files behind it in the detailed output; the wording checked against clig.dev and the installers.
 5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
    --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
    see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also

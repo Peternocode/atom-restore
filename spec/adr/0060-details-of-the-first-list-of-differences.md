@@ -1,10 +1,9 @@
 ---
 id: ADR-0060
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, disk-format]
-revisit-when: the user reads the choices below, or step 2 of M13 starts
 ---
 
 # ADR-0060: Details of the first list of differences
@@ -13,7 +12,7 @@ revisit-when: the user reads the choices below, or step 2 of M13 starts
 
 Step 1 of M13 (10.5) wrote the list of differences (E.23). The plan named two values of who decided, `user` and
 `program`, and gave no reasons for the directories of `var` that are never taken (7.5 listed them without one). The
-assistant chose the following while writing it; the user has not answered.
+assistant chose the following while writing it; the user accepted them (2026-11-28, "ADR-0060 одобряю").
 
 ## Decision Outcome
 
