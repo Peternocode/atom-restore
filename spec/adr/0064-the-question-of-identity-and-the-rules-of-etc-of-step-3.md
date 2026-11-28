@@ -1,10 +1,9 @@
 ---
 id: ADR-0064
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, cli]
-revisit-when: the user reads the choices below, or step 4 of M13 words the question
 amended_by: [ADR-0065]
 ---
 
@@ -15,7 +14,7 @@ amended_by: [ADR-0065]
 Step 3 of M13 restores by the list of differences (ADR-0042, ADR-0062): `/etc` by the `config-diff` of the backup,
 the accounts merged, `var` received whole (ADR-0063), the local changes of SELinux, and the rest of the inventory of
 `spec/changes/m13-list-of-differences/tasks.md`. The assistant made the choices below while working unattended; the
-user has not answered them. The text is the state after ADR-0065 (rewritten 2026-11-29): a file of `/etc` written by
+user accepted them whole on 2026-11-29 ("принимаю ADR-0064 целиком"). The text is the state after ADR-0065 (rewritten 2026-11-29): a file of `/etc` written by
 both systems stays the fresh one.
 
 ## Decision Outcome
