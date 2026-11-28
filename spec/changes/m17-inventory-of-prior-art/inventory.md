@@ -15,7 +15,7 @@ day, and `test_architecture` holds the table, not this file.
 
 ## The parts to look at again
 
-**By the sign of ADR-0075** (proposed: `generic` made as `own`, or a source that names a candidate):
+**By the sign** (ADR-0075: `generic` made as `own`, or a source that names a candidate):
 
 | Module | Why | How | Part | Candidate |
 |---|---|---|---|---|
@@ -27,13 +27,13 @@ day, and `test_architecture` holds the table, not this file.
 | `context` | supporting | dependency | the subvolume questions | python-btrfs |
 | `restore_system` | core | own | the check of fstab before the reboot | `findmnt --verify` for `UUID=` (not for `subvol=`) |
 
-**By the sign of ADR-0074** (accepted: `supporting` or `generic` made as `own`), besides the two generic rows above,
+**Not a sign since ADR-0075** (the first form of ADR-0074: `supporting` or `generic` made as `own`), besides the two generic rows above,
 the supporting parts made as own: `errors` (the codes, the classes), `parsers` (the three groups), `config` (the
 model, the validation), `context` (`Host`, the clock), `preflight` (the checks, the flagships), `render` (the text of
 the generated files), `install` (the checks of the layout), `state` (the shape), `check`, `snapshots`, `status`.
 All but the `parsers` of btrfs say why nothing outside does it, or what was searched and found nothing that fits
 (jsonschema and pydantic are not pure Python, sysexits.h is deprecated, `btrbk list` needs btrbk, which D8 does not
-assume): this is the case ADR-0075 proposes to take off the sign.
+assume): the case ADR-0075 took off the sign.
 
 ## Models still to check
 

@@ -1,11 +1,10 @@
 ---
 id: ADR-0075
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [meta, architecture]
 amends: ADR-0074
-revisit-when: the user answers, or step 1 of M17 is done
 ---
 
 # ADR-0075: The rules of the inventory checked against their prior art
@@ -21,15 +20,13 @@ building it in-house is the expected way, not a sign.
 
 ## Decision Outcome
 
-Proposed by the assistant (2026-11-29), the user has not answered:
+Proposed by the assistant and accepted by the user ("ADR-0075 да", 2026-11-29):
 
 - The two axes and their values stay as ADR-0074 accepted them.
 - **The sign of a part to look at again** becomes: `generic` made as `own`; and any part whose source names a
   candidate, a dependency or a model found and not taken (an `own` whose search found one, or a `prior art` whose
   model is itself a tool of the image, such as `du` for the size of a tree). `supporting` made as `own` with nothing
   found is expected, as `core` made as `own` is.
-- Until the user answers, step 1 marks both: the parts that are a sign by ADR-0074 and the ones that stay a sign by
-  this record, so that the answer changes no value.
 
 ### Consequences
 
@@ -40,7 +37,8 @@ Proposed by the assistant (2026-11-29), the user has not answered:
 
 ### Confirmation
 
-Pending: step 1 of M17 (the test that fails on an empty value also fails on an `own` that names no search).
+`tests/test_architecture.py::SourcesOfModules.test_every_module_has_its_source` (an `own` that names neither a
+search nor why it needs its own fails, as an empty value does).
 
 ## Prior art
 

@@ -14,9 +14,8 @@ with its date when what it records is committed.
      own).
    - A value `prior art` names its model and how the part departs from it; a value `own` names what was searched,
      or why the project needs its own.
-   - **The sign of a part to look at again:** `supporting` or `generic` made as `own`. `core` made as `own` is
-     expected: it is the value. Proposed (ADR-0075, not answered): `generic` made as `own`, and any part whose
-     source names a candidate; step 1 marks both, so that the answer changes no value.
+   - **The sign of a part to look at again** (ADR-0075): `generic` made as `own`, and any part whose source names
+     a candidate. `supporting` made as `own` with nothing found, and `core` made as `own`, are expected.
    - The prior art of these rules, checked by a search (ADR-0075): the subdomains of strategic DDD, the axis of
      evolution of Wardley maps, CycloneDX `pedigree`, the fitness functions of *Building Evolutionary
      Architectures*; the test of step 1 is an atomic, triggered fitness function.

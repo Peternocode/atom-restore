@@ -95,7 +95,7 @@ are rows too, by their section.
 | ADR-0072 the wording of the identity (proposed) | core (ADR-0061) | prior art | (record) |
 | ADR-0073 the inventory, a milestone | supporting | own | needs its own: this project |
 | ADR-0074 the two axes | supporting | prior art | strategic DDD, Wardley maps (record, checked by ADR-0075) |
-| ADR-0075 the rules checked (proposed) | supporting | prior art | (record) |
+| ADR-0075 the rules checked | supporting | prior art | (record) |
 | ADR-0076 the sources kept in E.10 (proposed) | supporting | prior art | FIT, fitness functions (record) |
 
 ## What the table shows
