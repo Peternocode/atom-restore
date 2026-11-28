@@ -230,6 +230,89 @@ def readers():
     return found
 
 
+WHY = ("core", "supporting", "generic")
+HOW = ("dependency", "prior art", "own")
+
+
+def spec_sources(text):
+    """[(module, why, part, how, source)] of the table "The source of each module" of spec E.10 (M17)."""
+    pattern = r"^\s*\| `(\w+)` \| ([^|]*) \| ([^|]*) \| ([^|]*) \| ([^|]*) \|$"
+    return [tuple(c.strip() for c in row) for row in re.findall(pattern, text, re.M)]
+
+
+def source_problems(rows, module_names, user_decisions):
+    """What makes the table of sources fail (ADR-0074, ADR-0075, ADR-0076): a module without rows or a row of no
+    module, a value outside its list, a `core` that names no decision of the user, one module with two values of
+    why, an empty part or source, an `own` that says neither what was searched nor why it needs its own."""
+    problems = []
+    seen = {}
+    for module, why, part, how, source in rows:
+        where = "%s, %s" % (module, part or "(no part)")
+        if module not in module_names:
+            problems.append("%s: not a module" % where)
+        kind = why.split(" ", 1)[0]
+        if kind not in WHY:
+            problems.append("%s: why is %r" % (where, why))
+        if kind == "core" and not set(re.findall(r"\b(D\d+|ADR-\d{4})\b", why)) & user_decisions:
+            problems.append("%s: core names no decision of the user" % where)
+        if seen.setdefault(module, why) != why:
+            problems.append("%s: why is %r and also %r" % (where, seen[module], why))
+        if how not in HOW:
+            problems.append("%s: how is %r" % (where, how))
+        if not part or not source:
+            problems.append("%s: an empty part or source" % where)
+        if how == "own" and not source.startswith(("searched:", "needs its own:")):
+            problems.append("%s: own without what was searched or why it needs its own" % where)
+    problems.extend("%s: no source" % m for m in sorted(set(module_names) - set(seen)))
+    return problems
+
+
+def user_decisions():
+    """The D of section 1 and the accepted records decided by the user: what a `core` source may name."""
+    found = set(re.findall(r"^\| (D\d+) \|", helpers.spec_section("## 1."), re.M))
+    sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))
+    import decisions
+    for meta, _title, _body in decisions.read_records().values():
+        if meta["status"] == "accepted" and "user" in meta.get("decision-makers", []):
+            found.add(meta["id"])
+    return found
+
+
+class SourcesOfModules(helpers.TestCase):
+    """M17 (ADR-0076): every module says where it comes from, and no value is empty. An atomic, triggered fitness
+    function (ADR-0075): it checks that the values are there and well formed, not whether they are right."""
+
+    def test_every_module_has_its_source(self):
+        rows = spec_sources(helpers.spec_section("### E.10"))
+        self.assertTrue(rows, "the table of sources in E.10 was not found")
+        names = set(modules()) - {"__init__", "__main__"}
+        self.assertEqual(source_problems(rows, names, user_decisions()), [])
+
+    def test_the_check_finds_each_kind_of_problem(self):
+        good = ("a", "core (D9)", "the part", "own", "needs its own: D9")
+        self.assertEqual(source_problems([good], {"a"}, {"D9"}), [])
+        cases = [
+            (("b", "core (D9)", "p", "own", "needs its own: x"), "not a module"),
+            (("a", "useful", "p", "own", "needs its own: x"), "why is 'useful'"),
+            (("a", "core (D4)", "p", "own", "needs its own: x"), "core names no decision"),
+            (("a", "core (D9)", "p", "built", "x"), "how is 'built'"),
+            (("a", "core (D9)", "", "dependency", "btrbk"), "an empty part or source"),
+            (("a", "core (D9)", "p", "dependency", ""), "an empty part or source"),
+            (("a", "core (D9)", "p", "own", "written by hand"), "own without"),
+            (("a", "supporting", "p", "dependency", "btrbk"), "also"),
+        ]
+        for row, problem in cases:
+            with self.subTest(problem=problem):
+                found = source_problems([good, row], {"a"}, {"D9"})
+                self.assertTrue(any(problem in p for p in found), found)
+        self.assertEqual(source_problems([good], {"a", "c"}, {"D9"}), ["c: no source"])
+
+    def test_the_reader_reads_a_row_of_five_cells_only(self):
+        text = ("| `a` | core (D9) | the part | own | needs its own: D9 |\n"
+                "| `runner` | `Runner` | errors |\n| `rm` | `exclude` |\n")
+        self.assertEqual(spec_sources(text), [("a", "core (D9)", "the part", "own", "needs its own: D9")])
+
+
 class FuzzedReaders(helpers.TestCase):
     """Every reader of outside data is a row of the fuzzer or an exemption with its reason (E.15, ADR-0011), and the
     test file of every module with rows runs them. A list kept complete only by care went incomplete once."""

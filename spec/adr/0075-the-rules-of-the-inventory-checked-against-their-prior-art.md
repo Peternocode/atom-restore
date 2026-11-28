@@ -24,9 +24,10 @@ building it in-house is the expected way, not a sign.
 Proposed by the assistant (2026-11-29), the user has not answered:
 
 - The two axes and their values stay as ADR-0074 accepted them.
-- **The sign of a part to look at again** becomes: `generic` made as `own`; and any part made as `own` whose search
-  (the value `own` names what was searched) found a candidate dependency or model. `supporting` made as `own` with
-  nothing found is expected, as `core` made as `own` is.
+- **The sign of a part to look at again** becomes: `generic` made as `own`; and any part whose source names a
+  candidate, a dependency or a model found and not taken (an `own` whose search found one, or a `prior art` whose
+  model is itself a tool of the image, such as `du` for the size of a tree). `supporting` made as `own` with nothing
+  found is expected, as `core` made as `own` is.
 - Until the user answers, step 1 marks both: the parts that are a sign by ADR-0074 and the ones that stay a sign by
   this record, so that the answer changes no value.
 

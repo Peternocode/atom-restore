@@ -15,21 +15,18 @@ with its date when what it records is committed.
    - A value `prior art` names its model and how the part departs from it; a value `own` names what was searched,
      or why the project needs its own.
    - **The sign of a part to look at again:** `supporting` or `generic` made as `own`. `core` made as `own` is
-     expected: it is the value. Proposed (ADR-0075, not answered): `generic` made as `own`, and any `own` whose
-     search found a candidate; step 1 marks both, so that the answer changes no value.
+     expected: it is the value. Proposed (ADR-0075, not answered): `generic` made as `own`, and any part whose
+     source names a candidate; step 1 marks both, so that the answer changes no value.
    - The prior art of these rules, checked by a search (ADR-0075): the subdomains of strategic DDD, the axis of
      evolution of Wardley maps, CycloneDX `pedigree`, the fitness functions of *Building Evolutionary
      Architectures*; the test of step 1 is an atomic, triggered fitness function.
    - **The search** (agreed 2026-11-29, user): `WebSearch` in its standard mode first; the agent `web-fetch` only for
      a quotation; `deep-research` at most once, for a survey of the whole inventory.
    - **Done 2026-11-29.**
-1. **The modules.** Each module of `src/smartsnap/` by the two axes of step 0. The draft of one axis
-   (`inventory.md`, 2026-11-29) is redone by them: it labelled `compare` and `capture` as core and so hid the own
-   parts inside them, and it split `send` and `snapshot`, which serve the same decision. Candidates found so far for
-   a dependency: `rsync -n -a -HAX --itemize-changes` for the comparisons of `compare` and `fstree` (rsync is in the
-   image), `du -sx` for `fstree.allocated`, tomlkit for `config_edit` (pure Python, packed by 4.3). Proposed by the
-   assistant, to be decided in the step: where the values are kept (with step 3) and the test that fails on an empty
-   one.
+1. **The modules.** Each module of `src/smartsnap/` by the two axes of step 0, one row per part, in the table "The
+   source of each module" of E.10, held by `test_architecture.SourcesOfModules` (where and the test: ADR-0076,
+   proposed). What the values show, the parts to look at again by both forms of the sign and the models still to
+   check: `inventory.md`. **Done 2026-11-29.**
 2. **The architectural decisions.** The D of 1.2 and the records of type `decision` by the same axes. The models
    named from knowledge, each to be checked by a search: the three-way merge of `/etc` by ostree (the restore of
    `/etc` by `config-diff`); the atomic exchange of A/B updates and `renameat2(RENAME_EXCHANGE)` (D7, the exchange of

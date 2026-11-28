@@ -20,7 +20,7 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 
 | File | Sections | Read when | Read by a test |
 |---|---|---|---|
-| `00-core.md` | 1 Summary and decisions D1–D8, 2 Scope, 3 Facts, 4 Architecture and paths | always | |
+| `00-core.md` | 1 Summary and the decisions D, 2 Scope, 3 Facts, 4 Architecture and paths | always | `test_architecture.py`: the decisions D of 1 |
 | `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions Q1–Q30 | always: what is done, what is next (M13: in `changes/`) | |
 | `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` | |
 | `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7 |
@@ -50,7 +50,7 @@ for the exact text; the notes explain why.
 | `e07-config-diff.md` | E.7 Findings from the recorded `config-diff` | restore of `/etc` (7.6) | |
 | `e08-generated-files.md` | E.8 Generated files | `render` | `test_spec.py`: every file, byte for byte |
 | `e09-exclude.md` | E.9 `exclude` | `exclude` | |
-| `e10-code-layout.md` | E.10 Code layout, module table | all modules | `test_architecture.py`: the module table, the owners of commands |
+| `e10-code-layout.md` | E.10 Code layout, module table | all modules | `test_architecture.py`: the module table, the sources of the modules, the owners of commands |
 | `e11-install.md` | E.11 `install` | `install` | |
 | `e12-snapshot-state.md` | E.12 `snapshot`, `state.json`, waiting for the lock | `snapshot`, `state`, `lock` | |
 | `e13-notify-check.md` | E.13 `notify` and `check` | `notify`, `check` | |
