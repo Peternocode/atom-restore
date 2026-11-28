@@ -107,20 +107,31 @@ system), taken once as the fresh reference below.
 `differences.etc_rule`); the plan names its rule. A rule with `unless: same machine` (the identity of the computer)
 holds unless the identity of the backup is kept (7.4, ADR-0061).
 
-**Every other entry marked `A` or `M` in the old diff** is taken; one equal to the file of the fresh system
-(content, mode and owner) is skipped, since there is nothing to transfer. The plan lists the taken entries, with what
-differs from the fresh file where there is one, and the rules as counts only. **Every taken file can be switched to
-keep this system's version**, with the template of section 8; the skipped files and the rules are not numbered.
+**Every other entry marked `A` or `M` in the old diff** is decided by the two `config-diff` (ADR-0065):
 
-**What the plan shows for a file that differs on both systems:**
+| In the fresh diff | Content on the fresh system | Default |
+|---|---|---|
+| absent | absent or another (the image's default) | **take**: the system does not write such a file by itself, so the person did |
+| present | equal to the old file (content, mode and owner) | skip: nothing to transfer |
+| present | different | **keep the fresh one**: the rule `written by both systems` of E.23; the plan lists it with what differs |
+
+When the identity of the backup is kept (7.4), `machine-id`, `hostname` and the ssh host keys are taken although both
+systems wrote them. The choices of the installer (`locale.conf`, `vconsole.conf`, `localtime`, the keyboard) are in
+both diffs, so the fresh ones stay: the person made them in the installer of this system. A mistake of the rule
+leaves the restored file different from the backup, where the report of step 4 and T-diff see it, and the old file is
+in the backup. The plan lists the taken and the kept entries, with what differs, and the other rules as counts only.
+**Every taken or kept file can be switched**, with the template of section 8; the skipped files and the rules are not
+numbered.
+
+**What the plan shows for a file that differs on both systems** (kept by default):
 
 - the keys that differ, for the formats that have keys (`.nmconnection`, systemd units, other INI-style files), as `section.key: old → new`; for other files, the number of differing lines;
 - values of secrets are hidden (`<hidden>`): keys whose name contains `psk`, `password`, `secret`, `token`, `key` or `pass`. **[test T-etc]**
 
 This case is real on the development machine: the DNS server `8.8.4.4` that AmneziaVPN needs is stored by `nmcli`
 in the connection profile. If the same Wi-Fi network is connected during the installation, the profile exists on both
-systems; the backup's is taken, with the DNS setting, and the plan shows what the fresh one had
-(`ipv4.dns: 8.8.4.4 → (not set)`).
+systems and the rule keeps the new one, without the DNS setting. The plan makes the loss visible
+(`ipv4.dns: 8.8.4.4 → (not set)`) and one switch takes the old file.
 
 **Newer image.** An entry marked `M` whose default in the running image (`/usr/etc/<path>`) differs from the one
 the old file was changed from (`usr-etc-sums.json`, recorded by `send`) is flagged "overrides the default of the

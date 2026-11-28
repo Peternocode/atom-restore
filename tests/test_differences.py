@@ -5,12 +5,12 @@ import json
 import helpers
 from smartsnap import config, differences
 
-ROW_KEYS = {"what", "name", "paths", "attributes", "kind", "by", "reason", "unless", "size"}  # E.23, the fields
+ROW_KEYS = {"what", "name", "paths", "attributes", "kind", "by", "reason", "unless", "when", "size"}  # E.23, the fields
 
 
 def spec_rules():
     section = helpers.spec_section("### E.23")
-    table = section[section.index("| What | Name | Reason | Unless |"):section.index("How these rules are checked")]
+    table = section[section.index("| What | Name | Reason | Unless | When |"):section.index("How these rules are checked")]
     rows = [[c.strip() for c in line.split("|")[1:-1]] for line in table.splitlines() if line.startswith("| ")]
     return [tuple(r) for r in rows[1:]]
 
@@ -18,7 +18,8 @@ def spec_rules():
 class ProgramRulesOfTheSpec(helpers.TestCase):
     def test_the_rules_of_the_code_are_the_table_of_e23(self):
         """E.23 names the rules and why; their patterns live in the code only."""
-        self.assertEqual([(r.what, r.name, r.reason, r.unless or "") for r in differences.PROGRAM_RULES], spec_rules())
+        self.assertEqual([(r.what, r.name, r.reason, r.unless or "", r.when or "") for r in differences.PROGRAM_RULES],
+                         spec_rules())
 
     def test_every_rule_has_patterns_and_names_are_unique(self):
         self.assertTrue(all(r.patterns for r in differences.PROGRAM_RULES))

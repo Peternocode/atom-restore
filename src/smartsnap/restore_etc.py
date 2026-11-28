@@ -21,7 +21,7 @@ from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tup
 from .bundle import Bundle
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE, image_default_sums
 from .context import Context, selinux_enabled
-from .differences import etc_rule, holds
+from .differences import SAME_MACHINE, etc_rule, holds
 from .errors import Failure, PreconditionError
 from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
@@ -29,6 +29,8 @@ from .progress import Progress, Step
 from .restore_accounts import FILES as ACCOUNT_FILES
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
+# The reason of the rule `written by both systems` of E.23 (ADR-0065), as the plan shows it
+BOTH_WRITTEN = "written by both systems; this system's is kept"
 DEFAULT_SUMS = "usr-etc-sums.json"  # in the bundle: the image's default of each modified entry (capture, E.2)
 
 SECRET_WORDS = ("psk", "password", "secret", "token", "key", "pass")
@@ -184,12 +186,14 @@ def _directory_of(path: str, directories: Iterable[str]) -> Optional[str]:
 
 def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh_files: Dict[str, EtcFile],
            switches: Optional[Dict[str, str]] = None, newer_image: bool = False,
-           image_defaults: Optional[Set[str]] = None, same_machine: bool = False) -> EtcPlan:
+           image_defaults: Optional[Set[str]] = None, same_machine: bool = False,
+           fresh_diff: Optional[List[ConfigDiffEntry]] = None) -> EtcPlan:
     """The plan of 7.6. `old_files` are the entries of etc.tar, `fresh_files` those of the fresh reference (the
     files of the fresh /etc whose path is in the old diff); `switches` are the person's {path: take|keep};
-    `image_defaults` the paths that exist under /usr/etc of the running image; `same_machine` the answer of the
-    identity of the computer."""
+    `image_defaults` the paths whose default the plan flags; `same_machine` the answer of the identity of the
+    computer; `fresh_diff` the fresh system's config-diff, for the rule `written by both systems` (ADR-0065)."""
     switches = switches or {}
+    in_fresh = {e.path for e in fresh_diff or [] if e.flag in "MA"}
     image_defaults = image_defaults or set()
     never: Dict[str, int] = {}
     deleted, missing, directories, candidates = [], [], [], []
@@ -216,12 +220,17 @@ def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh
                               deleted=True))
             continue
         old, new = old_files[e.path], fresh_files.get(e.path)
+        rule = etc_rule(e.path)
         if new is None:
             default, reason, diffs = TAKE, "the old system changed it", []
         elif equal(old, new):
             default, reason, diffs = SKIP, "the same on both systems", []
+        elif rule is not None and rule.unless == SAME_MACHINE:  # the identity of the backup kept, ADR-0061
+            default, reason, diffs = TAKE, "the identity of the backup is kept", differences(e.path, old, new)
+        elif e.path in in_fresh:
+            default, reason, diffs = KEEP, BOTH_WRITTEN, differences(e.path, old, new)
         else:
-            default, reason, diffs = TAKE, "this system has another", differences(e.path, old, new)
+            default, reason, diffs = TAKE, "the old system changed the image's default", differences(e.path, old, new)
         items.append(Item(e.path, switches.get(e.path, default), default, reason, diffs,
                           overrides_default=newer_image and e.flag == "M" and e.path in image_defaults,
                           directory=_directory_of(e.path, directories)))
@@ -300,9 +309,8 @@ def save_switches(progress: Progress, plan: EtcPlan) -> None:
 
 
 def choices(plan: EtcPlan) -> List[Item]:
-    """The items numbered in the template: those that differ from this system, taken by default, and the deletions
-    of the old system, kept by default (7.6)."""
-    return [i for i in plan.items if i.default == TAKE or i.deleted]
+    """The items numbered in the template: those that differ from this system, taken or kept by default (7.6)."""
+    return [i for i in plan.items if i.default in (TAKE, KEEP)]
 
 
 def switch(item: Item) -> None:
@@ -331,7 +339,7 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
     paths = [e.path for e in old_diff if e.flag in "MA"]
     with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:  # with the accounts, which B6 merges
         old_files = read_tar(fh, set(paths) | set(ACCOUNT_FILES))
-    _, fresh_files = Reference(ctx, progress).load_or_take(paths + [e.path for e in old_diff if e.flag == "D"])
+    fresh_diff, fresh_files = Reference(ctx, progress).load_or_take(paths + [e.path for e in old_diff if e.flag == "D"])
     if bundle.has(DEFAULT_SUMS):  # the defaults the old system's files were changed from: flag where they changed
         recorded = bundle.read_json(DEFAULT_SUMS)
         here = image_default_sums(ctx, [p for p in paths if p in recorded])
@@ -339,7 +347,7 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
     else:  # a bundle before M13: flag every modified file over a default of a newer image
         newer = bundle.read_json("image.json").get("version") != booted_version
         defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
-    plan = decide(old_diff, old_files, fresh_files, switches, newer, defaults, same_machine)
+    plan = decide(old_diff, old_files, fresh_files, switches, newer, defaults, same_machine, fresh_diff)
     unknown = sorted(set(switches) - {i.path for i in plan.items})
     if unknown:
         raise PreconditionError("--etc-take and --etc-keep name files of the plan (relative to /etc); these are not "

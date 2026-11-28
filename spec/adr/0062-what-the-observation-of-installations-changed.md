@@ -5,6 +5,7 @@ status: accepted
 decision-makers: [user]
 tags: [restore, testing]
 revisit-when: step 3 of M13 starts
+amended_by: [ADR-0065]
 ---
 
 # ADR-0062: What the observation of installations changed

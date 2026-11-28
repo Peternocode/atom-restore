@@ -5,6 +5,7 @@ status: proposed
 decision-makers: []
 tags: [restore, cli]
 revisit-when: the user reads the choices below, or step 4 of M13 words the question
+amended_by: [ADR-0065]
 ---
 
 # ADR-0064: The question of the identity, and the rules of `/etc` that model A needs

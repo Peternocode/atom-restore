@@ -33,7 +33,7 @@ are decided when the step comes.
    50 lines, unique 57, image 552 971. Six rules added to E.23 from it (three with `unless: same machine`); what is
    left unexplained is listed there with what explains it.
 3. **The restore by the list.** `/etc`: every entry that the `config-diff` of the backup marks `A` or `M`, except the
-   rows; the other entries are the defaults of the old image, which the new image brings in its own version (the
+   rows (among them, since ADR-0065, `written by both systems`); the other entries are the defaults of the old image, which the new image brings in its own version (the
    observation of step 2: 256 such files differ between two images; ADR-0062). This replaces the groups of 7.6 and the
    default "keep the new file". The accounts merged, not copied: users, groups, memberships, `subuid`/`subgid` of the
    backup that the fresh system lacks, by name, with the numbers of `IdMap` (7.5); whether the password hash of the
@@ -60,9 +60,11 @@ are decided when the step comes.
    - [x] `restore_var.IdMap`, the owners lost or renumbered: the accounts merged first (`B6.accounts`); an id of
          an account this system lacks keeps its number and the plan of B7 names it. The rows `account` of
          `differences.json`: with step 4.
-   - [x] `restore_etc.decide`, "changed on both; the fresh one is kept": gone; what must stay fresh becomes a row
-         (`cups/subscriptions.conf`, ADR-0062).
-   - [x] `restore_etc.KNOWN_USER_SETTINGS`: gone (the entries `A`/`M` of the backup are taken).
+   - [x] `restore_etc.decide`, "changed on both; the fresh one is kept": a rule of the list since ADR-0065
+         (`written by both systems`, decided from the two `config-diff`), no longer a comparison inside B6; the rules
+         of `cups/subscriptions.conf` and the like stay, since they also hold when only the old system changed one.
+   - [x] `restore_etc.KNOWN_USER_SETTINGS`: gone (the choices of the installer are written by both systems, and
+         the fresh ones stay, ADR-0065).
    - [x] `restore_etc.NM_IGNORED` (`uuid`, `timestamp` of a network profile): the noise of step 5, or gone with the
          comparison.
    - [x] `overrides_default` ("overrides the image default"): an attribute of the line in the whole difference of step

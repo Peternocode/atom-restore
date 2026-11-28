@@ -123,15 +123,15 @@ class RestoreTest(unittest.TestCase):
         self.assertRegex(subvols, r"path var\.before-restore\.\d{8}T\d{6}\n")
 
     def check_etc_plan(self, out):
-        """T-etc, the plan (7.6): what is taken, the profile of both systems taken with its DNS and the psk hidden,
-        the rules and D; the identity kept by default on the same hardware (ADR-0061)."""
+        """T-etc, the plan (7.6): what is taken, the profile of both systems kept with its DNS shown and the psk
+        hidden (ADR-0065), the rules and D; the identity kept by default on the same hardware (ADR-0061)."""
         text = out.replace("\r", "")
         self.assertRegex(text, r"1 backup +the identity of this computer: keep the identity of the backed-up computer")
         for path in ("sudoers.d/90-smartsnap-test", "sysctl.d/90-smartsnap-test.conf",
                      "udev/rules.d/90-smartsnap-test.rules", "smartsnap-test.d/a.conf", "smartsnap-test.d/sub/b.conf"):
             self.assertIn("take  %s: the old system changed it" % path, text)
-        self.assertIn("take  locale.conf: this system has another", text)
-        self.assertIn("take  NetworkManager/system-connections/smartsnap-test.nmconnection: this system has another", text)
+        self.assertIn("keep  locale.conf: written by both systems; this system's is kept", text)
+        self.assertIn("keep  NetworkManager/system-connections/smartsnap-test.nmconnection: written by both systems", text)
         self.assertIn("ipv4.dns: 8.8.4.4; → (not set)", text)
         self.assertIn("wifi-security.psk: <hidden> → <hidden>", text)
         self.assertNotIn("secret-psk", text)
@@ -139,7 +139,7 @@ class RestoreTest(unittest.TestCase):
         self.assertIn("deleted on the old system, not acted on:", text)
 
     def check_etc(self, v):
-        """T-etc, the files on the target: content, mode, owner; the backup's profile; the identity of the source;
+        """T-etc, the files on the target: content, mode, owner; the kept profile; the identity of the source;
         the rules untouched; the reference."""
         stat = lambda p: sc.sh(v, "stat -c '%%a %%U:%%G' %s" % p).stdout.strip()  # noqa: E731
         self.assertEqual(stat("/etc/sudoers.d/90-smartsnap-test"), "440 root:root")
@@ -147,11 +147,10 @@ class RestoreTest(unittest.TestCase):
         self.assertEqual(stat("/etc/smartsnap-test.d"), "750 root:root")
         self.assertEqual(stat("/etc/smartsnap-test.d/a.conf"), "640 root:root")
         self.assertEqual(sc.sh(v, "cat /etc/smartsnap-test.d/sub/b.conf").stdout, "b = 2\n")
-        self.assertIn("LANG=en_GB.UTF-8", sc.sh(v, "cat /etc/locale.conf").stdout)
-        self.assertRegex(sc.sh(v, "ls /etc").stdout, r"locale\.conf\.before-restore\.\d{8}T\d{6}")
+        self.assertNotIn("LANG=en_GB.UTF-8", sc.sh(v, "cat /etc/locale.conf").stdout)  # written by both: kept
         profile = sc.sh(v, "cat '/etc/NetworkManager/system-connections/smartsnap-test.nmconnection'").stdout
-        self.assertIn("psk=source-secret-psk", profile)
-        self.assertIn("8.8.4.4", profile)
+        self.assertIn("psk=target-secret-psk", profile)
+        self.assertNotIn("8.8.4.4", profile)
         self.assertEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
         # smartsnap's own generated files wait for C4 (7.6); its config.toml is taken
         self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'smartsnap-*'").stdout, "")  # units and their links

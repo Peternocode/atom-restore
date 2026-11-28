@@ -20,17 +20,20 @@ ETC, VAR, KARGS, SUBVOLUME = "etc", "var", "kargs", "subvolume"
 PROGRAM, USER, SYSTEM = "program", "user", "system"
 NOT_TRANSFERRED = "not transferred"
 SAME_MACHINE = "same machine"  # the rule does not hold on the same machine (`restore_var.same_machine`, ADR-0061)
+BOTH_DIFFS = "both systems changed it"  # the condition of a rule decided from the two config-diffs (ADR-0065)
 ALL_ATTRIBUTES = ("content", "mode", "owner", "xattrs")
 
 
 class Rule(NamedTuple):
     """A rule of the program: `patterns` are matched against the path relative to /etc (`etc`) or to the subvolume
-    `var` (`var`). `unless`: the condition under which the rule does not hold, or None."""
+    `var` (`var`). `unless`: the condition under which the rule does not hold, or None. `when`: a condition the
+    restore decides from the structure of both systems (not from the path alone), or None."""
     what: str
     name: str
     patterns: Tuple[str, ...]
     reason: str
     unless: Optional[str] = None
+    when: Optional[str] = None
 
 
 ACCOUNT_FILES = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")  # merged by B6 (restore_accounts)
@@ -58,6 +61,8 @@ ETC_RULES: Tuple[Rule, ...] = (
          "the print server writes them for the sessions of this installation"),
     Rule(ETC, "the identity of the computer", ("machine-id", "hostname", "ssh/ssh_host_*"),
          "they name this computer to the journal, the network and ssh clients", SAME_MACHINE),
+    Rule(ETC, "written by both systems", ("*",),
+         "the new system wrote its own; the person can take the backup's", when=BOTH_DIFFS),
 )
 VAR_RULES: Tuple[Rule, ...] = (
     Rule(VAR, "the state of the image's updater", ("lib/rpm-ostree", "lib/rpm-ostree-countme"),
@@ -109,16 +114,17 @@ SYSTEM_REASON = "a nested subvolume made by another program; a snapshot does not
 
 
 def etc_rule(path: str) -> Optional[Rule]:
-    """The rule of /etc that `path` (relative to /etc) falls under, or None."""
+    """The rule of /etc that `path` (relative to /etc) falls under by its path alone, or None; a rule with `when` is
+    decided by the restore (`restore_etc.decide`)."""
     for rule in ETC_RULES:
-        if any(fnmatch.fnmatchcase(path, p) for p in rule.patterns):
+        if rule.when is None and any(fnmatch.fnmatchcase(path, p) for p in rule.patterns):
             return rule
     return None
 
 
 def _row(what: str, name: str, paths: Iterable[str], by: str, reason: str, **extra: Any) -> Dict[str, Any]:
     row = {"what": what, "name": name, "paths": list(paths), "attributes": list(ALL_ATTRIBUTES),
-           "kind": NOT_TRANSFERRED, "by": by, "reason": reason, "unless": None, "size": None}
+           "kind": NOT_TRANSFERRED, "by": by, "reason": reason, "unless": None, "when": None, "size": None}
     row.update(extra)
     return row
 
@@ -138,7 +144,7 @@ def _excluded(cfg: Config) -> set:
 def rows(cfg: Config, subvolumes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
     `subvolumes.json`, the person's when config.toml excludes it."""
-    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless,
+    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless, when=r.when,
                 **({"attributes": ["value"]} if r.what == KARGS else {})) for r in PROGRAM_RULES]
     mounts = dict(SUBVOLUME_MOUNTS)
     excluded = _excluded(cfg)
