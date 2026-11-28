@@ -18,6 +18,7 @@
 | M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-27:** planned; waits for M13 (user) |
 | M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, of the rules by which the restored system differs from this one, with their reasons; `send` writes it, the backup side shows it; the restore shows the whole difference as the system gives it, each line under its rule or as not explained (ADR-0057); an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Status 2026-11-28:** steps 1, 2 and 3 done (E.23, E.20, 7.4–7.6) |
 | M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Before M13. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
+| M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066; after M13): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, rolls back by itself, and writes the result in a machine-readable report. **Status:** not started |
 
 ### 10.1 Where to start
 
@@ -107,6 +108,14 @@ is in its record.
    budget of 50 000 bytes; the chronicles are in `history/plan.md`; the docstrings of the modules name their notes
    (they mostly did already, ADR-0056).
 5. **Revisit** each experiment when its record says; `tools/decisions.py report` lists them.
+
+### 10.7 M15: steps
+
+1. **The experiment** in the VM: whether greenboot on Bazzite checks a boot and rolls the deployment back, and with
+   which checks; whether `/etc` written into a new deployment leaves the fresh one bootable from GRUB.
+2. **The mechanism**, one record per decision the experiment supports: where B6 writes `/etc`, the checks of the boot
+   and of the work, how the exchange of `var` is undone, the machine-readable report.
+3. **Whether M12 waits for M15** is the user's, decided before M12 starts.
 
 ## 11. Open questions
 

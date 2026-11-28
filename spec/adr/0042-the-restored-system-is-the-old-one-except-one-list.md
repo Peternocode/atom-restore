@@ -4,7 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [restore, scope, vision]
-amended_by: [ADR-0057]
+amended_by: [ADR-0057, ADR-0066]
 ---
 
 # ADR-0042: The restored system is the old one, except one list of differences

@@ -82,3 +82,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0063](adr/0063-the-password-and-var-of-the-restore-by-the-list.md) | The password of the user and the way `var` is built, in the restore by the list | decision | accepted |
 | [0064](adr/0064-the-question-of-identity-and-the-rules-of-etc-of-step-3.md) | The question of the identity, and the rules of `/etc` that model A needs | decision | proposed |
 | [0065](adr/0065-a-file-written-by-both-systems-stays-the-fresh-one.md) | A file of `/etc` written by both systems stays the fresh one, as a rule of the list | decision | accepted |
+| [0066](adr/0066-the-receiving-system-keeps-booting.md) | The restore does not break the boot or the stability of the receiving system | decision | accepted |

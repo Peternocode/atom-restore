@@ -42,6 +42,9 @@ Decisions that shape everything else:
 
 - A backup that is as complete as practical: user data, system configuration, and the system state worth keeping.
 - Restore onto a fresh installation using only the backup disk, which carries the tool itself.
+- **The restore never leaves the receiving system unable to boot or to work** (user, 2026-11-28; ADR-0066): the
+  backup fills it with the person's data and settings as far as that holds; where they conflict, the receiving
+  system wins and the person is told what was not brought back. The mechanism is M15.
 - Backups driven by events rather than only by the clock, with visible success and failure.
 - No changes to the OS image: no layered packages.
 - **Bazzite first, the other Fedora Atomic Desktops second** (user, 2026-11-26; ADR-0004). Bazzite is the system
