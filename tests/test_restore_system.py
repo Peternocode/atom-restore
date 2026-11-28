@@ -156,7 +156,7 @@ class PhaseBTests(RestoreWorld):
         self.assertFalse(any("lib/machines" in " ".join(c) for c in calls))
         steps = self.state()["steps"]
         self.assertEqual(sorted(k for k in steps if k.startswith("B")),
-                         ["B1", "B2", "B4", "B5", "B6", "B6.accounts", "B7", "B7.copy", "B7.receive", "B8"])
+                         ["B1", "B2", "B4", "B5", "B6", "B6.accounts", "B6.selinux", "B7", "B7.copy", "B7.receive", "B8"])
         self.assertEqual(self.state()["exchange_home"]["aside"], self.ASIDE)
 
     def test_a_user_with_another_uid_stops_before_anything_is_received(self):

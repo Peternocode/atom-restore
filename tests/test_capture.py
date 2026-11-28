@@ -21,7 +21,7 @@ class CollectTests(World):
             "etc.tar", "etc-diff.txt", "image.json", "kargs.txt", "machine.json",
             "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group",
             "flatpak-system.txt", "flatpak-user.txt", "subvolumes.json", "differences.json",
-            "fstab", "crypttab", "manifest.json"]))
+            "fstab", "crypttab", "manifest.json", "selinux-local.txt"]))
 
     def test_only_read_only_commands(self):
         _, runner = self.collect()

@@ -54,6 +54,7 @@ class Fresh(SubvolumeRunner):
         self.receive_without_uuid = False
         self.selinux = True  # False: `selinuxenabled` exits 1, as on a system without SELinux
         self.short_copies = set()  # destinations of `cp -a` that come out one file short, the first one
+        self.semanage = fixture("fresh-semanage-export.txt")  # the local changes of SELinux here (`semanage export`)
         self.fresh_diff = fixture("fresh-config-diff.txt")
         self.restorecon = []
         self.flatpaks = ["org.mozilla.firefox"]  # system Flatpaks of the fresh system
@@ -227,6 +228,12 @@ class Fresh(SubvolumeRunner):
             for p in argv[4:]:
                 self.owners[p] = (uid, gid)
             return 0, "", ""
+        if argv[:2] == ["semanage", "export"]:
+            return 0, self.semanage, ""
+        if argv[:3] == ["semanage", "import", "-f"]:
+            with open(w.path(argv[3]), encoding="utf-8") as fh:
+                self.semanage += fh.read()
+            return 0, "", ""
         if argv[:2] == ["blkid", "-U"]:
             return (0, "/dev/x\n", "") if argv[2] in FRESH_UUIDS else (2, "", "")
         return super()._spawn(argv, input=input, text=text, timeout=timeout)
@@ -246,7 +253,7 @@ class RestoreWorld(World):
         self.backup()
 
     def backup(self, home=RESTORE_HOME, reference=NVIDIA, version="44.20261012.1", digest=None, kargs=None, subvolumes=None,
-               etc_diff="", etc_files=None, machine=None, passwd="", group="", layered=()):
+               etc_diff="", etc_files=None, machine=None, passwd="", group="", layered=(), extra=None):
         """A `home` snapshot on the disk: the user's files and a bundle (E.2) with the excluded `.cache` (CoW) and
         `VMs` (no-CoW) of `tester`, which the snapshot does not contain (B4), and one of `var`."""
         self.put(home + "/tester/Documents/note.txt", "from the backup\n")
@@ -263,6 +270,7 @@ class RestoreWorld(World):
             {"subvolume": "var", "path": "lib/machines", "id": 273, "nocow": False, "uid": 0, "gid": 0, "mode": 0o700}])
         files["etc-diff.txt"] = etc_diff
         files["etc.tar"] = etc_tar(etc_files or {})
+        files.update(extra or {})  # files of the bundle a test adds, by name
         write_bundle(self, home, files)
 
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_keep=None,

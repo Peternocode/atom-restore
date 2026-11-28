@@ -46,6 +46,10 @@ below while working unattended; the user has not answered them.
   only). A file owned by an account this system lacks (one of the old image) keeps its number instead of stopping
   the run, and the plan names the account. C1 relabels the whole `var` (`restorecon -R -x /var`); C2 installs nothing
   when the backup's `lib/flatpak` came. The cost: every VM restore test now writes the 7.2 GB of `lib/flatpak`.
+- **SELinux** (part d): `semanage export` at capture into `selinux-local.txt`; at the restore the lines this system
+  lacks are imported and the `-D` lines are left out, so the fresh system's own local changes stay (recorded on the
+  base VM image, it has three booleans and `permissive bootupd_t` of its own). Policy modules of the person's own are
+  not covered.
 - **The plan of B6**: every taken file is numbered and can be switched to `keep`; the reasons are "the old system
   changed it" (not on the fresh system), "this system has another" (with what differs), "the same on both systems"
   (skipped, not numbered).

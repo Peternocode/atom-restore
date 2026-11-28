@@ -153,6 +153,14 @@ password is the old one; the plan names it ("the password typed at the installat
 A number taken here by another name, or a range that overlaps one of another user, stops the run before anything is
 written. Each changed file is kept beside itself as `<name>.before-restore.<time>`.
 
+**The local changes of SELinux** (module `restore_selinux`, step `B6.selinux`, after the accounts): the policy store
+is not transferred (E.23), and the person's booleans, file contexts and ports live in it; `selinux-local.txt` holds
+them as `semanage export` printed them at capture. The lines this system does not have are given to `semanage import`;
+the `-D` lines of the export, which would first delete every local change of a kind, are left out, because the fresh
+system has local changes of its own (on the base VM image: three booleans and `permissive bootupd_t`) and they stay.
+Nothing is done without SELinux or without the file. Policy modules of the person's own (`semodule -i`) are not in
+the export and are not restored.
+
 Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabled`).
 
 ### 7.7 Phase C: after the reboot

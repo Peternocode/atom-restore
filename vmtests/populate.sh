@@ -55,6 +55,8 @@ sed -i 's/^LANG=.*/LANG=en_GB.UTF-8/' /etc/locale.conf
 nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet connection.autoconnect no \
     wifi-sec.key-mgmt wpa-psk wifi-sec.psk source-secret-psk ipv4.dns 8.8.4.4 >/dev/null
 hostnamectl set-hostname smartsnap-source
+# A local change of SELinux (7.6, B6.selinux): a file context of the person's own
+semanage fcontext -a -t httpd_sys_content_t '/srv/smartsnap-test(/.*)?'
 
 # var (T-var, T-ids, E.20): a script in usrlocal and a directory of its own, owned by a system account that the
 # target has under another number (scenario.ID_*); both come with the backup's var (7.5).

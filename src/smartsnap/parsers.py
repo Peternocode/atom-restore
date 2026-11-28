@@ -165,6 +165,26 @@ def parse_group(text: str) -> Dict[str, int]:
     return {f[0]: _number(f[2], "group", f) for f in _colon_records(text, "group", 3)}
 
 
+# The kinds of local change that `semanage export` prints (recorded on the base VM image, tests/fixtures)
+SEMANAGE_KINDS = ("boolean", "login", "interface", "user", "port", "node", "fcontext", "module", "ibendport", "ibpkey",
+                  "permissive")
+
+
+def parse_semanage_export(text: str) -> List[str]:
+    """The local changes of SELinux in the output of `semanage export`, one command per line, without the `-D`
+    lines that delete every local change of a kind first (7.6)."""
+    out = []
+    for line in text.splitlines():
+        words = line.split()
+        if not words:
+            continue
+        if words[0] not in SEMANAGE_KINDS or len(words) < 2:
+            raise ParseError("semanage export line not understood: %r" % line)
+        if words[1:] != ["-D"]:
+            out.append(line.strip())
+    return out
+
+
 # The fields of each account file, and those that hold a number (restore_accounts, 7.6)
 ACCOUNT_FIELDS = {"passwd": (7, (2, 3)), "group": (4, (2,)), "shadow": (2, ()), "gshadow": (4, ()),
                   "subuid": (3, (1, 2)), "subgid": (3, (1, 2))}

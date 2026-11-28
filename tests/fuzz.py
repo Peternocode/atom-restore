@@ -272,6 +272,8 @@ def targets():
                                          [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
         "parse_passwd": ("parsers", parsers.parse_passwd, [fx("etc-passwd"), fx("usr-lib-passwd")]),
         "parse_group": ("parsers", parsers.parse_group, [fx("etc-group"), fx("usr-lib-group")]),
+        "parse_semanage_export": ("parsers", parsers.parse_semanage_export,
+                                  [fx("semanage-export.txt"), fx("fresh-semanage-export.txt")]),
         "parse_account_file": ("parsers", lambda t: [parsers.parse_account_file(t, k) for k in parsers.ACCOUNT_FIELDS],
                                [fx("etc-passwd"), fx("etc-group"), "a:x:524288:65536\n"]),
         "parse_fstab": ("parsers", parsers.parse_fstab, [fx("fstab"), fx("fresh-fstab"), fx("kinoite-fstab")]),

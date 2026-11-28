@@ -13,12 +13,13 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
-from .context import Context, resolve_user
+from .context import Context, resolve_user, selinux_enabled
 from .differences import differences_json
 from .errors import EXIT_OK, Failure
 from .files import fsync_dir, write_new
 from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
-                      parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_subvolume_list)
+                      parse_lsattr_nocow, parse_passwd, parse_rpm_ostree_status, parse_semanage_export,
+                      parse_subvolume_list)
 from .runner import tail
 
 log = logging.getLogger("smartsnap")
@@ -165,6 +166,17 @@ def collect_bundle(ctx: Context) -> Bundle:
     files["kargs.txt"] = res.stdout.encode()
 
     files["machine.json"] = _jdump(_collect_machine(ctx, user, warnings))
+
+    # The local changes of SELinux (booleans, file contexts, ...), which live in the policy store that 7.6 does not
+    # transfer (E.23); restored by `semanage import` (7.6).
+    if selinux_enabled(ctx):
+        res = ctx.runner.run(["semanage", "export"], check=False)
+        if res.returncode == 0:
+            parse_semanage_export(res.stdout)  # validate the format before storing it
+            files["selinux-local.txt"] = res.stdout.encode()
+        else:
+            warnings.append("semanage export failed (exit %d); the local changes of SELinux are not recorded"
+                            % res.returncode)
 
     for fname, src in (("usr-lib-passwd", "/usr/lib/passwd"), ("usr-lib-group", "/usr/lib/group"),
                        ("etc-passwd", "/etc/passwd"), ("etc-group", "/etc/group")):

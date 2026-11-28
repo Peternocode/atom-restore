@@ -333,6 +333,8 @@ def capture_rules(**over):
         (["runuser", "-u", "pedro", "--", "env"], *r["fp-user"]),
         (["flatpak", "list", "--user"], *r["fp-user"]),
         (["bluetoothctl", "list"], 0, fixture("bluetoothctl-list.txt"), ""),
+        (["selinuxenabled"], 0, "", ""),
+        (["semanage", "export"], 0, fixture("semanage-export.txt"), ""),
     ]
 
 

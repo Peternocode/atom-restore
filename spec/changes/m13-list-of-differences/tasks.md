@@ -43,7 +43,7 @@ are decided when the step comes.
    is one item of the template, not a line per file (ADR-0061). Every step keeps the old state beside it (D7).
    The parts, each committed when done: (a) `/etc` by `config-diff` and the identity of the computer **done
    2026-11-28** (ADR-0064, `proposed`); (b) the accounts merged **done 2026-11-28**; (c) `var` received, the rows from the fresh `var`
-   (ADR-0063) **done 2026-11-28**; (d) SELinux by `semanage`; (e) the rest of the inventory, the hashes of `/usr/etc`, the test of the
+   (ADR-0063) **done 2026-11-28**; (d) SELinux by `semanage` **done 2026-11-28**; (e) the rest of the inventory, the hashes of `/usr/etc`, the test of the
    architecture.
    **The inventory** (2026-11-28, user): every table of the code that acts as a rule or a mark outside E.23, and where
    it goes. The step is not done while one is left; a test of the architecture then checks that the rules live in

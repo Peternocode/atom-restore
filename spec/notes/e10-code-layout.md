@@ -39,11 +39,12 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, progress |
   | `restore_accounts` | step B6 of `restore system`, the accounts merged by name (7.6, ADR-0063) | core, progress |
+  | `restore_selinux` | step B6 of `restore system`, the local changes of SELinux (7.6) | core, bundle, progress |
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, differences, progress, restore_accounts |
   | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var, ui |
   | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, differences, fstree, progress, ui |
   | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
-  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_var, snapshots, ui |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (the program's zone, 4.3). `test_architecture` checks both.
@@ -66,6 +67,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restorecon` | `restore_path`, `restore_etc`, `restore_after` |
   | `chcon` | `restore_system` |
   | `selinuxenabled` | `context` |
+  | `semanage` | `capture`, `restore_selinux` |
 
 - **Readers of outside data are found by their name** (M10, ADR-0011). A function that parses what comes from
   outside the program (the output of a command, a file of the system or of the person, what is on the backup disk
