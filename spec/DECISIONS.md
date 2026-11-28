@@ -95,3 +95,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0075](adr/0075-the-rules-of-the-inventory-checked-against-their-prior-art.md) | The rules of the inventory checked against their prior art | decision | proposed |
 | [0076](adr/0076-the-sources-of-the-modules-kept-in-e10.md) | The sources of the modules kept in E.10, with a test that fails on an empty one | decision | proposed |
 | [0077](adr/0077-where-the-prior-art-of-a-decision-is-kept.md) | Where the prior art of an architectural decision is kept | decision | proposed |
+| [0078](adr/0078-the-forms-of-the-machine-readable-parts-of-the-spec.md) | The forms of the machine-readable parts of the spec, by which side holds the fact | decision | proposed |
