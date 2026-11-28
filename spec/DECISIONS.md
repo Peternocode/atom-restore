@@ -89,3 +89,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0069](adr/0069-one-format-of-sizes-and-one-way-of-aligning-columns.md) | One format of sizes and one way of aligning columns | decision | proposed |
 | [0070](adr/0070-the-list-shown-where-only-the-backup-exists.md) | The list of differences shown where only the backup exists, with sizes | decision | proposed |
 | [0071](adr/0071-the-whole-difference-before-and-after-the-restore.md) | The whole difference before and after the restore, and how it is shown | decision | proposed |
+| [0072](adr/0072-the-wording-of-the-item-of-the-identity.md) | The wording of the item of the identity, checked against its prior art | decision | proposed |

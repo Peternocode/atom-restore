@@ -63,8 +63,10 @@ keep the identity of the backed-up computer (`backup`) or give this one its own 
 secret of NetworkManager, the drift of the clock and the directories of the same machine in B7. Its default is
 `restore_var.same_machine`: `backup` when the DMI fields both systems know are equal and every Bluetooth adapter of
 the backup is here (7.5), shown with the fields that decided it; `new` otherwise. `backup` is right for the same
-computer, or when the backed-up one is gone for good; `new` when that computer is still in use, since two running
-computers with one identity confuse ssh clients and the network. `--identity backup|new` answers it in advance.
+computer, or when the backed-up one is gone for good (it moved here); `new` when that computer is still in use (this
+is a copy) or the person is not sure, since two running computers with one identity confuse ssh clients and the
+network and a new identity costs only the pairings and the trust of ssh clients (ADR-0072). `--identity backup|new`
+answers it in advance; without a terminal nothing is asked, the run stops and names the flag (section 8).
 
 If `mv -T --exchange` is unavailable or T-swap fails, B5 falls back to two plain renames with a `syncfs` between them; the window in which `home` does not exist is harmless on a running system and is closed before reboot.
 

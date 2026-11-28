@@ -100,9 +100,9 @@ class Identity:
         pad = " " * len(number)
         return (["%s %-6s the identity of this computer: %s%s" % (number, self.answer, what, note),
                  "%s        default %s, because: %s" % (pad, self.default, "; ".join(self.evidence)),
-                 "%s        backup: this is the computer of the backup, or that one is gone for good" % pad,
-                 "%s        new: that computer is still in use; two computers with one identity confuse ssh clients "
-                 "and the network" % pad,
+                 "%s        backup: this is the computer of the backup, or that one is gone for good (it moved here)" % pad,
+                 "%s        new: that computer is still in use (this is a copy), or you are not sure; two computers "
+                 "with one identity confuse ssh clients and the network" % pad,
                  "%s        it covers %s" % (pad, IDENTITY_FILES)])
 
 
