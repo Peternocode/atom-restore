@@ -91,3 +91,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0071](adr/0071-the-whole-difference-before-and-after-the-restore.md) | The whole difference before and after the restore, and how it is shown | decision | proposed |
 | [0072](adr/0072-the-wording-of-the-item-of-the-identity.md) | The wording of the item of the identity, checked against its prior art | decision | proposed |
 | [0073](adr/0073-the-inventory-of-prior-art.md) | The inventory of prior art, a milestone of its own | decision | accepted |
+| [0074](adr/0074-the-two-axes-of-the-inventory.md) | The two axes of the inventory, and the architecture in it | decision | accepted |
