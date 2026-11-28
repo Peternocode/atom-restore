@@ -31,6 +31,9 @@ LINKS = {"superseded_by": "supersedes", "supersedes": "superseded_by", "amends":
 # A test named by a Confirmation: `tests/test_x.py`, `tests/test_x.py::Name` or `tests/test_x.py::Class.method`.
 TEST_REF = re.compile(r"`((?:tests|vmtests)/[\w/]+\.py)(?:::([\w.]+))?`")
 UNCHECKED = ("Pending:", "No check:")
+# From this record on, a record tagged `cli` names its prior art (ADR-0067); the older ones were written without.
+PRIOR_ART_FROM = 67
+PRIOR_ART_TAG = "cli"
 
 
 def parse_value(raw):
@@ -108,6 +111,17 @@ def read_records():
 def confirmation(body):
     """The text of the `### Confirmation` section, or None."""
     m = re.search(r"^### Confirmation\n(.*?)(?=^#{1,3} |\Z)", body, re.M | re.S)
+    return m.group(1).strip() if m else None
+
+
+def needs_prior_art(name, meta):
+    """ADR-0067: a record of a behaviour of the command line, from PRIOR_ART_FROM on."""
+    return int(name[:4]) >= PRIOR_ART_FROM and PRIOR_ART_TAG in meta.get("tags", [])
+
+
+def prior_art(body):
+    """The text of the `## Prior art` section, or None."""
+    m = re.search(r"^## Prior art\n(.*?)(?=^## |\Z)", body, re.M | re.S)
     return m.group(1).strip() if m else None
 
 

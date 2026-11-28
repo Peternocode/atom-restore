@@ -81,6 +81,13 @@ class DecisionLog(helpers.TestCase):
                 missing = ["%s::%s" % ref if ref[1] else ref[0] for ref in named if not decisions.test_exists(*ref)]
                 self.assertEqual(missing, [])
 
+    def test_a_record_of_the_command_line_names_its_prior_art(self):
+        """ADR-0067: a behaviour written instead of a dependency names the tools that do the same."""
+        for name, (meta, _, body) in self.records.items():
+            if decisions.needs_prior_art(name, meta):
+                with self.subTest(record=name):
+                    self.assertTrue(decisions.prior_art(body), "a `## Prior art` section, or \"None found\" in it")
+
     def test_the_index_lists_every_record_once_with_its_own_title_type_and_status(self):
         with open(decisions.INDEX, encoding="utf-8") as fh:
             rows = re.findall(r"^\| \[(\d{4})\]\(adr/([^)]+)\) \| (.+?) \| (\w+) \| (\w+) \|$", fh.read(), re.M)
@@ -156,6 +163,14 @@ class Helpers(helpers.TestCase):
         self.assertEqual(decisions.confirmation(body), "`tests/test_spec.py::SpecLayout`")
         self.assertIsNone(decisions.confirmation("# ADR-0001: x\n"))
         self.assertTrue(decisions.unchecked("Pending: step 3 of M10 (10.2)."))
+
+    def test_prior_art_is_read_up_to_the_next_section_and_asked_only_of_new_cli_records(self):
+        body = "## Context\nx\n## Prior art\n- git diff --dirstat\n## More Information\ny\n"
+        self.assertEqual(decisions.prior_art(body), "- git diff --dirstat")
+        self.assertIsNone(decisions.prior_art("## Context\nx\n"))
+        self.assertTrue(decisions.needs_prior_art("0067-x.md", {"tags": ["cli"]}))
+        self.assertFalse(decisions.needs_prior_art("0066-x.md", {"tags": ["cli"]}))
+        self.assertFalse(decisions.needs_prior_art("0068-x.md", {"tags": ["restore"]}))
 
     def test_a_named_test_exists_only_when_its_file_and_name_do(self):
         self.assertTrue(decisions.test_exists("tests/test_spec.py", "SpecLayout.test_no_heading_is_in_two_places"))

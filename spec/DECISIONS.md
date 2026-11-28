@@ -7,6 +7,7 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 - **New record:** `spec/adr/NNNN-slug.md` with the next free number, front matter first (`id`, `type`, `status`,
   `decision-makers`, `tags`; `revisit-when` for a `proposed` or deferred one), then a row here, in the same commit.
   That commit, and every later one that carries the decision out, ends with the trailer `Decision: ADR-NNNN`.
+  A record tagged `cli` has a section `## Prior art` before `## More Information` (ADR-0067).
 - **Who decides:** `accepted` and `rejected` only on the user's word (`decision-makers: [user]`); a choice of the
   assistant is `proposed` until the user answers (CLAUDE.md).
 - **Changing a decision:** a new record that supersedes or amends the old one; in the old one only the status fields
@@ -83,3 +84,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0064](adr/0064-the-question-of-identity-and-the-rules-of-etc-of-step-3.md) | The choices of step 3 of M13: the identity, the rules, the accounts, `var`, SELinux | decision | accepted |
 | [0065](adr/0065-a-file-written-by-both-systems-stays-the-fresh-one.md) | A file of `/etc` written by both systems stays the fresh one, as a rule of the list | decision | accepted |
 | [0066](adr/0066-the-receiving-system-keeps-booting.md) | The restore does not break the boot or the stability of the receiving system | decision | accepted |
+| [0067](adr/0067-a-behaviour-written-instead-of-a-dependency-has-its-prior-art.md) | A behaviour written instead of a dependency has its prior art | decision | accepted |
