@@ -247,6 +247,29 @@ def _sum(f: EtcFile) -> Dict[str, Any]:
     return {"kind": f.kind, "sha256": f.sha256, "mode": f.mode & 0o7777, "uid": f.uid, "gid": f.gid}
 
 
+def fresh_config_diff(ctx: Context) -> List[ConfigDiffEntry]:
+    """The `config-diff` of the running system, not kept (the whole difference, ADR-0071); B6 keeps its own in the
+    reference, taken after the reboot of phase A."""
+    return parse_config_diff(ctx.runner.run(["ostree", "admin", "config-diff"]).stdout)
+
+
+def live_tree(ctx: Context) -> Dict[str, EtcFile]:
+    """Every entry of the running /etc by path relative to it, as `live_file` reads it; what cannot be read is left
+    out."""
+    root = ctx.host.path("/etc")
+    out: Dict[str, EtcFile] = {}
+    for top, dirs, files in os.walk(root):
+        for name in dirs + files:
+            rel = os.path.relpath(os.path.join(top, name), root)
+            try:
+                found = live_file(ctx, rel)
+            except OSError:
+                continue
+            if found is not None:
+                out[rel] = found
+    return out
+
+
 class Reference:
     """The fresh system's `config-diff` and its files of the old diff, taken once, before the first write to /etc
     and after the reboot of phase A (7.6): `<pool>/.smartsnap-restore/fresh-etc/` with `config-diff.txt`,

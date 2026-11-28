@@ -92,6 +92,11 @@ are decided when the step comes.
    of sizes (14 calls of `ui.human_size` and three formats of their own in `check`, `disk` and `install`), one layout
    of a plan (`install` and `restore system` align by hand), and `--json` wherever a plan or the list is shown (now
    only `status` and `list`).
+   The parts, each committed when done: (a) one format of sizes and of tables **done 2026-11-29** (ADR-0069,
+   `proposed`); (b) the list with sizes in the README, `install` and `smartsnap differences [--json]` **done
+   2026-11-29** (ADR-0070, `proposed`); (c) the whole difference before the restore and after it, with every line in
+   the progress directory as text and JSON, which is the `--json` of the plan **done 2026-11-29** (7.8, ADR-0071,
+   `proposed`); (d) the item of the identity checked against clig.dev and the installers.
 5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
    --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
    see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also

@@ -191,5 +191,36 @@ Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabl
 | C4 | Printed, not run (the restore runs from the disk, which `disk adopt` needs closed): `<disk>/smartsnap/smartsnap install --enable-timers`, close the disk, `smartsnap disk adopt <device>` (5.2), `smartsnap send` |
 | C5 | Report: `systemctl --failed`, `rpm-ostree status`, `flatpak list`, `podman ps -a`, and whether the first `home` transfer was incremental |
 
+### 7.8 The whole difference
+
+The restore shows the difference between the backup and the system it is restored onto as the two systems give it,
+each line under the rule of the list of differences that explains it (E.23), under what the restore does with it, or
+as not explained; a line is never dropped (ADR-0057, ADR-0071; module `compare`). It is computed twice: once before
+the first question of the restore, after the backup is chosen and before phase A (a later run of the same restore
+names the file instead), and once after phase C, as the report of the restore.
+
+What is compared (the user's answer of 2026-11-29 for `/etc` and `var`):
+
+| What | How | Lines |
+|---|---|---|
+| image | the name and the version of `image.json` against the booted deployment | a version that differs: taken (A3); a name that differs: not explained (A2 stops) |
+| kargs | the tokens of `kargs.txt` against `rpm-ostree kargs` | a key of the rule `the arguments of this installation`; one only in the backup: taken (A5); one only here: not explained |
+| account | by name: users and groups of `etc.tar` against `/etc` and `/usr/lib`, their numbers, the members of a group, the password of `shadow` | one only in the backup, a member or a password of the backup: taken (B6); a number, an account or a member only here, root's password: the rule `accounts` |
+| etc | every entry of `etc.tar` against `/etc`, by sha256 of the content, mode and owner | a rule of the path; an entry the old diff marks `A` or `M`: taken, or `written by both systems` when the new diff marks it too, or kept by the person's choice; `D`: kept unless the person deletes it (B6); not in the old diff: `the defaults of the image`, or `changed by the new system only`; in the old diff and not in `etc.tar`: not explained |
+| var | every entry of the backup's `var` snapshot against `/var`, one file system each (`rsync -x`): type, size and mtime (the quick check of rsync), the target of a link, mode, owner, xattrs | a rule of `var`; kept by `--var-keep`; only here: set aside by the exchange (B7); else taken; a nested subvolume: its row of `differences.json` |
+| home | only what this system has and the backup does not, by path (the backup's `home` is the whole snapshot and is not walked) | set aside by the exchange (B5); a nested subvolume: its row |
+
+After the restore, what was to be taken or set aside and still differs is not explained; the rules and the person's
+choices stay what they were. The contents of `var` and `home` are compared in full only by T-diff (9.2).
+
+**Shown.** The terminal gets one row per group with its count of paths and its size; the values of the image, the
+kernel arguments and the accounts one by one; every line not explained, up to 50; and the larger groups of `/etc`,
+`var` and `home` folded by directory (`compare.fold`, after dust and `git diff --dirstat`): at most 10 rows per
+group, a directory opened where its weight splits into two children of 3 % or more of the group or along a chain of
+one directory, never down to its files alone, and what is below 3 % in one row "… N more". The weight is the bytes,
+or the count where the group holds none. **Written**: every line to `difference-before.txt` and `.json` (and
+`-after`) in the progress directory (7.2), the text for people and the JSON for programs (the report of M15); a dry
+run writes nothing.
+
 ---
 

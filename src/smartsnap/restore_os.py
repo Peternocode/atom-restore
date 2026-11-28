@@ -22,6 +22,11 @@ def booted_deployment(ctx: Context) -> Dict[str, Any]:
     return parse_rpm_ostree_status(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
 
 
+def current_kargs(ctx: Context) -> str:
+    """The kernel arguments of the booted deployment, as `rpm-ostree kargs` prints them (A5, the whole difference)."""
+    return ctx.runner.run(["rpm-ostree", "kargs"]).stdout
+
+
 def rpm_ostree_status(ctx: Context) -> Dict[str, Any]:
     """`{"deployments": [...]}` of `rpm-ostree status --json`, each deployment checked by the parser."""
     return {"deployments": parse_rpm_ostree_deployments(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)}
@@ -73,7 +78,7 @@ class PhaseA:
         return self.recorded.get("version") != self.booted.get("version")
 
     def _current_kargs(self) -> str:
-        return self.ctx.runner.run(["rpm-ostree", "kargs"]).stdout
+        return current_kargs(self.ctx)
 
     def _requested(self) -> List[str]:
         deps = rpm_ostree_status(self.ctx).get("deployments", [])

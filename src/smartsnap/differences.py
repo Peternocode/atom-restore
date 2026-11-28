@@ -27,6 +27,8 @@ PROGRAM, USER, SYSTEM = "program", "user", "system"
 NOT_TRANSFERRED = "not transferred"
 SAME_MACHINE = "same machine"  # the rule does not hold on the same machine (`restore_var.same_machine`, ADR-0061)
 BOTH_DIFFS = "both systems changed it"  # the condition of a rule decided from the two config-diffs (ADR-0065)
+OLD_UNCHANGED = "the old system did not change it"  # not in the config-diff of the backup (ADR-0062, ADR-0071)
+FRESH_ONLY = "only the new system changed it"  # in the config-diff of the new system only (ADR-0071)
 ALL_ATTRIBUTES = ("content", "mode", "owner", "xattrs")
 
 
@@ -69,6 +71,10 @@ ETC_RULES: Tuple[Rule, ...] = (
          "they name this computer to the journal, the network and ssh clients", SAME_MACHINE),
     Rule(ETC, "written by both systems", ("*",),
          "the new system wrote its own; the person can take the backup's", when=BOTH_DIFFS),
+    Rule(ETC, "the defaults of the image", ("*",),
+         "the old system did not change them; the new image brings its own version", when=OLD_UNCHANGED),
+    Rule(ETC, "changed by the new system only", ("*",),
+         "the restore writes what the old system changed and removes nothing", when=FRESH_ONLY),
 )
 VAR_RULES: Tuple[Rule, ...] = (
     Rule(VAR, "the state of the image's updater", ("lib/rpm-ostree", "lib/rpm-ostree-countme"),
@@ -202,7 +208,8 @@ GROUPS = (  # the headings of the list as people read it, in this order (ADR-007
 )
 PATHS_SHOWN = 3
 CONDITIONS = {SAME_MACHINE: "the backup's if you keep its identity"}
-ANY_FILE = {BOTH_DIFFS: "any file that both systems changed"}
+ANY_FILE = {BOTH_DIFFS: "any file that both systems changed", OLD_UNCHANGED: "any file the old system did not change",
+            FRESH_ONLY: "any file only the new system changed"}
 
 
 def _what(row: Dict[str, Any]) -> str:

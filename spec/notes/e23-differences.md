@@ -27,6 +27,8 @@ compiled the same way, E.7, and was not seen to differ), `the subscriptions of t
 | etc | the subscriptions of the print server | the print server writes them for the sessions of this installation |  |  |
 | etc | the identity of the computer | they name this computer to the journal, the network and ssh clients | same machine |  |
 | etc | written by both systems | the new system wrote its own; the person can take the backup's |  | both systems changed it |
+| etc | the defaults of the image | the old system did not change them; the new image brings its own version |  | the old system did not change it |
+| etc | changed by the new system only | the restore writes what the old system changed and removes nothing |  | only the new system changed it |
 | var | the state of the image's updater | it describes the deployments of this installation |  |  |
 | var | the state of systemd | it belongs to this installation |  |  |
 | var | links into the image and /etc | symlinks to /usr/share/rpm and /etc/selinux (3.2) |  |  |
@@ -68,9 +70,12 @@ another program made, such as `var/lib/machines`; a snapshot does not descend in
 - `attributes`: what of the paths the rule concerns: all four for `etc`, `var` and `subvolume`, `value` for `kargs`.
 - `kind`: `not transferred`; the noise of step 5 will be `noise`.
 - `by`: `program`, `user` or `system`.
-- `when`: a condition the restore decides from both systems rather than from the path, or `null`: `both systems
-  changed it` holds for an entry that the `config-diff` of the backup and that of the fresh system both mark `A` or
-  `M` and whose files differ (ADR-0065); its `paths` are `["*"]`.
+- `when`: a condition the restore decides from both systems rather than from the path, or `null`; its `paths` are
+  `["*"]`. `both systems changed it` holds for an entry that the `config-diff` of the backup and that of the fresh
+  system both mark `A` or `M` and whose files differ (ADR-0065); `the old system did not change it` for an entry the
+  backup's `config-diff` does not name (the old image's default, ADR-0062); `only the new system changed it` for one
+  only the fresh `config-diff` names. The last two transfer nothing B6 would have transferred: they name what the
+  whole difference shows (7.8, ADR-0071).
 - `unless`: a condition under which the rule does not hold, or `null`: `same machine` is the answer of the
   identity of the computer, by default `restore_var.same_machine` (7.4, ADR-0061).
 - `size`: bytes, measured by `capture` (`differences.measure`, ADR-0070) for each rule of `var` (the paths its

@@ -110,6 +110,10 @@ subvolumes of other programs: a snapshot does not hold them:
     they name this computer to the journal, the network and ssh clients
   written by both systems (any file that both systems changed)
     the new system wrote its own; the person can take the backup's
+  the defaults of the image (any file the old system did not change)
+    the old system did not change them; the new image brings its own version
+  changed by the new system only (any file only the new system changed)
+    the restore writes what the old system changed and removes nothing
 kernel arguments: the new system's own are kept:
   the arguments of this installation (root, ostree, rd.luks.uuid, and 7 more)
     they name the disks, the deployment and the boot files of this installation

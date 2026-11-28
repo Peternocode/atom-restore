@@ -102,6 +102,22 @@ class PhaseCTests(RestoreWorld):
                       "  sudo umount /run/media/backup && sudo cryptsetup close smartsnap-backup\n"
                       "  sudo smartsnap disk adopt /dev/sda2\n", out.out)
 
+    def test_the_whole_difference_before_once_and_after_phase_c_as_the_report(self):
+        """7.8: before the first question of the restore, once, and again after phase C; every line in a file."""
+        runner = self.runner()
+        first = self.through_b(runner)
+        before = first.out.index("The difference between the backup and this system, before the restore (7.8):")
+        self.assertLess(before, first.out.index("Phase B, the data:"))
+        self.reboot(2)
+        out, _ = self.restore(runner)
+        self.assertIn("The difference before the restore, line by line: %s/.smartsnap-restore/difference-before.txt"
+                      % POOL, out.out)
+        self.assertGreater(out.out.index("The difference between the backup and the restored system (7.8):"),
+                           out.out.index("Report (7.7, C5):"))
+        after = json.loads(self.read(POOL + "/.smartsnap-restore/difference-after.json"))
+        self.assertEqual(after["when"], "after")
+        self.assertEqual(sorted(self.state()["difference"]), ["after", "before"])
+
     def test_a_flatpak_that_fails_stops_and_a_rerun_retries(self):
         runner = self.runner()
         self.through_b(runner)

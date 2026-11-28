@@ -20,7 +20,7 @@ from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
 from .progress import (Progress, Step, confirm_choices, exchange_step, remove_continuation, run_phase, waiting_for_reboot,
                        want_reboot)
-from . import restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
+from . import compare, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
 from .restore_os import booted_deployment, run_phase_a
 from .render import pool_fstab_line
@@ -395,6 +395,7 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     run_phase_c(ctx, progress, bundle, line, ask, os.path.abspath(args.backup_root), getattr(args, "device", None),
                 getattr(args, "flatpak_skip", None))
     remove_continuation(ctx, progress)
+    show_difference(ctx, progress, bundle, home, var, args, compare.AFTER)
     return EXIT_OK
 
 
@@ -418,6 +419,50 @@ def run_b9(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -> Opti
         raise VerificationError("after the reboot %s" % "; ".join(wrong))
     progress.record("B9", verified="home and var are the restored subvolumes")
     return None
+
+
+DIFFERENCE = "difference"  # in the state: {"before": [txt, json], "after": [...]} once written (ADR-0071)
+
+
+def _inputs(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, var: Snapshot, args: argparse.Namespace,
+            when: str) -> compare.Inputs:
+    stored = (progress.state.get(restore_var.IDENTITY) or {}).get("answer")
+    same = restore_var.identity(ctx, bundle, stored or getattr(args, "identity", None)).same_machine
+    etc = dict(progress.state.get(restore_etc.SWITCHES) or {}, **{p: restore_etc.KEEP for p in getattr(args, "etc_keep", None) or []})
+    kept_var = set(progress.state.get(restore_var.SWITCHES) or {}) | set(getattr(args, "var_keep", None) or [])
+    fresh = None
+    if when == compare.AFTER:  # the new system's own diff, as B6 took it before it wrote /etc
+        path = ctx.host.path(os.path.join(progress.directory, restore_etc.FRESH_DIR, "config-diff.txt"))
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                fresh = fh.read()
+    return compare.Inputs(bundle, home.path, var.path, same, when, {p for p, a in etc.items() if a == restore_etc.KEEP},
+                          kept_var, fresh)
+
+
+def show_difference(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, var: Snapshot,
+                    args: argparse.Namespace, when: str) -> None:
+    """The whole difference between the backup and this system (ADR-0057, ADR-0071): before the first question of
+    the restore, once (a later run names the file), and after phase C; every line in the progress directory."""
+    written = progress.state.get(DIFFERENCE) or {}
+    if when in written and not ctx.runner.dry_run:
+        if when == compare.BEFORE:
+            print("The difference before the restore, line by line: %s" % written[when][0])
+        return
+    lines = compare.compute(ctx, _inputs(ctx, progress, bundle, home, var, args, when))
+    title = {compare.BEFORE: "The difference between the backup and this system, before the restore",
+             compare.AFTER: "The difference between the backup and the restored system"}[when]
+    print(title + " (7.8):")
+    for text in compare.summary(lines):
+        print(text)
+    if ctx.runner.dry_run:
+        print("  (dry run: the lines are not written to a file)")
+        return
+    paths = compare.write(ctx, progress.directory, lines, when, progress.state.get("backup") or {})
+    print("Every line: %s (and %s as data)" % paths)
+    written[when] = list(paths)
+    progress.state[DIFFERENCE] = written
+    progress.save()
 
 
 def _asker(line: LineReader) -> Callable[[str], bool]:
@@ -444,6 +489,7 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
     if prepared is None:
         return EXIT_OK
     progress, bundle, home, var = prepared
+    show_difference(ctx, progress, bundle, home, var, args, compare.BEFORE)
     waiting = waiting_for_reboot(ctx, progress)
     if waiting:
         print("Phase %s asked for a reboot, and this is still the same boot." % waiting)
