@@ -35,6 +35,8 @@
 
 `differences.json`: E.23.
 
+`usr-etc-sums.json`: `{"<path relative to /etc>": "<sha256 of /usr/etc/<path>>" | "link:<target>"}`, sorted keys, for each `M` entry of `etc-diff.txt` whose default is a file or a symlink (`capture.image_default_sums`); a directory or a missing default is left out. A file of M13 (ADR-0059).
+
 `selinux-local.txt`: the output of `semanage export` as it is, one command per line (`boolean -m -1 virt_use_nfs`, `fcontext -a -f a -t … '/srv/www(/.*)?'`), the `<kind> -D` lines first; absent when SELinux is not enabled or `semanage export` failed (a warning). Read by `parsers.parse_semanage_export`, which leaves the `-D` lines out (7.6). A file of M13 (ADR-0059).
 
 `image_name(reference)` strips the transport and tag (`ghcr.io/ublue-os/bazzite-nvidia-open`); step A2 compares these names.

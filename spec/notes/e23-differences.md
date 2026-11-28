@@ -38,6 +38,7 @@ compiled the same way, E.7, and was not seen to differ), `the subscriptions of t
 | var | the drift of the clock | it is measured on this computer's clock | same machine |
 | var | the checksum of authselect | it checks the files authselect wrote into /etc, which follow the image |  |
 | var | the pairings of this computer's hardware | Bluetooth pairings, fingerprints and Thunderbolt devices belong to its adapters and readers | same machine |
+| kargs | the arguments of this installation | they name the disks, the deployment and the boot files of this installation |  |
 
 How these rules are checked against fresh installations, and how the restore comes to use them for the whole of
 `/etc` and `var`: M13 (10.5).
@@ -59,10 +60,11 @@ another program made, such as `var/lib/machines`; a snapshot does not descend in
 ]}
 ```
 
-- `what`: `etc`, `var` or `subvolume` (10.5 step 1 also names `account`, `kargs` and `image`, which come with step 3).
+- `what`: `etc`, `var`, `kargs` (the patterns are the keys of kernel arguments, A5 compares by key) or `subvolume`
+  (10.5 step 1 also names `account` and `image`, which come with step 4).
 - `paths`: patterns relative to the tree `what` names; for `subvolume`, the path inside `subvolume`, and `name` is the
   path on the running system.
-- `attributes`: what of the paths the rule concerns; every rule of today concerns all four.
+- `attributes`: what of the paths the rule concerns: all four for `etc`, `var` and `subvolume`, `value` for `kargs`.
 - `kind`: `not transferred`; the noise of step 5 will be `noise`.
 - `by`: `program`, `user` or `system`.
 - `unless`: a condition under which the rule does not hold, or `null`: `same machine` is the answer of the

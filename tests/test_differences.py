@@ -80,7 +80,7 @@ class BundleRows(helpers.TestCase):
         for row in self.rows(["/var/home/pedro/.cache"]):
             self.assertEqual(set(row) - {"subvolume"}, ROW_KEYS, row["name"])
             self.assertEqual(row["kind"], "not transferred")
-            self.assertEqual(row["attributes"], ["content", "mode", "owner", "xattrs"])
+            self.assertEqual(row["attributes"], ["value"] if row["what"] == "kargs" else ["content", "mode", "owner", "xattrs"])
             self.assertIn(row["unless"], (None, "same machine"))
 
     def test_the_file_is_the_rows_as_json(self):

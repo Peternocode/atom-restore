@@ -141,6 +141,24 @@ class LayoutTests(helpers.TestCase):
                 built = {words for _, words in command_literals(name)}
                 self.assertTrue(any(w[:len(cmd)] == cmd for w in built), (cmd, name))
 
+    def test_the_rules_of_the_list_live_in_differences_only(self):
+        """E.23, step 3 of M13: a table of paths that the restore treats apart is a rule of the list, in one place.
+        A literal of three or more patterns of the rules outside `differences` is a second table."""
+        from smartsnap import differences
+        patterns = {p for rule in differences.PROGRAM_RULES for p in rule.patterns}
+        found = []
+        for name in modules():
+            if name == "differences":
+                continue
+            with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+                    hits = [e.value for e in node.elts if isinstance(e, ast.Constant) and e.value in patterns]
+                    if len(hits) >= 3:
+                        found.append("%s:%d %s" % (name, node.lineno, hits))
+        self.assertEqual(found, [])
+
     def test_every_module_has_its_test_file(self):
         """Spec E.15: the tests of `disk.py` are in `test_disk.py`, and nowhere else is searched."""
         untested = {"__init__", "__main__", "errors"}  # no logic of their own

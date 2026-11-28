@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import stat
@@ -21,7 +22,17 @@ class CollectTests(World):
             "etc.tar", "etc-diff.txt", "image.json", "kargs.txt", "machine.json",
             "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group",
             "flatpak-system.txt", "flatpak-user.txt", "subvolumes.json", "differences.json",
-            "fstab", "crypttab", "manifest.json", "selinux-local.txt"]))
+            "fstab", "crypttab", "manifest.json", "selinux-local.txt", "usr-etc-sums.json"]))
+
+    def test_the_image_defaults_of_the_modified_entries_are_summed(self):
+        """E.2 `usr-etc-sums.json`: for each `M` entry the image's default, as 7.6 compares it with the new image."""
+        self.put("/usr/etc/chrony.conf", "server default\n")
+        os.makedirs(self.path("/usr/etc/dir"))
+        os.symlink("../usr/lib/os-release", self.path("/usr/etc/os-release"))
+        got = capture.image_default_sums(recorded_ctx(self, helpers.FakeRunner([])),
+                                         ["chrony.conf", "os-release", "dir", "absent"])
+        self.assertEqual(got, {"chrony.conf": hashlib.sha256(b"server default\n").hexdigest(),
+                               "os-release": "link:../usr/lib/os-release"})
 
     def test_only_read_only_commands(self):
         _, runner = self.collect()

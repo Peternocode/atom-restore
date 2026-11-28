@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from .context import Context, resolve_user, selinux_enabled
-from .differences import differences_json
+from .differences import SMARTSNAP_KEYS, differences_json
 from .errors import EXIT_OK, Failure
 from .files import fsync_dir, write_new
 from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
@@ -29,7 +29,7 @@ BUNDLE_FORMAT = 1
 
 # Excluded from etc.tar: the key files for backup disks are meant to be lost
 # together with the system disk (spec D5, appendix B) and have no use in a backup.
-ETC_TAR_EXCLUDES = ("etc/smartsnap/keys",)
+ETC_TAR_EXCLUDES = ("etc/" + SMARTSNAP_KEYS,)
 # The attributes of an /etc entry that tar keeps: owner by number, SELinux label, ACLs, every xattr. Shared with the
 # restore of /etc (7.6), which takes its fresh reference and extracts files with the same flags.
 ETC_TAR_ATTRIBUTES = ("--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*")
@@ -136,6 +136,21 @@ def etc_tar_command(root: str = "/") -> List[str]:
     return cmd
 
 
+def image_default_sums(ctx: Context, paths: List[str]) -> Dict[str, str]:
+    """The image's default of each modified entry of /etc (`/usr/etc/<path>`), as the restore compares it with the
+    default of the image it runs on (7.6, "Newer image"): sha256 of a file, `link:<target>` of a symlink; a
+    directory or a missing default is left out."""
+    out = {}
+    for p in paths:
+        full = ctx.host.path("/usr/etc/" + p)
+        if os.path.islink(full):
+            out[p] = "link:" + os.readlink(full)
+        elif os.path.isfile(full):
+            with open(full, "rb") as fh:
+                out[p] = hashlib.sha256(fh.read()).hexdigest()
+    return out
+
+
 def collect_bundle(ctx: Context) -> Bundle:
     """Gather everything of spec 5.4 in memory. Only read-only commands are run."""
     warnings: List[str] = []
@@ -155,8 +170,9 @@ def collect_bundle(ctx: Context) -> Bundle:
     files["etc.tar"] = res.stdout
 
     res = ctx.runner.run(["ostree", "admin", "config-diff"])
-    parse_config_diff(res.stdout)  # validate the format before storing it
+    diff = parse_config_diff(res.stdout)  # validate the format before storing it
     files["etc-diff.txt"] = res.stdout.encode()
+    files["usr-etc-sums.json"] = _jdump(image_default_sums(ctx, [e.path for e in diff if e.flag == "M"]))
 
     res = ctx.runner.run(["rpm-ostree", "status", "--json"])
     booted = parse_rpm_ostree_status(res.stdout)

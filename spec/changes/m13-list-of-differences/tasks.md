@@ -44,11 +44,11 @@ are decided when the step comes.
    The parts, each committed when done: (a) `/etc` by `config-diff` and the identity of the computer **done
    2026-11-28** (ADR-0064, `proposed`); (b) the accounts merged **done 2026-11-28**; (c) `var` received, the rows from the fresh `var`
    (ADR-0063) **done 2026-11-28**; (d) SELinux by `semanage` **done 2026-11-28**; (e) the rest of the inventory, the hashes of `/usr/etc`, the test of the
-   architecture.
+   architecture **done 2026-11-28**.
    **The inventory** (2026-11-28, user): every table of the code that acts as a rule or a mark outside E.23, and where
    it goes. The step is not done while one is left; a test of the architecture then checks that the rules live in
-   `differences` only.
-   - [ ] `restore_os.INSTALL_BOUND_KARGS`: the rows `kargs` of E.23.
+   `differences` only (`test_the_rules_of_the_list_live_in_differences_only`, done).
+   - [x] `restore_os.INSTALL_BOUND_KARGS`: the rows `kargs` of E.23.
    - [x] `restore_var.OFFERED`, the directories of the same machine (`lib/bluetooth`, `lib/fprint`, `lib/boltd`): rows
          with `unless: same machine`.
    - [x] `restore_var.OFFERED`, the directories offered always (`lib/flatpak`, `lib/containers`, `usrlocal`) and
@@ -56,24 +56,27 @@ are decided when the step comes.
          `/usr/local/bin/smartsnap`) is shown in step 4.
    - [x] The system overrides of Flatpak not brought back (Q24): they come with `var` taken whole; Q24 (c) holds
          only for `--var-keep lib/flatpak`.
-   - [ ] `capture.ETC_TAR_EXCLUDES`: taken from the rule of E.23 that already names `smartsnap/keys`, not a second list.
+   - [x] `capture.ETC_TAR_EXCLUDES`: taken from the rule of E.23 that already names `smartsnap/keys`, not a second list.
    - [x] `restore_var.IdMap`, the owners lost or renumbered: the accounts merged first (`B6.accounts`); an id of
          an account this system lacks keeps its number and the plan of B7 names it. The rows `account` of
          `differences.json`: with step 4.
    - [x] `restore_etc.decide`, "changed on both; the fresh one is kept": gone; what must stay fresh becomes a row
          (`cups/subscriptions.conf`, ADR-0062).
    - [x] `restore_etc.KNOWN_USER_SETTINGS`: gone (the entries `A`/`M` of the backup are taken).
-   - [ ] `restore_etc.NM_IGNORED` (`uuid`, `timestamp` of a network profile): the noise of step 5, or gone with the
+   - [x] `restore_etc.NM_IGNORED` (`uuid`, `timestamp` of a network profile): the noise of step 5, or gone with the
          comparison.
-   - [ ] `overrides_default` ("overrides the image default"): an attribute of the line in the whole difference of step
+   - [x] `overrides_default` ("overrides the image default"): an attribute of the line in the whole difference of step
          4, set only where the default changed: `send` records the hash of `/usr/etc/<path>` for every entry `M`,
          and the restore compares it with `/usr/etc` of the running image (agreed 2026-11-28, user; a file of the
          new format, step 8).
-   - [ ] The entries `D`, "listed, not acted on": the experiment is done (E.20, "The deletions of defaults": a
+   - [x] The entries `D`, "listed, not acted on": the experiment is done (E.20, "The deletions of defaults": a
          deletion lasts, `nsswitch.conf` breaks the system); proposed: shown, not carried out by default, the person's
          choice per entry; nothing to do when the fresh diff has it too (ADR-0062).
-   - [ ] The entries missing from `etc.tar`: a line of step 4, not explained.
+   - [x] The entries missing from `etc.tar`: a line of the plan of B6, as before; in the whole difference of
+         step 4 a line not explained.
    - Not a rule, stays: `SECRET_WORDS`/`HIDDEN` hide secrets in what is shown.
+   **Done 2026-11-28** (7.4, 7.5, 7.6, E.21, E.23; ADR-0063 accepted, ADR-0064 `proposed`). The VM tests are
+   updated and wait for step 7.
 4. **Shown where the person decides.** Where only the backup exists, the rules: the README of the disk, what is not
    on this disk and why, with sizes (E.22); `install`, the same, next to the large files; a command that prints the
    list of the last capture, and `--json`. Where both sides exist, the whole difference (ADR-0057): `restore system`

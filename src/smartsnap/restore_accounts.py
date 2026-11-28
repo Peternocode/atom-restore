@@ -20,12 +20,13 @@ import os
 from typing import Any, Dict, List, Set
 
 from .context import Context
+from .differences import ACCOUNT_FILES
 from .errors import PreconditionError
 from .files import atomic_write
 from .parsers import parse_account_file
 from .progress import Progress, Step
 
-FILES = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")
+FILES = ACCOUNT_FILES  # the files the rule `accounts` of the list holds (E.23)
 FIRST_PERSON = 1000  # UID_MIN of login.defs: the users a person made
 LOCKED = ("", "!", "!!", "*", "!*")  # a field of shadow with no password
 IMAGE = {"passwd": "/usr/lib/passwd", "group": "/usr/lib/group"}  # the image's own accounts (3.2)

@@ -115,17 +115,24 @@ keep this system's version**, with the template of section 8; the skipped files 
 **What the plan shows for a file that differs on both systems:**
 
 - the keys that differ, for the formats that have keys (`.nmconnection`, systemd units, other INI-style files), as `section.key: old → new`; for other files, the number of differing lines;
-- values of secrets are hidden (`<hidden>`): keys whose name contains `psk`, `password`, `secret`, `token`, `key` or `pass`;
-- in a NetworkManager profile `connection.uuid` and `connection.timestamp` differ on every installation and every connection; they are ignored when deciding "equal or different" and are not listed. **[test T-etc]**
+- values of secrets are hidden (`<hidden>`): keys whose name contains `psk`, `password`, `secret`, `token`, `key` or `pass`. **[test T-etc]**
 
 This case is real on the development machine: the DNS server `8.8.4.4` that AmneziaVPN needs is stored by `nmcli`
 in the connection profile. If the same Wi-Fi network is connected during the installation, the profile exists on both
 systems; the backup's is taken, with the DNS setting, and the plan shows what the fresh one had
 (`ipv4.dns: 8.8.4.4 → (not set)`).
 
-**Newer image.** When the image version in `image.json` differs from the booted one, every entry marked `M` whose path exists under `/usr/etc` of the running image is flagged "overrides the image default" in the plan, because an old modified file replaces a default that may have changed. This is what ostree itself does at an update, so the behaviour is consistent; the flag only makes it visible. With equal versions there is no flag. A file the user takes over an existing one is first copied beside itself as `<name>.before-restore.<ts>`.
+**Newer image.** An entry marked `M` whose default in the running image (`/usr/etc/<path>`) differs from the one
+the old file was changed from (`usr-etc-sums.json`, recorded by `send`) is flagged "overrides the default of the
+newer image": the person's file replaces a default that changed. This is what ostree itself does at an update, so the
+behaviour is consistent; the flag only makes it visible. A bundle without the sums (before M13) flags every `M`
+entry over a default when the image versions differ. A file the user takes over an existing one is first copied beside itself as `<name>.before-restore.<ts>`.
 
-**Directories.** A directory entry and the entries below it form one item of the plan. The decision is made per file; the directory itself is created when needed with the mode and owner recorded in `etc.tar`, and is never extracted recursively on its own. Entries marked `D` are listed and not acted on.
+**Directories.** A directory entry and the entries below it form one item of the plan. The decision is made per file; the directory itself is created when needed with the mode and owner recorded in `etc.tar`, and is never extracted recursively on its own. Entries marked `D` (the person deleted a file of the image on the old system) are kept by default and shown as
+items of the template, `keep`; switched to `delete`, the file moves beside itself as `<name>.before-restore.<time>`
+(ADR-0062: a deletion of a default lasts reboots and updates, and deleting `nsswitch.conf` stops the system from
+starting, E.20, so the plan says to delete only what one knows). A `D` entry that this system does not have either,
+or that a rule holds, is listed only.
 
 **The fresh reference is taken once.** Before the first write to `/etc`, and after the reboot of Phase A (so it reflects the image the data will run on), the tool saves to `<pool>/.smartsnap-restore/fresh-etc/`:
 

@@ -16,7 +16,7 @@ from .errors import Failure
 from .render import UDEV_RULE_PATH
 from .snapshots import SUBVOLUME_MOUNTS, resolve_path
 
-ETC, VAR, SUBVOLUME = "etc", "var", "subvolume"
+ETC, VAR, KARGS, SUBVOLUME = "etc", "var", "kargs", "subvolume"
 PROGRAM, USER, SYSTEM = "program", "user", "system"
 NOT_TRANSFERRED = "not transferred"
 SAME_MACHINE = "same machine"  # the rule does not hold on the same machine (`restore_var.same_machine`, ADR-0061)
@@ -33,14 +33,15 @@ class Rule(NamedTuple):
     unless: Optional[str] = None
 
 
-_ACCOUNTS = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")
+ACCOUNT_FILES = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")  # merged by B6 (restore_accounts)
+SMARTSNAP_KEYS = "smartsnap/keys"  # the key files of the backup disks: not even in etc.tar (capture, 5.4)
 ETC_RULES: Tuple[Rule, ...] = (
-    Rule(ETC, "accounts", _ACCOUNTS + tuple(a + "-" for a in _ACCOUNTS) + (".pwd.lock",),
+    Rule(ETC, "accounts", ACCOUNT_FILES + tuple(a + "-" for a in ACCOUNT_FILES) + (".pwd.lock",),
          "merged by name, not copied: the image's accounts keep the numbers of this system"),
     Rule(ETC, "install- or machine-bound",
          ("fstab", "crypttab", "resolv.conf", "mtab", "adjtime", "nvme/hostid",
           "nvme/hostnqn", "sysconfig/anaconda", ".updated", ".rpm-ostree-shadow-mode-fixed*.stamp", ".fedora-kinoite-*",
-          "smartsnap/keys", "smartsnap/keys/*"),
+          SMARTSNAP_KEYS, SMARTSNAP_KEYS + "/*"),
          "they name this installation or its hardware, or the system generates them"),
     Rule(ETC, "image bookkeeping", ("bazzite", "bazzite/*"), "restored, they would misreport the installed image"),
     Rule(ETC, "policy store", ("selinux/targeted", "selinux/targeted/*"), "the compiled SELinux policy of the image"),
@@ -78,7 +79,15 @@ VAR_RULES: Tuple[Rule, ...] = (
     Rule(VAR, "the pairings of this computer's hardware", ("lib/bluetooth", "lib/fprint", "lib/boltd"),
          "Bluetooth pairings, fingerprints and Thunderbolt devices belong to its adapters and readers", SAME_MACHINE),
 )
-PROGRAM_RULES: Tuple[Rule, ...] = ETC_RULES + VAR_RULES
+KARG_RULES: Tuple[Rule, ...] = (
+    Rule(KARGS, "the arguments of this installation",
+         ("root", "ostree", "rd.luks.uuid", "rd.luks.name", "rd.luks.options", "rd.lvm.lv", "rd.md.uuid", "resume",
+          "BOOT_IMAGE", "initrd"),
+         "they name the disks, the deployment and the boot files of this installation"),
+)
+PROGRAM_RULES: Tuple[Rule, ...] = ETC_RULES + VAR_RULES + KARG_RULES
+# The keys of the kernel arguments that A5 never carries over (`key` or `key=value`, compared by key)
+INSTALL_BOUND_KARGS = frozenset(p for rule in KARG_RULES for p in rule.patterns)
 
 
 
@@ -129,7 +138,8 @@ def _excluded(cfg: Config) -> set:
 def rows(cfg: Config, subvolumes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
     `subvolumes.json`, the person's when config.toml excludes it."""
-    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless) for r in PROGRAM_RULES]
+    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless,
+                **({"attributes": ["value"]} if r.what == KARGS else {})) for r in PROGRAM_RULES]
     mounts = dict(SUBVOLUME_MOUNTS)
     excluded = _excluded(cfg)
     for sv in subvolumes:

@@ -1,4 +1,5 @@
 """restore_etc.py: the decisions of 7.6 for `/etc` (spec 7.6, T-etc, E.7, E.20)."""
+import hashlib
 import io
 import json
 import os
@@ -141,7 +142,8 @@ class RowTests(helpers.TestCase):
         self.assertEqual(items["locale.conf"].action, etc.TAKE)
         nm = items["NetworkManager/system-connections/HomeWifi.nmconnection"]
         self.assertEqual(nm.action, etc.TAKE)
-        self.assertEqual(nm.differences, ["ipv4.dns: 8.8.4.4; → (not set)", "wifi-security.psk: <hidden> → <hidden>"])
+        self.assertEqual(nm.differences, ["connection.timestamp: 100 → 200", "connection.uuid: 1111 → 2222",
+                                          "ipv4.dns: 8.8.4.4; → (not set)", "wifi-security.psk: <hidden> → <hidden>"])
         self.assertEqual(plan.deleted, ["x.service"])
 
     def test_smartsnaps_own_files_are_left_to_install_but_its_config_is_taken(self):
@@ -156,11 +158,13 @@ class RowTests(helpers.TestCase):
         self.assertEqual(list(items), ["smartsnap/config.toml"])
         self.assertEqual(items["smartsnap/config.toml"].action, etc.TAKE)
 
-    def test_a_profile_that_differs_only_in_uuid_and_timestamp_is_equal(self):
+    def test_a_profile_that_differs_only_in_uuid_and_timestamp_is_the_backups(self):
+        """Model A: the backup's profile, its id with it (the comparison that ignored them is gone, ADR-0064)."""
         same = NM_OLD.replace("uuid=1111", "uuid=3333").replace("timestamp=100", "timestamp=300")
         p = "NetworkManager/system-connections/HomeWifi.nmconnection"
         items, _ = self.plan([("A", p)], {p: f(NM_OLD, 0o600)}, {p: f(same, 0o600)})
-        self.assertEqual(items[p].action, etc.SKIP)
+        self.assertEqual((items[p].action, items[p].differences),
+                         (etc.TAKE, ["connection.timestamp: 100 → 300", "connection.uuid: 1111 → 3333"]))
 
     def test_a_mode_change_is_a_difference(self):
         items, _ = self.plan([("M", "a.conf")], {"a.conf": f("x", 0o600)}, {"a.conf": f("x", 0o644)})
@@ -190,6 +194,20 @@ class RowTests(helpers.TestCase):
                                 {"foo": d(), "foo/a.conf": f("a"), "foo/sub": d(), "foo/sub/b.conf": f("b")}, {})
         self.assertEqual(plan.directories, ["foo", "foo/sub"])
         self.assertEqual([items[p].directory for p in ("foo/a.conf", "foo/sub/b.conf")], ["foo", "foo"])
+
+    def test_a_deletion_of_the_old_system_is_kept_here_unless_switched(self):
+        """ADR-0062, E.20: a `D` entry is shown and not carried out by default; the person can switch it."""
+        items, plan = self.plan([("D", "fuse.conf"), ("D", "gone.conf"), ("D", "fstab")], {},
+                                {"fuse.conf": f("x"), "fstab": f("y")})
+        self.assertEqual((items["fuse.conf"].action, items["fuse.conf"].deleted), (etc.KEEP, True))
+        self.assertEqual(plan.deleted, ["gone.conf", "fstab"])  # not here either; a rule
+        self.assertIn(items["fuse.conf"], etc.choices(plan))
+        lines = etc.format_plan(plan)
+        self.assertIn("1 keep  fuse.conf: deleted on the old system; this system has it", lines)
+        self.assertTrue(any(line.startswith("a file deleted on the old system may be one the new image needs") for line in lines))
+        items, plan = self.plan([("D", "fuse.conf")], {}, {"fuse.conf": f("x")}, switches={"fuse.conf": etc.TAKE})
+        self.assertIn("1 delete  fuse.conf: deleted on the old system; this system has it (switched)", etc.format_plan(plan))
+        self.assertEqual(plan.written(), [])
 
     def test_an_entry_that_etc_tar_does_not_hold_is_listed(self):
         _, plan = self.plan([("A", "gone.conf")], {}, {})
@@ -335,6 +353,28 @@ class EtcTests(RestoreWorld):
         self.assertNotIn(["ostree", "admin", "config-diff"], [c for c, _ in resumed.calls])
         self.assertEqual(self.state()["steps"]["B6"].get("found"), "already in place")
         self.assertEqual(self.read("/etc/locale.conf.before-restore." + self.STAMP_ETC), "LANG=en_US.UTF-8\n")
+
+    def test_only_a_default_that_changed_is_flagged(self):
+        """7.6, "Newer image": the bundle holds the image's default of each modified entry (E.2); the flag is set
+        where the running image's default differs from it."""
+        sums = {"chrony.conf": hashlib.sha256(b"server default.example\n").hexdigest(),
+                "locale.conf": hashlib.sha256(b"LANG=C.UTF-8\n").hexdigest()}
+        self.backup(etc_diff=self.OLD_DIFF, etc_files=self.OLD, extra={"usr-etc-sums.json": json.dumps(sums)})
+        self.put("/usr/etc/chrony.conf", "server new-default.example\n")  # the new image changed it
+        self.put("/usr/etc/locale.conf", "LANG=C.UTF-8\n")  # the same default
+        out, _ = self.restore(self.runner())
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("take  chrony.conf: this system has another; overrides the default of the newer image", out.out)
+        self.assertNotIn("locale.conf: this system has another; overrides", out.out)
+
+    def test_a_deletion_switched_moves_the_file_aside(self):
+        self.backup(etc_diff=self.OLD_DIFF + "D    fuse.conf\n", etc_files=self.OLD)
+        self.put("/etc/fuse.conf", "user_allow_other\n")
+        out, _ = self.restore(self.runner(), etc_take=["fuse.conf"])
+        self.assertEqual(out.code, 0, out)
+        self.assertFalse(self.exists("/etc/fuse.conf"))
+        self.assertEqual(self.read("/etc/fuse.conf.before-restore." + self.STAMP_ETC), "user_allow_other\n")
+        self.assertEqual(self.state()["steps"]["B6"]["deleted"], ["fuse.conf"])
 
     def test_a_directory_that_exists_keeps_its_own_mode(self):
         os.chmod(self.path("/etc/sudoers.d"), 0o750)  # etc.tar records it with 0755

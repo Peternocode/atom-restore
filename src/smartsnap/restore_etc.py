@@ -19,7 +19,7 @@ import zlib
 from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from .bundle import Bundle
-from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE
+from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE, image_default_sums
 from .context import Context, selinux_enabled
 from .differences import etc_rule, holds
 from .errors import Failure, PreconditionError
@@ -29,11 +29,10 @@ from .progress import Progress, Step
 from .restore_accounts import FILES as ACCOUNT_FILES
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
+DEFAULT_SUMS = "usr-etc-sums.json"  # in the bundle: the image's default of each modified entry (capture, E.2)
 
 SECRET_WORDS = ("psk", "password", "secret", "token", "key", "pass")
 HIDDEN = "<hidden>"
-# Different on every installation and every connection: ignored when comparing NetworkManager profiles (7.6).
-NM_IGNORED = frozenset((("connection", "uuid"), ("connection", "timestamp")))
 UNSET = "(not set)"
 
 
@@ -61,18 +60,23 @@ class Item:
     differences: List[str] = dataclasses.field(default_factory=list)
     overrides_default: bool = False   # a modified file over a default of a newer image (7.6, "Newer image")
     directory: Optional[str] = None   # the directory entry of the diff it is listed under
+    deleted: bool = False             # a `D` entry this system has: take means delete it here (kept beside, D7)
 
 
 @dataclasses.dataclass
 class EtcPlan:
     items: List[Item]
     never: Dict[str, int]       # group: number of entries
-    deleted: List[str]          # `D` entries: listed, not acted on
+    deleted: List[str]          # `D` entries this system does not have either: nothing to do
     directories: List[str]      # directory entries of the old diff (created when missing, never extracted alone)
     missing: List[str]          # entries of the old diff that etc.tar does not hold
 
     def taken(self) -> List[Item]:
         return [i for i in self.items if i.action == TAKE]
+
+    def written(self) -> List[Item]:
+        """The taken items that come out of etc.tar, not the deletions."""
+        return [i for i in self.taken() if not i.deleted]
 
 
 def never_group(path: str, same_machine: bool = False) -> Optional[str]:
@@ -123,10 +127,6 @@ def _ini(data: bytes) -> Optional[Dict[Tuple[str, str], str]]:
     return {(s, k): v for s in parser.sections() for k, v in parser.items(s, raw=True)}
 
 
-def _nm(path: str) -> bool:
-    return path.endswith(".nmconnection")
-
-
 def _shown(key: str, value: Optional[str]) -> str:
     if value is None:
         return UNSET
@@ -134,10 +134,10 @@ def _shown(key: str, value: Optional[str]) -> str:
 
 
 def _key_differences(path: str, a: Dict[Tuple[str, str], str], b: Dict[Tuple[str, str], str]) -> List[str]:
-    """`section.key: old → new` for every key that differs, secrets hidden, the NetworkManager ids left out."""
+    """`section.key: old → new` for every key that differs, secrets hidden."""
     out = []
     for sk in sorted(set(a) | set(b)):
-        if (_nm(path) and sk in NM_IGNORED) or a.get(sk) == b.get(sk):
+        if a.get(sk) == b.get(sk):
             continue
         out.append("%s.%s: %s → %s" % (sk[0], sk[1], _shown(sk[1], a.get(sk)), _shown(sk[1], b.get(sk))))
     return out
@@ -168,17 +168,10 @@ def differences(path: str, old: EtcFile, new: EtcFile) -> List[str]:
     return out
 
 
-def equal(path: str, old: EtcFile, new: EtcFile) -> bool:
-    """Equal in content, mode and owner; NetworkManager profiles ignore their uuid and timestamp (7.6)."""
-    if (old.kind, old.mode & 0o7777, old.uid, old.gid) != (new.kind, new.mode & 0o7777, new.uid, new.gid):
-        return False
-    if old.data == new.data:
-        return True
-    if _nm(path):
-        a, b = _ini(old.data), _ini(new.data)
-        if a is not None and b is not None:
-            return {k: v for k, v in a.items() if k not in NM_IGNORED} == {k: v for k, v in b.items() if k not in NM_IGNORED}
-    return False
+def equal(old: EtcFile, new: EtcFile) -> bool:
+    """Equal in content, mode and owner (7.6)."""
+    return (old.kind, old.data, old.mode & 0o7777, old.uid, old.gid) == (new.kind, new.data, new.mode & 0o7777,
+                                                                          new.uid, new.gid)
 
 
 def _directory_of(path: str, directories: Iterable[str]) -> Optional[str]:
@@ -201,10 +194,13 @@ def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh
     never: Dict[str, int] = {}
     deleted, missing, directories, candidates = [], [], [], []
     for e in old_diff:
-        if e.flag == "D":
-            deleted.append(e.path)
-            continue
         group = never_group(e.path, same_machine)
+        if e.flag == "D":
+            if group or e.path not in fresh_files:
+                deleted.append(e.path)
+            else:  # deleted on the old system, here it is: kept by default (ADR-0062, E.20)
+                candidates.append(e)
+            continue
         if group:
             never[group] = never.get(group, 0) + 1
         elif e.path not in old_files:
@@ -215,10 +211,14 @@ def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh
             candidates.append(e)
     items = []
     for e in candidates:
+        if e.flag == "D":
+            items.append(Item(e.path, switches.get(e.path, KEEP), KEEP, "deleted on the old system; this system has it",
+                              deleted=True))
+            continue
         old, new = old_files[e.path], fresh_files.get(e.path)
         if new is None:
             default, reason, diffs = TAKE, "the old system changed it", []
-        elif equal(e.path, old, new):
+        elif equal(old, new):
             default, reason, diffs = SKIP, "the same on both systems", []
         else:
             default, reason, diffs = TAKE, "this system has another", differences(e.path, old, new)
@@ -300,8 +300,9 @@ def save_switches(progress: Progress, plan: EtcPlan) -> None:
 
 
 def choices(plan: EtcPlan) -> List[Item]:
-    """The items numbered in the template: those that differ from this system, taken by default (7.6)."""
-    return [i for i in plan.items if i.default == TAKE]
+    """The items numbered in the template: those that differ from this system, taken by default, and the deletions
+    of the old system, kept by default (7.6)."""
+    return [i for i in plan.items if i.default == TAKE or i.deleted]
 
 
 def switch(item: Item) -> None:
@@ -330,9 +331,14 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
     paths = [e.path for e in old_diff if e.flag in "MA"]
     with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:  # with the accounts, which B6 merges
         old_files = read_tar(fh, set(paths) | set(ACCOUNT_FILES))
-    _, fresh_files = Reference(ctx, progress).load_or_take(paths)
-    newer = bundle.read_json("image.json").get("version") != booted_version
-    defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
+    _, fresh_files = Reference(ctx, progress).load_or_take(paths + [e.path for e in old_diff if e.flag == "D"])
+    if bundle.has(DEFAULT_SUMS):  # the defaults the old system's files were changed from: flag where they changed
+        recorded = bundle.read_json(DEFAULT_SUMS)
+        here = image_default_sums(ctx, [p for p in paths if p in recorded])
+        newer, defaults = True, {p for p in recorded if p in paths and here.get(p) != recorded[p]}
+    else:  # a bundle before M13: flag every modified file over a default of a newer image
+        newer = bundle.read_json("image.json").get("version") != booted_version
+        defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
     plan = decide(old_diff, old_files, fresh_files, switches, newer, defaults, same_machine)
     unknown = sorted(set(switches) - {i.path for i in plan.items})
     if unknown:
@@ -358,8 +364,11 @@ def format_plan(plan: EtcPlan) -> List[str]:
     for i in taken:
         if i not in numbered:
             lines += _item_lines(" " * width, i)
+    if any(i.deleted for i in plan.items):
+        lines.append("a file deleted on the old system may be one the new image needs (deleting nsswitch.conf stops "
+                     "the system from starting, E.20): delete only what you know; a deleted file is kept beside it")
     for p in plan.deleted:
-        lines.append("deleted on the old system, not acted on: %s" % p)
+        lines.append("deleted on the old system and not here either: %s" % p)
     for p in plan.missing:
         lines.append("in the old diff but not in etc.tar, not acted on: %s" % p)
     if numbered:
@@ -370,8 +379,9 @@ def format_plan(plan: EtcPlan) -> List[str]:
 
 def _item_lines(number: str, i: Item) -> List[str]:
     note = " (switched)" if i.action != i.default else ""
+    action = "delete" if i.deleted and i.action == TAKE else i.action
     flag = "; overrides the default of the newer image" if i.overrides_default and i.action == TAKE else ""
-    lines = ["%s %s  %s: %s%s%s" % (number, i.action, i.path, i.reason, note, flag)]
+    lines = ["%s %s  %s: %s%s%s" % (number, action, i.path, i.reason, note, flag)]
     if i.differences:
         lines += ["%s         %s" % (" " * len(number), x) for x in i.differences]
     return lines
@@ -390,11 +400,15 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
         if not stamp:
             stamp = progress.state["etc_stamp"] = ctx.now().strftime("%Y%m%dT%H%M%S")
             progress.save()
-        taken = plan.taken()
+        taken = plan.written()
         aside = []
-        for i in taken:
+        for i in plan.taken():
             live, kept = "/etc/" + i.path, "/etc/%s.before-restore.%s" % (i.path, stamp)
-            if os.path.lexists(ctx.host.path(live)) and not os.path.lexists(ctx.host.path(kept)):
+            if i.deleted:  # the deletion of the old system: the file moves aside, nothing is removed (D7)
+                if os.path.lexists(ctx.host.path(live)):
+                    ctx.runner.run(["mv", "-T", live, kept], mutating=True)
+                    aside.append(kept)
+            elif os.path.lexists(ctx.host.path(live)) and not os.path.lexists(ctx.host.path(kept)):
                 ctx.runner.run(["cp", "-a", "--no-target-directory", live, kept], mutating=True)
                 aside.append(kept)
         dirs = [d for d in plan.directories if any(i.path.startswith(d + "/") for i in taken)
@@ -406,10 +420,13 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
                            input=b"".join(b"etc/" + m.encode() + b"\0" for m in members), text=False, mutating=True)
         if selinux_enabled(ctx):
             ctx.runner.run(["restorecon", "-R", "/etc"], mutating=True)
-        return {"taken": [i.path for i in taken], "kept_aside": aside, "directories": dirs}
+        return {"taken": [i.path for i in taken], "deleted": [i.path for i in plan.taken() if i.deleted],
+                "kept_aside": aside, "directories": dirs}
 
     def verify() -> bool:
-        for i in plan.taken():
+        if any(i.deleted and live_file(ctx, i.path) is not None for i in plan.taken()):
+            return False
+        for i in plan.written():
             now, want = live_file(ctx, i.path), old_files[i.path]
             if now is None or (now.kind, now.data, now.mode & 0o7777) != (want.kind, want.data, want.mode & 0o7777):
                 return False
