@@ -27,15 +27,10 @@ with its date when what it records is committed.
    source of each module" of E.10, held by `test_architecture.SourcesOfModules` (where and the test: ADR-0076,
    proposed). What the values show, the parts to look at again by both forms of the sign and the models still to
    check: `inventory.md`. **Done 2026-11-29.**
-2. **The architectural decisions.** The D of 1.2 and the records of type `decision` by the same axes. The models
-   named from knowledge, each to be checked by a search: the three-way merge of `/etc` by ostree (the restore of
-   `/etc` by `config-diff`); the atomic exchange of A/B updates and `renameat2(RENAME_EXCHANGE)` (D7, the exchange of
-   subvolumes); checkpoint and restart (the restore that continues after a reboot); `terraform plan` and `apply`
-   (planned, confirmed, applied); the system exclusions of Time Machine, `StdExclusions.plist` (the list of
-   differences); VMware's moved or copied (the identity, ADR-0072); the subvolume layouts of Timeshift and snapper
-   (D4); greenboot and A/B updates (ADR-0066, M15); import-linter and ArchUnit (the table of imports of E.10 and
-   `test_architecture`, a candidate dependency of the development zone). **The user's:** whether every
-   architectural record gets the section `## Prior art` of ADR-0067, which now holds for the records tagged `cli`.
+2. **The architectural decisions.** The D of section 1, the older decisions the plan names and the records of type
+   `decision` that are not rejected, by the same axes, with the models of the plan checked by a search:
+   `decisions.md`. **The user's:** whether every architectural record gets the section `## Prior art` of ADR-0067
+   (options and the assistant's proposal: ADR-0077); until then no test reads `decisions.md`. **Done 2026-11-29.**
 3. **The machine-readable parts of the spec.** The ten places that the tests read as data (the module table and the
    owners of E.10, the rules of E.23, the steps of 7, the index of the spec, the synopsis and the exit codes of 8,
    E.8, E.22, the limits of E.15 and 9): for each, who writes it and who reads it, its prior art (FIT and
