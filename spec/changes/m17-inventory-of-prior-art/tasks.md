@@ -36,6 +36,11 @@ with its date when what it records is committed.
    code stays a table read by a test (FIT); an approved output stays (approval testing); a copy of a fact of the code
    is where the user's first view applies. **The user's:** question 1 of `forms.md`, whether a table of the spec may
    be generated from the code with a check of staleness (cog). **Done 2026-11-29.**
-4. **The order after it** (proposed): the review of the architecture with the inventory as its input, then the
-   rewrites as items of the plan, the risky ones (`config_edit`, the comparison of `var`) before M12. The records
-   ADR-0069 to ADR-0072 are answered after the inventory.
+4. **The order after it** (proposed, written 2026-11-29 from what steps 1 to 3 found; not started): the answers of
+   the user to ADR-0075, ADR-0077 and ADR-0078 question 1; then the review of the architecture with the inventory as
+   its input; then the rewrites as items of the plan, the risky ones before M12. The candidates the inventory gives
+   the review, by risk: the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemize-changes`;
+   the edits of TOML (`config_edit`) against tomlkit; the questions to btrfs (`parsers`, `context`) against
+   python-btrfs (its licence, Q27); the check of fstab (`restore_system`) against `findmnt --verify`; in the
+   development zone, the table of imports against import-linter. The records ADR-0069 to ADR-0072 are answered after
+   the inventory.
