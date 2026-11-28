@@ -92,3 +92,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0072](adr/0072-the-wording-of-the-item-of-the-identity.md) | The wording of the item of the identity, checked against its prior art | decision | proposed |
 | [0073](adr/0073-the-inventory-of-prior-art.md) | The inventory of prior art, a milestone of its own | decision | accepted |
 | [0074](adr/0074-the-two-axes-of-the-inventory.md) | The two axes of the inventory, and the architecture in it | decision | accepted |
+| [0075](adr/0075-the-rules-of-the-inventory-checked-against-their-prior-art.md) | The rules of the inventory checked against their prior art | decision | proposed |

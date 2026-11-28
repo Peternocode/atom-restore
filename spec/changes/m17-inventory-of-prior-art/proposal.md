@@ -21,4 +21,4 @@ The code, until the review of the architecture decides what to rewrite (step 3).
 
 ## Status
 
-Planned; the steps and their state are in `tasks.md`.
+Step 0 done 2026-11-29; the steps and their state are in `tasks.md`.

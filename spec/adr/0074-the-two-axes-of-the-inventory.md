@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [scope, meta, architecture]
+amended_by: [ADR-0075]
 ---
 
 # ADR-0074: The two axes of the inventory, and the architecture in it

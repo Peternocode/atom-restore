@@ -12,15 +12,17 @@ with its date when what it records is committed.
      what is taken): `dependency` (a tool of the image or a package does it), `prior art` (written after a model,
      what is taken and what is not, ADR-0067), `own` (no model: what was searched, or why the project needs its
      own).
+   - A value `prior art` names its model and how the part departs from it; a value `own` names what was searched,
+     or why the project needs its own.
    - **The sign of a part to look at again:** `supporting` or `generic` made as `own`. `core` made as `own` is
-     expected: it is the value.
-   - The prior art of these rules, to be checked by a search before they are final (ADR-0067): the core, supporting
-     and generic subdomains of DDD and its advice to build the core and take the generic; Wardley maps, the axis of
-     evolution apart from the value; CycloneDX, a component's `pedigree` (its ancestors, variants and patches) for
-     "written after a model"; the fitness functions of *Building Evolutionary Architectures* for a test that fails
-     on an empty value and does not judge the code.
+     expected: it is the value. Proposed (ADR-0075, not answered): `generic` made as `own`, and any `own` whose
+     search found a candidate; step 1 marks both, so that the answer changes no value.
+   - The prior art of these rules, checked by a search (ADR-0075): the subdomains of strategic DDD, the axis of
+     evolution of Wardley maps, CycloneDX `pedigree`, the fitness functions of *Building Evolutionary
+     Architectures*; the test of step 1 is an atomic, triggered fitness function.
    - **The search** (agreed 2026-11-29, user): `WebSearch` in its standard mode first; the agent `web-fetch` only for
      a quotation; `deep-research` at most once, for a survey of the whole inventory.
+   - **Done 2026-11-29.**
 1. **The modules.** Each module of `src/smartsnap/` by the two axes of step 0. The draft of one axis
    (`inventory.md`, 2026-11-29) is redone by them: it labelled `compare` and `capture` as core and so hid the own
    parts inside them, and it split `send` and `snapshot`, which serve the same decision. Candidates found so far for
