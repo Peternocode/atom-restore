@@ -82,3 +82,6 @@ for the exact text; the notes explain why.
    it and what was rejected is a record of `adr/`; the spec refers to it by number.
 8. **A change rewrites the text.** No patches ("since X, step 5 below is replaced by this"), no retelling of how it was
    before: the text says what is true now, and the earlier text is in git.
+9. **A pointer to a list does not count it.** "Its steps and their state (`tasks.md`)", not "its steps 1 to 7": the
+   number of the items is a copy of the list (rule 1) and drifts when an item is added. A status names the items it
+   is about ("steps 1 to 4 done"), since those do not change.
