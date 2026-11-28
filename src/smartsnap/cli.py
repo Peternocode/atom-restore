@@ -325,6 +325,8 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--passphrase-file", metavar="FILE", help="with --device: read the passphrase from this private file")
     rs.add_argument("--reboot", action="store_true", help="reboot without asking whenever the restore needs it")
     rs.add_argument("--date", help="the backup at or before this time, in the forms of `restore path --date`")
+    rs.add_argument("--identity", choices=("backup", "new"),
+                    help="keep the identity of the backed-up computer, or give this one its own (default: by DMI)")
     rs.add_argument("--etc-take", metavar="PATH", action="append", help="take this /etc file from the backup")
     rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system")
     rs.add_argument("--var-take", metavar="DIR", action="append", help="take this /var directory from the backup")

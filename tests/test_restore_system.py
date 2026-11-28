@@ -245,6 +245,64 @@ class PhaseBTests(RestoreWorld):
         self.assertNotIn("B5", self.state()["steps"])
 
 
+class IdentityTests(RestoreWorld):
+    """The identity of the computer (7.4, ADR-0061): one item of the template before B6, its default from
+    `same_machine`, stored once confirmed; `--identity` answers it."""
+    MACHINE = {"sys_vendor": "LENOVO", "board_name": "LNVNB161216", "product_name": "82B5", "product_uuid": None,
+               "bluetooth_adapters": []}
+
+    def setUp(self):
+        super().setUp()
+        self.put("/etc/fstab", helpers.fixture("fresh-fstab") + POOL_LINE + "\n")
+        self.backup(machine=self.MACHINE, etc_diff="M    hostname\n", etc_files={"hostname": "old-name\n"})
+        self.put("/etc/hostname", "fresh-name\n")
+
+    def this_machine(self):
+        for field in ("sys_vendor", "board_name", "product_name"):
+            self.put("/sys/class/dmi/id/" + field, self.MACHINE[field] + "\n")
+
+    def test_on_another_computer_the_default_is_new_and_hostname_stays(self):
+        self.put("/sys/class/dmi/id/sys_vendor", "OtherMaker\n")
+        out, asked = self.restore(Fresh(self, pool_mounted=True), answers=(True, ""), identity=None)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(asked[:2], ["Do this?", "Take these?"])
+        self.assertIn("1 new    the identity of this computer: give this computer an identity of its own", out.out)
+        self.assertIn("default new, because: sys_vendor: OtherMaker here, LENOVO in the backup", out.out)
+        self.assertEqual(self.read("/etc/hostname"), "fresh-name\n")
+        self.assertEqual(self.state()["identity"], {"answer": "new", "default": "new"})
+
+    def test_on_the_same_computer_the_default_keeps_the_identity(self):
+        self.this_machine()
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", ""), identity=None)  # home, it, /etc
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("1 backup the identity of this computer: keep the identity of the backed-up computer", out.out)
+        self.assertIn("sys_vendor: the same; board_name: the same; product_name: the same", out.out)
+        self.assertEqual(self.read("/etc/hostname"), "old-name\n")
+
+    def test_the_person_switches_it(self):
+        self.this_machine()
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "n", "1", "", "y"), identity=None)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("1 new    the identity of this computer: give this computer an identity of its own (switched)",
+                      out.out)
+        self.assertEqual(self.read("/etc/hostname"), "fresh-name\n")
+        self.assertEqual(self.state()["identity"], {"answer": "new", "default": "backup"})
+
+    def test_the_flag_answers_it_over_an_earlier_answer_until_b6(self):
+        self.this_machine()
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", False), identity=None)  # /etc: stop
+        self.assertIsInstance(out.code, errors.Declined)
+        self.assertEqual(self.state()["identity"]["answer"], "backup")
+        out, _ = self.restore(Fresh(self, pool_mounted=True), identity="new")
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.read("/etc/hostname"), "fresh-name\n")
+        self.assertEqual(self.state()["identity"], {"answer": "new", "default": "backup"})
+        self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")  # the reboot B9 asked for
+        out, _ = self.restore(Fresh(self, pool_mounted=True), identity="backup")
+        self.assertIn("/etc was transferred already (B6) with the identity new; --identity is not applied again",
+                      out.out)
+
+
 class WhereTheDiskIsTests(RestoreWorld):
     """Section 8: exactly one of --backup-root and --device; --passphrase-file only with --device (E.21)."""
 

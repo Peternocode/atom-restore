@@ -1,8 +1,8 @@
 """Step B6 of `restore system`: transferring `/etc` (spec 7.6, E.21).
 
-The old system's `config-diff` and `etc.tar` (from the bundle) are compared with the fresh system's own diff and
-files, and every changed file of the old system gets a default: take it, keep the fresh one, or skip it when both
-are equal. A few groups are never transferred. The first part decides and touches nothing; the second takes the
+Every entry that the old system's `config-diff` marks `A` or `M` is taken from `etc.tar` (the bundle), except what
+a rule of the list of differences holds (E.23, ADR-0062); an entry equal on the fresh system is skipped, and the
+person can keep this system's version of any file. The first part decides and touches nothing; the second takes the
 fresh reference once, shows the plan and applies it as step B6.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tup
 from .bundle import Bundle
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE
 from .context import Context, selinux_enabled
-from .differences import etc_rule
+from .differences import etc_rule, holds
 from .errors import Failure, PreconditionError
 from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
@@ -29,8 +29,6 @@ from .progress import Progress, Step
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
 
-# Files the installer writes from the person's choices: when they differ, the old one is the default (7.6).
-KNOWN_USER_SETTINGS = frozenset(("locale.conf", "vconsole.conf", "X11/xorg.conf.d/00-keyboard.conf"))
 SECRET_WORDS = ("psk", "password", "secret", "token", "key", "pass")
 HIDDEN = "<hidden>"
 # Different on every installation and every connection: ignored when comparing NetworkManager profiles (7.6).
@@ -57,7 +55,7 @@ class Item:
     """The plan for one file or symlink of the old diff."""
     path: str
     action: str                 # take, keep or skip
-    default: str                # what the rules of 7.6 chose, before the person's switches
+    default: str                # take, or skip when both are equal: before the person's switches
     reason: str
     differences: List[str] = dataclasses.field(default_factory=list)
     overrides_default: bool = False   # a modified file over a default of a newer image (7.6, "Newer image")
@@ -76,11 +74,11 @@ class EtcPlan:
         return [i for i in self.items if i.action == TAKE]
 
 
-def never_group(path: str) -> Optional[str]:
-    """The group of 7.6 that `path` is never transferred by: a rule of /etc of the list of differences (E.23) that
-    holds always; a rule with `unless` is not one until step 3 of M13 decides its condition."""
+def never_group(path: str, same_machine: bool = False) -> Optional[str]:
+    """The rule of /etc of the list of differences (E.23) by which `path` is not transferred, when it holds:
+    a rule with `unless: same machine` does not hold when the identity of the backup is kept (ADR-0061)."""
     rule = etc_rule(path)
-    return rule.name if rule and rule.unless is None else None
+    return rule.name if rule and holds(rule, same_machine) else None
 
 
 def read_tar(fileobj: IO[bytes], paths: Optional[Set[str]] = None) -> Dict[str, EtcFile]:
@@ -190,22 +188,22 @@ def _directory_of(path: str, directories: Iterable[str]) -> Optional[str]:
     return best
 
 
-def decide(old_diff: List[ConfigDiffEntry], fresh_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile],
-           fresh_files: Dict[str, EtcFile], switches: Optional[Dict[str, str]] = None, newer_image: bool = False,
-           image_defaults: Optional[Set[str]] = None) -> EtcPlan:
+def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh_files: Dict[str, EtcFile],
+           switches: Optional[Dict[str, str]] = None, newer_image: bool = False,
+           image_defaults: Optional[Set[str]] = None, same_machine: bool = False) -> EtcPlan:
     """The plan of 7.6. `old_files` are the entries of etc.tar, `fresh_files` those of the fresh reference (the
     files of the fresh /etc whose path is in the old diff); `switches` are the person's {path: take|keep};
-    `image_defaults` the paths that exist under /usr/etc of the running image."""
+    `image_defaults` the paths that exist under /usr/etc of the running image; `same_machine` the answer of the
+    identity of the computer."""
     switches = switches or {}
     image_defaults = image_defaults or set()
-    in_fresh = {e.path for e in fresh_diff if e.flag in "MA"}
     never: Dict[str, int] = {}
     deleted, missing, directories, candidates = [], [], [], []
     for e in old_diff:
         if e.flag == "D":
             deleted.append(e.path)
             continue
-        group = never_group(e.path)
+        group = never_group(e.path, same_machine)
         if group:
             never[group] = never.get(group, 0) + 1
         elif e.path not in old_files:
@@ -217,16 +215,12 @@ def decide(old_diff: List[ConfigDiffEntry], fresh_diff: List[ConfigDiffEntry], o
     items = []
     for e in candidates:
         old, new = old_files[e.path], fresh_files.get(e.path)
-        if e.path not in in_fresh:
-            default, reason, diffs = TAKE, "only the old system changed it", []
-        elif new is not None and equal(e.path, old, new):
+        if new is None:
+            default, reason, diffs = TAKE, "the old system changed it", []
+        elif equal(e.path, old, new):
             default, reason, diffs = SKIP, "the same on both systems", []
         else:
-            diffs = differences(e.path, old, new) if new is not None else ["absent on the fresh system"]
-            if e.path in KNOWN_USER_SETTINGS:
-                default, reason = TAKE, "a setting the person chose at installation"
-            else:
-                default, reason = KEEP, "changed on both systems; the fresh one is kept"
+            default, reason, diffs = TAKE, "this system has another", differences(e.path, old, new)
         items.append(Item(e.path, switches.get(e.path, default), default, reason, diffs,
                           overrides_default=newer_image and e.flag == "M" and e.path in image_defaults,
                           directory=_directory_of(e.path, directories)))
@@ -305,8 +299,8 @@ def save_switches(progress: Progress, plan: EtcPlan) -> None:
 
 
 def choices(plan: EtcPlan) -> List[Item]:
-    """The items numbered in the template: those with a choice between take and keep (7.6)."""
-    return [i for i in plan.items if i.default in (TAKE, KEEP)]
+    """The items numbered in the template: those that differ from this system, taken by default (7.6)."""
+    return [i for i in plan.items if i.default == TAKE]
 
 
 def switch(item: Item) -> None:
@@ -329,16 +323,16 @@ def live_file(ctx: Context, path: str) -> Optional[EtcFile]:
 
 
 def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[str, str],
-               booted_version: Optional[str]) -> Tuple[EtcPlan, Dict[str, EtcFile]]:
+               booted_version: Optional[str], same_machine: bool) -> Tuple[EtcPlan, Dict[str, EtcFile]]:
     """The plan of 7.6 from the bundle and the fresh reference; the old files are returned for the step."""
     old_diff = parse_config_diff(bundle.read_text("etc-diff.txt"))
     paths = [e.path for e in old_diff if e.flag in "MA"]
     with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:
         old_files = read_tar(fh, set(paths))
-    fresh_diff, fresh_files = Reference(ctx, progress).load_or_take(paths)
+    _, fresh_files = Reference(ctx, progress).load_or_take(paths)
     newer = bundle.read_json("image.json").get("version") != booted_version
     defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
-    plan = decide(old_diff, fresh_diff, old_files, fresh_files, switches, newer, defaults)
+    plan = decide(old_diff, old_files, fresh_files, switches, newer, defaults, same_machine)
     unknown = sorted(set(switches) - {i.path for i in plan.items})
     if unknown:
         raise PreconditionError("--etc-take and --etc-keep name files of the plan (relative to /etc); these are not "
@@ -354,8 +348,8 @@ def format_plan(plan: EtcPlan) -> List[str]:
     kept = [i for i in plan.items if i.action == KEEP]
     same = [i for i in plan.items if i.action == SKIP]
     never = sum(plan.never.values())
-    lines = ["transfer /etc from the backup (7.6): %d taken, %d kept as on this system, %d the same on both, %d never "
-             "transferred (%s)" % (len(taken), len(kept), len(same), never,
+    lines = ["transfer /etc from the backup (7.6): %d taken, %d kept as on this system, %d the same on both, %d not "
+             "transferred by the list of differences (%s)" % (len(taken), len(kept), len(same), never,
                                    ", ".join("%s %d" % (g, n) for g, n in sorted(plan.never.items())) or "none")]
     width = len(str(len(numbered)))
     for n, i in enumerate(numbered, 1):

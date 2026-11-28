@@ -40,7 +40,8 @@ class RestoreTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             t.lap("reboot after A")
-            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--var-take", "lib/smartsnap-ids"]).stdout  # home, /etc, var
+            # home, the identity (the same hardware: kept by default, ADR-0061), /etc, var
+            out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-take", "lib/smartsnap-ids"]).stdout
             t.lap("restore: phase B (home, /etc, var)")
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
@@ -122,21 +123,24 @@ class RestoreTest(unittest.TestCase):
         self.assertRegex(subvols, r"path var\.before-restore\.\d{8}T\d{6}\n")
 
     def check_etc_plan(self, out):
-        """T-etc, the plan (7.6): what is taken, the kept profile with its DNS and the psk hidden, never and D."""
+        """T-etc, the plan (7.6): what is taken, the profile of both systems taken with its DNS and the psk hidden,
+        the rules and D; the identity kept by default on the same hardware (ADR-0061)."""
         text = out.replace("\r", "")
+        self.assertRegex(text, r"1 backup +the identity of this computer: keep the identity of the backed-up computer")
         for path in ("sudoers.d/90-smartsnap-test", "sysctl.d/90-smartsnap-test.conf",
                      "udev/rules.d/90-smartsnap-test.rules", "smartsnap-test.d/a.conf", "smartsnap-test.d/sub/b.conf"):
-            self.assertIn("take  %s: only the old system changed it" % path, text)
-        self.assertIn("take  locale.conf: a setting the person chose at installation", text)
-        self.assertIn("keep  NetworkManager/system-connections/smartsnap-test.nmconnection", text)
+            self.assertIn("take  %s: the old system changed it" % path, text)
+        self.assertIn("take  locale.conf: this system has another", text)
+        self.assertIn("take  NetworkManager/system-connections/smartsnap-test.nmconnection: this system has another", text)
         self.assertIn("ipv4.dns: 8.8.4.4; → (not set)", text)
         self.assertIn("wifi-security.psk: <hidden> → <hidden>", text)
         self.assertNotIn("secret-psk", text)
-        self.assertRegex(text, r"never transferred \(.*install- or machine-bound \d+")
+        self.assertRegex(text, r"not transferred by the list of differences \(.*install- or machine-bound \d+")
         self.assertIn("deleted on the old system, not acted on:", text)
 
     def check_etc(self, v):
-        """T-etc, the files on the target: content, mode, owner; the kept profile; never touched; the reference."""
+        """T-etc, the files on the target: content, mode, owner; the backup's profile; the identity of the source;
+        the rules untouched; the reference."""
         stat = lambda p: sc.sh(v, "stat -c '%%a %%U:%%G' %s" % p).stdout.strip()  # noqa: E731
         self.assertEqual(stat("/etc/sudoers.d/90-smartsnap-test"), "440 root:root")
         self.assertEqual(sc.sh(v, "visudo -c -q; echo $?").stdout.strip(), "0")
@@ -146,9 +150,9 @@ class RestoreTest(unittest.TestCase):
         self.assertIn("LANG=en_GB.UTF-8", sc.sh(v, "cat /etc/locale.conf").stdout)
         self.assertRegex(sc.sh(v, "ls /etc").stdout, r"locale\.conf\.before-restore\.\d{8}T\d{6}")
         profile = sc.sh(v, "cat '/etc/NetworkManager/system-connections/smartsnap-test.nmconnection'").stdout
-        self.assertIn("psk=target-secret-psk", profile)
-        self.assertNotIn("8.8.4.4", profile)
-        self.assertNotEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
+        self.assertIn("psk=source-secret-psk", profile)
+        self.assertIn("8.8.4.4", profile)
+        self.assertEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
         # smartsnap's own generated files wait for C4 (7.6); its config.toml is taken
         self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'smartsnap-*'").stdout, "")  # units and their links
         self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-smartsnap.rules", check=False).returncode == 0)

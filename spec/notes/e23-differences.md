@@ -8,7 +8,12 @@ explains it, and a line that no rule explains as not explained. `send` writes it
 **The rules of the program.** One table in the code (`differences.PROGRAM_RULES`), compared with this one by
 `tests/test_differences.py`; the patterns live in the code only. `etc` patterns are matched against the path relative
 to `/etc`, `var` patterns against the path inside the subvolume `var`. Step B6 does not transfer an entry of `/etc`
-that a rule of `etc` holds (7.6); step B7 never takes a directory of `var` that a rule of `var` holds (7.5).
+that a rule of `etc` holds (7.6); step B7 never takes a directory of `var` that a rule of `var` holds (7.5). A rule
+with `unless: same machine` holds unless the identity of the backed-up computer is kept (7.4, ADR-0061). Where a rule
+comes from: the groups of 7.6 and 7.5 before M13 (E.7, the recorded diff), and the observation of three
+installations (E.20): `compiled from the image` (`udev/hwdb.bin` differed between two images; `dconf/db/distro` is
+compiled the same way, E.7, and was not seen to differ), `the subscriptions of the print server`, and the rules of
+`var` from `the record of the installation` on.
 
 | What | Name | Reason | Unless |
 |---|---|---|---|
@@ -18,7 +23,9 @@ that a rule of `etc` holds (7.6); step B7 never takes a directory of `var` that 
 | etc | policy store | the compiled SELinux policy of the image |  |
 | etc | runtime state tied to numeric ids | runtime state of systemd that names numeric ids |  |
 | etc | smartsnap's own generated files | step C4 writes them again, with the binary they start and the new key |  |
-| etc | ssh host keys | they identify this computer to ssh clients | same machine |
+| etc | compiled from the image | compiled from files of the image; the new image's own is the current one |  |
+| etc | the subscriptions of the print server | the print server writes them for the sessions of this installation |  |
+| etc | the identity of the computer | they name this computer to the journal, the network and ssh clients | same machine |
 | var | the state of the image's updater | it describes the deployments of this installation |  |
 | var | the state of systemd | it belongs to this installation |  |
 | var | links into the image and /etc | symlinks to /usr/share/rpm and /etc/selinux (3.2) |  |
@@ -56,8 +63,8 @@ another program made, such as `var/lib/machines`; a snapshot does not descend in
 - `attributes`: what of the paths the rule concerns; every rule of today concerns all four.
 - `kind`: `not transferred`; the noise of step 5 will be `noise`.
 - `by`: `program`, `user` or `system`.
-- `unless`: a condition under which the rule does not hold, or `null`: `same machine` is `restore_var.same_machine`
-  (ADR-0061); until step 3 of M13 a rule with a condition is not applied by the restore.
+- `unless`: a condition under which the rule does not hold, or `null`: `same machine` is the answer of the
+  identity of the computer, by default `restore_var.same_machine` (7.4, ADR-0061).
 - `size`: bytes when known, else `null`; none is measured yet.
 
 Until the end of M13 the bundle that carries this file is compared with format 1 only in part (ADR-0059).

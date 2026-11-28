@@ -29,11 +29,32 @@ class SameMachineTests(helpers.TestCase):
         self.assertFalse(var.same_machine(empty, empty))
 
 
+class IdentityItemTests(helpers.TestCase):
+    """The item of the identity (ADR-0061): what the default rests on, and the switch."""
+
+    def test_the_evidence_names_each_field_known_on_both_and_the_adapters(self):
+        here = dict(RECORDED, board_name="OTHER", bluetooth_adapters=[])
+        self.assertEqual(var.same_machine_evidence(RECORDED, here),
+                         ["sys_vendor: the same", "board_name: OTHER here, LNVNB161216 in the backup",
+                          "product_name: the same", "Bluetooth adapters of the backup: missing here: B4:0E:DE:96:17:65"])
+        empty = dict.fromkeys(RECORDED)
+        self.assertEqual(var.same_machine_evidence(empty, empty), ["no DMI field is known on both systems"])
+
+    def test_the_answer_decides_the_same_machine_and_switches(self):
+        item = var.Identity(var.KEEP_IDENTITY, [])
+        self.assertTrue(item.same_machine)
+        item.switch()
+        self.assertEqual((item.answer, item.same_machine), (var.NEW_IDENTITY, False))
+        self.assertEqual(var.Identity(var.KEEP_IDENTITY, [], "new").answer, "new")
+
+
 class PathTests(helpers.TestCase):
     def test_never_taken_paths_those_below_and_those_that_hold_them(self):
         """7.5: "never taken, with or without request"."""
-        for path in var.NEVER:
+        for path in var.var_never(False):
             self.assertIsNotNone(var.never_reason(path), path)
+        self.assertIn("lib/chrony/drift is never taken", var.never_reason("lib/chrony"))  # another computer
+        self.assertIsNone(var.never_reason("lib/chrony", same=True))  # the identity kept (ADR-0061)
         self.assertIn("lib/systemd is never taken", var.never_reason("lib/systemd/coredump"))
         self.assertIn("is never taken", var.never_reason("lib"))
         for path in ("", "..", "../etc", "/etc", "lib/../../etc"):
@@ -92,8 +113,9 @@ class PlanTests(helpers.TestCase):
 
 # --- B7 through the command (7.5, T-var, T-ids), on the fresh system of fresh_system.Fresh ----------
 
-class VarTests(RestoreWorld):
-    """B7 through the command (7.5, E.21): taken by default, the template, the room, the ids, the exchange."""
+class VarWorld(RestoreWorld):
+    """A restore stopped at the template of B7; `IDENTITY` is the answer of the identity of the computer."""
+    IDENTITY = "new"
     VAR = DISK + "/bazzite_var/var." + STAMP
     MACHINE = {"sys_vendor": "LENOVO", "board_name": "LNVNB161216", "product_name": "82B5", "product_uuid": None,
                "bluetooth_adapters": ["B4:0E:DE:96:17:65"]}
@@ -110,9 +132,13 @@ class VarTests(RestoreWorld):
         self.put(POOL + "/var/lib/flatpak/repo/fresh.file", "the fresh system's\n")
         self.put(POOL + "/var/log/fresh.log", "log\n")
         self.backup(machine=self.MACHINE)
-        out, asked = self.restore(self.runner(), answers=("y", "y", "n", ""))  # the pool, phase B; B7: n, no number, stop
+        if self.IDENTITY == "backup":
+            self.this_machine()
+        # the pool, phase B; B7: n, no number, stop
+        out, asked = self.restore(self.runner(), answers=("y", "y", "n", ""), identity=self.IDENTITY)
         self.assertIsInstance(out.code, errors.Declined, out)
-        self.assertEqual(asked[-3:], ["Take these?", "Numbers to switch (1-3), an empty line ends:", "Apply?"])
+        offered = len(self.DEFAULT) + (self.IDENTITY == "backup")  # lib/bluetooth on the same machine
+        self.assertEqual(asked[-3:], ["Take these?", "Numbers to switch (1-%d), an empty line ends:" % offered, "Apply?"])
 
     def runner(self, **kw):
         return Fresh(self, pool_mounted=True, **kw)
@@ -134,12 +160,27 @@ class VarTests(RestoreWorld):
     def taken(self):
         return sorted(self.state()["steps"][restore_var.COPY_STEP]["taken"])
 
+
+class KeptIdentityTests(VarWorld):
+    """B7 on the computer of the backup, its identity kept (7.4, ADR-0061)."""
+    IDENTITY = "backup"
+
+    def test_with_the_identity_kept_bluetooth_is_offered(self):
+        out, _ = self.restore(self.runner(), answers=("",))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.taken(), ["lib/bluetooth", "lib/containers", "lib/flatpak", "usrlocal"])
+        self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
+
+
+class VarTests(VarWorld):
+    """B7 through the command (7.5, E.21): taken by default, the template, the room, the ids, the exchange."""
+
     def test_every_offered_directory_is_taken_by_default_and_var_exchanged(self):
         out, asked = self.restore(self.runner(), answers=("",))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Take these?", "Reboot now?"])
         self.assertRegex(out.out, r"1 take  lib/flatpak +\d+ KiB  \(step C2 then installs nothing from the list\)")
-        self.assertIn("not offered: lib/bluetooth (the backup is of another machine)", out.out)
+        self.assertIn("not offered: lib/bluetooth (this computer has an identity of its own)", out.out)
         self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
         # what the fresh system lacks and the plan does not offer is named, not taken (lib/systemd: never)
         self.assertIn("only in the backup, not offered: lib/oomd (--var-take DIR takes one)", out.out)
@@ -176,13 +217,6 @@ class VarTests(RestoreWorld):
         out, _ = self.restore(runner, answers=("",))
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertNotIn("exchange_var", self.state())
-
-    def test_on_the_same_machine_bluetooth_is_offered(self):
-        self.this_machine()
-        out, _ = self.restore(self.runner(), answers=("",))
-        self.assertEqual(out.code, 0, out)
-        self.assertEqual(self.taken(), ["lib/bluetooth", "lib/containers", "lib/flatpak", "usrlocal"])
-        self.assertIn("not offered: lib/fprint (not in the backup)", out.out)
 
     def test_flags_leave_one_out_and_add_one(self):
         out, _ = self.restore(self.runner(), answers=("",), var_keep=["/var/lib/flatpak"], var_take=["lib/oomd/"])

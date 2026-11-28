@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from .bundle import Bundle
 from .capture import DMI_FIELDS, machine_identity
 from .context import Context, fs_usage, subvolume_info
-from .differences import VAR_NEVER
+from .differences import var_never
 from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
@@ -27,7 +27,6 @@ OFFERED = (("lib/flatpak", ALWAYS), ("lib/containers", ALWAYS), ("lib/bluetooth"
            ("lib/fprint", SAME_MACHINE), ("lib/boltd", SAME_MACHINE), ("usrlocal", ALWAYS))
 NOTES = {"lib/flatpak": "step C2 then installs nothing from the list",
          "usrlocal": "brings back the old /usr/local/bin/smartsnap and its units, not enabled; step C4 replaces them"}
-NEVER = VAR_NEVER  # never taken (7.5): the rules of `var` of the list of differences (E.23)
 COPY_STEP, STEP = "B7.copy", "B7"
 SWITCHES = "var_switches"  # in the state: the answers of the template, present once they were confirmed
 CHOWN_BATCH = 200
@@ -80,11 +79,75 @@ def same_machine(recorded: Dict[str, Any], current: Dict[str, Any]) -> bool:
     return bool(known) and all(recorded[f] == current[f] for f in known) and adapters
 
 
-def never_reason(path: str) -> Optional[str]:
-    """Why a path is refused (7.5 "never taken"): a never-taken path, one under it, or one that holds it."""
+def same_machine_evidence(recorded: Dict[str, Any], current: Dict[str, Any]) -> List[str]:
+    """What `same_machine` rests on, as the template shows it (ADR-0061): each DMI field both systems know, equal
+    or not, and the Bluetooth adapters of the backup that are here or missing."""
+    out = []
+    for f in DMI_FIELDS:
+        a, b = recorded.get(f), current.get(f)
+        if a and b:
+            out.append("%s: %s" % (f, "the same" if a == b else "%s here, %s in the backup" % (b, a)))
+    old = recorded.get("bluetooth_adapters") or []
+    gone = sorted(set(old) - set(current.get("bluetooth_adapters") or []))
+    if old:
+        out.append("Bluetooth adapters of the backup: %s" % ("missing here: " + ", ".join(gone) if gone else "all here"))
+    if not any(recorded.get(f) and current.get(f) for f in DMI_FIELDS):
+        out.append("no DMI field is known on both systems")
+    return out
+
+
+KEEP_IDENTITY, NEW_IDENTITY = "backup", "new"
+IDENTITY = "identity"  # in the state: {"answer": backup|new, "default": ...}, present once it was confirmed
+IDENTITY_FILES = ("/etc/machine-id, /etc/hostname, the ssh host keys; in var: the secret of NetworkManager, the drift "
+                  "of the clock, Bluetooth pairings, fingerprints, Thunderbolt devices")
+
+
+class Identity:
+    """The item of the template for the identity of the computer (ADR-0061): `answer` is `backup` (keep the
+    identity of the backed-up computer, the rules with `unless: same machine` do not hold) or `new`."""
+
+    def __init__(self, default: str, evidence: List[str], answer: Optional[str] = None) -> None:
+        self.default, self.evidence = default, evidence
+        self.answer = answer or default
+
+    @property
+    def same_machine(self) -> bool:
+        return self.answer == KEEP_IDENTITY
+
+    def switch(self) -> None:
+        self.answer = NEW_IDENTITY if self.answer == KEEP_IDENTITY else KEEP_IDENTITY
+
+    def lines(self, number: str) -> List[str]:
+        what = ("keep the identity of the backed-up computer" if self.same_machine
+                else "give this computer an identity of its own")
+        note = " (switched)" if self.answer != self.default else ""
+        pad = " " * len(number)
+        return (["%s %-6s the identity of this computer: %s%s" % (number, self.answer, what, note),
+                 "%s        default %s, because: %s" % (pad, self.default, "; ".join(self.evidence)),
+                 "%s        backup: this is the computer of the backup, or that one is gone for good" % pad,
+                 "%s        new: that computer is still in use; two computers with one identity confuse ssh clients "
+                 "and the network" % pad,
+                 "%s        it covers %s" % (pad, IDENTITY_FILES)])
+
+
+def identity(ctx: Context, bundle: Bundle, answer: Optional[str]) -> Identity:
+    """The item with its default from `same_machine`, and the answer when one was given (stored or a flag)."""
+    recorded, current = bundle.read_json("machine.json"), machine_identity(ctx, [])
+    default = KEEP_IDENTITY if same_machine(recorded, current) else NEW_IDENTITY
+    return Identity(default, same_machine_evidence(recorded, current), answer)
+
+
+def save_identity(progress: Progress, item: Identity) -> None:
+    progress.state[IDENTITY] = {"answer": item.answer, "default": item.default}
+    progress.save()
+
+
+def never_reason(path: str, same: bool = False) -> Optional[str]:
+    """Why a path is refused (7.5 "never taken"): a path of a rule of `var` that holds (E.23), one under it, or one
+    that holds it; `same`: the identity of the backup is kept (ADR-0061)."""
     if not path or path.startswith("/") or ".." in path.split("/") or path in (".",):
         return "not a directory below /var"
-    for n in NEVER:
+    for n in var_never(same):
         if path == n or path.startswith(n + "/") or n.startswith(path + "/"):
             return "%s is never taken (7.5)" % n
     return None
@@ -178,10 +241,10 @@ def save_switches(progress: Progress, plan: VarPlan) -> None:
     progress.save()
 
 
-def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, str]) -> VarPlan:
-    """The plan of 7.5 for the backup's `var` at `source`."""
+def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, str], same: bool) -> VarPlan:
+    """The plan of 7.5 for the backup's `var` at `source`; `same`: the answer of the identity of the computer."""
     for path in sorted(switches):
-        why = never_reason(path)
+        why = never_reason(path, same)
         if why:
             raise PreconditionError("--var-take %s: %s" % (path, why))
     ids = id_map(ctx, bundle)
@@ -190,8 +253,8 @@ def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, st
     for path, when in OFFERED:
         if not exists(path):
             unavailable.append((path, "not in the backup"))
-        elif when == SAME_MACHINE and not same_machine(bundle.read_json("machine.json"), machine_identity(ctx, [])):
-            unavailable.append((path, "the backup is of another machine"))
+        elif when == SAME_MACHINE and not same:
+            unavailable.append((path, "this computer has an identity of its own"))
         else:
             directories.append(_directory(ctx, source, path, switches.get(path, TAKE), ids, True))
     offered = {p for p, _ in OFFERED}
@@ -204,10 +267,10 @@ def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, st
         raise PreconditionError("--var-keep names directories the plan offers; these are not in it: %s"
                                 % ", ".join(unknown))
     return VarPlan(directories, unavailable, fs_usage(ctx, ctx.cfg.pool).get("free_bytes"), ids,
-                   only_in_backup(ctx, source, {d.path for d in directories} | offered))
+                   only_in_backup(ctx, source, {d.path for d in directories} | offered, same))
 
 
-def only_in_backup(ctx: Context, source: str, known: Set[str]) -> List[str]:
+def only_in_backup(ctx: Context, source: str, known: Set[str], same: bool = False) -> List[str]:
     """The directories of the backup's `var` and `var/lib` that the plan does not offer and that this fresh system
     does not have: something the person added, shown so that they can take it with --var-take (7.5). The fresh
     system is the reference, so no list of what an image creates is needed; whether one is worth taking cannot be
@@ -222,7 +285,7 @@ def only_in_backup(ctx: Context, source: str, known: Set[str]) -> List[str]:
             continue
         for name in names:
             path = os.path.join(parent, name) if parent else name
-            if (path == "lib" or path in known or never_reason(path) or not os.path.isdir(os.path.join(top, name))
+            if (path == "lib" or path in known or never_reason(path, same) or not os.path.isdir(os.path.join(top, name))
                     or os.path.islink(os.path.join(top, name)) or os.path.lexists(fresh(path))):
                 continue
             found.append(path)

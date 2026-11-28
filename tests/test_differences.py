@@ -28,21 +28,28 @@ class ProgramRulesOfTheSpec(helpers.TestCase):
 
 class EtcRules(helpers.TestCase):
     def test_a_path_of_etc_falls_under_its_rule(self):
-        for path, name in (("passwd", "accounts"), ("shadow-", "accounts"), ("machine-id", "install- or machine-bound"),
+        for path, name in (("passwd", "accounts"), ("shadow-", "accounts"), ("machine-id", "the identity of the computer"),
+                           ("hostname", "the identity of the computer"), ("udev/hwdb.bin", "compiled from the image"),
+                           ("cups/subscriptions.conf", "the subscriptions of the print server"),
                            ("smartsnap/keys/x.key", "install- or machine-bound"), ("bazzite/image_name", "image bookkeeping"),
                            ("selinux/targeted/policy/policy.33", "policy store"),
                            ("systemd/system.control/user-968.slice.d", "runtime state tied to numeric ids"),
                            ("systemd/system/smartsnap-send.timer", "smartsnap's own generated files")):
             self.assertEqual(differences.etc_rule(path).name, name, path)
 
-    def test_a_rule_of_the_same_machine_is_not_yet_a_group_of_76(self):
-        """E.23: until step 3 of M13 a rule with `unless` is not applied by the restore."""
+    def test_a_rule_of_the_same_machine_holds_unless_the_identity_is_kept(self):
+        """E.23, ADR-0061: `unless: same machine` is the answer of the identity of the computer."""
         from smartsnap import restore_etc
-        self.assertEqual(differences.etc_rule("ssh/ssh_host_ed25519_key").unless, "same machine")
-        self.assertIsNone(restore_etc.never_group("ssh/ssh_host_ed25519_key"))
-        self.assertNotIn("lib/chrony/drift", differences.VAR_NEVER)
-        self.assertNotIn("lib/NetworkManager/*.lease", differences.VAR_NEVER)
-        self.assertIn("log/anaconda", differences.VAR_NEVER)
+        rule = differences.etc_rule("ssh/ssh_host_ed25519_key")
+        self.assertEqual(rule.unless, "same machine")
+        self.assertEqual((differences.holds(rule, False), differences.holds(rule, True)), (True, False))
+        self.assertEqual(restore_etc.never_group("ssh/ssh_host_ed25519_key"), "the identity of the computer")
+        self.assertIsNone(restore_etc.never_group("ssh/ssh_host_ed25519_key", same_machine=True))
+        self.assertEqual(restore_etc.never_group("fstab", same_machine=True), "install- or machine-bound")
+        self.assertIn("lib/chrony/drift", differences.var_never(False))
+        self.assertNotIn("lib/chrony/drift", differences.var_never(True))
+        self.assertNotIn("lib/NetworkManager/*.lease", differences.var_never(False))  # a pattern: files, not directories
+        self.assertIn("log/anaconda", differences.var_never(True))
 
     def test_the_persons_files_fall_under_none(self):
         """7.6: `smartsnap/config.toml` is the person's; a network profile is decided by comparison."""

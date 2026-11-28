@@ -281,7 +281,37 @@ def prepare(ctx: Context, args: argparse.Namespace,
     return progress, bundle, home, var
 
 
-def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, line: LineReader) -> None:
+def run_identity(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace,
+                 line: LineReader) -> restore_var.Identity:
+    """The identity of the computer (ADR-0061), one item of the template asked before B6: its answer decides the
+    rules with `unless: same machine` in B6 and B7 (E.23). Asked once and stored; `--identity` answers it, over the
+    stored answer until B6 is done (section 8: the flags of a run over the answers of earlier runs)."""
+    stored = (progress.state.get(restore_var.IDENTITY) or {}).get("answer")
+    preset = getattr(args, "identity", None)
+    if stored and (not preset or progress.done(restore_etc.STEP)):
+        if preset and preset != stored:
+            print("/etc was transferred already (B6) with the identity %s; --identity is not applied again" % stored)
+        return restore_var.identity(ctx, bundle, stored)
+    item = restore_var.identity(ctx, bundle, preset)
+    if preset or ctx.runner.dry_run:
+        print("The identity of this computer%s:" % (" (dry run: the default)" if not preset else ""))
+        for text in item.lines(" "):
+            print("  " + text)
+        if not ctx.runner.dry_run:
+            restore_var.save_identity(progress, item)
+        return item
+
+    def show() -> List[str]:
+        return ["The identity of this computer:"] + ["  " + text for text in item.lines("1")]
+
+    confirm_choices(progress, restore_var.IDENTITY, line, 1, show, lambda _: item.switch(), False,
+                    "the identity", "--identity backup|new")
+    restore_var.save_identity(progress, item)
+    return item
+
+
+def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, line: LineReader,
+           same: bool) -> None:
     """B6 with the template of section 8: the list of /etc files is long and is where the choices matter."""
     take, keep = getattr(args, "etc_take", None), getattr(args, "etc_keep", None)
     if progress.done(restore_etc.STEP):
@@ -290,7 +320,7 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
         return
     switches = restore_etc.merge_switches(progress, take, keep)
     booted = booted_deployment(ctx).get("version")
-    plan, old_files = restore_etc.build_plan(ctx, progress, bundle, switches, booted)
+    plan, old_files = restore_etc.build_plan(ctx, progress, bundle, switches, booted, same)
     step = restore_etc.etc_step(ctx, progress, bundle, plan, old_files)
     if ctx.runner.dry_run or not step.plan():
         run_phase(ctx, progress, "Phase B, /etc", [step], lambda _: False)
@@ -307,7 +337,7 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
 
 
 def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args: argparse.Namespace,
-           line: LineReader) -> None:
+           line: LineReader, same: bool) -> None:
     """B7 with the template of section 8 (7.5): the directories of the backup's var, taken by default."""
     take, keep = getattr(args, "var_take", None), getattr(args, "var_keep", None)
     if progress.done(restore_var.STEP):
@@ -315,10 +345,10 @@ def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args
             print("var was restored already (B7); --var-take and --var-keep are not applied again")
         return
     if progress.done(restore_var.COPY_STEP):  # the copy was confirmed and made; only the exchange is left
-        plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, None, None))
+        plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, None, None), same)
         run_phase(ctx, progress, "Phase B, var", restore_var.steps(ctx, progress, plan, var.path), None)
         return
-    plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, take, keep))
+    plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, take, keep), same)
     steps = restore_var.steps(ctx, progress, plan, var.path)
     if ctx.runner.dry_run:
         run_phase(ctx, progress, "Phase B, var", steps[:1], lambda _: False)
@@ -351,8 +381,9 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     if not progress.done("B1"):
         phase.check_user()
     run_phase(ctx, progress, "Phase B, the data", phase.steps(), ask)
-    run_b6(ctx, progress, bundle, args, line)
-    run_b7(ctx, progress, bundle, var, args, line)
+    same = run_identity(ctx, progress, bundle, args, line).same_machine
+    run_b6(ctx, progress, bundle, args, line, same)
+    run_b7(ctx, progress, bundle, var, args, line, same)
     if ctx.runner.dry_run:
         print("(dry run: phase C is planned after the reboot of phase B)")
         return EXIT_OK

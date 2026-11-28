@@ -54,7 +54,7 @@ class ResumeTest(unittest.TestCase):
                                ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
                                 # a directory of its own is copied and killed, not lib/flatpak (ADR-0010)
                                 "--var-keep", "lib/flatpak", "--var-take", "lib/smartsnap-resume"])
-            sc.sh(v, "printf 'y\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
+            sc.sh(v, "printf 'y\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
                   % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
                                 % (shlex.quote(sc.PTY), command)))
             deadline = time.time() + 600

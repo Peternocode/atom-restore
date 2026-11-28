@@ -46,9 +46,14 @@ NM_NEW = NM_OLD.replace("uuid=1111", "uuid=2222").replace("timestamp=100", "time
     .replace("psk=old-secret", "psk=new-secret").replace("dns=8.8.4.4;\n", "")
 
 
+# The rules of `etc` added by the observation of installations (E.20, E.23) that the recorded diff has entries of
+OBSERVED_RULES = ("udev/hwdb.bin", "dconf/db/distro", "cups/subscriptions.conf", "cups/subscriptions.conf.O")
+
+
 class RecordedTests(helpers.TestCase):
-    """7.6, measured on the base VM image: of the 34 recorded M/A entries outside the never-transferred groups, 27
-    are in the fresh diff and 7 are not (the two NetworkManager profiles and the old btrbk files)."""
+    """7.6 on the recorded diffs: of the 34 recorded M/A entries outside the groups of 7.6 before M13, the four of
+    the rules found by the observation (E.20) leave 30; 7 of them are not in the fresh diff (the two NetworkManager
+    profiles and the old btrbk files)."""
 
     def setUp(self):
         self.old = parse_config_diff(helpers.fixture("ostree-config-diff.txt"))
@@ -57,77 +62,85 @@ class RecordedTests(helpers.TestCase):
         # an entry with entries below it is a directory (E.7: directories are listed besides their files)
         self.files = {p: d() if any(q.startswith(p + "/") for q in paths) else f("old " + p) for p in paths}
 
-    def test_never_transferred_groups_leave_34(self):
-        plan = etc.decide(self.old, self.fresh, self.files, {})
-        self.assertEqual(len(plan.items) + len(plan.directories), 34)
-        self.assertEqual(sum(plan.never.values()), 104 - 1 - 34)
+    def test_the_rules_leave_30(self):
+        plan = etc.decide(self.old, self.files, {})
+        self.assertEqual(len(plan.items) + len(plan.directories), 34 - len(OBSERVED_RULES))
+        self.assertEqual(sum(plan.never.values()), 104 - 1 - 34 + len(OBSERVED_RULES))
         self.assertEqual(plan.deleted, ["systemd/system/multi-user.target.wants/flatpak-add-fedora-repos.service"])
+
+    def test_the_identity_is_taken_when_it_is_kept(self):
+        """machine-id and hostname are in the recorded diff; the ssh host keys are not (E.20, T-etc-fresh)."""
+        other = etc.decide(self.old, self.files, {})
+        same = etc.decide(self.old, self.files, {}, same_machine=True)
+        self.assertEqual(sorted({i.path for i in same.items} - {i.path for i in other.items}), ["hostname", "machine-id"])
+        self.assertEqual(other.never["the identity of the computer"], 2)
+        self.assertNotIn("the identity of the computer", same.never)
 
     def test_with_the_fresh_files_equal_only_the_seven_are_taken(self):
         fresh_files = {p: v for p, v in self.files.items() if p in {e.path for e in self.fresh}}
-        plan = etc.decide(self.old, self.fresh, self.files, fresh_files)
+        plan = etc.decide(self.old, self.files, fresh_files)
         taken = sorted(i.path for i in plan.taken())
         self.assertEqual(taken, ["NetworkManager/system-connections/HomeWifi.nmconnection",
                                  "NetworkManager/system-connections/Wired connection 1.nmconnection",
                                  "btrbk/btrbk.conf", "systemd/system/btrbk.service", "systemd/system/btrbk.timer",
                                  "systemd/system/timers.target.wants/btrbk.timer"])
         self.assertIn("btrbk", plan.directories)  # the seventh: a directory, created when needed
-        self.assertEqual([i.path for i in plan.items if i.action == etc.KEEP], [])
+        self.assertEqual({i.action for i in plan.items} - {etc.TAKE}, {etc.SKIP})
 
-    def test_the_known_user_settings_are_taken_when_they_differ(self):
+    def test_a_file_that_differs_on_both_systems_is_the_backups(self):
+        """Model A (ADR-0042, ADR-0062): no comparison chooses the fresh file; a rule does, or the person."""
         fresh_files = {e.path: f("fresh") for e in self.fresh if e.path in self.files and self.files[e.path].kind == "file"}
-        plan = etc.decide(self.old, self.fresh, self.files, fresh_files)
-        known = {i.path for i in plan.taken()} & etc.KNOWN_USER_SETTINGS
-        self.assertEqual(known, {"locale.conf", "vconsole.conf", "X11/xorg.conf.d/00-keyboard.conf"})
-        keep = {i.path for i in plan.items if i.action == etc.KEEP}
-        self.assertIn("localtime", keep)  # deliberately not a known setting (7.6)
-        self.assertIn("udev/hwdb.bin", keep)  # generated, and present on the fresh system
+        plan = etc.decide(self.old, self.files, fresh_files)
+        self.assertEqual([i for i in plan.items if i.action != etc.TAKE], [])
+        taken = {i.path for i in plan.taken()}
+        self.assertLessEqual({"localtime", "locale.conf", "vconsole.conf", "X11/xorg.conf.d/00-keyboard.conf"}, taken)
+        self.assertFalse(taken & set(OBSERVED_RULES))
+        self.assertEqual({i.path: i.reason for i in plan.items}["locale.conf"], "this system has another")
 
 
 class KinoiteTests(helpers.TestCase):
-    """M9: the fresh /etc of Fedora Kinoite 44 (94 entries) next to that of the fresh Bazzite (103). B6 takes its
-    reference from the fresh system, so the image's own files need no list: restored onto a fresh installation of
-    the same image, even with every file different, nothing the system wrote itself is taken."""
+    """M9: the fresh /etc of Fedora Kinoite 44 (94 entries). Restored onto a fresh installation of the same image
+    whose files are the same, nothing is taken: what the installer writes the same way is skipped, so a list of the
+    image's own files is not needed."""
 
-    def test_a_fresh_kinoite_onto_a_fresh_kinoite_takes_only_the_known_user_settings(self):
+    def test_a_fresh_kinoite_onto_the_same_fresh_kinoite_takes_nothing(self):
         diff_ = parse_config_diff(helpers.fixture("kinoite-config-diff.txt"))
         paths = [e.path for e in diff_ if e.flag != "D"]
         files = {p: d() if any(q.startswith(p + "/") for q in paths) else f("old " + p) for p in paths}
-        fresh = {p: (v if v.kind != "file" else f("fresh " + p)) for p, v in files.items()}
-        plan = etc.decide(diff_, diff_, files, fresh)
-        self.assertLessEqual({i.path for i in plan.taken()}, set(etc.KNOWN_USER_SETTINGS))
+        plan = etc.decide(diff_, files, dict(files))
+        self.assertEqual(plan.taken(), [])
         self.assertIn("systemd/system.control/user-968.slice.d", {p for p in paths if etc.never_group(p)})
         self.assertNotIn("bazzite", paths)  # the image bookkeeping of 7.6 is Bazzite's own
 
 
 class RowTests(helpers.TestCase):
-    """T-etc: one file for every row of the 7.6 tables."""
+    """T-etc: one file for every case of 7.6."""
 
-    def plan(self, old_diff, fresh_diff, old_files, fresh_files, **kw):
-        plan = etc.decide(diff(*old_diff), diff(*fresh_diff), old_files, fresh_files, **kw)
+    def plan(self, old_diff, old_files, fresh_files, **kw):
+        plan = etc.decide(diff(*old_diff), old_files, fresh_files, **kw)
         return {i.path: i for i in plan.items}, plan
 
-    def test_every_row(self):
+    def test_every_case(self):
         items, plan = self.plan(
             [("M", "fstab"), ("A", "sudoers.d/90-pedro"), ("M", "chrony.conf"), ("M", "tuned/active_profile"),
-             ("M", "locale.conf"), ("A", "NetworkManager/system-connections/HomeWifi.nmconnection"), ("D", "x.service")],
-            [("M", "chrony.conf"), ("M", "tuned/active_profile"), ("M", "locale.conf"),
-             ("A", "NetworkManager/system-connections/HomeWifi.nmconnection")],
+             ("M", "locale.conf"), ("A", "NetworkManager/system-connections/HomeWifi.nmconnection"), ("D", "x.service"),
+             ("M", "hostname")],
             {"fstab": f("old"), "sudoers.d/90-pedro": f("pedro ALL=(ALL) ALL\n", 0o440), "chrony.conf": f("server a\n"),
              "tuned/active_profile": f("balanced\n"), "locale.conf": f("LANG=de_DE.UTF-8\n"),
-             "NetworkManager/system-connections/HomeWifi.nmconnection": f(NM_OLD, 0o600)},
+             "NetworkManager/system-connections/HomeWifi.nmconnection": f(NM_OLD, 0o600), "hostname": f("old\n")},
             {"chrony.conf": f("server a\n"), "tuned/active_profile": f("powersave\n"), "locale.conf": f("LANG=en_US.UTF-8\n"),
-             "NetworkManager/system-connections/HomeWifi.nmconnection": f(NM_NEW, 0o600)})
-        self.assertEqual(plan.never, {"install- or machine-bound": 1})
+             "NetworkManager/system-connections/HomeWifi.nmconnection": f(NM_NEW, 0o600), "hostname": f("new\n")})
+        self.assertEqual(plan.never, {"install- or machine-bound": 1, "the identity of the computer": 1})
         self.assertNotIn("fstab", items)
         self.assertEqual((items["sudoers.d/90-pedro"].action, items["sudoers.d/90-pedro"].reason),
-                         (etc.TAKE, "only the old system changed it"))
+                         (etc.TAKE, "the old system changed it"))
         self.assertEqual(items["chrony.conf"].action, etc.SKIP)
-        self.assertEqual(items["tuned/active_profile"].action, etc.KEEP)
+        self.assertEqual((items["tuned/active_profile"].action, items["tuned/active_profile"].reason),
+                         (etc.TAKE, "this system has another"))
         self.assertEqual(items["tuned/active_profile"].differences, ["2 differing lines"])
         self.assertEqual(items["locale.conf"].action, etc.TAKE)
         nm = items["NetworkManager/system-connections/HomeWifi.nmconnection"]
-        self.assertEqual(nm.action, etc.KEEP)
+        self.assertEqual(nm.action, etc.TAKE)
         self.assertEqual(nm.differences, ["ipv4.dns: 8.8.4.4; → (not set)", "wifi-security.psk: <hidden> → <hidden>"])
         self.assertEqual(plan.deleted, ["x.service"])
 
@@ -137,7 +150,7 @@ class RowTests(helpers.TestCase):
                "systemd/system/smartsnap-notify@.service", "systemd/system/timers.target.wants/smartsnap-send.timer",
                "udev/rules.d/90-smartsnap.rules",
                "xdg/autostart/smartsnap-restore.desktop"]  # a capture taken while a restore runs (E.21)
-        items, plan = self.plan([("A", p) for p in own + ["smartsnap/config.toml"]], [],
+        items, plan = self.plan([("A", p) for p in own + ["smartsnap/config.toml"]],
                                 {p: f("x") for p in own + ["smartsnap/config.toml"]}, {})
         self.assertEqual(plan.never, {"smartsnap's own generated files": len(own)})
         self.assertEqual(list(items), ["smartsnap/config.toml"])
@@ -146,12 +159,12 @@ class RowTests(helpers.TestCase):
     def test_a_profile_that_differs_only_in_uuid_and_timestamp_is_equal(self):
         same = NM_OLD.replace("uuid=1111", "uuid=3333").replace("timestamp=100", "timestamp=300")
         p = "NetworkManager/system-connections/HomeWifi.nmconnection"
-        items, _ = self.plan([("A", p)], [("A", p)], {p: f(NM_OLD, 0o600)}, {p: f(same, 0o600)})
+        items, _ = self.plan([("A", p)], {p: f(NM_OLD, 0o600)}, {p: f(same, 0o600)})
         self.assertEqual(items[p].action, etc.SKIP)
 
     def test_a_mode_change_is_a_difference(self):
-        items, _ = self.plan([("M", "a.conf")], [("M", "a.conf")], {"a.conf": f("x", 0o600)}, {"a.conf": f("x", 0o644)})
-        self.assertEqual((items["a.conf"].action, items["a.conf"].differences), (etc.KEEP, ["mode: 600 → 644"]))
+        items, _ = self.plan([("M", "a.conf")], {"a.conf": f("x", 0o600)}, {"a.conf": f("x", 0o644)})
+        self.assertEqual((items["a.conf"].action, items["a.conf"].differences), (etc.TAKE, ["mode: 600 → 644"]))
 
     def test_unit_files_show_their_keys(self):
         old, new = "[Timer]\nOnCalendar=daily\n", "[Timer]\nOnCalendar=hourly\nPersistent=true\n"
@@ -159,28 +172,27 @@ class RowTests(helpers.TestCase):
                          ["Timer.OnCalendar: daily → hourly", "Timer.Persistent: (not set) → true"])
 
     def test_every_file_can_be_switched(self):
-        items, _ = self.plan([("A", "a"), ("M", "b"), ("M", "c")], [("M", "b"), ("M", "c")],
-                             {"a": f("1"), "b": f("2"), "c": f("3")}, {"b": f("x"), "c": f("3")},
-                             switches={"a": etc.KEEP, "b": etc.TAKE, "c": etc.TAKE})
+        items, _ = self.plan([("A", "a"), ("M", "b"), ("M", "c")], {"a": f("1"), "b": f("2"), "c": f("3")},
+                             {"b": f("x"), "c": f("3")}, switches={"a": etc.KEEP, "b": etc.KEEP, "c": etc.TAKE})
         self.assertEqual([(items[p].default, items[p].action) for p in "abc"],
-                         [(etc.TAKE, etc.KEEP), (etc.KEEP, etc.TAKE), (etc.SKIP, etc.TAKE)])
+                         [(etc.TAKE, etc.KEEP), (etc.TAKE, etc.KEEP), (etc.SKIP, etc.TAKE)])
 
     def test_a_newer_image_flags_modified_files_over_its_defaults(self):
-        items, _ = self.plan([("M", "a.conf"), ("A", "b.conf"), ("M", "c.conf")], [],
+        items, _ = self.plan([("M", "a.conf"), ("A", "b.conf"), ("M", "c.conf")],
                              {"a.conf": f("1"), "b.conf": f("2"), "c.conf": f("3")}, {},
                              newer_image=True, image_defaults={"a.conf", "b.conf"})
         self.assertEqual([items[p].overrides_default for p in ("a.conf", "b.conf", "c.conf")], [True, False, False])
-        items, _ = self.plan([("M", "a.conf")], [], {"a.conf": f("1")}, {}, image_defaults={"a.conf"})
+        items, _ = self.plan([("M", "a.conf")], {"a.conf": f("1")}, {}, image_defaults={"a.conf"})
         self.assertFalse(items["a.conf"].overrides_default)  # equal versions: no flag
 
     def test_a_directory_is_one_item_with_the_files_below_it(self):
-        items, plan = self.plan([("A", "foo"), ("A", "foo/a.conf"), ("A", "foo/sub"), ("A", "foo/sub/b.conf")], [],
+        items, plan = self.plan([("A", "foo"), ("A", "foo/a.conf"), ("A", "foo/sub"), ("A", "foo/sub/b.conf")],
                                 {"foo": d(), "foo/a.conf": f("a"), "foo/sub": d(), "foo/sub/b.conf": f("b")}, {})
         self.assertEqual(plan.directories, ["foo", "foo/sub"])
         self.assertEqual([items[p].directory for p in ("foo/a.conf", "foo/sub/b.conf")], ["foo", "foo"])
 
     def test_an_entry_that_etc_tar_does_not_hold_is_listed(self):
-        _, plan = self.plan([("A", "gone.conf")], [], {}, {})
+        _, plan = self.plan([("A", "gone.conf")], {}, {})
         self.assertEqual((plan.items, plan.missing), ([], ["gone.conf"]))
 
 
@@ -229,39 +241,39 @@ class EtcTests(RestoreWorld):
         runner = self.runner()
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertIn("1 kept as on this system", out.out)
-        self.assertIn("take  sudoers.d/90-tester: only the old system changed it", out.out)
-        self.assertIn("take  locale.conf: a setting the person chose at installation", out.out)
-        self.assertIn("keep  chrony.conf: changed on both systems", out.out)
-        self.assertIn("  1 keep  chrony.conf: changed on both systems; the fresh one is kept\n            2 differing lines", out.out)
+        self.assertIn("4 taken, 0 kept as on this system", out.out)
+        self.assertIn("take  sudoers.d/90-tester: the old system changed it", out.out)
+        self.assertIn("take  locale.conf: this system has another", out.out)
+        self.assertIn("  1 take  chrony.conf: this system has another\n            2 differing lines", out.out)
         self.assertEqual(self.read("/etc/sudoers.d/90-tester"), "tester ALL=(ALL) ALL\n")
         self.assertEqual(self.read("/etc/foo/a.conf"), "a=1\n")  # its directory created from etc.tar
         self.assertEqual(self.read("/etc/locale.conf"), "LANG=de_DE.UTF-8\n")
         self.assertEqual(self.read("/etc/locale.conf.before-restore." + self.STAMP_ETC), "LANG=en_US.UTF-8\n")  # D7
-        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
-        self.assertTrue(self.read("/etc/fstab").startswith(helpers.fixture("fresh-fstab")))  # never transferred
+        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")  # changed on both: the backup's
+        self.assertTrue(self.read("/etc/fstab").startswith(helpers.fixture("fresh-fstab")))  # a rule (E.23)
         self.assertIn(["restorecon", "-R", "/etc"], runner.restorecon)
         sums = json.loads(self.read(POOL + "/.smartsnap-restore/fresh-etc/sums.json"))
         self.assertEqual(sorted(sums), ["chrony.conf", "fstab", "locale.conf", "sudoers.d"])  # what existed here
         self.assertEqual(self.read(POOL + "/.smartsnap-restore/fresh-etc/config-diff.txt"), self.FRESH_DIFF)
-        self.assertEqual(sorted(self.state()["steps"]["B6"]["taken"]), ["foo/a.conf", "locale.conf", "sudoers.d/90-tester"])
+        self.assertEqual(sorted(self.state()["steps"]["B6"]["taken"]),
+                         ["chrony.conf", "foo/a.conf", "locale.conf", "sudoers.d/90-tester"])
 
-    def test_a_declined_plan_then_a_switch_takes_the_file(self):
+    def test_a_declined_plan_then_a_switch_keeps_the_file(self):
         out, _ = self.restore(self.runner(), answers=(True, False))  # phase B for home yes, /etc no
         self.assertIsInstance(out.code, errors.Declined)
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
-        out, _ = self.restore(self.runner(), etc_take=["/etc/chrony.conf"])
+        out, _ = self.restore(self.runner(), etc_keep=["/etc/chrony.conf"])
         self.assertEqual(out.code, 0, out)
-        self.assertIn("take  chrony.conf: changed on both systems; the fresh one is kept (switched)", out.out)
-        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
-        self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take"})
+        self.assertIn("keep  chrony.conf: this system has another (switched)", out.out)
+        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "keep"})
 
     def test_the_template_is_accepted_with_enter(self):
         """Section 8: Enter takes the defaults; nothing else is asked."""
         out, asked = self.restore(self.runner(), answers=(True, ""))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Do this?", "Take these?", "Reboot now?"])
-        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
     def test_numbers_switch_items_then_apply(self):
@@ -269,15 +281,15 @@ class EtcTests(RestoreWorld):
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Do this?", "Take these?", "Numbers to switch (1-4), an empty line ends:",
                                  "Numbers to switch (1-4), an empty line ends:", "Apply?", "Reboot now?"])
-        self.assertIn("1 take  chrony.conf: changed on both systems; the fresh one is kept (switched)", out.out)
-        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
+        self.assertIn("1 keep  chrony.conf: this system has another (switched)", out.out)
+        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
-        self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take", "sudoers.d/90-tester": "keep"})
+        self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "keep", "sudoers.d/90-tester": "keep"})
 
     def test_no_at_apply_goes_back_to_the_table(self):
         out, _ = self.restore(self.runner(), answers=(True, "n", "1", "", "n", "1", "", "y"))
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
+        self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
     def test_an_answer_not_offered_is_asked_again(self):

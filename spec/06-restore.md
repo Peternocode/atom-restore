@@ -52,10 +52,19 @@ Secure Boot key enrollment (`ujust enroll-secure-boot-key`) is printed as a manu
 | B3 | Check the user's home inside it is owned by the current UID; if not, stop and explain | `stat` |
 | B4 | Recreate excluded nested subvolumes from `subvolumes.json` inside `home.restored`, empty, with flags and ownership; place `NOT-BACKED-UP.txt` in each (5.7) | `btrfs subvolume show` |
 | B5 | Exchange `home.restored` and `home` (`mv -T --exchange`), `syncfs`; rename the old one to `home.before-restore.<ts>` | names resolve to the expected subvolume ids |
-| B6 | `/etc`: section 7.6 | listed files present, `restorecon` clean |
+| B6 | The identity of the computer (below), then `/etc`: section 7.6 | listed files present, `restorecon` clean |
 | B7 | `var`: section 7.5; skipped entirely when nothing is taken | as listed there |
 | B8 | Check every fstab line resolves and each `subvol=` exists | — |
 | B9 | Reboot | — |
+
+**The identity of the computer** (ADR-0061), asked once before B6 as one item of the template of section 8:
+keep the identity of the backed-up computer (`backup`) or give this one its own (`new`). It decides every rule with
+`unless: same machine` of the list of differences (E.23): `machine-id`, `hostname` and the ssh host keys in B6, the
+secret of NetworkManager, the drift of the clock and the directories of the same machine in B7. Its default is
+`restore_var.same_machine`: `backup` when the DMI fields both systems know are equal and every Bluetooth adapter of
+the backup is here (7.5), shown with the fields that decided it; `new` otherwise. `backup` is right for the same
+computer, or when the backed-up one is gone for good; `new` when that computer is still in use, since two running
+computers with one identity confuse ssh clients and the network. `--identity backup|new` answers it in advance.
 
 If `mv -T --exchange` is unavailable or T-swap fails, B5 falls back to two plain renames with a `syncfs` between them; the window in which `home` does not exist is harmless on a running system and is closed before reboot.
 
@@ -67,7 +76,7 @@ By default every offered directory is taken where possible (decided 2026-11-22, 
 |---|---|
 | `lib/flatpak` | always, as an alternative to installing from the list (replaces the directory; the applications are updated later by the system, so the restore needs no network for them) |
 | `lib/containers` | always; replaces the directory |
-| `lib/bluetooth`, `lib/fprint`, `lib/boltd` | DMI and Bluetooth address in `machine.json` match this machine |
+| `lib/bluetooth`, `lib/fprint`, `lib/boltd` | the identity of the backup is kept (7.4; by default when DMI and Bluetooth address in `machine.json` match this machine) |
 | `usrlocal` | always (it brings back the old `/usr/local/bin/smartsnap` and its units in `lib/systemd/system`, which nothing enables: their links and the udev rule are in `/etc`, never transferred, 7.6; step C4 replaces them) |
 
 Never taken, with or without request: a directory that a rule of `var` of the list of differences holds (E.23), one below it, or one that holds it.
@@ -82,30 +91,33 @@ Consequence: `var` has no common parent with the target afterwards, so the first
 
 ### 7.6 Transferring `/etc`
 
-Decided 2026-11-15 (Q13, option c). Unlike `var` (D3), `/etc` has a reference to compare with: a freshly installed system has its own `ostree admin config-diff`, and the question is only which of the old entries are the user's decisions and which the system created itself. The recorded diff (E.7) has 79 such files besides a dozen decisions; asking a person to confirm 79 lines does not work, so the tool decides by comparison and shows only the differences.
+Decided 2026-11-15 (Q13), changed by model A of the restore (ADR-0042, ADR-0062, 2026-11-28): the old system's
+`ostree admin config-diff` names what was changed in `/etc` against the image; every such entry is taken, except
+what a rule of the list of differences holds (E.23). An entry not in the diff is a default of the image, which the
+new image brings in its own version, as an update of ostree does.
 
-**Inputs.** `etc-diff.txt` and `etc.tar` from the bundle (the old system); `ostree admin config-diff` and the live files of `/etc` (the fresh system).
+**Inputs.** `etc-diff.txt` and `etc.tar` from the bundle (the old system); the live files of `/etc` (the fresh
+system), taken once as the fresh reference below.
 
-**Never transferred** (no question asked): an entry that a rule of `etc` of the list of differences holds (E.23,
-`differences.etc_rule`); the plan names its group.
+**Not transferred** (no question asked): an entry that a rule of `etc` of the list of differences holds (E.23,
+`differences.etc_rule`); the plan names its rule. A rule with `unless: same machine` (the identity of the computer)
+holds unless the identity of the backup is kept (7.4, ADR-0061).
 
-**For every other entry marked `A` or `M` in the old diff**, the default is chosen by comparing with the fresh system:
+**Every other entry marked `A` or `M` in the old diff** is taken; one equal to the file of the fresh system
+(content, mode and owner) is skipped, since there is nothing to transfer. The plan lists the taken entries, with what
+differs from the fresh file where there is one, and the rules as counts only. **Every taken file can be switched to
+keep this system's version**, with the template of section 8; the skipped files and the rules are not numbered.
 
-| In the fresh diff | Content on the fresh system | Default |
-|---|---|---|
-| absent | absent or equal to the image default | **take**: the system does not create such a file by itself, so the user did |
-| present | identical to the old file (content and mode) | skip: nothing to transfer |
-| present | different | **keep the new file** and list it in the plan; exception: known user settings (`locale.conf`, `vconsole.conf`, `X11/xorg.conf.d/00-keyboard.conf`), where the default is take. Network profiles are deliberately not in this list: a profile that exists on both systems differs in its internal id, so the new one is kept, while a profile that exists only on the old system is taken by the first row. `localtime` is also not in the list: the fresh installation sets its own, and the plan shows the difference |
-
-The plan lists "take" entries, differing entries (with both default and reason) and the never-transferred groups as counts only. **Every file can be switched individually**, not only a group, with the template of section 8; only the items with a choice (take or keep) are numbered: identical files and the never-transferred groups are not.
-
-**What the plan shows for a file that differs on both systems** (the case where the default is "keep the new one"):
+**What the plan shows for a file that differs on both systems:**
 
 - the keys that differ, for the formats that have keys (`.nmconnection`, systemd units, other INI-style files), as `section.key: old → new`; for other files, the number of differing lines;
 - values of secrets are hidden (`<hidden>`): keys whose name contains `psk`, `password`, `secret`, `token`, `key` or `pass`;
 - in a NetworkManager profile `connection.uuid` and `connection.timestamp` differ on every installation and every connection; they are ignored when deciding "equal or different" and are not listed. **[test T-etc]**
 
-This case is real on the development machine: the DNS server `8.8.4.4` that AmneziaVPN needs is stored by `nmcli` in the connection profile. If the same Wi-Fi network is connected during the installation, the profile exists on both systems and the rule keeps the new one, without the DNS setting. The rule stays as it is; the plan makes the loss visible (`ipv4.dns: 8.8.4.4 → (not set)`) and one switch takes the old file.
+This case is real on the development machine: the DNS server `8.8.4.4` that AmneziaVPN needs is stored by `nmcli`
+in the connection profile. If the same Wi-Fi network is connected during the installation, the profile exists on both
+systems; the backup's is taken, with the DNS setting, and the plan shows what the fresh one had
+(`ipv4.dns: 8.8.4.4 → (not set)`).
 
 **Newer image.** When the image version in `image.json` differs from the booted one, every entry marked `M` whose path exists under `/usr/etc` of the running image is flagged "overrides the image default" in the plan, because an old modified file replaces a default that may have changed. This is what ostree itself does at an update, so the behaviour is consistent; the flag only makes it visible. With equal versions there is no flag. A file the user takes over an existing one is first copied beside itself as `<name>.before-restore.<ts>`.
 
@@ -119,7 +131,12 @@ This case is real on the development machine: the DNS server `8.8.4.4` that Amne
 
 A list of paths is not enough, because the comparison "equal or different" needs the content, and after a partial write the live files no longer show the original. With the copies, a resumed run builds the same plan, the plan can be shown again, and a single replacement can be undone. The directory is not under `var`, see 7.2. It is kept after the restore (small) and is never deleted by the tool.
 
-**Measured on the base VM image [T-etc-fresh, Q14], 2026-11-21:** the fresh diff contains every generated file of the recorded diff, so no pattern moves into the never-transferred groups. Of the 34 recorded `M`/`A` entries outside those groups, 27 are in the fresh diff (all the generated groups of E.7 and the installer choices `locale.conf`, `vconsole.conf`, `localtime`, `X11/xorg.conf.d/00-keyboard.conf`) and are decided by the content comparison above; the 7 that are absent are all user decisions (the two NetworkManager profiles and the old btrbk files), which the first row takes. The `D` entry is in both. Details in E.20.
+**Measured on the base VM image [T-etc-fresh, Q14], 2026-11-21**, under the comparison of before 2026-11-28: of
+the 34 recorded `M`/`A` entries outside the rules, 27 are in the fresh diff and 7 are not (the two NetworkManager
+profiles and the old btrbk files). Which of the entries the fresh system writes differ between installations and
+images, and so must be rules, was observed in step 2 of M13 (E.20): the rules `compiled from the image` and `the
+subscriptions of the print server` come from it; `localtime`, the only other one, is the person's choice and is
+taken. Details in E.20.
 
 Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabled`).
 

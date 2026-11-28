@@ -41,9 +41,10 @@ as_user sh -c "printf 'disk image\n' > '$H/VMs/disk.qcow2'"
 rpm-ostree kargs --append=smartsnap.test=1 >/dev/null
 
 # /etc (T-etc, E.20): one entry per row of 7.6. Only on this system, so taken: a sudoers drop-in, a sysctl drop-in, a
-# udev rule, and a directory with children (mode 0750). A known user setting changed: locale.conf (taken). An NM
-# profile that the target has too, there without the DNS server (kept, the plan shows the DNS and hides the psk).
-# Never: hostname (and fstab, which prepare_source changed). The D entry is in the base image already (E.20).
+# udev rule, and a directory with children (mode 0750). An installer setting changed: locale.conf (taken). An NM
+# profile that the target has too, there without the DNS server (the backup's is taken, the plan shows the DNS and
+# hides the psk). The identity: hostname, taken on the same machine only (ADR-0061). Never: fstab, which
+# prepare_source changed. The D entry is in the base image already (E.20).
 install -m 0440 /dev/stdin /etc/sudoers.d/90-smartsnap-test <<<'tester ALL=(root) NOPASSWD: /usr/bin/true'
 install -m 0644 /dev/stdin /etc/sysctl.d/90-smartsnap-test.conf <<<'vm.swappiness = 30'
 install -m 0644 /dev/stdin /etc/udev/rules.d/90-smartsnap-test.rules <<<'# smartsnap T-etc: a rule that matches nothing'

@@ -38,7 +38,7 @@ ETC_RULES: Tuple[Rule, ...] = (
     Rule(ETC, "accounts", _ACCOUNTS + tuple(a + "-" for a in _ACCOUNTS) + (".pwd.lock",),
          "the installer of the new system makes them"),
     Rule(ETC, "install- or machine-bound",
-         ("fstab", "crypttab", "machine-id", "hostname", "resolv.conf", "mtab", "adjtime", "nvme/hostid",
+         ("fstab", "crypttab", "resolv.conf", "mtab", "adjtime", "nvme/hostid",
           "nvme/hostnqn", "sysconfig/anaconda", ".updated", ".rpm-ostree-shadow-mode-fixed*.stamp", ".fedora-kinoite-*",
           "smartsnap/keys", "smartsnap/keys/*"),
          "they name this installation or its hardware, or the system generates them"),
@@ -51,7 +51,12 @@ ETC_RULES: Tuple[Rule, ...] = (
          ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
           UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop"),
          "step C4 writes them again, with the binary they start and the new key"),
-    Rule(ETC, "ssh host keys", ("ssh/ssh_host_*",), "they identify this computer to ssh clients", SAME_MACHINE),
+    Rule(ETC, "compiled from the image", ("udev/hwdb.bin", "dconf/db/distro"),
+         "compiled from files of the image; the new image's own is the current one"),
+    Rule(ETC, "the subscriptions of the print server", ("cups/subscriptions.conf", "cups/subscriptions.conf.O"),
+         "the print server writes them for the sessions of this installation"),
+    Rule(ETC, "the identity of the computer", ("machine-id", "hostname", "ssh/ssh_host_*"),
+         "they name this computer to the journal, the network and ssh clients", SAME_MACHINE),
 )
 VAR_RULES: Tuple[Rule, ...] = (
     Rule(VAR, "the state of the image's updater", ("lib/rpm-ostree", "lib/rpm-ostree-countme"),
@@ -71,8 +76,20 @@ VAR_RULES: Tuple[Rule, ...] = (
 )
 PROGRAM_RULES: Tuple[Rule, ...] = ETC_RULES + VAR_RULES
 
-# The paths of `var` that are never taken (7.5): those of the rules that hold always, without a wildcard.
-VAR_NEVER: Tuple[str, ...] = tuple(p for rule in VAR_RULES if rule.unless is None for p in rule.patterns if "*" not in p)
+
+
+def holds(rule: Rule, same_machine: bool) -> bool:
+    """Whether `rule` applies: always, unless its condition is met (`same machine`: the answer of the identity of
+    the computer, ADR-0061)."""
+    return not (rule.unless == SAME_MACHINE and same_machine)
+
+
+def var_never(same_machine: bool) -> Tuple[str, ...]:
+    """The paths of `var` that are never taken (7.5): those of the rules that hold, without a wildcard."""
+    return tuple(p for rule in VAR_RULES if holds(rule, same_machine) for p in rule.patterns if "*" not in p)
+
+
+VAR_NEVER: Tuple[str, ...] = var_never(True)  # the rules that hold on every machine
 
 USER_REASON = "excluded by the person (5.7)"
 SYSTEM_REASON = "a nested subvolume made by another program; a snapshot does not descend into it (3.1)"

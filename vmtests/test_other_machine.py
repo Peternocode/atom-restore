@@ -34,7 +34,9 @@ class OtherMachineTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             # lib/flatpak is kept: only test_restore copies it for real (ADR-0010)
-            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")  # home, /etc, var
+            # home, the identity (another machine: new by default, ADR-0061), /etc, var
+            out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
+            self.assertRegex(out, r"1 new +the identity of this computer: give this computer an identity of its own")
             for name in ("lib/bluetooth", "lib/fprint", "lib/boltd"):
                 self.assertRegex(out, r"not offered: %s \(" % name)
                 self.assertNotRegex(out, r"\d (take|keep) +%s " % name)

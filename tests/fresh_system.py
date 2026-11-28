@@ -254,9 +254,10 @@ class RestoreWorld(World):
         write_bundle(self, home, files)
 
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_take=None, var_keep=None,
-                flatpak_skip=None, reboot=False):
+                flatpak_skip=None, reboot=False, identity="new"):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
-        None answers every question with "y". `asked` holds the questions without their `[y/N]` hints."""
+        None answers every question with "y". `asked` holds the questions without their `[y/N]` hints. `identity`
+        answers the identity of the computer as `--identity` does (None: it is asked)."""
         answers = None if answers is None else list(answers)
         asked = []
 
@@ -272,7 +273,8 @@ class RestoreWorld(World):
         out = call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=RESTORE_DISK, date=date, etc_take=etc_take,
                                                                                     etc_keep=etc_keep, var_take=var_take,
                                                                                     var_keep=var_keep,
-                                                                                    flatpak_skip=flatpak_skip, reboot=reboot),
+                                                                                    flatpak_skip=flatpak_skip, reboot=reboot,
+                                                                                    identity=identity),
                            line=ask)
         return out, asked
 

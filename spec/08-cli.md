@@ -11,7 +11,7 @@ smartsnap check
 smartsnap status [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
-smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--flatpak-skip APP]... [--dry-run]
+smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--identity backup|new] [--etc-take PATH]... [--etc-keep PATH]... [--var-take DIR]... [--var-keep DIR]... [--flatpak-skip APP]... [--dry-run]
 smartsnap help [<command>...]
 ```
 
@@ -40,7 +40,7 @@ smartsnap help [<command>...]
 
 `install` uses the template for its two choices (5.2 steps 5 and 6, decided 2026-11-23, user): disable an enabled `btrbk.timer` (default yes; `--keep-btrbk-timer` presets no) and enable the timers that are not enabled (default as `--enable-timers` says). It is asked before anything is written; with nothing to choose (no old timer, the timers enabled) nothing is asked. `--yes` takes the template as the defaults and the flags make it, without asking.
 
-`restore system` uses the template in B6, B7 and C2. `--etc-take` and `--etc-keep PATH` preset one file of the `/etc` plan (7.6, path relative to `/etc`); `--var-take` and `--var-keep DIR` preset one directory of the `var` plan (7.5, path relative to `/var`): take it from the backup, or keep this system's. `keep` means the same in both: the new system's version stays. `--flatpak-skip APP` presets one item of the C2 list (7.7): every installable Flatpak of the backup that this system lacks is installed by default, and this one is not; a skipped one is taken back by switching its number.
+`restore system` uses the template for the identity of the computer (7.4), in B6, B7 and C2; `--identity backup|new` answers the first in advance, and it is then not asked. `--etc-take` and `--etc-keep PATH` preset one file of the `/etc` plan (7.6, path relative to `/etc`); `--var-take` and `--var-keep DIR` preset one directory of the `var` plan (7.5, path relative to `/var`): take it from the backup, or keep this system's. `keep` means the same in both: the new system's version stays. `--flatpak-skip APP` presets one item of the C2 list (7.7): every installable Flatpak of the backup that this system lacks is installed by default, and this one is not; a skipped one is taken back by switching its number.
 
 `send --if-connected` is what the timer runs (5.5): no enrolled disk connected is success, not exit 3. `snapshot` and `space` were removed with D9: a snapshot is taken by `send` or by `savepoint create`, and there is no history budget to analyse.
 
