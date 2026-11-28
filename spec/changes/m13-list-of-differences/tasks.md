@@ -41,6 +41,30 @@ are decided when the step comes.
    an update of ostree does, 3.2). The local changes of SELinux by `semanage export` at capture and `semanage import`
    at the restore, not the compiled store. The identity of the computer (`machine-id`, `hostname`, the ssh host keys)
    is one item of the template, not a line per file (ADR-0061). Every step keeps the old state beside it (D7).
+   **The inventory** (2026-11-28, user): every table of the code that acts as a rule or a mark outside E.23, and where
+   it goes. The step is not done while one is left; a test of the architecture then checks that the rules live in
+   `differences` only.
+   - [ ] `restore_os.INSTALL_BOUND_KARGS`: the rows `kargs` of E.23.
+   - [ ] `restore_var.OFFERED`, the directories of the same machine (`lib/bluetooth`, `lib/fprint`, `lib/boltd`): rows
+         with `unless: same machine`.
+   - [ ] `restore_var.OFFERED`, the directories offered always (`lib/flatpak`, `lib/containers`, `usrlocal`) and
+         `NOTES`: no choice once `var` is taken whole; what follows from them (C2 installs nothing, the old
+         `/usr/local/bin/smartsnap`) is shown in step 4.
+   - [ ] The system overrides of Flatpak not brought back (Q24): gone with `var` taken whole, or a row.
+   - [ ] `capture.ETC_TAR_EXCLUDES`: taken from the rule of E.23 that already names `smartsnap/keys`, not a second list.
+   - [ ] `restore_var.IdMap`, the owners lost or renumbered: the rows `account`.
+   - [ ] `restore_etc.decide`, "changed on both; the fresh one is kept": gone; what must stay fresh becomes a row
+         (`cups/subscriptions.conf`, ADR-0062).
+   - [ ] `restore_etc.KNOWN_USER_SETTINGS`: gone (the entries `A`/`M` of the backup are taken).
+   - [ ] `restore_etc.NM_IGNORED` (`uuid`, `timestamp` of a network profile): the noise of step 5, or gone with the
+         comparison.
+   - [ ] `overrides_default` ("overrides the image default"): an attribute of the line in the whole difference of step
+         4; exact if `send` records the hashes of `/usr/etc` for the entries `M` (the user's, with step 8).
+   - [ ] The entries `D`, "listed, not acted on": decided after a VM experiment (deletions after a reboot and after a
+         new deployment; `systemd-tmpfiles`, services that recreate their file); proposed: done with the old file kept
+         beside it, each one switchable, nothing to do when the fresh diff has it too (ADR-0062).
+   - [ ] The entries missing from `etc.tar`: a line of step 4, not explained.
+   - Not a rule, stays: `SECRET_WORDS`/`HIDDEN` hide secrets in what is shown.
 4. **Shown where the person decides.** Where only the backup exists, the rules: the README of the disk, what is not
    on this disk and why, with sizes (E.22); `install`, the same, next to the large files; a command that prints the
    list of the last capture, and `--json`. Where both sides exist, the whole difference (ADR-0057): `restore system`

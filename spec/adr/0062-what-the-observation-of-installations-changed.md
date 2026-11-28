@@ -23,9 +23,14 @@ step 3, while working unattended; the user has not answered.
   the drift of the clock (`lib/chrony/drift`). Until step 3 the restore applies only the rules that hold always:
   `restore_etc.never_group` and `differences.VAR_NEVER` leave out a rule with `unless`, so a fresh restore behaves as
   before for the ssh host keys; the three new rules of `var` that hold always are now refused by `--var-take`.
-- **Not made rules:** `cups/subscriptions.conf` (7.6 already keeps the fresh one: it is in the fresh diff and differs;
-  a rule would change the counts that T-etc-fresh measured), `localtime` (the person's choice in the installer), the
-  journal, `tuned-ppd.log` and a lock file of `cups` (noise, step 5).
+- **Not made rules:** `localtime` (the person's choice in the installer), the journal, `tuned-ppd.log` and a lock
+  file of `cups` (noise, step 5). `cups/subscriptions.conf` is not a rule yet: today 7.6 keeps the fresh one (it is in
+  the fresh diff and differs), and a rule now would change the counts that T-etc-fresh measured. It becomes a row of
+  E.23 in step 3, since the restore of model A has no "changed on both, the fresh one is kept" and would take the old
+  file (found by the inventory of step 3, 2026-11-28).
+- **The entries `D` are left open** until a VM experiment shows which deletions of defaults survive a reboot and a
+  new deployment (ostree's merge of `/etc`, `systemd-tmpfiles`, services that recreate their file); the restore
+  keeps "listed, not acted on" (7.6) until then.
 - **Step 3 restores `/etc` by the `config-diff` of the backup**, not "every entry of the backup except the rows". The
   fresh `/etc` of an ostree system is the image's defaults plus what the installer wrote; between the images of
   2026-10 and 2026-11, 256 files of `/etc` outside the rules differ only because the image changed. Taking every entry
