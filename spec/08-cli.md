@@ -9,6 +9,7 @@ smartsnap savepoint create [<label>] | savepoint list | savepoint remove [<name>
 smartsnap send [--if-connected]
 smartsnap check
 smartsnap status [--json]
+smartsnap differences [--json]
 smartsnap list [--backup-root DIR] [--json]
 smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
 smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--identity backup|new] [--etc-take PATH]... [--etc-keep PATH]... [--var-keep PATH]... [--flatpak-skip APP]... [--dry-run]
@@ -17,7 +18,9 @@ smartsnap help [<command>...]
 
 `disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
 
-**Help** (decided 2026-11-24, user; checked against clig.dev, the GNU standards, git, gh and cargo). `smartsnap help`, `smartsnap --help` and `-h` print the same overview; `smartsnap` without a command prints it to stderr and exits 2. The overview lists the commands by task, each with its one line: **set up** (`install`, `disk`, `exclude`), **back up** (`send`, `savepoint`), **inspect** (`check`, `status`, `list`), **restore** (`restore path`, `restore system`); then the global options, examples and "Run 'smartsnap help COMMAND'". `capture` is not listed (`send` and `savepoint create` run it), nor the hidden `notify`. `smartsnap help <command>...` is `smartsnap <command>... --help`: a description, every argument and option explained, and examples.
+`differences` prints what a restore from the last backup does not bring back, and why: the list of differences that the last capture wrote (`differences.json`, E.23), grouped, with the sizes `send` measured; `--json` prints the file itself. The same list, without the reasons, is in README.txt on the disk (E.22) and in the plan of `install` (E.11).
+
+**Help** (decided 2026-11-24, user; checked against clig.dev, the GNU standards, git, gh and cargo). `smartsnap help`, `smartsnap --help` and `-h` print the same overview; `smartsnap` without a command prints it to stderr and exits 2. The overview lists the commands by task, each with its one line: **set up** (`install`, `disk`, `exclude`), **back up** (`send`, `savepoint`), **inspect** (`check`, `status`, `differences`, `list`), **restore** (`restore path`, `restore system`); then the global options, examples and "Run 'smartsnap help COMMAND'". `capture` is not listed (`send` and `savepoint create` run it), nor the hidden `notify`. `smartsnap help <command>...` is `smartsnap <command>... --help`: a description, every argument and option explained, and examples.
 
 - The text of the help lives in one place, the parser in `cli.py`; this section is the contract (the commands, arguments and options above, checked by `test_spec`), and the help is not copied here or into the notes.
 - A group without an action (`smartsnap savepoint`, `disk`, `exclude`, `restore`) prints its help, the same text as `smartsnap help savepoint` (its actions, each with its one line, and "Run 'smartsnap help savepoint ACTION'"), to stderr and exits 2, as `smartsnap` without a command does (clig.dev: concise help when a command that needs arguments gets none). `help` in the place of an action (`smartsnap savepoint help`) is not a third form of help: it is a usage error that names `smartsnap help savepoint` (clig.dev lists `app help sub` and `app sub --help`, not `app sub help`; decided 2026-11-24, user).

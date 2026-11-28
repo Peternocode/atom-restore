@@ -7,14 +7,20 @@ program are the one table below, which `tests/test_differences.py` compares with
 """
 from __future__ import annotations
 
+import argparse
 import fnmatch
+import glob
 import json
+import os
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from .config import Config
-from .errors import Failure
-from .render import UDEV_RULE_PATH
+from .context import Context
+from .errors import EXIT_OK, Failure, PreconditionError
+from .fstree import allocated
+from .render import BUNDLE_DIR, UDEV_RULE_PATH
 from .snapshots import SUBVOLUME_MOUNTS, resolve_path
+from .text import columns, human_size
 
 ETC, VAR, KARGS, SUBVOLUME = "etc", "var", "kargs", "subvolume"
 PROGRAM, USER, SYSTEM = "program", "user", "system"
@@ -141,20 +147,124 @@ def _excluded(cfg: Config) -> set:
     return found
 
 
-def rows(cfg: Config, subvolumes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
-    `subvolumes.json`, the person's when config.toml excludes it."""
-    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless, when=r.when,
-                **({"attributes": ["value"]} if r.what == KARGS else {})) for r in PROGRAM_RULES]
+Sizes = Dict[Tuple[str, str], int]  # (what, name) of a row: the bytes it holds
+
+
+def _absolute(sv: Dict[str, Any]) -> str:
+    return "%s/%s" % (dict(SUBVOLUME_MOUNTS).get(sv["subvolume"], "/" + sv["subvolume"]), sv["path"])
+
+
+def measure(ctx: Context, subvolumes: List[Dict[str, Any]]) -> Sizes:
+    """The sizes of the rows that can be large (ADR-0070): each rule of `var`, by its patterns in the live `/var`,
+    and each nested subvolume, as `du -sx` counts them (`fstree.allocated`). The rules of `/etc` and of the kernel
+    arguments are not measured."""
     mounts = dict(SUBVOLUME_MOUNTS)
+    var = ctx.host.path(mounts["var"])
+    others = {os.path.relpath(m, mounts["var"]) for s, m in mounts.items() if m.startswith(mounts["var"] + "/")}
+    sizes: Sizes = {}
+    for rule in VAR_RULES:
+        if set(rule.patterns) <= others:  # the mount point of another subvolume: its size is that subvolume's
+            continue
+        found = {p for pattern in rule.patterns for p in glob.glob(os.path.join(glob.escape(var), pattern))}
+        sizes[(VAR, rule.name)] = sum(allocated(p) for p in found)
+    for sv in subvolumes:
+        sizes[(SUBVOLUME, _absolute(sv))] = allocated(ctx.host.path(_absolute(sv)))
+    return sizes
+
+
+def rows(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optional[Sizes] = None) -> List[Dict[str, Any]]:
+    """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
+    `subvolumes.json`, the person's when config.toml excludes it; `size` from `sizes` where it was measured."""
+    sizes = sizes or {}
+    out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless, when=r.when, size=sizes.get((r.what, r.name)),
+                **({"attributes": ["value"]} if r.what == KARGS else {})) for r in PROGRAM_RULES]
     excluded = _excluded(cfg)
     for sv in subvolumes:
         mine = (sv["subvolume"], sv["path"]) in excluded
-        absolute = "%s/%s" % (mounts.get(sv["subvolume"], "/" + sv["subvolume"]), sv["path"])
-        out.append(_row(SUBVOLUME, absolute, [sv["path"]], USER if mine else SYSTEM,
-                        USER_REASON if mine else SYSTEM_REASON, subvolume=sv["subvolume"]))
+        name = _absolute(sv)
+        out.append(_row(SUBVOLUME, name, [sv["path"]], USER if mine else SYSTEM,
+                        USER_REASON if mine else SYSTEM_REASON, subvolume=sv["subvolume"], size=sizes.get((SUBVOLUME, name))))
     return out
 
 
-def differences_json(cfg: Config, subvolumes: List[Dict[str, Any]]) -> bytes:
-    return (json.dumps({"rules": rows(cfg, subvolumes)}, indent=2, sort_keys=True) + "\n").encode()
+def differences_json(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optional[Sizes] = None) -> bytes:
+    return (json.dumps({"rules": rows(cfg, subvolumes, sizes)}, indent=2, sort_keys=True) + "\n").encode()
+
+
+# --- shown where only the backup exists (10.5 step 4): the README of the disk, `install`, `smartsnap differences` ---
+
+GROUPS = (  # the headings of the list as people read it, in this order (ADR-0070)
+    ("excluded by you (config.toml)", lambda r: r["what"] == SUBVOLUME and r["by"] == USER),
+    ("subvolumes of other programs: a snapshot does not hold them", lambda r: r["what"] == SUBVOLUME and r["by"] != USER),
+    ("/var: the new system's own is kept", lambda r: r["what"] == VAR),
+    ("/etc: the new system's own is kept", lambda r: r["what"] == ETC),
+    ("kernel arguments: the new system's own are kept", lambda r: r["what"] == KARGS),
+)
+PATHS_SHOWN = 3
+CONDITIONS = {SAME_MACHINE: "the backup's if you keep its identity"}
+ANY_FILE = {BOTH_DIFFS: "any file that both systems changed"}
+
+
+def _what(row: Dict[str, Any]) -> str:
+    if row["what"] == SUBVOLUME:
+        return row["name"]
+    paths = row["paths"]
+    shown = ", ".join(paths[:PATHS_SHOWN]) + (", and %d more" % (len(paths) - PATHS_SHOWN) if len(paths) > PATHS_SHOWN else "")
+    condition = CONDITIONS.get(row.get("unless") or "")
+    return "%s (%s)%s" % (row["name"], ANY_FILE.get(row.get("when") or "", shown), "; " + condition if condition else "")
+
+
+def lines(found: List[Dict[str, Any]], reasons: bool = False) -> List[str]:
+    """The list as people read it (ADR-0070): a heading per group, a row per line with its size where measured,
+    aligned as a table; `reasons` adds the reason of each row under it (`smartsnap differences`)."""
+    out: List[str] = []
+    for heading, member in GROUPS:
+        # the largest first, as dust and `du | sort -h` show them; the rows without a size keep the order of E.23
+        group = sorted((r for r in found if member(r)), key=lambda r: -(r.get("size") or 0))
+        if not group:
+            continue
+        out.append(heading + ":")
+        sizes = [human_size(r["size"]) if r.get("size") else "" for r in group]
+        width = max(len(x) for x in sizes)
+        for text, r in zip(columns(list(zip(sizes, (_what(r) for r in group))), "  ", right=(0,)), group):
+            out.append(text.replace("  ", "", 1) if not width else text)
+            if reasons and r["what"] != SUBVOLUME:
+                out.append(" " * (4 + width if width else 4) + r["reason"])
+    return out
+
+
+LAST = os.path.join(BUNDLE_DIR, "differences.json")
+
+
+ROW_TYPES = {"what": str, "name": str, "paths": list, "by": str, "reason": str}
+
+
+def _row_ok(row: Any) -> bool:
+    return (isinstance(row, dict) and all(isinstance(row.get(k), t) for k, t in ROW_TYPES.items())
+            and all(isinstance(p, str) for p in row["paths"]) and isinstance(row.get("size"), (int, type(None)))
+            and all(isinstance(row.get(k), (str, type(None))) for k in ("unless", "when")))
+
+
+def read_last(ctx: Context) -> Optional[List[Dict[str, Any]]]:
+    """The rows of the last capture (5.4), or None before the first one or when they are not rows of E.23 (a
+    damaged file, another version)."""
+    try:
+        found = json.loads(ctx.host.read_text(LAST) or "null")["rules"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    return found if isinstance(found, list) and all(_row_ok(r) for r in found) else None
+
+
+def cmd_differences(ctx: Context, args: argparse.Namespace) -> int:
+    """`smartsnap differences`: what a restore from the last backup does not bring back, and why (E.23)."""
+    found = read_last(ctx)
+    if found is None:
+        raise PreconditionError("%s is missing or unreadable: the list is written by `smartsnap send` (or `savepoint "
+                                "create`) before each snapshot" % LAST)
+    if args.json:
+        print(json.dumps({"rules": found}, indent=2, sort_keys=True))
+        return EXIT_OK
+    print("What a restore from the last backup does not bring back, and why (sizes as on this system then):")
+    for text in lines(found, reasons=True):
+        print(text)
+    return EXIT_OK

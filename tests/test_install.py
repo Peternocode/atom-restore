@@ -6,7 +6,7 @@ from unittest import mock
 
 import helpers
 from helpers import FakeRunner
-from smartsnap import cli, config, errors, install, preflight, render
+from smartsnap import cli, config, differences, errors, install, preflight, render
 
 FS_UUID = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
 LUKS_UUID = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
@@ -38,6 +38,7 @@ def rules(**over):
         "active": (3, "inactive\n", ""),
         "version": (0, "smartsnap 0.1.0-m2\n", ""),
         "status": (0, helpers.fixture("rpm-ostree-status.json"), ""),
+        "subvols": (0, "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\n", ""),
     }
     r.update(over)
     return [
@@ -58,6 +59,8 @@ def rules(**over):
         (["systemctl", "reenable"], 0, "", ""),
         ([render.INSTALL_BIN, "--version"], *r["version"]),
         (["rpm-ostree", "status", "--json"], *r["status"]),
+        (["btrfs", "subvolume", "list", POOL], *r["subvols"]),
+        (["lsattr", "-d"], 0, helpers.fixture("lsattr-cow.txt"), ""),
     ]
 
 
@@ -468,6 +471,23 @@ class TimersTests(World):
         lines = install.choice_lines(plan, install.Choices(enable=True))
         self.assertIn("  1 yes  enable smartsnap-send.timer, smartsnap-check.timer", lines)
         self.assertIn("1 file(s) of 1 GiB or more enter every snapshot", lines[2])
+
+
+class NotRestoredTests(World):
+    """10.5 step 4: next to the large files, what the backups will not hold (the list of differences, E.23), measured
+    now; /etc and the kernel arguments as one line."""
+
+    def test_the_subvolumes_and_the_rules_of_var_with_their_sizes(self):
+        nested = "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\nID 300 gen 1 top level 258 path var/lib/machines\n"
+        self.runner = FakeRunner(rules(subvols=(0, nested, "")))
+        self.mkdir(POOL + "/var/lib/machines")
+        text = install.format_plan(self.plan())
+        self.assertIn("not in the backups, so a restore does not bring them back", text)
+        self.assertIn("subvolumes of other programs: a snapshot does not hold them:\n", text)
+        self.assertIn("/var/lib/machines", text)
+        self.assertIn("caches and temporary files (cache, tmp)", text)
+        etc_and_kargs = len([r for r in differences.PROGRAM_RULES if r.what in ("etc", "kargs")])
+        self.assertIn("  and %d rule(s) of /etc and of the kernel arguments" % etc_and_kargs, text)
 
 
 class LargeFilesTests(World):

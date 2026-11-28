@@ -14,7 +14,7 @@ import unittest
 
 import helpers
 from helpers import code_blocks, spec_section
-from smartsnap import cli, config, errors, render, target
+from smartsnap import cli, config, differences, errors, render, target
 
 # Accepted by every command (E.4); section 8 writes them only where they matter.
 GLOBAL_OPTIONS = {"-h", "--help", "-v", "--verbose", "--dry-run"}
@@ -133,6 +133,16 @@ class GeneratedFilesContract(helpers.TestCase):
 
 
 
+# The example of E.22: an exclusion, a subvolume of another program, and sizes as `send` measures them (E.23)
+README_SUBVOLUMES = [{"subvolume": "home", "path": "pedro/.cache"}, {"subvolume": "var", "path": "lib/machines"}]
+README_SIZES = {("subvolume", "/var/home/pedro/.cache"): 2254857830, ("subvolume", "/var/lib/machines"): 4096,
+                ("var", "caches and temporary files"): 429916160, ("var", "the state of systemd"): 3145728,
+                ("var", "the state of the image's updater"): 1048576, ("var", "network leases"): 8192,
+                ("var", "the record of the installation"): 524288, ("var", "the identity of the network"): 4096,
+                ("var", "the pairings of this computer's hardware"): 12288, ("var", "the drift of the clock"): 4096,
+                ("var", "the checksum of authselect"): 4096}
+
+
 class DiskReadmeContract(helpers.TestCase):
     """E.22 shows README.txt for `user = "pedro"` and the disk named there; the code renders the same bytes."""
 
@@ -143,7 +153,9 @@ class DiskReadmeContract(helpers.TestCase):
         name = re.search(r'backup disk "([^"]+)"', expected).group(1)
         newest = re.search(r"bazzite_home/(home\.\d{8}T\d{4})/", expected).group(1)
         image = re.search(r"on a system with the image (\S+)\.\n", expected).group(1)
-        self.assertEqual(target.readme_text(config.Config(user="pedro"), uuid, name, newest, image), expected)
+        cfg = config.Config(user="pedro", excludes=[config.Exclude(path="/var/home/pedro/.cache")])
+        found = differences.rows(cfg, README_SUBVOLUMES, README_SIZES)
+        self.assertEqual(target.readme_text(cfg, uuid, name, newest, image, differences.lines(found, True)), expected)
 
 
 # --- references between the spec and the code (2026-11-24): a reference that leads nowhere fails --------------

@@ -11,7 +11,7 @@ import logging
 import os
 import sys
 import zipfile
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .config_edit import plan_missing_keys
 from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
@@ -22,6 +22,8 @@ from .preflight import check_btrbk, untested_image_warning
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, OLD_UNIT_DIR, SEND_TIMER,
                      UDEV_RULE_PATH, UNIT_DIR, moved_units, pool_fstab_line, render_all)
 from .runner import tail
+from . import differences
+from .capture import collect_subvolumes
 from .text import columns, human_size
 from .ui import choose, terminal_line
 
@@ -58,6 +60,7 @@ class InstallPlan:
     moved: List[str]                      # units in the old directory (E.8, E.11), removed; their timers re-enabled
     timers_enabled: List[str]             # the timers of READY_TIMERS that are enabled already
     large_files: List[Tuple[str, int]]    # (path, allocated bytes), largest first
+    not_restored: List[Dict[str, Any]]    # the rows of the list of differences, measured now (E.23)
     snapshot_dir: Optional[str]           # the snapshot directory on the pool when it does not exist yet
     warnings: List[str]
     notes: List[str]
@@ -220,6 +223,13 @@ def choice_lines(plan: InstallPlan, choices: Choices) -> List[str]:
     return out
 
 
+def _not_restored(ctx: Context, warnings: List[str]) -> List[Dict[str, Any]]:
+    """The list of differences as the next `send` will write it (E.23), shown next to the large files: what the
+    backups will not hold is decided here, with `exclude add` (10.5 step 4)."""
+    subvolumes = collect_subvolumes(ctx, warnings)
+    return differences.rows(ctx.cfg, subvolumes, differences.measure(ctx, subvolumes))
+
+
 def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     cfg = ctx.cfg
     warnings: List[str] = []
@@ -266,7 +276,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     # btrbk refuses to run without the snapshot directory (found on the first send of a fresh VM, E.20)
     snapdir = os.path.join(cfg.pool, cfg.snapshot_dir)
     return InstallPlan(binaries, ctx.config_path, config_kind, config_text, added, files, old_timer_state(ctx),
-                       obsolete, obsolete_timer, moved, timers_enabled, find_large_files(ctx),
+                       obsolete, obsolete_timer, moved, timers_enabled, find_large_files(ctx), _not_restored(ctx, warnings),
                        None if os.path.isdir(ctx.host.path(snapdir)) else snapdir, warnings, notes)
 
 
@@ -303,6 +313,14 @@ def format_plan(plan: InstallPlan) -> str:
                        right=(0,))
         if len(plan.large_files) > LARGE_FILES_SHOWN:
             out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
+    shown = [r for r in plan.not_restored if r["what"] in (differences.SUBVOLUME, differences.VAR)]
+    if shown:
+        out.append("not in the backups, so a restore does not bring them back (`sudo smartsnap differences` after the "
+                   "first send says why):")
+        out += ["  " + text for text in differences.lines(shown)]
+        rest = len(plan.not_restored) - len(shown)
+        if rest:
+            out.append("  and %d rule(s) of /etc and of the kernel arguments" % rest)
     for w in plan.warnings:
         out.append("warning: " + w)
     pending = [t for t in TIMERS if t not in READY_TIMERS]

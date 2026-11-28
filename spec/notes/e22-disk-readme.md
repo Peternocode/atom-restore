@@ -48,13 +48,74 @@ WHAT IS ON THIS DISK
     bazzite_home/home-savepoint.<time>   savepoints: kept until `smartsnap savepoint remove`
     bazzite_var/var.<time>               /var, the same way
     bazzite_var/var-savepoint.<time>
-    smartsnap/                           the tool, btrbk and the configuration of the machine
+    smartsnap/                           the tool, btrbk, the configuration of the machine, the list of differences
     .smartsnap-target                    which disk this is (JSON)
     README.txt                           this text
 
 <time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
 configuration and this text are refreshed by every backup.
+
+WHAT A RESTORE DOES NOT BRING BACK
+
+As the last backup found it, with the sizes on the old system then and the reason of each
+(the same as data: smartsnap/differences.json).
+
+excluded by you (config.toml):
+  2.1 GiB  /var/home/pedro/.cache
+subvolumes of other programs: a snapshot does not hold them:
+  4.0 KiB  /var/lib/machines
+/var: the new system's own is kept:
+  410 MiB  caches and temporary files (cache, tmp)
+           nothing in them is the person's
+  3.0 MiB  the state of systemd (lib/systemd)
+           it belongs to this installation
+  1.0 MiB  the state of the image's updater (lib/rpm-ostree, lib/rpm-ostree-countme)
+           it describes the deployments of this installation
+  512 KiB  the record of the installation (log/anaconda, roothome/anaconda-ks.cfg)
+           the installer's log and answers of the new installation
+   12 KiB  the pairings of this computer's hardware (lib/bluetooth, lib/fprint, lib/boltd); the backup's if you keep its identity
+           Bluetooth pairings, fingerprints and Thunderbolt devices belong to its adapters and readers
+  8.0 KiB  network leases (lib/NetworkManager/*.lease)
+           the DHCP server gives new ones
+  4.0 KiB  the identity of the network (lib/NetworkManager/secret_key); the backup's if you keep its identity
+           it derives this computer's stable addresses
+  4.0 KiB  the drift of the clock (lib/chrony/drift); the backup's if you keep its identity
+           it is measured on this computer's clock
+  4.0 KiB  the checksum of authselect (lib/authselect)
+           it checks the files authselect wrote into /etc, which follow the image
+           links into the image and /etc (lib/rpm, lib/selinux)
+           symlinks to /usr/share/rpm and /etc/selinux (3.2)
+           another subvolume (home)
+           the mount point of the subvolume home, restored by phase B
+           the home of the login screen (lib/plasmalogin)
+           the login screen writes it itself
+/etc: the new system's own is kept:
+  accounts (passwd, group, shadow, and 10 more)
+    merged by name, not copied: the image's accounts keep the numbers of this system
+  install- or machine-bound (fstab, crypttab, resolv.conf, and 10 more)
+    they name this installation or its hardware, or the system generates them
+  image bookkeeping (bazzite, bazzite/*)
+    restored, they would misreport the installed image
+  policy store (selinux/targeted, selinux/targeted/*)
+    the compiled SELinux policy of the image
+  runtime state tied to numeric ids (systemd/system.control, systemd/system.control/*)
+    runtime state of systemd that names numeric ids
+  smartsnap's own generated files (smartsnap/*.conf, systemd/system/smartsnap-*, systemd/system/*/smartsnap-*, and 2 more)
+    step C4 writes them again, with the binary they start and the new key
+  compiled from the image (udev/hwdb.bin, dconf/db/distro)
+    compiled from files of the image; the new image's own is the current one
+  the subscriptions of the print server (cups/subscriptions.conf, cups/subscriptions.conf.O)
+    the print server writes them for the sessions of this installation
+  the identity of the computer (machine-id, hostname, ssh/ssh_host_*); the backup's if you keep its identity
+    they name this computer to the journal, the network and ssh clients
+  written by both systems (any file that both systems changed)
+    the new system wrote its own; the person can take the backup's
+kernel arguments: the new system's own are kept:
+  the arguments of this installation (root, ostree, rd.luks.uuid, and 7 more)
+    they name the disks, the deployment and the boot files of this installation
 ```
+
+**What a restore does not bring back** (M13, 10.5 step 4, ADR-0070). The last section is the list of differences of the capture that the same `send` took (`differences.lines` with the reasons, E.23): read when the machine is lost, it is where the person learns that an excluded directory or `var/lib/machines` is not on the disk, and how large it was. `send` copies the list as data to `smartsnap/differences.json` beside it. `disk enroll` has none and says that the first backup writes it. The rendering above has one exclusion, one subvolume of another program and sizes made up for it (`tests/test_spec.py`).
 
 **The example of copying a file names a real snapshot** (the drill, M6, 2026-11-23: the person read `home.<time>` as a pattern to fill in and typed `home.<18:43>`): `send` puts in the name of the newest mirror snapshot of `home` on the disk (`send.newest_mirror`), with an `ls` of the directory before it; `disk enroll`, on an empty disk, keeps `home.<time>` and says to put the name of one of the listed directories in its place.
 

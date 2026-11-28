@@ -278,6 +278,20 @@ class WriteBundleTests(World):
         self.assertEqual(self.mode(os.path.dirname(self.dir)), 0o700)
         self.assertEqual(self.mode(os.path.join(self.dir, "a")), 0o600)
 
+    def test_an_unchanged_file_is_a_hard_link_to_the_old_one(self):
+        """E.8, E.23: the sizes of differences.json change with every capture; etc.tar must not be written again."""
+        def manifest(files):
+            return json.dumps({"files": {n: {"sha256": hashlib.sha256(d).hexdigest()} for n, d in files.items()}}).encode()
+
+        first = {"etc.tar": b"T" * 4096, "differences.json": b"1"}
+        capture.write_bundle(capture.Bundle(dict(first, **{"manifest.json": manifest(first)}), []), self.dir)
+        before = os.stat(os.path.join(self.dir, "etc.tar")).st_ino
+        second = {"etc.tar": b"T" * 4096, "differences.json": b"2"}
+        self.assertTrue(capture.write_bundle(capture.Bundle(dict(second, **{"manifest.json": manifest(second)}), []), self.dir))
+        self.assertEqual(os.stat(os.path.join(self.dir, "etc.tar")).st_ino, before)
+        with open(os.path.join(self.dir, "differences.json"), "rb") as fh:
+            self.assertEqual(fh.read(), b"2")
+
     def test_existing_parent_is_never_chmodded(self):
         # Regression: capture --bundle-dir /tmp/x once set /tmp to mode 0700.
         parent = os.path.join(self.root, "shared")

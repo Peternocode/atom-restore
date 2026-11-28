@@ -17,14 +17,14 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `lock` | the smartsnap lock | errors |
   | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose` | — |
   | `text` | text for people: `human_size`, the one format of sizes, and `columns`, the one way of aligning a table (ADR-0069) | — |
-  | `fstree` | comparing two directory trees (E.9; B7 uses it too) | — |
+  | `fstree` | comparing two directory trees (E.9; B7 uses it too), and the size of a tree as `du -sx` counts it (`allocated`, E.23) | — |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
-  | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes (E.23) | core, render, snapshots |
+  | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes, their sizes, the text people read and `smartsnap differences` (E.23) | core, fstree, render, snapshots |
   | `capture` | 5.4 | core, differences |
   | `blockdev` | block devices: `lsblk` entries, the disks the system stands on, the connected LUKS disks (E.14) | core |
   | `render` | generated files (E.8) | config, parsers |
   | `exclude` | 5.7 | core, config_edit, fstree, ui |
-  | `install` | 5.2, E.11 | core, config_edit, preflight, render, ui |
+  | `install` | 5.2, E.11 | core, capture, config_edit, differences, preflight, render, ui |
   | `state` | `state.json` (E.12) | files |
   | `snapshot` | taking a snapshot: capture, then btrbk on one group; used by `send` and `savepoint` (5.3, D9, E.12) | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
@@ -34,7 +34,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, config_edit, render, state, target, ui |
-  | `send` | 5.5, E.16 | core, blockdev, notify, render, snapshot, snapshots, state, target, ui |
+  | `send` | 5.5, E.16 | core, blockdev, differences, notify, render, snapshot, snapshots, state, target, ui |
 | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |

@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from .context import Context, resolve_user, selinux_enabled
-from .differences import SMARTSNAP_KEYS, differences_json
+from .differences import SMARTSNAP_KEYS, differences_json, measure
 from .errors import EXIT_OK, Failure
 from .files import fsync_dir, write_new
 from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
@@ -24,7 +24,6 @@ from .runner import tail
 
 log = logging.getLogger("smartsnap")
 
-DEFAULT_BUNDLE_DIR = "/var/home/.smartsnap/capture"
 BUNDLE_FORMAT = 1
 
 # Excluded from etc.tar: the key files for backup disks are meant to be lost
@@ -96,7 +95,7 @@ def _flatpak_list(ctx: Context, scope: str, user: PasswdEntry) -> Optional[bytes
     return res.stdout.encode()
 
 
-def _collect_subvolumes(ctx: Context, warnings: List[str]) -> List[Dict[str, Any]]:
+def collect_subvolumes(ctx: Context, warnings: List[str]) -> List[Dict[str, Any]]:
     res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool])
     out = []
     for parent, sv in nested_subvolumes(parse_subvolume_list(res.stdout), ctx.cfg.subvolumes):
@@ -215,9 +214,9 @@ def collect_bundle(ctx: Context) -> Bundle:
         warnings.append("the flatpak user list is empty, but %d application(s) are installed under %s; "
                         "the list was not recorded correctly" % (len(installed), app_dir))
 
-    subvolumes = _collect_subvolumes(ctx, warnings)
+    subvolumes = collect_subvolumes(ctx, warnings)
     files["subvolumes.json"] = _jdump(subvolumes)
-    files["differences.json"] = differences_json(ctx.cfg, subvolumes)
+    files["differences.json"] = differences_json(ctx.cfg, subvolumes, measure(ctx, subvolumes))
 
     for fname, src in (("fstab", "/etc/fstab"), ("crypttab", "/etc/crypttab")):
         text = ctx.host.read_text(src, soft=True)
@@ -258,11 +257,21 @@ def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:
     return True
 
 
+def _old_sums(bundle_dir: str) -> Dict[str, str]:
+    """{name: sha256} of the files of the bundle in place, from its manifest; empty when there is none."""
+    try:
+        with open(os.path.join(bundle_dir, "manifest.json"), "rb") as fh:
+            return {n: i["sha256"] for n, i in json.load(fh)["files"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> bool:
     """Replace bundle_dir with the new content; return False if it was already identical.
 
-    The old bundle stays until the new one is complete.
-    """
+    The old bundle stays until the new one is complete. A file whose content did not change is a hard link to the old
+    one, not written again: the sizes of the list of differences change with every capture (E.23), and `etc.tar`
+    must not become new extents for that (E.8)."""
     if dry_run:
         log.info("dry-run, would write %d files to %s", len(bundle.files), bundle_dir)
         return True
@@ -280,8 +289,12 @@ def write_bundle(bundle: Bundle, bundle_dir: str, *, dry_run: bool = False) -> b
         if os.path.isdir(stale):
             shutil.rmtree(stale)
     os.mkdir(new, 0o700)
+    kept = _old_sums(bundle_dir)
     for name, data in bundle.files.items():
-        write_new(os.path.join(new, name), data, 0o600)
+        if kept.get(name) == hashlib.sha256(data).hexdigest() and os.path.isfile(os.path.join(bundle_dir, name)):
+            os.link(os.path.join(bundle_dir, name), os.path.join(new, name))
+        else:
+            write_new(os.path.join(new, name), data, 0o600)
     if os.path.isdir(bundle_dir):
         os.rename(bundle_dir, old)
     os.rename(new, bundle_dir)

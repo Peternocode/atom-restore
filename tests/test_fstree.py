@@ -78,3 +78,37 @@ class CompareTreesTests(helpers.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AllocatedTests(helpers.TestCase):
+    """`fstree.allocated` counts as `du -sx` does (ADR-0070): allocated blocks, a hard link once."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = self._tmp.name
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def blocks(self, *paths):
+        return sum(os.lstat(p).st_blocks * 512 for p in paths)
+
+    def test_the_blocks_of_the_tree_and_of_its_top(self):
+        os.mkdir(os.path.join(self.root, "d"))
+        f = os.path.join(self.root, "d", "f")
+        with open(f, "wb") as fh:
+            fh.write(b"x" * 100000)
+        self.assertEqual(fstree.allocated(self.root), self.blocks(self.root, os.path.join(self.root, "d"), f))
+
+    def test_a_hard_link_is_counted_once(self):
+        f = os.path.join(self.root, "f")
+        with open(f, "wb") as fh:
+            fh.write(b"x" * 100000)
+        os.link(f, os.path.join(self.root, "g"))
+        self.assertEqual(fstree.allocated(self.root), self.blocks(self.root, f))
+
+    def test_a_missing_path_is_nothing_and_a_file_is_its_own_blocks(self):
+        f = os.path.join(self.root, "f")
+        with open(f, "wb") as fh:
+            fh.write(b"x" * 5000)
+        self.assertEqual((fstree.allocated(os.path.join(self.root, "none")), fstree.allocated(f)), (0, self.blocks(f)))

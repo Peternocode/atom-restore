@@ -1,7 +1,8 @@
 """Comparing two directory trees: names, types, sizes, times, modes, owners, links and xattrs.
 
 What `exclude add` checks before it exchanges a directory with its copy (spec E.9), and what a restore will
-check after it replaced one (7.2). Standard library only; knows nothing else of the package.
+check after it replaced one (7.2); and the size of a tree as `du` counts it (the sizes of the list,
+E.23). Standard library only; knows nothing else of the package.
 """
 from __future__ import annotations
 
@@ -24,6 +25,35 @@ def walk_tree(root: str) -> Dict[str, str]:
                 if e.is_dir(follow_symlinks=False):
                     stack.append(r)
     return out
+
+
+def allocated(root: str) -> int:
+    """The bytes `root` occupies, as `du -sx` counts them (ADR-0070): allocated blocks, a hard link once, nothing
+    below a mount point or a nested subvolume (another device number). 0 when `root` does not exist."""
+    try:
+        top = os.lstat(root)
+    except OSError:
+        return 0
+    seen, total, stack = set(), top.st_blocks * 512, [root] if statmod.S_ISDIR(top.st_mode) else []
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for e in entries:
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if st.st_dev != top.st_dev or (st.st_nlink > 1 and (st.st_dev, st.st_ino) in seen):
+                continue
+            if st.st_nlink > 1:
+                seen.add((st.st_dev, st.st_ino))
+            total += st.st_blocks * 512
+            if statmod.S_ISDIR(st.st_mode):
+                stack.append(e.path)
+    return total
 
 
 def _xattrs(path: str) -> Dict[str, bytes]:

@@ -110,16 +110,18 @@ def directories(subvolumes: List[str]) -> List[str]:
 
 
 README_NAME = "README.txt"
+DIFFERENCES_NAME = "differences.json"  # in TOOL_DIR: the list of the last capture (E.23), for the README
 
 
 def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = None,
-                image: Optional[str] = None) -> str:
+                image: Optional[str] = None, not_restored: Optional[List[str]] = None) -> str:
     """README.txt of a backup disk (spec 4.2, E.22): read by a person who has lost the machine and has opened this
     disk, so it begins with the one command that restores the system. Written by `disk enroll` and by every `send`;
     `newest` is the name of the newest `home` snapshot that `send` left on the disk (none on a fresh disk), so the
     example of copying a file names a real directory. `image` is the name of the booted image
     as the capture of `send` read it (`capture.Bundle`): the system to install is named by it, not by a list of
-    systems (M11, 10.3); `disk enroll` takes no capture and gives none, and the first `send` replaces its text."""
+    systems (M11, 10.3); `disk enroll` takes no capture and gives none, and the first `send` replaces its text.
+    `not_restored`: the lines of the list of differences of that capture (`differences.lines`, E.23), or None."""
     user = cfg.user or "<user>"
     device = "/dev/disk/by-uuid/%s" % luks_uuid.lower()
     tool = "/run/media/$USER/%s/%s/smartsnap" % (LABEL, TOOL_DIR)
@@ -130,7 +132,7 @@ def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = 
               (home + "/home-savepoint.<time>", "savepoints: kept until `smartsnap savepoint remove`"),
               (var + "/var.<time>", "/var, the same way"),
               (var + "/var-savepoint.<time>", ""),
-              (TOOL_DIR + "/", "the tool, btrbk and the configuration of the machine"),
+              (TOOL_DIR + "/", "the tool, btrbk, the configuration of the machine, the list of differences"),
               (MARKER, "which disk this is (JSON)"),
               (README_NAME, "this text")]
     return """\
@@ -171,12 +173,19 @@ WHAT IS ON THIS DISK
 
 <time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
 configuration and this text are refreshed by every backup.
+
+WHAT A RESTORE DOES NOT BRING BACK
+
+{not_restored}
 """.format(name=name, user=user, device=device, tool=tool, label=LABEL, home=home, tooldir=TOOL_DIR,
            system="a system with the image " + image if image else "a system booted from a container image",
            same="the same image, " + image if image else "the same image as the old system",
            example=newest or "home.<time>",
            which=("(here from %s, the newest when this text was written)" % newest if newest else
                   "(put the name of one of them in place of home.<time>)"),
+           not_restored=("As the last backup found it, with the sizes on the old system then and the reason of each\n"
+                         "(the same as data: {tooldir}/differences.json).\n\n".format(tooldir=TOOL_DIR) + "\n".join(not_restored)
+                         if not_restored is not None else "The first backup writes it here."),
            layout="\n".join("    %-36s %s" % row if row[1] else "    " + row[0] for row in layout))
 
 

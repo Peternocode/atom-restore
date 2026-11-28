@@ -15,6 +15,7 @@ CONFIG_DIR = os.path.dirname(DEFAULT_CONFIG_PATH)
 UNIT_DIR = "/usr/local/lib/systemd/system"
 OLD_UNIT_DIR = "/etc/systemd/system"  # where `install` wrote the units before 2026-11-22; it moves them (E.11)
 UDEV_RULE_PATH = "/etc/udev/rules.d/90-smartsnap.rules"
+BUNDLE_DIR = "/var/home/.smartsnap/capture"  # the capture bundle (5.4), rewritten before each snapshot
 TARGET_MOUNT = "/run/smartsnap/target"
 BTRBK_LOCKFILE = "/run/lock/btrbk.lock"
 BTRBK_CONF = os.path.join(CONFIG_DIR, "btrbk.conf")

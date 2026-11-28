@@ -73,6 +73,18 @@ another program made, such as `var/lib/machines`; a snapshot does not descend in
   `M` and whose files differ (ADR-0065); its `paths` are `["*"]`.
 - `unless`: a condition under which the rule does not hold, or `null`: `same machine` is the answer of the
   identity of the computer, by default `restore_var.same_machine` (7.4, ADR-0061).
-- `size`: bytes when known, else `null`; none is measured yet.
+- `size`: bytes, measured by `capture` (`differences.measure`, ADR-0070) for each rule of `var` (the paths its
+  patterns find in the live `/var`, but not the mount point of another subvolume) and each nested subvolume, as
+  `du -sx` counts them (`fstree.allocated`: allocated blocks, a hard link once, not below another device); `null`
+  for the rules of `/etc` and of the kernel arguments, which hold small files and values.
+
+**Shown where only the backup exists** (10.5 step 4, ADR-0070). `differences.lines` writes the rows as people read
+them: a heading per group (excluded by the person; subvolumes of other programs; `/var`, `/etc` and the kernel
+arguments, where the new system's own is kept), under it a row per line with its size where measured, the largest
+first (as dust and `du | sort -h`), the first paths of each rule, and the condition of a rule with `unless` ("the
+backup's if you keep its identity"); with the reasons, each under its row. It is the last section of README.txt on
+the disk, with the reasons (E.22), where `send` also copies the file itself (`smartsnap/differences.json`, E.16); the
+plan of `install` without them (E.11); and `smartsnap differences` (section 8) prints it from the last capture, with
+`--json` the file.
 
 Until the end of M13 the bundle that carries this file is compared with format 1 only in part (ADR-0059).

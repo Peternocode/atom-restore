@@ -4,7 +4,7 @@ import unittest
 
 import helpers
 from helpers import FakeRunner, capture_rules, fixture, put_recorded_machine
-from smartsnap import cli, config, errors, send, target
+from smartsnap import cli, config, differences, errors, send, target
 
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 BTRFS = "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101"
@@ -184,8 +184,13 @@ class RefreshTests(SendWorld):
         self.send()
         with open(self.path(MOUNT + "/README.txt")) as fh:
             text = fh.read()
+        found = differences.read_last(self.ctx(FakeRunner([]), self.cfg()))  # the list of the capture this send took (E.23)
         self.assertEqual(text, target.readme_text(self.cfg(), DISK_A.luks_uuid, DISK_A.name,
-                                                  image="ghcr.io/ublue-os/bazzite-nvidia-open"))
+                                                  image="ghcr.io/ublue-os/bazzite-nvidia-open",
+                                                  not_restored=differences.lines(found, reasons=True)))
+        self.assertIn("WHAT A RESTORE DOES NOT BRING BACK", text)
+        with open(self.path(MOUNT + "/smartsnap/differences.json")) as fh:
+            self.assertEqual(json.load(fh), {"rules": found})
         self.assertIn("boot\n   the same image, ghcr.io/ublue-os/bazzite-nvidia-open: the restore refuses another one", text)
         self.assertIn("--device /dev/disk/by-uuid/%s --reboot" % DISK_A.luks_uuid.lower(), text)
         self.assertIn('backup disk "%s"' % DISK_A.name, text)

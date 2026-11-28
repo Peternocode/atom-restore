@@ -242,8 +242,12 @@ def _disk_readers():
             return read(ctx, scratch.put(rel, text))
         return run
 
-    from smartsnap import restore_etc
+    from smartsnap import config as cfgmod, differences, restore_etc
+    rows = differences.differences_json(cfgmod.Config(user="pedro"), [{"subvolume": "var", "path": "lib/machines"}],
+                                        {("var", "caches and temporary files"): 410 << 20}).decode()
     return {
+        "read_last": ("differences", on_file(differences.LAST, lambda ctx, p: differences.lines(
+            differences.read_last(ctx) or [], reasons=True)), [rows]),
         "read_tar": ("restore_etc", lambda t: restore_etc.read_tar(io.BytesIO(t.encode("latin-1", "replace"))),
                      [_golden("capture/etc.tar", True)]),
         "_ini": ("restore_etc", lambda t: restore_etc._ini(t.encode("utf-8", "surrogatepass")), [NMCONNECTION]),
@@ -314,6 +318,7 @@ EXEMPT = {
     "bundle.Bundle.read_text": "returns the text of a file that open_bundle verified; parses nothing",
     "bundle.Bundle.read_json": "parses a file that open_bundle verified against the manifest, so it holds what capture wrote",
     "capture.bundle_unchanged": "answers False on any error, and the bundle is then written again",
+    "capture._old_sums": "answers {} on any error, and every file of the bundle is then written again",
     "check._parse": "takes one value of state.json, not a text; anything that is not such a time gives None",
     "context.Host.read_text": "returns the text of a file; parses nothing",
     "disk.read_adopted": "the marker it reads is parsed by target.parse_marker, which has a row",

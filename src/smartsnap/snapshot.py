@@ -9,10 +9,10 @@ import logging
 import sys
 from typing import Any, Dict, Optional, Tuple
 
-from .capture import DEFAULT_BUNDLE_DIR, capture_bundle
+from .capture import capture_bundle
 from .context import Context, pool_usage
 from .errors import Failure, PreconditionError
-from .render import BTRBK_CONF
+from .render import BTRBK_CONF, BUNDLE_DIR
 from .runner import tail
 from .state import STATE_PATH, update_state
 
@@ -32,7 +32,7 @@ def capture_now(ctx: Context) -> Tuple[str, int, Optional[str]]:
     """Write the capture bundle into `home` (5.4), so that the snapshot about to be taken carries it. Returns
     "written" or "unchanged", the number of warnings, which are printed to stderr, and the name of the booted
     image (the README of the disk names it, E.22)."""
-    bundle, written = capture_bundle(ctx, ctx.host.path(DEFAULT_BUNDLE_DIR))
+    bundle, written = capture_bundle(ctx, ctx.host.path(BUNDLE_DIR))
     for w in bundle.warnings:
         print("warning: %s" % w, file=sys.stderr)
     return ("written" if written else "unchanged"), len(bundle.warnings), bundle.image

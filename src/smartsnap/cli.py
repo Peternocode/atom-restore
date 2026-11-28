@@ -13,16 +13,18 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import __version__
 from . import lock as lockmod
-from .capture import DEFAULT_BUNDLE_DIR, cmd_capture
+from .capture import cmd_capture
 from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
+from .differences import cmd_differences
 from .disk import cmd_disk_adopt, cmd_disk_enroll, cmd_disk_list, cmd_disk_remove
 from .errors import EXIT_FAILED, EXIT_USAGE, SmartsnapError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
 from .notify import cmd_notify
 from .preflight import require_preflight
+from .render import BUNDLE_DIR
 from .runner import Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
@@ -243,7 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     cap = command(sub, "capture", cmd_capture, CHANGES, "write the capture bundle",
                   description="Write the description of the system (packages, Flatpaks, users, subvolumes) that "
                   "goes into every snapshot. `send` and `savepoint create` run it themselves.")
-    cap.add_argument("--bundle-dir", default=DEFAULT_BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
+    cap.add_argument("--bundle-dir", default=BUNDLE_DIR, help=argparse.SUPPRESS)  # test use
     snd = command(sub, "send", cmd_send, SEND, "mirror the current state to the connected backup disk",
                   section="back up",
                   description="Take a snapshot and mirror it to every enrolled backup disk that is connected, "
@@ -283,6 +285,13 @@ def build_parser() -> argparse.ArgumentParser:
     command(sub, "status", cmd_status, READS, "show last results", section="inspect",
             description="What the last runs did, the timers, and which backup disks are connected.").add_argument(
         "--json", action="store_true", help="print it as JSON")
+
+    command(sub, "differences", cmd_differences, READS, "show what a restore does not bring back", section="inspect",
+            description="What a restore from the last backup does not bring back, and why: the rules of the program, "
+            "the exclusions of config.toml and the subvolumes of other programs, with their sizes as the last send "
+            "measured them (spec E.23). The same list is in README.txt on the backup disk.",
+            examples=("sudo smartsnap differences", "sudo smartsnap differences --json")).add_argument(
+        "--json", action="store_true", help="print the list as JSON, as the backup holds it (differences.json)")
 
     ls = command(sub, "list", cmd_list, PORTABLE, "list snapshots", section="inspect",
                  description="The snapshots with their date, subvolume, image version and kind (mirror or "

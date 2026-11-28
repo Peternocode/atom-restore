@@ -38,7 +38,7 @@ open):
    incrementally, `---` deleted, `!!!` an error) and added up into the counts; a summary with an error line is a
    failure even when the exit status is 0.
 6. `refresh_tool`: `README.txt` written anew (E.22); to `smartsnap/` on the disk, `smartsnap`, `btrbk`, `config.toml`
-   (the one in use), `savepoints.json` (from `/var/lib/smartsnap/`) and `generated/<name>` for every file of
+   (the one in use), `differences.json` (the list of the capture this send took, E.23), `savepoints.json` (from `/var/lib/smartsnap/`) and `generated/<name>` for every file of
    `render_all` (E.8). A file that already has these bytes and mode is not rewritten. **A source that is missing (a
    run from the sources, not from the installed file) is a warning**, printed and counted in `state.json`, not a
    failure: the backup itself succeeded.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
@@ -18,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .blockdev import luks_devices, open_mappings
 from .config import Target
 from .context import Context, fs_usage
+from .differences import lines, read_last
 from .errors import EXIT_OK, Failure, PreconditionError, SmartsnapError
 from .files import atomic_write
 from .notify import notify_user
@@ -26,7 +28,7 @@ from .render import BTRBK_BIN, BTRBK_CONF, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_
 from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf, stamp
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
-from .target import (MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
+from .target import (DIFFERENCES_NAME, MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
                      luks_opened, mounted, readme_text, unmount)
 from .text import human_size
 
@@ -95,8 +97,13 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
     system can be restored from the disk alone (spec 4.2), and write README.txt anew (E.22). Returns what could not
     be copied, as warnings."""
     dest = os.path.join(mount_dir, TOOL_DIR)
-    readme = readme_text(ctx.cfg, target.luks_uuid, target.name, newest_mirror(ctx, "home"), image)
+    found = read_last(ctx)  # the list of the capture this send took (E.23); no secret in it, so readable by all
+    readme = readme_text(ctx.cfg, target.luks_uuid, target.name, newest_mirror(ctx, "home"), image,
+                         lines(found, reasons=True) if found is not None else None)
     _put(os.path.join(mount_dir, README_NAME), readme.encode("utf-8"), 0o644)
+    if found is not None:
+        _put(os.path.join(dest, DIFFERENCES_NAME), json.dumps({"rules": found}, indent=2, sort_keys=True).encode() + b"\n",
+             0o644)
     warnings: List[str] = []
     for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.toml", 0o644)):
         try:
