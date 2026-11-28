@@ -1,5 +1,6 @@
-"""T-resume (spec 9.2, E.21): `restore system` is killed with SIGKILL inside the B7 copy, after the copy of one
-directory and before the step is recorded; the rerun finishes and does not repeat the steps that were done.
+"""T-resume (spec 9.2, E.21): `restore system` is killed with SIGKILL inside the B7 copy, after the copy of one row
+of this system's `var` (`lib/systemd`, 7.5) and before the step is recorded; the rerun finishes and does not repeat
+the steps that were done.
 
     python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_resume.py -v      (about 10 minutes)
 """
@@ -44,7 +45,7 @@ class ResumeTest(unittest.TestCase):
             # real copy of this test's directory, then kills `restore system` (its parent) with SIGKILL before the step
             # is recorded: a crash at the same point on every run, after the change and before its record (the other
             # points, before and after every change, are tried on the doubles: tests/prop/test_restore_rerun.py).
-            shim = ('#!/bin/sh\ncase "$*" in *lib/smartsnap-resume*)\n'
+            shim = ('#!/bin/sh\ncase "$*" in *var.restored/lib/systemd*)\n'
                     '  /usr/bin/cp "$@"; kill -KILL "$PPID"; touch /root/killed; exit 137;;\nesac\nexec /usr/bin/cp "$@"\n')
             sc.sh(v, "rm -f /root/killed && mkdir -p /root/shim && printf %%s %s > /root/shim/cp && chmod 0755 /root/shim/cp"
                   % shlex.quote(shim))
@@ -52,8 +53,8 @@ class ResumeTest(unittest.TestCase):
             # for it and the command returns only when the restore has ended (found by three runs that never saw the cp)
             command = " ".join(shlex.quote(c) for c in
                                ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
-                                # a directory of its own is copied and killed, not lib/flatpak (ADR-0010)
-                                "--var-keep", "lib/flatpak", "--var-take", "lib/smartsnap-resume"])
+                                # the copy of a row of this system's (lib/systemd) is killed (7.5)
+                                "--var-keep", "lib/flatpak"])
             sc.sh(v, "printf 'y\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
                   % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
                                 % (shlex.quote(sc.PTY), command)))
@@ -74,11 +75,10 @@ class ResumeTest(unittest.TestCase):
             before = {s: killed[s]["done"] for s in killed}
             home_snapshots = sc.sh(v, "ls %s/_btrbk_snap" % sc.POOL).stdout
 
-            out = sc.restore(v, ["y", "n"]).stdout.replace("\r", "")  # Apply? (the kept answers of B7), no reboot yet
+            out = sc.restore(v, ["n"]).stdout.replace("\r", "")  # B7 was confirmed before; no reboot yet
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             for step in ("B1", "B2", "B4", "B5", "B6"):  # none of the finished steps is planned again
                 self.assertNotRegex(out, r"\n\s+%s\s" % step)
-            self.assertIn("Phase B, var:", out)  # only what is left is planned
             self.assertNotIn("Phase B, the data:", out)
             self.assertNotIn("Phase B, /etc:", out)
             self.assertIn("Reboot now, then run the same command again", out)  # B9
@@ -100,8 +100,8 @@ class ResumeTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertEqual(sc.compare(self.source, sc.manifest(v, sc.HOME), skip=(".cache", "VMs")), [])
             self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
-            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/smartsnap-resume").stdout, "")
-            self.assertEqual(sc.sh(v, "ls /var/lib/smartsnap-resume | wc -l").stdout.strip(), "4000")
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R -x /var").stdout, "")
+            self.assertEqual(sc.sh(v, "cat /var/lib/smartsnap-ids/state").stdout, "state\n")  # the backup's var
 
 
 if __name__ == "__main__":

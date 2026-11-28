@@ -36,6 +36,8 @@ compiled the same way, E.7, and was not seen to differ), `the subscriptions of t
 | var | network leases | the DHCP server gives new ones |  |
 | var | the identity of the network | it derives this computer's stable addresses | same machine |
 | var | the drift of the clock | it is measured on this computer's clock | same machine |
+| var | the checksum of authselect | it checks the files authselect wrote into /etc, which follow the image |  |
+| var | the pairings of this computer's hardware | Bluetooth pairings, fingerprints and Thunderbolt devices belong to its adapters and readers | same machine |
 
 How these rules are checked against fresh installations, and how the restore comes to use them for the whole of
 `/etc` and `var`: M13 (10.5).

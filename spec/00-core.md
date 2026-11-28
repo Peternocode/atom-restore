@@ -87,7 +87,7 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 | VM disk images | case by case | very large, rewritten whole | varies | nested subvolume with no-CoW, excluded |
 | Flatpak applications (`/var/lib/flatpak`) | low | ~9 GiB | almost fully | snapshot; restored from list, snapshot is the fallback |
 | Container storage | depends on manual changes | medium | partly | snapshot; taken on request |
-| Bluetooth pairings, fingerprints | medium | tiny | no | snapshot; offered when restoring onto the same machine |
+| Bluetooth pairings, fingerprints | medium | tiny | no | snapshot; restored when the identity of the backed-up computer is kept (7.4) |
 
 ---
 

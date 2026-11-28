@@ -53,7 +53,7 @@ Secure Boot key enrollment (`ujust enroll-secure-boot-key`) is printed as a manu
 | B4 | Recreate excluded nested subvolumes from `subvolumes.json` inside `home.restored`, empty, with flags and ownership; place `NOT-BACKED-UP.txt` in each (5.7) | `btrfs subvolume show` |
 | B5 | Exchange `home.restored` and `home` (`mv -T --exchange`), `syncfs`; rename the old one to `home.before-restore.<ts>` | names resolve to the expected subvolume ids |
 | B6 | The identity of the computer (below), then `/etc`: section 7.6 | listed files present, `restorecon` clean |
-| B7 | `var`: section 7.5; skipped entirely when nothing is taken | as listed there |
+| B7 | `var`: section 7.5 | as listed there |
 | B8 | Check every fstab line resolves and each `subvol=` exists | — |
 | B9 | Reboot | — |
 
@@ -68,26 +68,30 @@ computers with one identity confuse ssh clients and the network. `--identity bac
 
 If `mv -T --exchange` is unavailable or T-swap fails, B5 falls back to two plain renames with a `syncfs` between them; the window in which `home` does not exist is harmless on a running system and is closed before reboot.
 
-### 7.5 Directories taken from `var`
+### 7.5 `var` from the backup
 
-By default every offered directory is taken where possible (decided 2026-11-22, user: bringing the system back is what the tool is for), and the choice is made with the template of section 8. Possible means: the directory exists in the backup, the condition of the row below holds, and the SSD has room for all of them, checked in the plan before anything is copied (the copy comes from another disk, so `--reflink` cannot share extents and the whole size is written). `--var-keep DIR` leaves an offered one out; `--var-take DIR` adds a path that is not offered:
+Decided 2026-11-22 (user: bringing the system back is what the tool is for), changed by model A of the restore
+(ADR-0042, ADR-0063, 2026-11-28): `var` is the backup's, whole, except the rows of the list of differences (E.23),
+where this system's version is kept; what an update of ostree does with `var` (3.2). The rules of `var` with
+`unless: same machine` (the Bluetooth pairings, fingerprints and Thunderbolt devices, the secret of NetworkManager,
+the drift of the clock) hold unless the identity of the backup is kept (7.4). `--var-keep PATH` keeps this system's
+version of one more path; a path a rule already keeps, or one neither `var` has, is refused (exit 3). B7 has no list
+of choices: its plan names the rows by rule, the paths kept by `--var-keep`, the accounts whose numbers differ, and
+the room, and is confirmed with the question of the phase (section 8).
 
-| Directory | Offered when |
-|---|---|
-| `lib/flatpak` | always, as an alternative to installing from the list (replaces the directory; the applications are updated later by the system, so the restore needs no network for them) |
-| `lib/containers` | always; replaces the directory |
-| `lib/bluetooth`, `lib/fprint`, `lib/boltd` | the identity of the backup is kept (7.4; by default when DMI and Bluetooth address in `machine.json` match this machine) |
-| `usrlocal` | always (it brings back the old `/usr/local/bin/smartsnap` and its units in `lib/systemd/system`, which nothing enables: their links and the udev rule are in `/etc`, never transferred, 7.6; step C4 replaces them) |
+Method: `btrfs send <target>/bazzite_var/var.<ts> | btrfs receive <pool>/<snapshot_dir>/` (as B1 for `home`); a
+writable snapshot of it as `<pool>/var.restored`; each row and kept path there replaced by this system's, copied from
+the live `var` with `cp -a --reflink=auto` (the same file system, so the copy shares extents); then `var.restored`
+and `var` exchanged as in B5. The running system is not modified. Room: the pool must have free the size of the
+backup's `var`, checked in the plan before anything is received.
 
-Never taken, with or without request: a directory that a rule of `var` of the list of differences holds (E.23), one below it, or one that holds it.
+Ownership: compare the captured `passwd`/`group` with the current system (after the accounts of B6, 7.6). For every
+numeric id that maps to a different name here, the entries of `var.restored` outside the rows are remapped by name.
+An id of an account this system does not have (an account of the old image that the new one lacks) keeps its number,
+and the plan names it.
 
-**Only in the backup** (2026-11-26): a directory of the backup's `var` or `var/lib` that the table does not offer, that is not never taken, and that the fresh `var` does not have is named in one line of the plan (`only in the backup, not offered: …`), without its size; `--var-take DIR` takes it. The fresh system is the reference (E.10, what the target can tell), so the line holds what the person added (a service, a program's state), not what the image creates; whether such a directory is worth taking cannot be seen, so none is offered.
-
-Method: snapshot the current `var` to `<pool>/var.restored`; copy each selected directory from `<target>/bazzite_var/var.<ts>/` into it with `cp -a --reflink=auto`, replacing the directory there; exchange `var.restored` and `var` as in B5. The running system is not modified, and the `var` snapshot is read straight from the backup disk without `btrfs receive`.
-
-Ownership: compare the captured `passwd`/`group` with the current system. For every numeric id that maps to a different name, list the affected files in the selected directories and remap them by name; ids with no counterpart stop the run.
-
-Consequence: `var` has no common parent with the target afterwards, so the first backup of `var` after a restore is a full transfer.
+Consequence: `var` keeps the received snapshot as its parent, so the first backup of `var` after a restore is
+incremental, as that of `home` is.
 
 ### 7.6 Transferring `/etc`
 
@@ -155,9 +159,9 @@ Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabl
 
 | Step | Action |
 |---|---|
-| C1 | `restorecon -R` on directories taken into `/var`, when SELinux is enabled |
-| C2 | Install system Flatpaks from `flatpak-system.txt` that are missing, unless `lib/flatpak` was taken; asked with the template of section 8, each installed by default (`--flatpak-skip APP`). The applications only: the system overrides (`/var/lib/flatpak/overrides`, inside `lib/flatpak`) are not brought back, not covered by decision (Q24); the user's overrides come back with `home` |
-| C3 | Deferred (decided 2026-11-22, user): recipes are not recorded yet (5.4), and the containers come back with `home` (the user's) and with `lib/containers` (B7, taken by default) |
+| C1 | `restorecon -R -x /var` (the backup's `var`, without the subvolumes mounted below it), when SELinux is enabled |
+| C2 | Install system Flatpaks from `flatpak-system.txt` that are missing, unless B7 brought the backup's `lib/flatpak` (it does unless `--var-keep lib/flatpak`); asked with the template of section 8, each installed by default (`--flatpak-skip APP`). The system overrides (`/var/lib/flatpak/overrides`) come with the backup's `lib/flatpak` (7.5); with `--var-keep lib/flatpak` only the applications are installed and the system overrides are not brought back, not covered by decision (Q24); the user's overrides come back with `home` |
+| C3 | Deferred (decided 2026-11-22, user): recipes are not recorded yet (5.4), and the containers come back with `home` (the user's) and with `lib/containers` (in the backup's `var`, B7) |
 | C4 | Printed, not run (the restore runs from the disk, which `disk adopt` needs closed): `<disk>/smartsnap/smartsnap install --enable-timers`, close the disk, `smartsnap disk adopt <device>` (5.2), `smartsnap send` |
 | C5 | Report: `systemctl --failed`, `rpm-ostree status`, `flatpak list`, `podman ps -a`, and whether the first `home` transfer was incremental |
 

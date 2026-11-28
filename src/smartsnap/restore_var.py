@@ -1,72 +1,48 @@
-"""B7: the directories taken from the backup's `var` (spec 7.5, E.21).
+"""B7: `var` of the backup, whole, except the rows of the list of differences (spec 7.5, E.21, ADR-0042, ADR-0063).
 
-Every offered directory is taken where possible, and the person changes that with the template of section 8. The
-current `var` is snapshotted to `<pool>/var.restored`, each taken directory is copied into it from the backup's
-`var` snapshot with `cp -a --reflink=auto`, files owned by a system id that has another number here get the id of
-the same name, and then `var.restored` and `var` are exchanged like `home` in B5.
+The backup's `var` snapshot is received from the disk (as B1 receives `home`) and made writable as
+`<pool>/var.restored`; the paths of the rules of `var` that hold (E.23) and those the person keeps (`--var-keep`) are
+put back from this system's `var` with `cp -a --reflink=auto`; files owned by an id that has another number here get
+the number of the same name; then `var.restored` and `var` are exchanged like `home` in B5.
 """
 from __future__ import annotations
 
 import dataclasses
+import glob
 import os
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .bundle import Bundle
 from .capture import DMI_FIELDS, machine_identity
 from .context import Context, fs_usage, subvolume_info
-from .differences import var_never
+from .differences import VAR_RULES, holds, var_never
 from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
 from .progress import Progress, Step, exchange_step
 from .ui import human_size
 
-TAKE, KEEP = "take", "keep"
-ALWAYS, SAME_MACHINE = "always", "same machine"
-OFFERED = (("lib/flatpak", ALWAYS), ("lib/containers", ALWAYS), ("lib/bluetooth", SAME_MACHINE),
-           ("lib/fprint", SAME_MACHINE), ("lib/boltd", SAME_MACHINE), ("usrlocal", ALWAYS))
-NOTES = {"lib/flatpak": "step C2 then installs nothing from the list",
-         "usrlocal": "brings back the old /usr/local/bin/smartsnap and its units, not enabled; step C4 replaces them"}
-COPY_STEP, STEP = "B7.copy", "B7"
-SWITCHES = "var_switches"  # in the state: the answers of the template, present once they were confirmed
+KEEP = "keep"
+RECEIVE_STEP, COPY_STEP, STEP = "B7.receive", "B7.copy", "B7"
+SWITCHES = "var_switches"  # in the state: {path: "keep"} of --var-keep, once the plan was confirmed
 CHOWN_BATCH = 200
-
-
-@dataclasses.dataclass
-class Directory:
-    path: str                   # relative to /var
-    action: str                 # take or keep
-    default: str
-    size: int                   # bytes, `du -sb` of the backup's copy
-    owners: Dict[Tuple[str, int], int]  # ("uid" or "gid", number): entries, for the numbers the backup names
-    offered: bool = True        # False: added with --var-take
+FLATPAK = "lib/flatpak"
 
 
 @dataclasses.dataclass
 class VarPlan:
-    directories: List[Directory]
-    unavailable: List[Tuple[str, str]]   # offered, but not possible here: (path, why)
+    source: str                          # the backup's var snapshot on the disk
+    size: Optional[int]                  # bytes of it (`du -sb`), None in a dry run of a later run
     free: Optional[int]                  # bytes free on the pool
+    rows: List[Tuple[str, str]]          # (path, the rule): this system's version is put back
+    kept: List[str]                      # --var-keep: this system's version, the person's
     ids: "IdMap"
-    only_in_backup: List[str] = dataclasses.field(default_factory=list)  # not offered, and absent here (7.5)
-
-    def taken(self) -> List[Directory]:
-        return [d for d in self.directories if d.action == TAKE]
-
-    def needed(self) -> int:
-        return sum(d.size for d in self.taken())
+    owners: Dict[Tuple[str, int], int]   # ("uid" or "gid", number): entries of the backup's var
 
     def problems(self) -> List[str]:
-        """What stops the run for the directories taken now: too little room, ids with no counterpart here."""
-        out = []
-        if self.free is not None and self.needed() > self.free:
-            out.append("the taken directories need %s and the pool has %s free; leave some out with --var-keep DIR "
-                       "or at the question" % (human_size(self.needed()), human_size(self.free)))
-        lost = sorted({self.ids.lost(k, n) for d in self.taken() for (k, n) in d.owners if self.ids.lost(k, n)})
-        if lost:
-            out.append("files in the taken directories belong to accounts that do not exist here: %s; create them, "
-                       "or leave those directories out" % ", ".join(lost))
-        return out
+        if self.free is not None and self.size is not None and self.size > self.free:
+            return ["the backup's var needs %s and the pool has %s free" % (human_size(self.size), human_size(self.free))]
+        return []
 
 
 # --- the decision -------------------------------------------------------------------------------------------
@@ -216,162 +192,160 @@ def owners(ctx: Context, path: str) -> List[Tuple[int, int, str]]:
     return entries
 
 
-def _directory(ctx: Context, source: str, path: str, action: str, ids: IdMap, offered: bool) -> Directory:
-    full = os.path.join(source, path)
-    size = int(ctx.runner.run(["du", "-sb", full]).stdout.split()[0])
-    counts: Dict[Tuple[str, int], int] = {}
-    for uid, gid, _ in owners(ctx, full):
-        for key in (("uid", uid), ("gid", gid)):
-            if key[1] in ids.old[key[0]]:
-                counts[key] = counts.get(key, 0) + 1
-    return Directory(path, action, TAKE if offered else KEEP, size, counts, offered)
-
-
-def merge_switches(progress: Progress, take: Optional[List[str]], keep: Optional[List[str]]) -> Dict[str, str]:
-    """The flags of this run over the answers of earlier runs (`var_switches`); saved only with `save_switches`."""
+def merge_switches(progress: Progress, keep: Optional[List[str]]) -> Dict[str, str]:
+    """`--var-keep` of this run over the answers of earlier runs (`var_switches`); saved only with `save_switches`."""
     switches: Dict[str, str] = dict(progress.state.get(SWITCHES) or {})
-    for paths, action in ((take or [], TAKE), (keep or [], KEEP)):
-        for p in paths:
-            switches[normalize(p)] = action
+    for p in keep or []:
+        switches[normalize(p)] = KEEP
     return switches
 
 
 def save_switches(progress: Progress, plan: VarPlan) -> None:
-    progress.state[SWITCHES] = {d.path: d.action for d in plan.directories if d.action != d.default}
+    progress.state[SWITCHES] = {p: KEEP for p in plan.kept}
     progress.save()
 
 
-def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, str], same: bool) -> VarPlan:
-    """The plan of 7.5 for the backup's `var` at `source`; `same`: the answer of the identity of the computer."""
+def row_paths(trees: List[str], same: bool) -> List[Tuple[str, str]]:
+    """(path, rule) of every rule of `var` that holds, its patterns expanded in each of `trees` (host paths): the
+    paths that exist in one of them."""
+    out: Dict[str, str] = {}
+    for rule in VAR_RULES:
+        if not holds(rule, same):
+            continue
+        for pattern in rule.patterns:
+            for tree in trees:
+                for found in glob.glob(os.path.join(glob.escape(tree), pattern)):
+                    out.setdefault(os.path.relpath(found, tree), rule.name)
+    return sorted(out.items())
+
+
+def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, str], same: bool,
+               measure: bool = True) -> VarPlan:
+    """The plan of 7.5 for the backup's `var` at `source`; `same`: the answer of the identity of the computer.
+    `measure`: the size and the owners of the backup's var (a walk of the disk), not needed to finish a copy."""
+    live = os.path.join(ctx.cfg.pool, "var")
     for path in sorted(switches):
         why = never_reason(path, same)
+        if why and why.startswith("not a"):
+            raise PreconditionError("--var-keep %s: %s" % (path, why))
         if why:
-            raise PreconditionError("--var-take %s: %s" % (path, why))
+            raise PreconditionError("--var-keep %s: this system's is kept anyway, by a rule of the list (%s)"
+                                    % (path, why))
+        if not (os.path.lexists(ctx.host.path(os.path.join(source, path)))
+                or os.path.lexists(ctx.host.path(os.path.join(live, path)))):
+            raise PreconditionError("--var-keep %s: neither the backup's var nor this one has it" % path)
     ids = id_map(ctx, bundle)
-    exists = lambda p: os.path.isdir(ctx.host.path(os.path.join(source, p)))  # noqa: E731
-    directories, unavailable = [], []
-    for path, when in OFFERED:
-        if not exists(path):
-            unavailable.append((path, "not in the backup"))
-        elif when == SAME_MACHINE and not same:
-            unavailable.append((path, "this computer has an identity of its own"))
-        else:
-            directories.append(_directory(ctx, source, path, switches.get(path, TAKE), ids, True))
-    offered = {p for p, _ in OFFERED}
-    for path in sorted(p for p, a in switches.items() if p not in offered and a == TAKE):
-        if not exists(path):
-            raise PreconditionError("--var-take %s: not a directory in the backup's var (%s)" % (path, source))
-        directories.append(_directory(ctx, source, path, TAKE, ids, False))
-    unknown = sorted(p for p, a in switches.items() if a == KEEP and p not in {d.path for d in directories})
-    if unknown:
-        raise PreconditionError("--var-keep names directories the plan offers; these are not in it: %s"
-                                % ", ".join(unknown))
-    return VarPlan(directories, unavailable, fs_usage(ctx, ctx.cfg.pool).get("free_bytes"), ids,
-                   only_in_backup(ctx, source, {d.path for d in directories} | offered, same))
-
-
-def only_in_backup(ctx: Context, source: str, known: Set[str], same: bool = False) -> List[str]:
-    """The directories of the backup's `var` and `var/lib` that the plan does not offer and that this fresh system
-    does not have: something the person added, shown so that they can take it with --var-take (7.5). The fresh
-    system is the reference, so no list of what an image creates is needed; whether one is worth taking cannot be
-    seen, so none is offered."""
-    fresh = lambda p: ctx.host.path(os.path.join(ctx.cfg.pool, "var", p))  # noqa: E731  (the live var, as B7 copies)
-    found = []
-    for parent in ("", "lib"):
-        top = ctx.host.path(os.path.join(source, parent))
-        try:
-            names = sorted(os.listdir(top))
-        except OSError:
-            continue
-        for name in names:
-            path = os.path.join(parent, name) if parent else name
-            if (path == "lib" or path in known or never_reason(path, same) or not os.path.isdir(os.path.join(top, name))
-                    or os.path.islink(os.path.join(top, name)) or os.path.lexists(fresh(path))):
-                continue
-            found.append(path)
-    return found
-
-
-def switch(d: Directory) -> None:
-    d.action = KEEP if d.action == TAKE else TAKE
+    size, counts = None, {}
+    if measure:
+        size = int(ctx.runner.run(["du", "-sb", source]).stdout.split()[0])
+        for uid, gid, _ in owners(ctx, source):
+            for key in (("uid", uid), ("gid", gid)):
+                if key[1] in ids.old[key[0]]:
+                    counts[key] = counts.get(key, 0) + 1
+    rows = row_paths([ctx.host.path(source), ctx.host.path(live)], same)
+    return VarPlan(source, size, fs_usage(ctx, ctx.cfg.pool).get("free_bytes"), rows, sorted(switches), ids, counts)
 
 
 def format_plan(plan: VarPlan) -> List[str]:
-    """The lines of B7 and the table of its template (section 8)."""
-    lines = ["copy from the backup into var.restored, then exchange it with var; the old var is kept as "
-             "var.before-restore.<time> (7.5)"]
-    width = len(str(len(plan.directories)))
-    name = max([len(d.path) for d in plan.directories] + [0])
-    for n, d in enumerate(plan.directories, 1):
-        notes = [NOTES[d.path]] if d.path in NOTES and d.action == TAKE else []
-        if not d.offered:
-            notes.append("added with --var-take")
-        elif d.action != d.default:
-            notes.append("switched")
-        lines.append("%*d %s  %-*s %9s%s" % (width, n, d.action, name, d.path, human_size(d.size),
-                                             "  (%s)" % "; ".join(notes) if notes else ""))
-        if d.action == TAKE:
-            lines += ["%s         %s" % (" " * width, x) for x in plan.ids.shifted(d.owners)]
-    for path, why in plan.unavailable:
-        lines.append("not offered: %s (%s)" % (path, why))
-    if plan.only_in_backup:
-        lines.append("only in the backup, not offered: %s (--var-take DIR takes one)" % ", ".join(plan.only_in_backup))
-    lines.append("to copy: %s; free on the pool: %s" % (human_size(plan.needed()),
-                                                         human_size(plan.free) if plan.free is not None else "unknown"))
+    """The lines of B7 (7.5)."""
+    lines = ["the backup's var, whole%s, except what this system keeps:" % (
+        " (%s)" % human_size(plan.size) if plan.size is not None else "")]
+    by_rule: Dict[str, List[str]] = {}
+    for path, rule in plan.rows:
+        by_rule.setdefault(rule, []).append(path)
+    lines += ["  %s: %s" % (rule, ", ".join(paths)) for rule, paths in by_rule.items()]
+    if plan.kept:
+        lines.append("  kept by --var-keep: %s" % ", ".join(plan.kept))
+    lines += plan.ids.shifted(plan.owners)
+    lost = sorted({plan.ids.lost(k, n) for (k, n) in plan.owners if plan.ids.lost(k, n)})
+    if lost:
+        lines.append("entries of accounts that do not exist here keep their numbers: %s" % ", ".join(lost))
+    lines.append("free on the pool: %s" % (human_size(plan.free) if plan.free is not None else "unknown"))
     lines += ["stops: " + p for p in plan.problems()]
-    if plan.directories:
-        lines.append("switch a directory by its number at the question, or with --var-take DIR or --var-keep DIR "
-                     "(relative to /var)")
     return lines
 
 
 # --- the steps ----------------------------------------------------------------------------------------------
 
-def copy_step(ctx: Context, plan: VarPlan, source: str) -> Step:
-    """B7, the copy: `var` snapshotted to `var.restored`, each taken directory replaced there by the backup's
-    copy, then the shifted ids remapped by name."""
-    pool = ctx.cfg.pool
-    live, restored = os.path.join(pool, "var"), os.path.join(pool, "var.restored")
+def _received(ctx: Context, source: str) -> str:
+    return os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir, os.path.basename(source))
+
+
+def receive_step(ctx: Context, plan: VarPlan) -> Step:
+    """B7, the receive: the backup's var snapshot received into the snapshot directory of the pool (as B1)."""
+    snapdir = os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir)
+    received = _received(ctx, plan.source)
 
     def lines() -> List[str]:
-        return format_plan(plan) if plan.taken() else []
+        return ["receive %s into %s/ (btrfs send | btrfs receive)" % (plan.source, snapdir)] + format_plan(plan)
+
+    def apply() -> Dict[str, Any]:
+        ctx.runner.run(["mkdir", "-p", snapdir], mutating=True)
+        aside = None
+        if os.path.lexists(ctx.host.path(received)):  # an interrupted receive leaves a subvolume without it
+            aside = "%s.interrupted.%s" % (received, ctx.now().strftime("%Y%m%dT%H%M%S"))
+            ctx.runner.run(["mv", "-T", received, aside], mutating=True)
+        ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True)
+        return {"subvolume": received, "interrupted_moved_to": aside}
+
+    def verify() -> bool:
+        info = subvolume_info(ctx.runner, received)
+        return bool(info) and info.get("Received UUID", "-") != "-"
+
+    return Step(RECEIVE_STEP, lines, apply, verify)
+
+
+def copy_step(ctx: Context, plan: VarPlan) -> Step:
+    """B7, the copy: a writable snapshot of the received var as `var.restored`, the rows and the kept paths put
+    back from this system's var, then the shifted ids remapped by name."""
+    pool = ctx.cfg.pool
+    live, restored, received = os.path.join(pool, "var"), os.path.join(pool, "var.restored"), _received(ctx, plan.source)
+    back = [p for p, _ in plan.rows] + plan.kept
+
+    def lines() -> List[str]:
+        return ["a writable copy of it as %s, with this system's version of what it keeps" % restored]
 
     def apply() -> Dict[str, Any]:
         if subvolume_info(ctx.runner, restored) is None:
-            ctx.runner.run(["btrfs", "subvolume", "snapshot", live, restored], mutating=True)
-        remapped = 0
-        for d in plan.taken():
-            dst = os.path.join(restored, d.path)
+            ctx.runner.run(["btrfs", "subvolume", "snapshot", received, restored], mutating=True)
+        for path in back:
+            dst, src = os.path.join(restored, path), os.path.join(live, path)
             if os.path.lexists(ctx.host.path(dst)):
                 ctx.runner.run(["rm", "-rf", "--one-file-system", dst], mutating=True)
-            ctx.runner.run(["mkdir", "-p", os.path.dirname(dst)], mutating=True)
-            ctx.runner.run(["cp", "-a", "--reflink=auto", "--no-target-directory", os.path.join(source, d.path), dst],
-                           mutating=True)
-            remapped += _remap(ctx, plan.ids, dst)
-        return {"taken": [d.path for d in plan.taken()], "remapped": remapped}
+            if os.path.lexists(ctx.host.path(src)):
+                ctx.runner.run(["mkdir", "-p", os.path.dirname(dst)], mutating=True)
+                ctx.runner.run(["cp", "-a", "--reflink=auto", "--no-target-directory", src, dst], mutating=True)
+        remapped = _remap(ctx, plan.ids, restored, set(back))
+        flatpak = FLATPAK not in back and os.path.isdir(ctx.host.path(os.path.join(received, FLATPAK)))
+        return {"kept": back, "remapped": remapped, "flatpak_from_backup": flatpak}
 
     def verify() -> bool:
-        info, var = subvolume_info(ctx.runner, restored), subvolume_info(ctx.runner, live)
-        if not (info and var) or info.get("Parent UUID") != var.get("UUID") or "readonly" in info.get("Flags", ""):
+        info, src = subvolume_info(ctx.runner, restored), subvolume_info(ctx.runner, received)
+        if not (info and src) or info.get("Parent UUID") != src.get("UUID") or "readonly" in info.get("Flags", ""):
             return False
-        for d in plan.taken():
-            src, dst = os.path.join(source, d.path), os.path.join(restored, d.path)
-            if not os.path.isdir(ctx.host.path(dst)):
+        for path in back:
+            a, b = ctx.host.path(os.path.join(live, path)), ctx.host.path(os.path.join(restored, path))
+            if os.path.lexists(a) != os.path.lexists(b):
                 return False
-            if compare_trees(ctx.host.path(src), ctx.host.path(dst), ignore=("uid", "gid")):
+            if os.path.isdir(a) and not os.path.islink(a) and compare_trees(a, b):
                 return False
-            want = {rel: (plan.ids.target("uid", u), plan.ids.target("gid", g)) for u, g, rel in owners(ctx, src)}
-            if {rel: (u, g) for u, g, rel in owners(ctx, dst)} != want:
-                return False
-        return True
+        return not any(plan.ids.target("uid", u) != u or plan.ids.target("gid", g) != g
+                       for u, g, rel in owners(ctx, restored) if not _under(rel, back))
 
     return Step(COPY_STEP, lines, apply, verify)
 
 
-def _remap(ctx: Context, ids: IdMap, path: str) -> int:
-    """chown the entries below `path` whose owner has another number here; the number of entries changed."""
+def _under(rel: str, paths: Set[str] | List[str]) -> bool:
+    return any(rel == p or rel.startswith(p + "/") for p in paths)
+
+
+def _remap(ctx: Context, ids: IdMap, path: str, skip: Set[str]) -> int:
+    """chown the entries below `path` whose owner has another number here, except those under `skip` (this
+    system's own); the number of entries changed."""
     batches: Dict[str, List[str]] = {}
     for uid, gid, rel in owners(ctx, path):
+        if _under(rel, skip):
+            continue
         new = (ids.target("uid", uid), ids.target("gid", gid))
         if new != (uid, gid):
             batches.setdefault("%d:%d" % new, []).append(os.path.join(path, rel) if rel else path)
@@ -381,10 +355,15 @@ def _remap(ctx: Context, ids: IdMap, path: str) -> int:
     return sum(len(p) for p in batches.values())
 
 
-def steps(ctx: Context, progress: Progress, plan: VarPlan, source: str) -> List[Step]:
-    return [copy_step(ctx, plan, source), exchange_step(ctx, progress, STEP, "var")]
+def steps(ctx: Context, progress: Progress, plan: VarPlan) -> List[Step]:
+    return [receive_step(ctx, plan), copy_step(ctx, plan), exchange_step(ctx, progress, STEP, "var")]
 
 
-def taken_paths(progress: Progress) -> Set[str]:
-    """What B7 took, for phase C (C1 relabels it, C2 skips the Flatpaks when `lib/flatpak` is among them)."""
-    return set(progress.data(COPY_STEP).get("taken", []))
+def var_restored(progress: Progress) -> bool:
+    """Whether B7 put the backup's var in place (phase C relabels it)."""
+    return progress.done(STEP) and COPY_STEP in progress.state.get("steps", {})
+
+
+def flatpak_from_backup(progress: Progress) -> bool:
+    """Whether B7 brought the backup's `lib/flatpak` (then C2 installs nothing from the list)."""
+    return var_restored(progress) and bool(progress.data(COPY_STEP).get("flatpak_from_backup"))

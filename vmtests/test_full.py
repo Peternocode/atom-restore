@@ -36,10 +36,10 @@ class FullTest(unittest.TestCase):
 
             v.reboot()
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")  # B
-            self.assertRegex(out, r"\d keep +lib/flatpak")
-            self.assertRegex(out, r"\d take +lib/containers +[\d.]+ MiB")
-            self.assertRegex(out, r"\d take +lib/bluetooth +\d+ KiB")  # the same machine: offered, and taken
+            # home, the identity (the same hardware: kept), /etc, var, no reboot yet
+            out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
+            self.assertIn("kept by --var-keep: lib/flatpak", out)
+            self.assertNotIn("the pairings of this computer's hardware", out)  # the same machine: the backup's
             self.assertIn("Reboot now, then run the same command again", out)
             t.lap("phase B")
 

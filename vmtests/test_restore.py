@@ -41,7 +41,7 @@ class RestoreTest(unittest.TestCase):
             sc.open_disk(v)
             t.lap("reboot after A")
             # home, the identity (the same hardware: kept by default, ADR-0061), /etc, var
-            out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-take", "lib/smartsnap-ids"]).stdout
+            out = sc.restore(v, ["y", "y", "y", "y", "n"]).stdout
             t.lap("restore: phase B (home, /etc, var)")
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
@@ -55,10 +55,10 @@ class RestoreTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             t.lap("reboot after B9")
-            out = sc.restore(v, ["y"]).stdout  # phase C: C1 (C2 has nothing to do: lib/flatpak was taken)
+            out = sc.restore(v, ["y"]).stdout  # phase C: C1 (C2 has nothing to do: the backup's lib/flatpak came)
             t.lap("restore: phase C")
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
-            self.assertIn("C1  relabel what B7 took from the backup: restorecon -R", out)
+            self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
             self.assertIn("Report (7.7, C5):", out)
             state = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
             self.assertEqual(state["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
@@ -66,8 +66,8 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/smartsnap-ids").stdout, "")
             self.assertIn("  sudo smartsnap disk adopt /dev/vdb\n", out.replace("\r", ""))
 
-            # C4 by hand, as printed; then T-chain: the first send after the restore is incremental for home (and
-            # full for var, which has no common parent after B7, 7.5)
+            # C4 by hand, as printed; then T-chain: the first send after the restore is incremental for home and for
+            # var, whose received snapshot is the parent (7.5)
             t.lap("checks after phase C")
             sc.sh(v, "%s/smartsnap/smartsnap install --enable-timers --yes" % sc.MOUNT)
             sc.sh(v, "umount %s && cryptsetup close %s" % (sc.MOUNT, sc.MAPPER))
@@ -82,7 +82,7 @@ class RestoreTest(unittest.TestCase):
             out = sc.sh(v, "smartsnap send").stdout
             t.lap("send")
             self.assertRegex(out, r">>> \S*/bazzite_home/home\.\d{8}T\d{4}")  # incremental: T-chain
-            self.assertRegex(out, r"\*\*\* \S*/bazzite_var/var\.\d{8}T\d{4}")  # full, as 7.5 says
+            self.assertRegex(out, r">>> \S*/bazzite_var/var\.\d{8}T\d{4}")  # incremental too, as 7.5 says
             self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             got = sc.manifest(v, sc.HOME)
             t.lap("manifest of the target")
@@ -104,11 +104,11 @@ class RestoreTest(unittest.TestCase):
             t.done()
 
     def check_var_plan(self, out):
-        """T-var (7.5): the offered directories taken by default, the one added, the other machine's left out."""
+        """T-var (7.5): the backup's var whole, this system's rows, the shifted account."""
         text = out.replace("\r", "")
-        self.assertRegex(text, r"\d take  lib/flatpak +[\d.]+ GiB  \(step C2 then installs nothing from the list\)")
-        self.assertRegex(text, r"\d take  usrlocal +\d+ KiB")
-        self.assertRegex(text, r"\d take  lib/smartsnap-ids +\d+ KiB  \(added with --var-take\)")
+        self.assertRegex(text, r"the backup's var, whole \([\d.]+ GiB\), except what this system keeps:")
+        self.assertIn("the state of systemd: lib/systemd", text)
+        self.assertNotIn("the pairings of this computer's hardware", text)  # the identity kept: the backup's
         self.assertIn("3 entries of user smartsnap-ids: 701 here, was 700", text)  # the root-owned file is not one
         self.assertIn("4 entries of group smartsnap-ids: 701 here, was 700", text)
 

@@ -141,10 +141,12 @@ A T-full run therefore needs about 9–17 GB beyond the base image, all deleted 
 
 The copy of the fresh system's `lib/flatpak` (7.2 GB, B7) is most of it: four tests take it. A run that needs only one of them writes about 10 GB, plus about 10 GB when the build changed and the cache is rebuilt.
 
-**Only `test_restore` copies `lib/flatpak`** (M10, ADR-0010). It is the scenario that checks the copy of B7 on the
-real directory; `test_continue` and `test_other_machine` keep it with `--var-keep lib/flatpak`, and `test_resume`
-kills the copy of a directory of its own, `lib/smartsnap-resume` (4000 files of 128 KiB of zeros, `populate.sh`,
-taken with `--var-take`). The three then install the backup's Flatpak in C2 from the local remote, as `test_full`
-does (`scenario.local_flatpak`). Measured in the run after M10: 37.6 GB instead of 57.5 GB (results above). The reason above
+**Only `test_restore` copies `lib/flatpak`** (M10, ADR-0010), until M13. It is the scenario that checks the copy of
+B7 on the real directory; `test_continue` and `test_other_machine` keep it with `--var-keep lib/flatpak`, and the
+three then install the backup's Flatpak in C2 from the local remote, as `test_full` does (`scenario.local_flatpak`).
+Measured in the run after M10: 37.6 GB instead of 57.5 GB (results above). **Since M13** B7 receives the backup's
+`var` whole (7.5), so every restore writes its 7.2 GB of `lib/flatpak` whatever is kept: `--var-keep` then copies
+this system's back with reflink, which writes almost nothing; the saving of ADR-0010 is lost, to be measured in step
+7 of M13. `test_resume` kills the copy of a row (`lib/systemd`) instead of the copy of a directory of its own. The reason above
 for keeping the fresh system's Flatpaks on A stays: it is about what the source has, not about what B7 copies.
 

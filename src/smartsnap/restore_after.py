@@ -11,7 +11,7 @@ from .bundle import Bundle
 from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
 from .progress import Progress, Step, confirm_choices, run_phase
-from .restore_var import taken_paths
+from .restore_var import flatpak_from_backup, var_restored
 from .ui import LineReader
 
 SWITCHES = "flatpak_switches"  # in the state: the applications skipped at the template of C2, once confirmed
@@ -39,20 +39,21 @@ def _lines(ctx: Context, argv: List[str]) -> List[str]:
 
 
 def c1_step(ctx: Context, progress: Progress) -> Step:
-    """C1: the directories B7 took get the labels of this system's policy (they came with the backup's)."""
-    paths = ["/var/" + d for d in sorted(taken_paths(progress))]
+    """C1: the var that B7 put in place gets the labels of this system's policy (it came with the backup's); `-x`
+    stays in `var`, not in the subvolumes mounted below it (`/var/home`)."""
+    paths = ["/var"] if var_restored(progress) else []
 
     def plan() -> List[str]:
-        return ["relabel what B7 took from the backup: restorecon -R %s" % " ".join(paths)] if paths else []
+        return ["relabel the var of the backup: restorecon -R -x /var"] if paths else []
 
     def apply() -> Dict[str, List[str]]:  # not reached without SELinux: verify finds the step done
-        ctx.runner.run(["restorecon", "-R"] + paths, mutating=True)
+        ctx.runner.run(["restorecon", "-R", "-x"] + paths, mutating=True)
         return {"relabelled": paths}
 
     def verify() -> bool:
         if not selinux_enabled(ctx):
             return True
-        res = ctx.runner.run(["restorecon", "-n", "-R", "-v"] + paths, check=False)
+        res = ctx.runner.run(["restorecon", "-n", "-R", "-x", "-v"] + paths, check=False)
         return res.returncode == 0 and not res.stdout.strip()
 
     return Step("C1", plan, apply, verify)
@@ -77,11 +78,11 @@ class FlatpakPlan:
 
 
 def flatpak_plan(ctx: Context, progress: Progress, bundle: Bundle, skip: Optional[List[str]]) -> FlatpakPlan:
-    """Nothing when B7 took `lib/flatpak`. `skip` (`--flatpak-skip`) over the answers of earlier runs; an application
-    that the backup's list does not have stops the run (exit 3), as a flag of B6 or B7 does."""
-    if "lib/flatpak" in taken_paths(progress):
+    """Nothing when B7 brought the backup's `lib/flatpak`. `skip` (`--flatpak-skip`) over the answers of earlier
+    runs; an application that the backup's list does not have stops the run (exit 3), as a flag of B6 or B7 does."""
+    if flatpak_from_backup(progress):
         if skip:
-            print("--flatpak-skip is not applied: B7 took lib/flatpak, so C2 installs nothing")
+            print("--flatpak-skip is not applied: B7 brought the backup's lib/flatpak, so C2 installs nothing")
         return FlatpakPlan([], set(), set())
     recorded = parse_flatpak_list(bundle.read_text("flatpak-system.txt")) if bundle.has("flatpak-system.txt") else []
     unknown = sorted(set(skip or []) - {f.app for f in recorded})

@@ -344,40 +344,30 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
 
 def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args: argparse.Namespace,
            line: LineReader, same: bool) -> None:
-    """B7 with the template of section 8 (7.5): the directories of the backup's var, taken by default."""
-    take, keep = getattr(args, "var_take", None), getattr(args, "var_keep", None)
+    """B7 (7.5): the backup's var, whole, except the rows of the list and what `--var-keep` keeps; one plan,
+    confirmed with the question of the phase."""
+    keep = getattr(args, "var_keep", None)
     if progress.done(restore_var.STEP):
-        if take or keep:
-            print("var was restored already (B7); --var-take and --var-keep are not applied again")
+        if keep:
+            print("var was restored already (B7); --var-keep is not applied again")
         return
-    if progress.done(restore_var.COPY_STEP):  # the copy was confirmed and made; only the exchange is left
-        plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, None, None), same)
-        run_phase(ctx, progress, "Phase B, var", restore_var.steps(ctx, progress, plan, var.path), None)
-        return
-    plan = restore_var.build_plan(ctx, bundle, var.path, restore_var.merge_switches(progress, take, keep), same)
-    steps = restore_var.steps(ctx, progress, plan, var.path)
-    if ctx.runner.dry_run:
-        run_phase(ctx, progress, "Phase B, var", steps[:1], lambda _: False)
-        return
-    items = plan.directories
+    started = progress.done(restore_var.RECEIVE_STEP)  # confirmed and received: the rest follows without a question
+    switches = restore_var.merge_switches(progress, None if started else keep)
+    plan = restore_var.build_plan(ctx, bundle, var.path, switches, same, measure=not started)
+    if not started:
+        problems = plan.problems()
+        if problems:
+            raise PreconditionError("; ".join(problems))
+    steps = restore_var.steps(ctx, progress, plan)
+    ask = _asker(line)
 
-    def show() -> List[str]:
-        return ["Phase B, var:"] + ["  " + text for text in restore_var.format_plan(plan)]
+    def confirm(question: str) -> bool:  # the answers are kept once confirmed, before the receive (section 8)
+        yes = ask(question)
+        if yes:
+            restore_var.save_switches(progress, plan)
+        return yes
 
-    if items:
-        confirm_choices(progress, restore_var.SWITCHES, line, len(items), show,
-                        lambda n: restore_var.switch(items[n - 1]), bool(take or keep), "var",
-                        "--var-take DIR and --var-keep DIR")
-    if not plan.taken():
-        restore_var.save_switches(progress, plan)
-        progress.record(restore_var.STEP, skipped="nothing taken from var")
-        print("Step B7: nothing is taken from var; it stays as installed.")
-        return
-    problems = plan.problems()
-    if problems:
-        raise PreconditionError("; ".join(problems))
-    restore_var.save_switches(progress, plan)
-    run_phase(ctx, progress, "Phase B, var", steps, None)
+    run_phase(ctx, progress, "Phase B, var", steps, None if started else confirm)
 
 
 def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, var: Snapshot,

@@ -270,30 +270,30 @@ class EtcTests(RestoreWorld):
 
     def test_the_template_is_accepted_with_enter(self):
         """Section 8: Enter takes the defaults; nothing else is asked."""
-        out, asked = self.restore(self.runner(), answers=(True, ""))
+        out, asked = self.restore(self.runner(), answers=(True, "", True))  # home, /etc, var
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Do this?", "Take these?", "Reboot now?"])
+        self.assertEqual(asked, ["Do this?", "Take these?", "Do this?", "Reboot now?"])
         self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
     def test_numbers_switch_items_then_apply(self):
-        out, asked = self.restore(self.runner(), answers=(True, "n", "1 4", "", "y"))
+        out, asked = self.restore(self.runner(), answers=(True, "n", "1 4", "", "y", True))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Do this?", "Take these?", "Numbers to switch (1-4), an empty line ends:",
-                                 "Numbers to switch (1-4), an empty line ends:", "Apply?", "Reboot now?"])
+                                 "Numbers to switch (1-4), an empty line ends:", "Apply?", "Do this?", "Reboot now?"])
         self.assertIn("1 keep  chrony.conf: this system has another (switched)", out.out)
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
         self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "keep", "sudoers.d/90-tester": "keep"})
 
     def test_no_at_apply_goes_back_to_the_table(self):
-        out, _ = self.restore(self.runner(), answers=(True, "n", "1", "", "n", "1", "", "y"))
+        out, _ = self.restore(self.runner(), answers=(True, "n", "1", "", "n", "1", "", "y", True))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
     def test_an_answer_not_offered_is_asked_again(self):
-        out, asked = self.restore(self.runner(), answers=(True, "maybe", "n", "9", "x", "", "y"))
+        out, asked = self.restore(self.runner(), answers=(True, "maybe", "n", "9", "x", "", "y", True))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked.count("Take these?"), 2)
         self.assertIn("Please answer n or y.", out.err)
@@ -313,7 +313,7 @@ class EtcTests(RestoreWorld):
         out, _ = self.restore(self.runner(fail=["restorecon", "-R", "/etc"]), etc_keep=["locale.conf"])
         self.assertIsInstance(out.code, errors.Failure)
         out, asked = self.restore(self.runner())
-        self.assertEqual(asked, ["Apply?", "Reboot now?"])
+        self.assertEqual(asked, ["Apply?", "Do this?", "Reboot now?"])  # /etc, var, the reboot
         self.assertIn("(the answers of an earlier run)", out.out)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.read("/etc/locale.conf"), "LANG=en_US.UTF-8\n")

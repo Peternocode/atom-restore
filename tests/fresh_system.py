@@ -65,6 +65,12 @@ class Fresh(SubvolumeRunner):
             self.add(POOL + "/" + n, i)
         world.put(POOL + "/home/tester/old-file", "the fresh system's\n")
 
+    def _copy_owners(self, src, dst):
+        """The owners the test set below `src` (`self.owners`) hold below `dst` too, as a copy keeps them."""
+        for p, o in list(self.owners.items()):
+            if p == src or p.startswith(src + "/"):
+                self.owners[dst + p[len(src):]] = o
+
     def _spawn(self, argv, *, input, text, timeout):
         w = self.world
         if self.fail and argv[:len(self.fail)] == self.fail:
@@ -117,10 +123,12 @@ class Fresh(SubvolumeRunner):
             src, dest = argv[2], argv[-1]
             target = dest + "/" + os.path.basename(src)
             shutil.copytree(w.path(src), w.path(target), symlinks=True)
+            self._copy_owners(src, target)
             self._new(target, received="-" if self.receive_without_uuid else "recv-of-" + os.path.basename(src), ro=True)
             return 0, "", "At subvol " + os.path.basename(src)
         if argv[:3] == ["btrfs", "subvolume", "snapshot"]:
             shutil.copytree(w.path(argv[3]), w.path(argv[4]), symlinks=True)
+            self._copy_owners(argv[3], argv[4])
             self._new(argv[4], parent=self.subvols[argv[3]]["uuid"], ro=argv[4] in self.readonly_snapshots)
             return 0, "", ""
         if argv[:3] == ["btrfs", "subvolume", "create"]:
@@ -197,18 +205,22 @@ class Fresh(SubvolumeRunner):
             return 0, "".join(out), ""
         if argv[:4] == ["cp", "-a", "--reflink=auto", "--no-target-directory"]:
             src, dst = argv[4], argv[5]
-            shutil.copytree(w.path(src), w.path(dst), symlinks=True)
+            if os.path.isdir(w.path(src)) and not os.path.islink(w.path(src)):
+                shutil.copytree(w.path(src), w.path(dst), symlinks=True)
+            else:
+                shutil.copy2(w.path(src), w.path(dst), follow_symlinks=False)
             if dst in self.short_copies:
                 for root, _, names in sorted(os.walk(w.path(dst))):
                     if names:
                         os.remove(os.path.join(root, sorted(names)[0]))
                         break
-            for p, o in list(self.owners.items()):
-                if p == src or p.startswith(src + "/"):
-                    self.owners[dst + p[len(src):]] = o
+            self._copy_owners(src, dst)
             return 0, "", ""
         if argv[:3] == ["rm", "-rf", "--one-file-system"]:
-            shutil.rmtree(w.path(argv[3]))
+            if os.path.isdir(w.path(argv[3])) and not os.path.islink(w.path(argv[3])):
+                shutil.rmtree(w.path(argv[3]))
+            else:
+                os.remove(w.path(argv[3]))
             return 0, "", ""
         if argv[:2] == ["chown", "-h"]:
             uid, gid = map(int, argv[2].split(":"))
@@ -253,7 +265,7 @@ class RestoreWorld(World):
         files["etc.tar"] = etc_tar(etc_files or {})
         write_bundle(self, home, files)
 
-    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_take=None, var_keep=None,
+    def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_keep=None,
                 flatpak_skip=None, reboot=False, identity="new"):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
         None answers every question with "y". `asked` holds the questions without their `[y/N]` hints. `identity`
@@ -271,7 +283,7 @@ class RestoreWorld(World):
             return {True: "y", False: "n"}.get(typed, typed)
         ctx = self.make_ctx(runner)
         out = call(restore_system.cmd_restore_system, ctx, argparse.Namespace(backup_root=RESTORE_DISK, date=date, etc_take=etc_take,
-                                                                                    etc_keep=etc_keep, var_take=var_take,
+                                                                                    etc_keep=etc_keep,
                                                                                     var_keep=var_keep,
                                                                                     flatpak_skip=flatpak_skip, reboot=reboot,
                                                                                     identity=identity),

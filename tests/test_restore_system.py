@@ -155,7 +155,8 @@ class PhaseBTests(RestoreWorld):
         self.assertIn(["chcon", "-R", "system_u:object_r:user_home_t:s0", POOL + "/home.restored/tester/VMs"], calls)
         self.assertFalse(any("lib/machines" in " ".join(c) for c in calls))
         steps = self.state()["steps"]
-        self.assertEqual(sorted(k for k in steps if k.startswith("B")), ["B1", "B2", "B4", "B5", "B6", "B6.accounts", "B7", "B8"])
+        self.assertEqual(sorted(k for k in steps if k.startswith("B")),
+                         ["B1", "B2", "B4", "B5", "B6", "B6.accounts", "B7", "B7.copy", "B7.receive", "B8"])
         self.assertEqual(self.state()["exchange_home"]["aside"], self.ASIDE)
 
     def test_a_user_with_another_uid_stops_before_anything_is_received(self):
@@ -210,7 +211,9 @@ class PhaseBTests(RestoreWorld):
         again.subvols = first.subvols
         out, _ = self.restore(again)
         self.assertEqual(out.code, 0, out)
-        self.assertFalse(any("receive" in c for c in again.mutating_calls()))
+        receives = [c[-1] for c in again.mutating_calls() if "receive" in c]
+        self.assertEqual(receives, [POOL + "/_btrbk_snap"])  # var's (B7), not home's again
+        self.assertIn("var.", [c for c in again.mutating_calls() if "receive" in c][0][2])
 
     def test_a_receive_without_a_received_uuid_stops_at_b1(self):
         """The check of B1: what arrived must be a received subvolume, or no incremental send can follow (3.4)."""
@@ -263,9 +266,9 @@ class IdentityTests(RestoreWorld):
 
     def test_on_another_computer_the_default_is_new_and_hostname_stays(self):
         self.put("/sys/class/dmi/id/sys_vendor", "OtherMaker\n")
-        out, asked = self.restore(Fresh(self, pool_mounted=True), answers=(True, ""), identity=None)
+        out, asked = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", True), identity=None)  # B7: yes
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked[:2], ["Do this?", "Take these?"])
+        self.assertEqual(asked[:3], ["Do this?", "Take these?", "Do this?"])
         self.assertIn("1 new    the identity of this computer: give this computer an identity of its own", out.out)
         self.assertIn("default new, because: sys_vendor: OtherMaker here, LENOVO in the backup", out.out)
         self.assertEqual(self.read("/etc/hostname"), "fresh-name\n")
@@ -273,7 +276,7 @@ class IdentityTests(RestoreWorld):
 
     def test_on_the_same_computer_the_default_keeps_the_identity(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", ""), identity=None)  # home, it, /etc
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", "", True), identity=None)  # home, it, /etc, var
         self.assertEqual(out.code, 0, out)
         self.assertIn("1 backup the identity of this computer: keep the identity of the backed-up computer", out.out)
         self.assertIn("sys_vendor: the same; board_name: the same; product_name: the same", out.out)
@@ -281,7 +284,7 @@ class IdentityTests(RestoreWorld):
 
     def test_the_person_switches_it(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "n", "1", "", "y"), identity=None)
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "n", "1", "", "y", True), identity=None)
         self.assertEqual(out.code, 0, out)
         self.assertIn("1 new    the identity of this computer: give this computer an identity of its own (switched)",
                       out.out)

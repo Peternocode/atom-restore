@@ -38,6 +38,14 @@ below while working unattended; the user has not answered them.
   a user from uid 1000 on (`UID_MIN`), named in the plan when the password changes; an image group the person joined
   moves to `/etc/group` with this system's number; a number taken by another name, or an overlapping range of
   `subuid`/`subgid`, stops the run rather than renumbering.
+- **`var`** (part c; received whole, ADR-0063): B7 has no template any more, since nothing is left to choose
+  from a list; its plan is confirmed with `Do this?`, and `--var-keep PATH` keeps this system's version of a path
+  (`--var-take` is gone). Two rules of `var` added from the observation (E.20): `the checksum of authselect`
+  (`lib/authselect/checksum` differed between two images) and `the pairings of this computer's hardware`
+  (`lib/bluetooth`, `lib/fprint`, `lib/boltd`, `unless: same machine`, the directories 7.5 offered on the same machine
+  only). A file owned by an account this system lacks (one of the old image) keeps its number instead of stopping
+  the run, and the plan names the account. C1 relabels the whole `var` (`restorecon -R -x /var`); C2 installs nothing
+  when the backup's `lib/flatpak` came. The cost: every VM restore test now writes the 7.2 GB of `lib/flatpak`.
 - **The plan of B6**: every taken file is numbered and can be switched to `keep`; the reasons are "the old system
   changed it" (not on the fresh system), "this system has another" (with what differs), "the same on both systems"
   (skipped, not numbered).

@@ -79,8 +79,9 @@ class ContinueTest(unittest.TestCase):
             self.closed(v)
 
             before = v.boot_id()
-            # lib/flatpak is kept: only test_restore copies it for real (ADR-0010); C2 then installs from the list
-            out = sc.on_terminal(v, command + PASS + ["--var-keep", "lib/flatpak"], ["y", "y", "y"]).stdout  # home, /etc, var
+            # lib/flatpak is kept: C2 then installs from the list (ADR-0010)
+            # home, the identity, /etc, var
+            out = sc.on_terminal(v, command + PASS + ["--var-keep", "lib/flatpak"], ["y", "y", "y", "y"]).stdout
             self.assertIn("B5  exchange", out)
             self.assertIn("Rebooting.", out)
             v.wait_boot(before)

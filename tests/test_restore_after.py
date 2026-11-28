@@ -94,7 +94,7 @@ class PhaseCTests(RestoreWorld):
         self.assertIn(["flatpak", "install", "--system", "--noninteractive", "-y", "flathub", "com.example.App//stable"],
                       runner.mutating_calls())
         self.assertEqual(self.state()["steps"]["C2"]["installed"], ["com.example.App"])
-        self.assertEqual(self.state()["steps"]["C1"]["skipped"], "nothing to do")  # B7 took nothing here
+        self.assertEqual(self.state()["steps"]["C1"]["found"], "already in place")  # the labels came right
         self.assertIn("Report (7.7, C5):\n  failed units:\n    systemctl output", out.out)
         self.assertEqual(asked, ["Take these?"])  # the template of C2: com.example.App is its one item
         self.assertIn("        1 install  com.example.App from flathub, branch stable", out.out)
@@ -176,24 +176,19 @@ class PhaseCTests(RestoreWorld):
         """C1 applied (found by mutation testing, M10: no test reached its apply, every run found the labels clean)."""
         runner = self.runner()
         self.through_b(runner)
-        state = self.state()
-        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak", "usrlocal"], "done": "x"}
-        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
         self.reboot(2)
         runner.unlabeled = "Would relabel /var/lib/flatpak/repo from user_tmp_t to var_lib_t\n"
         runner.restorecon = []
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertIn(["restorecon", "-R", "/var/lib/flatpak", "/var/usrlocal"], runner.mutating_calls())
-        self.assertEqual(self.state()["steps"]["C1"]["relabelled"], ["/var/lib/flatpak", "/var/usrlocal"])
-        self.assertEqual(runner.restorecon[-1], ["restorecon", "-n", "-R", "-v", "/var/lib/flatpak", "/var/usrlocal"])
+        self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out.out)
+        self.assertIn(["restorecon", "-R", "-x", "/var"], runner.mutating_calls())
+        self.assertEqual(self.state()["steps"]["C1"]["relabelled"], ["/var"])
+        self.assertEqual(runner.restorecon[-1], ["restorecon", "-n", "-R", "-x", "-v", "/var"])
 
     def test_c1_fails_when_the_labels_stay_wrong(self):
         runner = self.runner()
         self.through_b(runner)
-        state = self.state()
-        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
-        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
         self.reboot(2)
         runner.unlabeled, runner.relabel_fixes = "Would relabel /var/lib/flatpak/repo\n", False
         out, _ = self.restore(runner)
@@ -213,18 +208,17 @@ class PhaseCTests(RestoreWorld):
         self.assertIn("C1", self.state()["steps"])
         self.assertEqual(runner.restorecon, [])
 
-    def test_c2_is_skipped_when_b7_took_lib_flatpak(self):
+    def test_c2_is_skipped_when_b7_brought_lib_flatpak(self):
         runner = self.runner()
         self.through_b(runner)
         state = self.state()
-        state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
+        state["steps"]["B7.copy"]["flatpak_from_backup"] = True  # the backup had lib/flatpak, and it was not kept
         self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
         self.reboot(2)
         out, _ = self.restore(runner, flatpak_skip=["com.example.App"])
         self.assertEqual(out.code, 0, out)
-        self.assertIn("--flatpak-skip is not applied: B7 took lib/flatpak", out.out)
+        self.assertIn("--flatpak-skip is not applied: B7 brought the backup's lib/flatpak", out.out)
         self.assertEqual(self.state()["steps"]["C2"]["skipped"], "nothing to do")
-        self.assertIn("C1  relabel what B7 took from the backup: restorecon -R /var/lib/flatpak", out.out)
         self.assertNotIn("flatpak", " ".join(" ".join(c) for c in runner.mutating_calls()))
 
 

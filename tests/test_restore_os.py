@@ -37,7 +37,7 @@ class PhaseATests(RestoreWorld):
         runner = Fresh(self, pool_mounted=True)
         out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Do this?", "Reboot now?"])  # phase B's and B9's, none for phase A
+        self.assertEqual(asked, ["Do this?", "Do this?", "Reboot now?"])  # phase B's, var's, B9's, none for phase A
         self.assertEqual([c for c in runner.mutating_calls() if c[0] == "rpm-ostree"], [])
         self.assertEqual(self.state()["steps"]["A6"]["skipped"], "nothing staged")
 
@@ -193,7 +193,7 @@ class PhaseATests(RestoreWorld):
     def test_declining_the_older_version_keeps_the_installed_one(self):
         self.backup(version="44.20261001")
         runner = Fresh(self, pool_mounted=True)
-        out, asked = self.restore(runner, answers=(False, True))
+        out, asked = self.restore(runner, answers=(False, True, True))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked[1], "Do this?")  # phase B
         self.assertEqual([c for c in runner.mutating_calls() if c[0] == "rpm-ostree"], [])

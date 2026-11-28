@@ -56,21 +56,16 @@ nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid Smartsnap
     wifi-sec.key-mgmt wpa-psk wifi-sec.psk source-secret-psk ipv4.dns 8.8.4.4 >/dev/null
 hostnamectl set-hostname smartsnap-source
 
-# var (T-var, T-ids, E.20): a script in usrlocal (offered, taken by default) and a directory that is not offered
-# (taken with --var-take), owned by a system account that the target has under another number (scenario.ID_*).
+# var (T-var, T-ids, E.20): a script in usrlocal and a directory of its own, owned by a system account that the
+# target has under another number (scenario.ID_*); both come with the backup's var (7.5).
 install -D -m 0755 /dev/stdin /var/usrlocal/bin/hello.sh <<<'echo hello from the backup'
 useradd --system --uid 700 --user-group --no-create-home smartsnap-ids
 install -d -m 0750 -o smartsnap-ids -g smartsnap-ids /var/lib/smartsnap-ids /var/lib/smartsnap-ids/sub
 install -m 0640 -o smartsnap-ids -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/state <<<'state'
 install -m 0644 -o root -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/sub/root-owned <<<'root'
 
-# A directory of its own for T-resume to kill a copy in (taken with --var-take; ADR-0010): 4000 files of 128 KiB,
-# so the copy lasts long enough to be caught, of zeros, so the backup disk (zstd) holds little of it.
-install -d -m 0755 /var/lib/smartsnap-resume
-for i in $(seq 4000); do head -c 131072 /dev/zero > "/var/lib/smartsnap-resume/f$i"; done
-
-# A directory that belongs to this machine's hardware (T-other-machine, 7.5): offered and taken on the same machine, not
-# offered on another one. The name is the address of a Bluetooth adapter that does not exist here.
+# A directory that belongs to this machine's hardware (T-other-machine, 7.5): the backup's on the same machine,
+# this system's on another one (the rule of the same machine, E.23). The name is the address of a Bluetooth adapter that does not exist here.
 install -D -m 0644 /dev/stdin /var/lib/bluetooth/AA:BB:CC:DD:EE:FF/settings <<<'[General]'
 
 # A system Flatpak that the base image lacks, on a runtime it has (T-full: C2 installs it when lib/flatpak is not taken),

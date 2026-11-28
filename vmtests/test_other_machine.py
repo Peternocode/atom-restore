@@ -37,11 +37,8 @@ class OtherMachineTest(unittest.TestCase):
             # home, the identity (another machine: new by default, ADR-0061), /etc, var
             out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
             self.assertRegex(out, r"1 new +the identity of this computer: give this computer an identity of its own")
-            for name in ("lib/bluetooth", "lib/fprint", "lib/boltd"):
-                self.assertRegex(out, r"not offered: %s \(" % name)
-                self.assertNotRegex(out, r"\d (take|keep) +%s " % name)
-            self.assertRegex(out, r"\d keep +lib/flatpak")  # the rest is offered as on the same machine
-            self.assertRegex(out, r"\d take +usrlocal")
+            self.assertRegex(out, r"the pairings of this computer's hardware: lib/bluetooth")  # this system's
+            self.assertIn("kept by --var-keep: lib/flatpak", out)
             self.assertIn("Reboot now, then run the same command again", out)
 
             v.reboot()

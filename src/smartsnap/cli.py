@@ -329,8 +329,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="keep the identity of the backed-up computer, or give this one its own (default: by DMI)")
     rs.add_argument("--etc-take", metavar="PATH", action="append", help="take this /etc file from the backup")
     rs.add_argument("--etc-keep", metavar="PATH", action="append", help="keep this /etc file of the fresh system")
-    rs.add_argument("--var-take", metavar="DIR", action="append", help="take this /var directory from the backup")
-    rs.add_argument("--var-keep", metavar="DIR", action="append", help="keep this /var directory of the fresh system")
+    rs.add_argument("--var-keep", metavar="DIR", action="append", help="keep this /var path of the fresh system, not the backup's")
     rs.add_argument("--flatpak-skip", metavar="APP", action="append",
                     help="do not install this system Flatpak of the backup")
 

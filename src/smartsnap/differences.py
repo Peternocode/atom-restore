@@ -73,6 +73,10 @@ VAR_RULES: Tuple[Rule, ...] = (
     Rule(VAR, "the identity of the network", ("lib/NetworkManager/secret_key",),
          "it derives this computer's stable addresses", SAME_MACHINE),
     Rule(VAR, "the drift of the clock", ("lib/chrony/drift",), "it is measured on this computer's clock", SAME_MACHINE),
+    Rule(VAR, "the checksum of authselect", ("lib/authselect",),
+         "it checks the files authselect wrote into /etc, which follow the image"),
+    Rule(VAR, "the pairings of this computer's hardware", ("lib/bluetooth", "lib/fprint", "lib/boltd"),
+         "Bluetooth pairings, fingerprints and Thunderbolt devices belong to its adapters and readers", SAME_MACHINE),
 )
 PROGRAM_RULES: Tuple[Rule, ...] = ETC_RULES + VAR_RULES
 
