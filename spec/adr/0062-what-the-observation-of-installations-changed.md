@@ -1,10 +1,10 @@
 ---
 id: ADR-0062
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, testing]
-revisit-when: the user reads the choices below, or step 3 of M13 starts
+revisit-when: step 3 of M13 starts
 ---
 
 # ADR-0062: What the observation of installations changed
@@ -13,7 +13,8 @@ revisit-when: the user reads the choices below, or step 3 of M13 starts
 
 Step 2 of M13 observed three installations (E.20): the noise of a reboot, what makes an installation unique, and
 what another image changes. The assistant turned what it found into rules of E.23 and into one change of the plan of
-step 3, while working unattended; the user has not answered.
+step 3, while working unattended; the user accepted it on 2026-11-28, after the amendments below (the
+subscriptions of `cups`, the entries `D`).
 
 ## Decision Outcome
 
@@ -28,9 +29,11 @@ step 3, while working unattended; the user has not answered.
   the fresh diff and differs), and a rule now would change the counts that T-etc-fresh measured. It becomes a row of
   E.23 in step 3, since the restore of model A has no "changed on both, the fresh one is kept" and would take the old
   file (found by the inventory of step 3, 2026-11-28).
-- **The entries `D` are left open** until a VM experiment shows which deletions of defaults survive a reboot and a
-  new deployment (ostree's merge of `/etc`, `systemd-tmpfiles`, services that recreate their file); the restore
-  keeps "listed, not acted on" (7.6) until then.
+- **The entries `D`** stay "listed, not acted on" (7.6) until step 3 decides them. The experiment of 2026-11-28 (E.20,
+  "The deletions of defaults") showed that a deletion of a default lasts reboots and a new deployment unless tmpfiles
+  names the file, and that deleting `nsswitch.conf` breaks the system; so carrying out a `D` of the backup can break
+  the restored system, and its copy beside it (D7) helps only while the system still boots. Proposed for step 3: a
+  `D` is shown and not carried out by default; carrying it out is the person's choice per entry.
 - **Step 3 restores `/etc` by the `config-diff` of the backup**, not "every entry of the backup except the rows". The
   fresh `/etc` of an ostree system is the image's defaults plus what the installer wrote; between the images of
   2026-10 and 2026-11, 256 files of `/etc` outside the rules differ only because the image changed. Taking every entry

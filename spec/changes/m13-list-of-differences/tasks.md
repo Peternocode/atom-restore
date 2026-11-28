@@ -59,10 +59,12 @@ are decided when the step comes.
    - [ ] `restore_etc.NM_IGNORED` (`uuid`, `timestamp` of a network profile): the noise of step 5, or gone with the
          comparison.
    - [ ] `overrides_default` ("overrides the image default"): an attribute of the line in the whole difference of step
-         4; exact if `send` records the hashes of `/usr/etc` for the entries `M` (the user's, with step 8).
-   - [ ] The entries `D`, "listed, not acted on": decided after a VM experiment (deletions after a reboot and after a
-         new deployment; `systemd-tmpfiles`, services that recreate their file); proposed: done with the old file kept
-         beside it, each one switchable, nothing to do when the fresh diff has it too (ADR-0062).
+         4, set only where the default changed: `send` records the hash of `/usr/etc/<path>` for every entry `M`,
+         and the restore compares it with `/usr/etc` of the running image (agreed 2026-11-28, user; a file of the
+         new format, step 8).
+   - [ ] The entries `D`, "listed, not acted on": the experiment is done (E.20, "The deletions of defaults": a
+         deletion lasts, `nsswitch.conf` breaks the system); proposed: shown, not carried out by default, the person's
+         choice per entry; nothing to do when the fresh diff has it too (ADR-0062).
    - [ ] The entries missing from `etc.tar`: a line of step 4, not explained.
    - Not a rule, stays: `SECRET_WORDS`/`HIDDEN` hide secrets in what is shown.
 4. **Shown where the person decides.** Where only the backup exists, the rules: the README of the disk, what is not

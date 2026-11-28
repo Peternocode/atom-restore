@@ -65,6 +65,22 @@ Two facts found on the way. In a VM, systemd takes the machine id from the SMBIO
 VM test of "the same machine" therefore gets the same machine id without any restore. And the new installer of
 `base3` shows a host name step ("transient, will use DHCP"); `/etc/hostname` was the same on all three.
 
+**The deletions of defaults** (M13 step 3, 2026-11-28; `vmtests/observe.py deletions`, ADR-0062). On `base`,
+defaults of `/etc` of each kind were deleted, and `config-diff` and the files looked at after a reboot, a second
+reboot, and a new deployment (`rpm-ostree kargs --append`, the merge of `/etc` that an update does):
+
+| Deleted | After the reboots and the new deployment |
+|---|---|
+| plain files: `fuse.conf`, `inputrc`, `dnsmasq.conf`; `hosts` (tmpfiles `f^`, from a credential that is not given) | stay deleted, `D`: neither a boot nor the merge of ostree brings them back |
+| tmpfiles `C!` with a copy in `/usr/share/factory/etc`: `issue` (a link in the image), `vconsole.conf` (an `A` entry, not a default) | come back at the boot, but as the copy of the factory, not the image's file: `issue` becomes a regular file (`M`), `vconsole.conf` loses what the installer wrote |
+| tmpfiles `L`: `os-release`, `profile.d/70-systemd-shell-extra.sh` | come back at the boot as links; `os-release` equal to the image, the other with another target (`M`) |
+| `nsswitch.conf` (tmpfiles `C!`, not restored at the boot), a first run | stays deleted, and the system breaks: the users of the image (`/usr/lib/passwd`, read through `altfiles`) are unknown, so `sshd` ("Privilege separation user sshd does not exist") and `systemd-resolved` do not start and tmpfiles cannot resolve `lp`, `kvm`, `audio`; it was left out of the second run |
+
+So no mechanism restores a deleted default in general: ostree keeps a deletion as a local change, and tmpfiles brings
+back only what it names, in its own version. The way back is the image's copy (`cp -a /usr/etc/<path> /etc/`), or the
+`/etc` of the previous deployment, which a deletion does not touch (by reasoning, not observed). The only failed units
+(`nvidia-cdi-refresh`, no GPU in the VM) were failed on the untouched base too.
+
 What VM cannot show, and was not observed: real firmware and its UEFI variables, a TPM, a GPU and its driver state,
 NVMe disks (the VM disks are virtio; `nvme/hostid` and `hostnqn` differ because the installer writes them).
 
