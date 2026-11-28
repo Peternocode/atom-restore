@@ -165,6 +165,21 @@ def parse_group(text: str) -> Dict[str, int]:
     return {f[0]: _number(f[2], "group", f) for f in _colon_records(text, "group", 3)}
 
 
+# The fields of each account file, and those that hold a number (restore_accounts, 7.6)
+ACCOUNT_FIELDS = {"passwd": (7, (2, 3)), "group": (4, (2,)), "shadow": (2, ()), "gshadow": (4, ()),
+                  "subuid": (3, (1, 2)), "subgid": (3, (1, 2))}
+
+
+def parse_account_file(text: str, kind: str) -> List[List[str]]:
+    """The records of an account file of /etc as lists of fields, in their order; `kind` names the file."""
+    count, numbers = ACCOUNT_FIELDS[kind]
+    records = list(_colon_records(text, kind, count))
+    for f in records:
+        for i in numbers:
+            _number(f[i], kind, f)
+    return records
+
+
 class FstabEntry(NamedTuple):
     spec: str
     mountpoint: str

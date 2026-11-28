@@ -17,7 +17,7 @@ compiled the same way, E.7, and was not seen to differ), `the subscriptions of t
 
 | What | Name | Reason | Unless |
 |---|---|---|---|
-| etc | accounts | the installer of the new system makes them |  |
+| etc | accounts | merged by name, not copied: the image's accounts keep the numbers of this system |  |
 | etc | install- or machine-bound | they name this installation or its hardware, or the system generates them |  |
 | etc | image bookkeeping | restored, they would misreport the installed image |  |
 | etc | policy store | the compiled SELinux policy of the image |  |

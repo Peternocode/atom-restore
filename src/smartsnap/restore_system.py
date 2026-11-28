@@ -20,7 +20,7 @@ from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
 from .progress import (Progress, Step, confirm_choices, exchange_step, remove_continuation, run_phase, waiting_for_reboot,
                        want_reboot)
-from . import restore_disk, restore_etc, restore_var
+from . import restore_accounts, restore_disk, restore_etc, restore_var
 from .restore_after import run_phase_c
 from .restore_os import booted_deployment, run_phase_a
 from .render import pool_fstab_line
@@ -321,19 +321,25 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
     switches = restore_etc.merge_switches(progress, take, keep)
     booted = booted_deployment(ctx).get("version")
     plan, old_files = restore_etc.build_plan(ctx, progress, bundle, switches, booted, same)
-    step = restore_etc.etc_step(ctx, progress, bundle, plan, old_files)
-    if ctx.runner.dry_run or not step.plan():
-        run_phase(ctx, progress, "Phase B, /etc", [step], lambda _: False)
+    accounts = restore_accounts.old_texts(old_files)
+    if not progress.done(restore_accounts.STEP):
+        problems = restore_accounts.plan(ctx, accounts).problems
+        if problems:
+            raise PreconditionError("the accounts of the backup cannot be merged here: %s" % "; ".join(problems))
+    steps = [restore_accounts.step(ctx, progress, accounts), restore_etc.etc_step(ctx, progress, bundle, plan, old_files)]
+    if ctx.runner.dry_run or not steps[1].plan():
+        run_phase(ctx, progress, "Phase B, /etc", steps, (lambda _: False) if ctx.runner.dry_run else _asker(line))
         return
     items = restore_etc.choices(plan)
 
     def show() -> List[str]:
-        return ["Phase B, /etc:"] + ["  " + text for text in restore_etc.format_plan(plan)]
+        merged = [] if progress.done(restore_accounts.STEP) else steps[0].plan()
+        return ["Phase B, /etc:"] + ["  " + text for text in merged + restore_etc.format_plan(plan)]
 
     confirm_choices(progress, restore_etc.SWITCHES, line, len(items), show, lambda n: restore_etc.switch(items[n - 1]),
                     bool(take or keep), "/etc", "--etc-take PATH and --etc-keep PATH")
     restore_etc.save_switches(progress, plan)
-    run_phase(ctx, progress, "Phase B, /etc", [step], None)
+    run_phase(ctx, progress, "Phase B, /etc", steps, None)
 
 
 def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args: argparse.Namespace,

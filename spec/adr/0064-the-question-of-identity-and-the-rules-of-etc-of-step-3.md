@@ -33,6 +33,11 @@ below while working unattended; the user has not answered them.
   installations; ADR-0062). The other entries the fresh system writes (`authselect`, `tuned`, `audit.rules`,
   `default.target`, `locale.conf`, …) did not differ between installations or images, so a restore skips them when
   equal and takes the backup's when the person changed them; no rule is made for them.
+- **The accounts** (part b; the user chose the backup's password, ADR-0063): the backup's line of `shadow` is taken
+  for every user but root, whose line stays this system's (the installer decides whether root is locked); a person is
+  a user from uid 1000 on (`UID_MIN`), named in the plan when the password changes; an image group the person joined
+  moves to `/etc/group` with this system's number; a number taken by another name, or an overlapping range of
+  `subuid`/`subgid`, stops the run rather than renumbering.
 - **The plan of B6**: every taken file is numbered and can be switched to `keep`; the reasons are "the old system
   changed it" (not on the fresh system), "this system has another" (with what differs), "the same on both systems"
   (skipped, not numbered).

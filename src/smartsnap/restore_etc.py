@@ -26,6 +26,7 @@ from .errors import Failure, PreconditionError
 from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
 from .progress import Progress, Step
+from .restore_accounts import FILES as ACCOUNT_FILES
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
 
@@ -327,8 +328,8 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
     """The plan of 7.6 from the bundle and the fresh reference; the old files are returned for the step."""
     old_diff = parse_config_diff(bundle.read_text("etc-diff.txt"))
     paths = [e.path for e in old_diff if e.flag in "MA"]
-    with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:
-        old_files = read_tar(fh, set(paths))
+    with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:  # with the accounts, which B6 merges
+        old_files = read_tar(fh, set(paths) | set(ACCOUNT_FILES))
     _, fresh_files = Reference(ctx, progress).load_or_take(paths)
     newer = bundle.read_json("image.json").get("version") != booted_version
     defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}

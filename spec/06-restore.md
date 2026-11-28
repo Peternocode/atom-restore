@@ -138,6 +138,17 @@ images, and so must be rules, was observed in step 2 of M13 (E.20): the rules `c
 subscriptions of the print server` come from it; `localtime`, the only other one, is the person's choice and is
 taken. Details in E.20.
 
+**The accounts** (ADR-0042, ADR-0063; module `restore_accounts`, step `B6.accounts`, before the files): the users
+and groups of the backup are merged into those of this system by name, not copied, so that the image's own accounts
+keep the numbers this system gave them. A user or group this system lacks (in `/etc` and in `/usr/lib`) is added
+with its old number, the primary group by its name; a group the backup has in `/etc/group` and this system only in
+`/usr/lib/group` (an image group the person joined) moves to `/etc/group` with this system's number; the members of a
+group are those of both systems. The backup's line of `shadow` is taken for every user but root, so the person's
+password is the old one; the plan names it ("the password typed at the installation stops working"). The ranges of
+`subuid` and `subgid` of a user of the backup are the backup's (the rootless containers in `home` are owned by them).
+A number taken here by another name, or a range that overlaps one of another user, stops the run before anything is
+written. Each changed file is kept beside itself as `<name>.before-restore.<time>`.
+
 Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabled`).
 
 ### 7.7 Phase C: after the reboot

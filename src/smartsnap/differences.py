@@ -36,7 +36,7 @@ class Rule(NamedTuple):
 _ACCOUNTS = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")
 ETC_RULES: Tuple[Rule, ...] = (
     Rule(ETC, "accounts", _ACCOUNTS + tuple(a + "-" for a in _ACCOUNTS) + (".pwd.lock",),
-         "the installer of the new system makes them"),
+         "merged by name, not copied: the image's accounts keep the numbers of this system"),
     Rule(ETC, "install- or machine-bound",
          ("fstab", "crypttab", "resolv.conf", "mtab", "adjtime", "nvme/hostid",
           "nvme/hostnqn", "sysconfig/anaconda", ".updated", ".rpm-ostree-shadow-mode-fixed*.stamp", ".fedora-kinoite-*",
