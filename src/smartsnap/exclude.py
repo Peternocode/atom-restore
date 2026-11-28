@@ -17,6 +17,7 @@ from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
 from .runner import tail
+from .text import columns, human_size
 from .ui import confirm
 
 log = logging.getLogger("smartsnap")
@@ -206,7 +207,7 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
         st = os.statvfs(real)
         free = st.f_bavail * st.f_frsize
         if copy_bytes * 1.1 > free:
-            raise Failure("--nocow copies the data for real: %d MiB needed, %d MiB free" % (copy_bytes >> 20, free >> 20))
+            raise Failure("--nocow copies the data for real: %s needed, %s free" % (human_size(copy_bytes), human_size(free)))
     return ExcludePlan(real, subvol, mount.target, new_path, nocow, copy_bytes, external_hardlinks(real))
 
 
@@ -386,7 +387,7 @@ def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
     stamp = ctx.now().strftime("%Y%m%dT%H%M%S")
     print("exclude %s (inside subvolume %s)" % (plan.path, plan.subvolume))
     if plan.nocow and plan.copy_bytes:
-        print("note: --nocow copies %d MiB for real (no shared extents), this takes time and space" % (plan.copy_bytes >> 20))
+        print("note: --nocow copies %s for real (no shared extents), this takes time and space" % human_size(plan.copy_bytes))
     if plan.external_links:
         print("warning: %d file(s) have a hard link outside this directory; hard links cannot cross subvolumes, so "
               "they become independent copies: %s" % (len(plan.external_links), ", ".join(plan.external_links[:5])))
@@ -406,14 +407,16 @@ def cmd_exclude_list(ctx: Context, args: argparse.Namespace) -> int:
     res = ctx.runner.run(["btrfs", "subvolume", "list", ctx.cfg.pool])
     nested = [(parent, sv) for parent, sv in nested_subvolumes(parse_subvolume_list(res.stdout), ctx.cfg.subvolumes)]
     pool_paths = [os.path.join(ctx.cfg.pool, sv.path) for _, sv in nested]
-    recorded = []
+    recorded, rows = [], []
     for e in ctx.cfg.excludes:
         state = "subvolume" if is_subvolume(ctx.runner, e.path) else "NOT a subvolume (directory missing or plain)"
         recorded.append(e.path)
-        print("%-60s %s%s" % (e.path, state, ", no-CoW" if e.nocow else ""))
+        rows.append((e.path, state + (", no-CoW" if e.nocow else "")))
     for pp in pool_paths:
         if not any(os.path.exists(r) and os.path.samefile(r, pp) for r in recorded):
-            print("%-60s subvolume, not recorded in %s" % (pp, ctx.config_path))
+            rows.append((pp, "subvolume, not recorded in %s" % ctx.config_path))
+    for text in columns(rows):
+        print(text)
     if not ctx.cfg.excludes and not pool_paths:
         print("no exclusions")
     return EXIT_OK

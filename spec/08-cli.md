@@ -46,6 +46,8 @@ smartsnap help [<command>...]
 
 Exit codes: `0` success; `1` operation failed; `2` usage error; `3` precondition not met (unsupported layout, not root, disk absent); `4` user declined a confirmation; `5` verification after a step failed, system left in the documented intermediate state.
 
+Sizes and tables (ADR-0069): a size is written in powers of 1024 with the IEC names, in the largest unit where it is at least 1, with one decimal below 10 and none from 10 on (`144 KiB`, `1.5 GiB`, `932 GiB`), rounded to the nearest; a limit of the configuration keeps its own unit. A table has columns as wide as their content, two spaces apart, sizes and counts aligned to the right. Both are `text` (E.10).
+
 Implementation constraints:
 
 - Delivered as one executable file, standard library only (the terms for a dependency packed into it are in 4.3), Python 3.9 or newer (the image has 3.14 [host]; older systems matter for `list` and `restore path`). The source is a package in `src/smartsnap/`; the delivered file is a zipapp built from it by `tools/build.py` (decided 2026-11-15, see E.10).

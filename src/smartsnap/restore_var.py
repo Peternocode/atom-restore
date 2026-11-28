@@ -20,7 +20,7 @@ from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
 from .progress import Progress, Step, exchange_step
-from .ui import human_size
+from .text import human_size
 
 KEEP = "keep"
 RECEIVE_STEP, COPY_STEP, STEP = "B7.receive", "B7.copy", "B7"

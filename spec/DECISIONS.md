@@ -86,3 +86,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0066](adr/0066-the-receiving-system-keeps-booting.md) | The restore does not break the boot or the stability of the receiving system | decision | accepted |
 | [0067](adr/0067-a-behaviour-written-instead-of-a-dependency-has-its-prior-art.md) | A behaviour written instead of a dependency has its prior art | decision | accepted |
 | [0068](adr/0068-the-output-of-the-command-line-checked-against-practice.md) | The output of the command line checked against practice, in step 4 of M13 and in M16 | decision | accepted |
+| [0069](adr/0069-one-format-of-sizes-and-one-way-of-aligning-columns.md) | One format of sizes and one way of aligning columns | decision | proposed |

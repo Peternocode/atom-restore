@@ -4,7 +4,7 @@ import unittest
 
 import helpers
 from helpers import POOL, FakeRunner, FakeStdin, World, capture_rules, put_recorded_machine
-from smartsnap import cli, config, errors, savepoint
+from smartsnap import cli, config, errors
 
 CONF = "/etc/smartsnap/btrbk.conf"
 SNAPS = POOL + "/_btrbk_snap"
@@ -154,10 +154,6 @@ class RemoveTests(SavepointWorld):
             ["btrfs", "subvolume", "delete", SNAPS + "/var-savepoint.20261118T0800"]])
         self.assertEqual(self.entry()["savepoints_to_remove"], ["20261118T0800"])
         self.assertEqual(json.loads(self.read(LABELS))["savepoints"], {})
-
-    def test_a_small_amount_is_not_rounded_to_nothing(self):
-        # seen on the host: 144 KiB was shown as "0.0 GiB"
-        self.assertEqual([savepoint.amount(n) for n in (147456, 300 << 20, 3 << 30)], ["144 KiB", "300.0 MiB", "3.0 GiB"])
 
     def test_no_means_nothing_is_changed(self):
         self.savepoint("20261118T0800")

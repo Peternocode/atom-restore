@@ -22,6 +22,7 @@ from .preflight import check_btrbk, untested_image_warning
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, OLD_UNIT_DIR, SEND_TIMER,
                      UDEV_RULE_PATH, UNIT_DIR, moved_units, pool_fstab_line, render_all)
 from .runner import tail
+from .text import columns, human_size
 from .ui import choose, terminal_line
 
 log = logging.getLogger("smartsnap")
@@ -272,8 +273,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
 def format_plan(plan: InstallPlan) -> str:
     out: List[str] = []
     out.append("programs:")
-    for a in plan.binaries:
-        out.append("  %-46s %s (%d bytes)" % (a.path, a.kind, len(a.data)))
+    out += columns([(a.path, a.kind, human_size(len(a.data))) for a in plan.binaries], "  ", right=(2,))
     for n in plan.notes:
         out.append("  " + n)
     out.append("configuration %s:" % plan.config_path)
@@ -284,10 +284,9 @@ def format_plan(plan: InstallPlan) -> str:
                                               "the file is kept, the missing keys are inserted before its first table",
                                               ", ".join(plan.config_added)))
     out.append("generated files:")
-    for a in plan.files:
-        out.append("  %-46s %s" % (a.path, a.kind))
+    out += columns([(a.path, a.kind) for a in plan.files], "  ")
     if plan.snapshot_dir:
-        out.append("snapshot directory:\n  %-46s new" % plan.snapshot_dir)
+        out += ["snapshot directory:"] + columns([(plan.snapshot_dir, "new")], "  ")
     if plan.obsolete or plan.obsolete_timer:
         out.append("from before the mirror model (spec D9), removed:")
         if plan.obsolete_timer:
@@ -300,8 +299,8 @@ def format_plan(plan: InstallPlan) -> str:
     if plan.large_files:
         out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
                    "`sudo smartsnap exclude add` on the directory that holds them):")
-        for path, size in plan.large_files[:LARGE_FILES_SHOWN]:
-            out.append("  %6.1f GiB  %s" % (size / float(1 << 30), path))
+        out += columns([(human_size(size), path) for path, size in plan.large_files[:LARGE_FILES_SHOWN]], "  ",
+                       right=(0,))
         if len(plan.large_files) > LARGE_FILES_SHOWN:
             out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
     for w in plan.warnings:

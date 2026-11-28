@@ -23,7 +23,8 @@ from .render import UDEV_RULE_PATH, render_udev_rules
 from .state import STATE_PATH, load_state, update_state
 from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
                      key_opens, luks_opened, mounted, read_passphrase, readme_text)
-from .ui import human_size, terminal_line
+from .text import columns, human_size
+from .ui import terminal_line
 
 log = logging.getLogger("smartsnap")
 
@@ -72,9 +73,8 @@ def plan_enroll(ctx: Context, device: str, name: Optional[str]) -> EnrollPlan:
 def describe(plan: EnrollPlan) -> str:
     lines = ["%s: %s%s" % (plan.device, plan.size_text, " " + plan.model if plan.model else ""),
              "what is on it now (all of it will be destroyed):"]
-    for e in plan.tree:
-        lines.append("  %-14s %-5s %9s  %-10s %-18s %s" % (e.path, e.type, human_size(e.size), e.fstype or "-",
-                                                           e.label or "-", e.uuid or "-"))
+    lines += columns([(e.path, e.type, human_size(e.size), e.fstype or "-", e.label or "-", e.uuid or "-")
+                      for e in plan.tree], "  ", right=(2,))
     return "\n".join(lines)
 
 
@@ -188,12 +188,15 @@ def cmd_disk_list(ctx: Context, args: argparse.Namespace) -> int:
         return EXIT_OK
     present = luks_devices(ctx)
     targets = load_state(ctx.host.path(STATE_PATH))["targets"]
+    rows = []
     for t in cfg.targets:
         s = targets.get(t.luks_uuid, {})
         where = "connected as %s" % present[t.luks_uuid.lower()] if t.luks_uuid.lower() in present else "not connected"
         last = s.get("last_success") or "never"
-        free = ", %.1f GiB free" % (s["free_bytes"] / float(1 << 30)) if isinstance(s.get("free_bytes"), int) else ""
-        print("%-14s LUKS %s  %s  last backup: %s%s" % (t.name, t.luks_uuid, where, last, free))
+        free = ", %s free" % human_size(s["free_bytes"]) if isinstance(s.get("free_bytes"), int) else ""
+        rows.append((t.name, "LUKS " + t.luks_uuid, where, "last backup: %s%s" % (last, free)))
+    for text in columns(rows):
+        print(text)
     return EXIT_OK
 
 

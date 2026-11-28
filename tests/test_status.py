@@ -47,11 +47,11 @@ class TextTests(StatusWorld):
         text = result.out
         self.assertIn("last snapshot  2026-11-16T01:23:45Z, taken by send (bundle unchanged)", text)
         self.assertIn("savepoints     none", text)
-        self.assertIn("pool           54.0 GiB used, 260.0 GiB free", text)
-        self.assertIn("smartsnap-send.timer       enabled", text)
+        self.assertIn("pool           54 GiB used, 260 GiB free", text)
+        self.assertIn("smartsnap-send.timer   enabled", text)
         self.assertIn("disk-a  LUKS %s  connected as /dev/sdb2" % LUKS, text)
         self.assertIn("last backup    2026-11-16T01:28:11Z; 2 snapshot(s) sent (0 full), 0 removed by the retention", text)
-        self.assertIn("on the disk    36.0 GiB used, 38.0 GiB free", text)
+        self.assertIn("on the disk    36 GiB used, 38 GiB free", text)
         self.assertNotIn("FAILED", text)
 
     def test_nothing_has_run_yet(self):
@@ -82,9 +82,9 @@ class TextTests(StatusWorld):
 
     def test_timers_that_are_off_or_cannot_be_asked(self):
         text = self.status(runner=self.runner(timers=("disabled", "enabled"))).out
-        self.assertIn("smartsnap-send.timer       disabled", text)
+        self.assertIn("smartsnap-send.timer   disabled", text)
         runner = FakeRunner([(["lsblk"], 0, lsblk(), "")], missing=["systemctl"])
-        self.assertIn("smartsnap-send.timer       unknown", self.status(runner=runner).out)
+        self.assertIn("smartsnap-send.timer   unknown", self.status(runner=runner).out)
 
     def test_no_disk_enrolled(self):
         self.assertIn("backup disks: none enrolled", self.status(cfg=config.Config()).out)

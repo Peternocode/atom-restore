@@ -191,7 +191,7 @@ class VarTests(VarWorld):
         out, asked = self.restore(self.runner(), answers=("y",))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Do this?", "Reboot now?"])
-        self.assertRegex(out.out, r"the backup's var, whole \(\d+ KiB\), except what this system keeps:")
+        self.assertRegex(out.out, r"the backup's var, whole \(\d+ B\), except what this system keeps:")
         self.assertIn("the state of systemd: lib/systemd", out.out)
         self.assertIn("network leases: lib/NetworkManager/internal-new.lease, lib/NetworkManager/internal-old.lease",
                       out.out)
@@ -248,7 +248,7 @@ class VarTests(VarWorld):
             out, _ = self.restore(self.runner(), answers=("y",))
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("the backup's var needs", str(out.code))
-        self.assertIn("and the pool has 0 KiB free", str(out.code))
+        self.assertIn("and the pool has 10 B free", str(out.code))
         self.assertNotIn(restore_var.RECEIVE_STEP, self.state()["steps"])
 
     def test_a_shifted_system_id_is_remapped_by_name(self):

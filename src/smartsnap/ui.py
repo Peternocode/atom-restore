@@ -98,12 +98,3 @@ def _print(lines: List[str]) -> None:
     for text in lines:
         print(text)
     sys.stdout.flush()
-
-
-def human_size(n: int) -> str:
-    gib = n / float(1 << 30)
-    if gib >= 1024:
-        return "%.1f TiB" % (gib / 1024)
-    if gib >= 0.1:
-        return "%.1f GiB" % gib
-    return "%.0f MiB" % (n / float(1 << 20)) if n >= 1 << 20 else "%.0f KiB" % (n / 1024.0)

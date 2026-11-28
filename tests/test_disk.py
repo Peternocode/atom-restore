@@ -9,13 +9,13 @@ from unittest import mock
 
 import helpers
 from helpers import GIB, FakeRunner, FakeStdin, lsblk_out, node
-from smartsnap import blockdev, cli, config, disk, errors, parsers, render, state, target, ui
+from smartsnap import blockdev, cli, config, disk, errors, parsers, render, state, target
 
 DEVICE = "/dev/sdb2"
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 BTRFS = "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101"
 PASSPHRASE = "correct horse battery staple"
-PHRASE = "931.5 GiB WDC WD10EZEX-00"
+PHRASE = "932 GiB WDC WD10EZEX-00"
 
 
 GOOD_TREE = lsblk_out(node(DEVICE, size=int(931.5 * GIB), fstype="ntfs", label="Old", uuid="AB12CD34"))
@@ -90,16 +90,12 @@ class PlanTests(World):
 
     def test_the_phrase_is_the_size_and_the_model_of_the_disk(self):
         p = self.plan()
-        self.assertEqual((p.size_text, p.model, p.phrase), ("931.5 GiB", "WDC WD10EZEX-00", PHRASE))
+        self.assertEqual((p.size_text, p.model, p.phrase), ("932 GiB", "WDC WD10EZEX-00", PHRASE))
 
     def test_a_disk_without_a_model_needs_only_the_size(self):
         small = lsblk_out(node(DEVICE, size=2 * GIB))
         self.runner = FakeRunner(rules(tree=(0, small, ""), inverse=(0, small, "")))
         self.assertEqual(self.plan().phrase, "2.0 GiB")
-
-    def test_terabytes(self):
-        self.assertEqual(ui.human_size(2000 * GIB), "2.0 TiB")
-        self.assertEqual(ui.human_size(512 * 1024 * 1024), "0.5 GiB")
 
     def test_planning_touches_nothing(self):
         self.plan()
@@ -171,7 +167,7 @@ class DryRunTests(World):
         runner = FakeRunner(rules(), dry_run=True)
         code, out = self.enroll(runner=runner, stdin_text="", passphrase=False)
         self.assertEqual(code, 0)
-        self.assertIn("931.5 GiB WDC WD10EZEX-00", out)
+        self.assertIn("932 GiB WDC WD10EZEX-00", out)
         self.assertIn("all of it will be destroyed", out)
         self.assertIn("ntfs", out)
         self.assertIn("cryptsetup luksFormat --type luks2", out)
@@ -188,7 +184,7 @@ class DryRunTests(World):
 
 class ConfirmationTests(World):
     def test_a_wrong_answer_changes_nothing(self):
-        for typed in ("", "yes\n", "931.5 GiB\n", PHRASE.lower() + "\n", PHRASE + " \nx\n"[:0] + "x\n"):
+        for typed in ("", "yes\n", "932 GiB\n", PHRASE.lower() + "\n", PHRASE + " \nx\n"[:0] + "x\n"):
             self.runner = FakeRunner(rules())
             exc, out = self.enroll(stdin_text=typed)
             self.assertIsInstance(exc, errors.Declined, repr(typed))
@@ -454,7 +450,7 @@ class ListTests(World):
         cfg = config.Config(targets=[config.Target(LUKS, BTRFS, "disk-a")])
         state = {"version": 1, "local": {}, "targets": {LUKS: {"last_success": "2026-11-14T10:00:00Z", "free_bytes": 500 * GIB}}}
         text = self.run_list(cfg, lsblk_out(), state)
-        self.assertIn("last backup: 2026-11-14T10:00:00Z, 500.0 GiB free", text)
+        self.assertIn("last backup: 2026-11-14T10:00:00Z, 500 GiB free", text)
 
     def test_profiles(self):
         self.assertIs(cli.build_parser().parse_args(["disk", "list"]).profile, cli.READS)

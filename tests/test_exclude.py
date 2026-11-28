@@ -232,7 +232,7 @@ class PlanTests(Base):
         self.runner.du_bytes = 1 << 60
         with self.assertRaises(errors.Failure) as cm:
             self.plan(nocow=True)
-        self.assertIn("MiB free", str(cm.exception))
+        self.assertIn("GiB free", str(cm.exception))
 
     def test_nocow_plan_records_the_size(self):
         self.runner.du_bytes = 12345
@@ -725,7 +725,7 @@ class CommandTests(Base):
         make_tree(self.target)
         self.runner.du_bytes = 5 << 20
         _, out = self.run_cmd(["exclude", "add", self.target, "--nocow"])
-        self.assertIn("copies 5 MiB for real", out)
+        self.assertIn("copies 5.0 MiB for real", out)
 
     def test_steps_golden(self):
         plan = exclude.ExcludePlan("/h/VM", "home", "/h", "/h/VM.smartsnap-new", False)

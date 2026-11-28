@@ -22,7 +22,8 @@ from .render import BTRBK_CONF, SAVEPOINT_GROUP
 from .snapshot import btrbk, capture_now, require_btrbk_conf
 from .snapshots import LABELS_VERSION, SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
 from .state import STATE_PATH, load_state, update_state
-from .ui import confirm, human_size
+from .text import columns, human_size
+from .ui import confirm
 
 MAX_LABEL = 200
 
@@ -100,11 +101,8 @@ def savepoint_rows(ctx: Context) -> List[Dict[str, Any]]:
 def table(rows: List[Dict[str, Any]]) -> List[str]:
     """The lines of `savepoint list` for these rows; `savepoint remove` shows the same when it needs a name."""
     wheres = [", ".join((["this machine"] if r["local"] else []) + r["disks"]) or "-" for r in rows]
-    width = max(len("WHERE"), *(len(w) for w in wheres))
-    lines = ["%-16s  %-16s  %-*s  %s" % ("NAME", "DATE", width, "WHERE", "LABEL")]
-    for r, where in zip(rows, wheres):
-        lines.append(("%-16s  %-16s  %-*s  %s" % (r["name"], r["date"] or "-", width, where, r["label"] or "")).rstrip())
-    return lines
+    return columns([("NAME", "DATE", "WHERE", "LABEL")] +
+                   [(r["name"], r["date"] or "-", where, r["label"] or "") for r, where in zip(rows, wheres)])
 
 
 def cmd_savepoint_list(ctx: Context, args: argparse.Namespace) -> int:
@@ -161,18 +159,9 @@ def exclusive_bytes(ctx: Context, path: str) -> int:
     return parse_btrfs_du(ctx.runner.run(["btrfs", "filesystem", "du", "-s", "--raw", path]).stdout)
 
 
-def amount(n: int) -> str:
-    """A size that is often tiny (a savepoint taken a minute ago holds next to nothing): KiB, MiB, then GiB."""
-    if n < 1 << 20:
-        return "%d KiB" % (n >> 10)
-    if n < 1 << 30:
-        return "%.1f MiB" % (n / float(1 << 20))
-    return human_size(n)
-
-
 def _frees(ctx: Context, snaps: List[Snapshot]) -> str:
     try:
-        return amount(sum(exclusive_bytes(ctx, s.path) for s in snaps))
+        return human_size(sum(exclusive_bytes(ctx, s.path) for s in snaps))
     except SmartsnapError:
         return "an unknown amount"  # the size is information, not a reason to refuse
 

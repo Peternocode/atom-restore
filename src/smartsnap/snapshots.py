@@ -16,6 +16,7 @@ from .config import load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
 from .parsers import SAVEPOINT_SUFFIX, TARGET_DIR_PREFIX, image_name, parse_snapshot_name
+from .text import columns
 
 LOCAL = "local"
 TARGET = "target"
@@ -200,9 +201,9 @@ def cmd_list(ctx: Context, args: argparse.Namespace) -> int:
     else:
         # the table names an image by its last part (bazzite-nvidia-open), --json by the whole name
         short = [r["image"].rsplit("/", 1)[-1] if r["image"] else "-" for r in rows]
-        line = "%%-16s  %%-9s  %%-%ds  %%-15s  %%-8s  %%s" % max(len("IMAGE"), *map(len, short))
-        print(line % ("DATE", "SUBVOLUME", "IMAGE", "VERSION", "LOCATION", "KIND"))
-        for r, image in zip(rows, short):
-            print(line % (r["date"].replace("T", " "), r["subvolume"], image, r["image_version"] or "-",
-                          r["location"], _kind(r)))
+        table = [("DATE", "SUBVOLUME", "IMAGE", "VERSION", "LOCATION", "KIND")]
+        table += [(r["date"].replace("T", " "), r["subvolume"], image, r["image_version"] or "-", r["location"], _kind(r))
+                  for r, image in zip(rows, short)]
+        for text in columns(table):
+            print(text)
     return EXIT_OK

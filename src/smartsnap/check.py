@@ -15,6 +15,7 @@ from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
 from .render import SEND_TIMER
 from .state import STATE_PATH, load_state
+from .text import human_size
 
 GIB = 1 << 30
 
@@ -55,8 +56,8 @@ def check_problems(ctx: Context) -> List[str]:
 
     usage = pool_usage(ctx)
     if usage and usage["pool_free_bytes"] < cfg.check.min_free_local_gib * GIB:
-        problems.append("only %.1f GiB are free on %s (the limit is %d GiB)"
-                        % (usage["pool_free_bytes"] / GIB, cfg.pool, cfg.check.min_free_local_gib))
+        problems.append("only %s are free on %s (the limit is %d GiB)"
+                        % (human_size(usage["pool_free_bytes"]), cfg.pool, cfg.check.min_free_local_gib))
 
     if not cfg.targets:
         problems.append("no backup disk is enrolled: the snapshots exist only on this machine")
@@ -70,8 +71,8 @@ def check_problems(ctx: Context) -> List[str]:
                             % (t.name, _age(now - last), cfg.check.max_backup_age_days))
         free = entry.get("free_bytes")
         if isinstance(free, int) and free < cfg.check.min_free_target_gib * GIB:
-            problems.append("backup disk %s had only %.1f GiB free after the last backup (the limit is %d GiB)"
-                            % (t.name, free / GIB, cfg.check.min_free_target_gib))
+            problems.append("backup disk %s had only %s free after the last backup (the limit is %d GiB)"
+                            % (t.name, human_size(free), cfg.check.min_free_target_gib))
 
     problems += check_exclusions(ctx)
     return problems

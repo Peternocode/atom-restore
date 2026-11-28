@@ -28,7 +28,7 @@ from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
 from .target import (MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
                      luks_opened, mounted, readme_text, unmount)
-from .ui import human_size
+from .text import human_size
 
 log = logging.getLogger("smartsnap")
 

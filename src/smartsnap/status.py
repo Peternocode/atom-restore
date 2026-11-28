@@ -14,7 +14,7 @@ from .errors import EXIT_OK
 from .render import CHECK_TIMER, SEND_TIMER
 from .snapshots import SAVEPOINT, local_snapshots
 from .state import STATE_PATH, load_state
-from .ui import human_size
+from .text import columns, human_size
 
 TIMERS = (SEND_TIMER, CHECK_TIMER)
 
@@ -50,8 +50,7 @@ def render_report(report: Dict[str, Any]) -> List[str]:
     if "pool_used_bytes" in local:
         lines.append("  pool           %s used, %s free" % (_gib(local, "pool_used_bytes"), _gib(local, "pool_free_bytes")))
     lines.append("timers:")
-    for unit, state in report["timers"].items():
-        lines.append("  %-26s %s" % (unit, state))
+    lines += columns(list(report["timers"].items()), "  ")
     lines.append("backup disks:" if report["disks"] else "backup disks: none enrolled")
     for d in report["disks"]:
         where = "connected as %s" % d["connected_as"] if d["connected_as"] else "not connected"
