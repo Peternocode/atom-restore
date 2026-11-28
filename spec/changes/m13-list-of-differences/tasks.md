@@ -88,6 +88,10 @@ are decided when the step comes.
    one as not explained, never dropped. The item of the identity (ADR-0061): its default from `same_machine`, what
    the default rests on (the fields that matched), and when to choose the other (the computer of the backup is still
    in use); the files behind it in the detailed output; the wording checked against clig.dev and the installers.
+   What this step shows uses one form for each thing, checked against its prior art (ADR-0067, ADR-0068): one format
+   of sizes (14 calls of `ui.human_size` and three formats of their own in `check`, `disk` and `install`), one layout
+   of a plan (`install` and `restore system` align by hand), and `--json` wherever a plan or the list is shown (now
+   only `status` and `list`).
 5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
    --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
    see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also
