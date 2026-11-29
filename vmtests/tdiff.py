@@ -11,7 +11,7 @@ kinds of explanation for the restore's own report):
   `unless` come first: where the identity of the backup is kept, their paths are taken, and no other rule of the
   list holds for them (7.4, 7.6, ADR-0065);
 - by a step of the restore that the spec describes (`STEPS`, each with its section): what the restore itself does
-  to an entry after it took it;
+  to an entry after it took it; a relabel by the policy (`RELABEL`) explains a label that is the policy's;
 - or by a row of the noise (`noise.json`): what a booted system changes by itself, each row narrow and with its
   reason, never written from an observed difference (ADR-0043).
 And a rule is held to its word: where it holds and the backup's entry differed from the fresh one, R is not the
@@ -44,6 +44,33 @@ STEPS = [
                "and lock (by reasoning: the noise of two boots does not touch them)"},
 ]
 
+# The steps that relabel a whole tree by the policy's file contexts, as a full relabel (`/.autorelabel`) does: a label
+# a program set when it created the file (a type transition of the policy) or one an entry kept from another place
+# gives way to the type `matchpathcon` names for its path. They explain a difference of the label alone, and only
+# where the restored type is the policy's (the VM is asked, `conditions["policy label"]`; without `-F` restorecon
+# sets the type only, so the user of the context stays).
+RELABEL = {
+    "var": ("C1", "7.7, C1: `restorecon -R -x /var` gives the backup's var the labels of the policy"),
+    "etc": ("B6", "7.6: `restorecon -R /etc` after B6 gives /etc the labels of the policy"),
+}
+LABEL = "security.selinux="
+
+
+def label(entry):
+    """The SELinux context of an entry of a manifest, or None."""
+    for x in (entry or {}).get("xattrs", ()):
+        if x.startswith(LABEL):
+            return x[len(LABEL):].strip('"')
+    return None
+
+
+def label_only(a, b):
+    """Whether entries a and b differ in their SELinux label and in nothing else."""
+    if a is None or b is None or differing(a, b) != ["xattrs"]:
+        return False
+    rest = lambda e: tuple(x for x in e["xattrs"] if not x.startswith(LABEL))  # noqa: E731
+    return rest(a) == rest(b)
+
 
 # Every step of the tables of 7.3, 7.4 and 7.7, and what it does to the trees T-diff compares: a row of `STEPS`
 # (`steps:`), or why no row is needed, or the open question (`open:`). A step the spec adds and this table lacks fails
@@ -62,13 +89,11 @@ RESTORE_STEPS = {
     "B4": "recreates the subvolumes the person excluded: the rows `subvolume` of the list",
     "B5": "puts the backup's home in place: S",
     "B6": "steps: the identity, the accounts (rule `accounts`) and the files of /etc (the rules of `etc`) are the list; "
-          "`semanage import` is a row of STEPS; open: `restorecon -R /etc` resets the labels programs set on entries "
-          "it did not take (`etc_runtime_t`, question of 2026-11-30)",
+          "`semanage import` is a row of STEPS; `restorecon -R /etc` is in RELABEL (ADR-0089)",
     "B7": "puts the backup's var in place but the rules of `var` and `--var-keep`: the list",
     "B8": "checks fstab; writes nothing",
     "B9": "a reboot: the noise of a boot",
-    "C1": "open: `restorecon -R -x /var` gives the labels of the policy, also where a program set its own "
-          "(`flatpak_home_t`, question of 2026-11-30)",
+    "C1": "steps: `restorecon -R -x /var` is in RELABEL (ADR-0089)",
     "C2": "installs into lib/flatpak what the backup's list lacks, nothing when the backup's lib/flatpak came (the "
           "case of test_restore); a scenario that installs needs a row",
     "C3": "deferred; does nothing",
@@ -158,12 +183,25 @@ def _explained(rows, tree, path, wanted, conditions):
     return any(applies(x, tree, path, conditions) and wanted <= set(x["attributes"]) for x in rows)
 
 
-def check(trees, rules, noise, conditions, steps=()):
+def _type(context):
+    parts = (context or "").split(":")
+    return parts[2] if len(parts) > 2 else None
+
+
+def _relabelled(tree, path, s, r, conditions, relabel):
+    """`restorecon` without `-F` sets the type of a context and leaves its user, role and level (restorecon(8)), so
+    the type is what is compared with the policy's."""
+    policy = _type(conditions.get("policy label", {}).get((tree, path)))
+    return tree in relabel and label_only(s, r) and policy is not None and policy == _type(label(r))
+
+
+def check(trees, rules, noise, conditions, steps=(), relabel=None):
     """The lines of T-diff: (tree, path, attributes, what is wrong), sorted; empty when the list and the noise
     explain every difference. `trees` is {tree: (S, F, R)} of parsed manifests; `conditions` holds `same machine`
     and, under `when`, a test of a path of `/etc` for each condition of the list. A rule says "not transferred":
     where it holds, R may be anything but the backup's entry (the fresh one, or what the running system and the
-    restore's own steps made of it since); `steps` are the rows of the restore's own steps (`STEPS`)."""
+    restore's own steps made of it since); `steps` are the rows of the restore's own steps (`STEPS`), `relabel` the
+    trees a step relabels (`RELABEL`), with the policy's label of a path under `conditions["policy label"]`."""
     lines = []
     for tree, (s, f, r) in sorted(trees.items()):
         for path in sorted(set(s) | set(r)):
@@ -177,6 +215,8 @@ def check(trees, rules, noise, conditions, steps=()):
                 continue
             wanted = {COVERS[d] for d in diff}
             if any(wanted <= set(x["attributes"]) for x in held):
+                continue
+            if _relabelled(tree, path, s.get(path), r.get(path), conditions, relabel or {}):
                 continue
             if not _explained(list(steps) + list(noise), tree, path, wanted, conditions):
                 lines.append((tree, path, tuple(diff), "not explained"))

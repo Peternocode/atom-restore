@@ -110,6 +110,17 @@ class RestoreTest(unittest.TestCase):
             t.lap("the remaining checks")
             t.done()
 
+    @staticmethod
+    def policy_labels(v, asked):
+        """{(tree, path): the context `matchpathcon` gives the path on the running system}."""
+        if not asked:
+            return {}
+        roots = {"var": "/var", "etc": "/etc"}
+        paths = [os.path.join(roots[tree], p) for tree, p in asked]
+        out = sc.sh(v, "matchpathcon %s" % " ".join(sc.shlex.quote(p) for p in paths), check=False).stdout
+        got = dict(line.rsplit("\t", 1) for line in out.splitlines() if "\t" in line)  # path<TAB>context
+        return {key: got.get(path, "").strip() for key, path in zip(asked, paths)}
+
     def check_tdiff(self, v, fresh, fresh_diff):
         """T-diff (9.2, E.20, ADR-0088): the restored system against the backup, by the recipe of standard tools,
         each difference explained by the list that the backup carries, by a step of the restore or by the noise; then the kernel arguments,
@@ -122,7 +133,11 @@ class RestoreTest(unittest.TestCase):
         parsed = {tree: tuple(tdiff.parse(m[tree]) for m in (self.whole.tdiff, fresh, restored)) for tree in tdiff.TREES}
         conditions = {"same machine": True,
                       "when": tdiff.etc_conditions(self.whole.etc_diff, fresh_diff, parsed["etc"][0], parsed["etc"][1])}
-        lines = tdiff.check(parsed, rules, noise, conditions, tdiff.STEPS)
+        # the policy's label of each entry whose label alone differs: asked of the VM, not taken from the restore
+        asked = [(tree, p) for tree, (src, _f, res) in parsed.items() if tree in tdiff.RELABEL
+                 for p in src if tdiff.label_only(src[p], res.get(p))]
+        conditions["policy label"] = self.policy_labels(v, asked)
+        lines = tdiff.check(parsed, rules, noise, conditions, tdiff.STEPS, tdiff.RELABEL)
         report = os.path.join(vm.vm_dir(), "tdiff-report.txt")
         with open(report, "w", encoding="utf-8") as fh:
             fh.write(tdiff.text(lines) + "\n\nrules not observed: %s\n" % ", ".join(tdiff.unobserved(parsed, rules, conditions)))

@@ -121,8 +121,24 @@ class Check(helpers.TestCase):
         self.assertEqual(ids, set(tdiff.RESTORE_STEPS))
         for row in tdiff.STEPS:
             self.assertIn("steps:", tdiff.RESTORE_STEPS[row["step"]], row["step"])
-        named = {k for k, v in tdiff.RESTORE_STEPS.items() if "STEPS" in v}
-        self.assertEqual(named, {row["step"] for row in tdiff.STEPS})
+        named = {k for k, v in tdiff.RESTORE_STEPS.items() if "STEPS" in v or "RELABEL" in v}
+        self.assertEqual(named, {row["step"] for row in tdiff.STEPS} | {step for step, _ in tdiff.RELABEL.values()})
+        self.assertNotIn("open:", "".join(tdiff.RESTORE_STEPS.values()))
+
+    def test_a_relabel_explains_a_label_alone_and_only_the_policys(self):
+        sel = lambda t: 'security.selinux="system_u:object_r:%s:s0"' % t  # noqa: E731
+        s, r = entry(xattrs=[sel("flatpak_home_t")]), entry(xattrs=[sel("data_home_t")])
+        trees = {"var": ({"x": s}, {}, {"x": r})}
+        policy = {"policy label": {("var", "x"): "system_u:object_r:data_home_t:s0"}}
+        self.assertEqual(tdiff.check(trees, [], [], policy, relabel=tdiff.RELABEL), [])
+        self.assertEqual(len(tdiff.check(trees, [], [], policy)), 1)  # no step relabels
+        other = {"policy label": {("var", "x"): "system_u:object_r:var_lib_t:s0"}}
+        self.assertEqual(len(tdiff.check(trees, [], [], other, relabel=tdiff.RELABEL)), 1)
+        unconfined = entry(xattrs=['security.selinux="unconfined_u:object_r:data_home_t:s0"'])
+        trees = {"var": ({"x": s}, {}, {"x": unconfined})}  # restorecon without -F leaves the user of the context
+        self.assertEqual(tdiff.check(trees, [], [], policy, relabel=tdiff.RELABEL), [])
+        trees = {"var": ({"x": s}, {}, {"x": entry(xattrs=[sel("data_home_t"), 'user.tag="x"'])})}
+        self.assertEqual(len(tdiff.check(trees, [], [], policy, relabel=tdiff.RELABEL)), 1)  # not the label alone
 
     def test_noise_explains_only_its_attributes(self):
         noise = [{"what": "var", "paths": ["log/journal"], "attributes": ["content"], "reason": "r"}]

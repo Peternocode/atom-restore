@@ -4,7 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [restore, cli]
-amended_by: [ADR-0065]
+amended_by: [ADR-0065, ADR-0089]
 ---
 
 # ADR-0064: The choices of step 3 of M13: the identity, the rules, the accounts, `var`, SELinux

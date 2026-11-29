@@ -2,7 +2,7 @@
  "about": "The noise of T-diff (spec 10.5 step 5, E.20, ADR-0043): what a booted system changes by itself, so that a restored system differs from the backup in it without a rule of the list. Each row is narrow (a path, the attributes it concerns) and has its reason; the rows are what the observation of 2026-11-28 saw change between two boots of one fresh system (E.20, `noise: base, boot 1 against boot 2`), less what a rule of the list already holds (`cache`, `tmp`, `lib/systemd`, `lib/plasmalogin`). A row is added or changed by a person, with a reason, never from an observed difference.",
  "format": 1,
  "rows": [
-  {"what": "var", "paths": ["log/journal"], "attributes": ["content"], "reason": "the journal: every boot writes to it"},
+  {"what": "var", "paths": ["log/journal"], "attributes": ["content", "xattrs"], "reason": "the journal: every boot writes to it; a journal file found not closed (the backup's, taken from a running system) journald renames to `system@….journal~` and keeps, and starts a new one with its own creation time and ACL (seen in T-diff 2026-11-30, the old file kept whole; ADR-0089)"},
   {"what": "var", "paths": ["log/audit"], "attributes": ["content"], "reason": "the audit log: every boot writes to it"},
   {"what": "var", "paths": ["log/boot.log"], "attributes": ["content"], "reason": "the log of plymouth of the last boot"},
   {"what": "var", "paths": ["log/tuned"], "attributes": ["content"], "reason": "the logs of tuned, written at every start"},
