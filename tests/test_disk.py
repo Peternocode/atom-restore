@@ -480,7 +480,7 @@ class RemoveTests(World):
                 {"luks_uuid": self.OTHER, "btrfs_uuid": BTRFS, "name": "new-part"}]))
         self.put(target.key_path(LUKS), "key")
         self.put(target.key_path(self.OTHER), "key")
-        self.put(state.STATE_PATH, json.dumps({"version": state.STATE_VERSION, "local": {},
+        self.put(state.STATE_PATH, json.dumps({"format": state.STATE_FORMAT, "local": {},
                                                "targets": {LUKS: {"name": "old-part"}, self.OTHER: {"name": "new-part"}}}))
         self.runner = FakeRunner([(["udevadm", "control", "--reload"], 0, "", "")])
 

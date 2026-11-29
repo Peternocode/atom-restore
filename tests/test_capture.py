@@ -174,7 +174,7 @@ class CollectTests(World):
     def test_manifest(self):
         b, _ = self.collect()
         m = json.loads(b.files["manifest.json"])
-        self.assertEqual((m["format"], m["created"], m["hostname"]), (1, "2026-11-15T10:00:00Z", "testhost"))
+        self.assertEqual((m["format"], m["created"], m["hostname"]), (2, "2026-11-15T10:00:00Z", "testhost"))
         self.assertEqual(m["warnings"], b.warnings)
         self.assertNotIn("manifest.json", m["files"])
         import hashlib

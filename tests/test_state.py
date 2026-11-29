@@ -17,7 +17,7 @@ class StateTests(TestCase):
         self._tmp.cleanup()
 
     def test_missing_file_is_an_empty_state(self):
-        self.assertEqual(state.load_state(self.path), {"version": 1, "local": {}, "targets": {}})
+        self.assertEqual(state.load_state(self.path), {"format": 2, "local": {}, "targets": {}})
 
     def test_update_creates_directory_and_keeps_other_entries(self):
         state.update_state(self.path, lambda s: s["local"].update(last_ok=True))

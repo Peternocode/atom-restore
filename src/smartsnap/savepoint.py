@@ -20,7 +20,7 @@ from .files import atomic_write
 from .parsers import parse_btrfs_du
 from .render import BTRBK_CONF, SAVEPOINT_GROUP
 from .snapshot import btrbk, capture_now, require_btrbk_conf
-from .snapshots import LABELS_VERSION, SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
+from .snapshots import LABELS_FORMAT, SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
 from .state import STATE_PATH, load_state, update_state
 from .text import columns, human_size
 from .ui import confirm
@@ -35,9 +35,7 @@ def local_savepoints(ctx: Context) -> List[Snapshot]:
 def write_labels(ctx: Context, labels: Dict[str, str]) -> None:
     path = ctx.host.path(SAVEPOINTS_PATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    data = {"version": LABELS_VERSION, "savepoints": dict(sorted(labels.items()))}
-    # Frozen so in format 1 (4.3): unsorted, not escaped; `format` and sorted keys come with the next number.
-    atomic_write(path, store.dumps(data, sort_keys=False, ensure_ascii=False), 0o644)
+    atomic_write(path, store.dumps({"format": LABELS_FORMAT, "savepoints": labels}), 0o644)
 
 
 def _check_label(label: str) -> None:

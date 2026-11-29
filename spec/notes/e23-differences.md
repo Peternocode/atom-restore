@@ -92,4 +92,4 @@ the disk, with the reasons (E.22), where `send` also copies the file itself (`sm
 plan of `install` without them (E.11); and `smartsnap differences` (section 8) prints it from the last capture, with
 `--json` the file.
 
-Until the end of M13 the bundle that carries this file is compared with format 1 only in part (ADR-0059).
+The bundle that carries this file is format 2 (E.2, ADR-0087).

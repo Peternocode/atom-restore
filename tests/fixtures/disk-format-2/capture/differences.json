@@ -1,0 +1,586 @@
+{
+  "rules": [
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "accounts",
+      "paths": [
+        "passwd",
+        "group",
+        "shadow",
+        "gshadow",
+        "subuid",
+        "subgid",
+        "passwd-",
+        "group-",
+        "shadow-",
+        "gshadow-",
+        "subuid-",
+        "subgid-",
+        ".pwd.lock"
+      ],
+      "reason": "merged by name, not copied: the image's accounts keep the numbers of this system",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "install- or machine-bound",
+      "paths": [
+        "fstab",
+        "crypttab",
+        "resolv.conf",
+        "mtab",
+        "adjtime",
+        "nvme/hostid",
+        "nvme/hostnqn",
+        "sysconfig/anaconda",
+        ".updated",
+        ".rpm-ostree-shadow-mode-fixed*.stamp",
+        ".fedora-kinoite-*",
+        "smartsnap/keys",
+        "smartsnap/keys/*"
+      ],
+      "reason": "they name this installation or its hardware, or the system generates them",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "image bookkeeping",
+      "paths": [
+        "bazzite",
+        "bazzite/*"
+      ],
+      "reason": "restored, they would misreport the installed image",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "policy store",
+      "paths": [
+        "selinux/targeted",
+        "selinux/targeted/*"
+      ],
+      "reason": "the compiled SELinux policy of the image",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "runtime state tied to numeric ids",
+      "paths": [
+        "systemd/system.control",
+        "systemd/system.control/*"
+      ],
+      "reason": "runtime state of systemd that names numeric ids",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "smartsnap's own generated files",
+      "paths": [
+        "smartsnap/*.conf",
+        "systemd/system/smartsnap-*",
+        "systemd/system/*/smartsnap-*",
+        "udev/rules.d/90-smartsnap.rules",
+        "xdg/autostart/smartsnap-restore.desktop"
+      ],
+      "reason": "step C4 writes them again, with the binary they start and the new key",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "compiled from the image",
+      "paths": [
+        "udev/hwdb.bin",
+        "dconf/db/distro"
+      ],
+      "reason": "compiled from files of the image; the new image's own is the current one",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the subscriptions of the print server",
+      "paths": [
+        "cups/subscriptions.conf",
+        "cups/subscriptions.conf.O"
+      ],
+      "reason": "the print server writes them for the sessions of this installation",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the identity of the computer",
+      "paths": [
+        "machine-id",
+        "hostname",
+        "ssh/ssh_host_*"
+      ],
+      "reason": "they name this computer to the journal, the network and ssh clients",
+      "size": null,
+      "unless": "same machine",
+      "what": "etc",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "written by both systems",
+      "paths": [
+        "*"
+      ],
+      "reason": "the new system wrote its own; the person can take the backup's",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": "both systems changed it"
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the defaults of the image",
+      "paths": [
+        "*"
+      ],
+      "reason": "the old system did not change them; the new image brings its own version",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": "the old system did not change it"
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "changed by the new system only",
+      "paths": [
+        "*"
+      ],
+      "reason": "the restore writes what the old system changed and removes nothing",
+      "size": null,
+      "unless": null,
+      "what": "etc",
+      "when": "only the new system changed it"
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the state of the image's updater",
+      "paths": [
+        "lib/rpm-ostree",
+        "lib/rpm-ostree-countme"
+      ],
+      "reason": "it describes the deployments of this installation",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the state of systemd",
+      "paths": [
+        "lib/systemd"
+      ],
+      "reason": "it belongs to this installation",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "links into the image and /etc",
+      "paths": [
+        "lib/rpm",
+        "lib/selinux"
+      ],
+      "reason": "symlinks to /usr/share/rpm and /etc/selinux (3.2)",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "caches and temporary files",
+      "paths": [
+        "cache",
+        "tmp"
+      ],
+      "reason": "nothing in them is the person's",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "another subvolume",
+      "paths": [
+        "home"
+      ],
+      "reason": "the mount point of the subvolume home, restored by phase B",
+      "size": null,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the record of the installation",
+      "paths": [
+        "log/anaconda",
+        "roothome/anaconda-ks.cfg"
+      ],
+      "reason": "the installer's log and answers of the new installation",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the home of the login screen",
+      "paths": [
+        "lib/plasmalogin"
+      ],
+      "reason": "the login screen writes it itself",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "network leases",
+      "paths": [
+        "lib/NetworkManager/*.lease"
+      ],
+      "reason": "the DHCP server gives new ones",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the identity of the network",
+      "paths": [
+        "lib/NetworkManager/secret_key"
+      ],
+      "reason": "it derives this computer's stable addresses",
+      "size": 0,
+      "unless": "same machine",
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the drift of the clock",
+      "paths": [
+        "lib/chrony/drift"
+      ],
+      "reason": "it is measured on this computer's clock",
+      "size": 0,
+      "unless": "same machine",
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the checksum of authselect",
+      "paths": [
+        "lib/authselect"
+      ],
+      "reason": "it checks the files authselect wrote into /etc, which follow the image",
+      "size": 0,
+      "unless": null,
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the pairings of this computer's hardware",
+      "paths": [
+        "lib/bluetooth",
+        "lib/fprint",
+        "lib/boltd"
+      ],
+      "reason": "Bluetooth pairings, fingerprints and Thunderbolt devices belong to its adapters and readers",
+      "size": 0,
+      "unless": "same machine",
+      "what": "var",
+      "when": null
+    },
+    {
+      "attributes": [
+        "value"
+      ],
+      "by": "program",
+      "kind": "not transferred",
+      "name": "the arguments of this installation",
+      "paths": [
+        "root",
+        "ostree",
+        "rd.luks.uuid",
+        "rd.luks.name",
+        "rd.luks.options",
+        "rd.lvm.lv",
+        "rd.md.uuid",
+        "resume",
+        "BOOT_IMAGE",
+        "initrd"
+      ],
+      "reason": "they name the disks, the deployment and the boot files of this installation",
+      "size": null,
+      "unless": null,
+      "what": "kargs",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "system",
+      "kind": "not transferred",
+      "name": "/var/home/pedro/.cache",
+      "paths": [
+        "pedro/.cache"
+      ],
+      "reason": "a nested subvolume made by another program; a snapshot does not descend into it (3.1)",
+      "size": 0,
+      "subvolume": "home",
+      "unless": null,
+      "what": "subvolume",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "system",
+      "kind": "not transferred",
+      "name": "/var/home/pedro/.local/share/Steam/steamapps/common",
+      "paths": [
+        "pedro/.local/share/Steam/steamapps/common"
+      ],
+      "reason": "a nested subvolume made by another program; a snapshot does not descend into it (3.1)",
+      "size": 0,
+      "subvolume": "home",
+      "unless": null,
+      "what": "subvolume",
+      "when": null
+    },
+    {
+      "attributes": [
+        "content",
+        "mode",
+        "owner",
+        "xattrs"
+      ],
+      "by": "system",
+      "kind": "not transferred",
+      "name": "/var/lib/machines",
+      "paths": [
+        "lib/machines"
+      ],
+      "reason": "a nested subvolume made by another program; a snapshot does not descend into it (3.1)",
+      "size": 0,
+      "subvolume": "var",
+      "unless": null,
+      "what": "subvolume",
+      "when": null
+    }
+  ]
+}

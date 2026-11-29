@@ -1,0 +1,29 @@
+{
+  "format": 2,
+  "local": {
+    "bundle": "written",
+    "last_success": "2026-11-15T10:00:00Z",
+    "pool_free_bytes": 9000,
+    "pool_used_bytes": 1000,
+    "warnings": 1
+  },
+  "targets": {
+    "52f41072-4363-4d8e-a64a-02baeebc0c94": {
+      "free_bytes": 95000,
+      "last_attempt": "2026-11-15T10:00:00Z",
+      "last_error": null,
+      "last_ok": true,
+      "last_success": "2026-11-15T10:00:00Z",
+      "name": "usb-red",
+      "savepoints": [
+        "home-savepoint.20261114T1530"
+      ],
+      "savepoints_to_remove": [],
+      "snapshots_deleted": 2,
+      "snapshots_full": 0,
+      "snapshots_sent": 2,
+      "used_bytes": 5000,
+      "warnings": 0
+    }
+  }
+}

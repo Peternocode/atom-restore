@@ -1,0 +1,2 @@
+root:x:0:0:root:/root:/bin/bash
+pedro:x:1000:1000::/home/pedro:/bin/bash

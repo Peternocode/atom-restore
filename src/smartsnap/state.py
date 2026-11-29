@@ -17,11 +17,11 @@ from .files import atomic_write
 log = logging.getLogger("smartsnap")
 
 STATE_PATH = "/var/lib/smartsnap/state.json"
-STATE_VERSION = 1
+STATE_FORMAT = 2  # format 1 had the field `version` (E.2, E.12, ADR-0087); it is read and written again as 2
 
 
 def empty_state() -> Dict[str, Any]:
-    return {"version": STATE_VERSION, "local": {}, "targets": {}}
+    return {"format": STATE_FORMAT, "local": {}, "targets": {}}
 
 
 # The type of every key the commands read (E.12); a key that is not here is kept and never read.
@@ -47,10 +47,18 @@ def _fits(entry: Any, keys: Dict[str, Any]) -> bool:
     return True
 
 
+def upgraded(state: Any) -> Any:
+    """A state of format 1 as format 2: the same keys, the field `format` in place of `version`."""
+    if isinstance(state, dict) and "format" not in state and state.get("version") == 1:
+        state = {k: v for k, v in state.items() if k != "version"}
+        state["format"] = STATE_FORMAT
+    return state
+
+
 def check_shape(state: Any) -> bool:
     """True when the state has the shape the commands read: the version, `local` and one entry per disk, each key of
     the type it is written with (found by the property tests, M10: `check` and `status` trusted it)."""
-    return isinstance(state, dict) and state.get("version") == STATE_VERSION and _fits(state.get("local"), LOCAL_KEYS) \
+    return isinstance(state, dict) and state.get("format") == STATE_FORMAT and _fits(state.get("local"), LOCAL_KEYS) \
         and isinstance(state.get("targets"), dict) and all(_fits(e, TARGET_KEYS) for e in state["targets"].values())
 
 
@@ -62,7 +70,7 @@ def load_state(path: str) -> Dict[str, Any]:
     except FileNotFoundError:
         return empty_state()
     try:
-        state = json.loads(raw.decode("utf-8"))
+        state = upgraded(json.loads(raw.decode("utf-8")))
         if not check_shape(state):
             raise ValueError("unexpected content")
         return state

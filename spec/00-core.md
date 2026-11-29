@@ -196,9 +196,8 @@ is where they are told apart.
 
 **Formats** (ADR-0079): the project's own data is JSON, indented, keys sorted; text for a person only where one
 reads (section 8, E.13, E.22). The program writes its files through one module, `store` (E.10, ADR-0084). A format
-frozen on the backup disk keeps its bytes until its next number: `savepoints.json` of format 1 stays unsorted, and
-the field of the version (`version` in `state.json` and `savepoints.json`, `format` elsewhere) becomes `format` with
-the new number of step 8 of M13.
+frozen on the backup disk keeps its bytes until its next number; every file names its number in the field `format`
+(format 1 of `state.json` and `savepoints.json` named it `version`, E.2, ADR-0087).
 
 ---
 

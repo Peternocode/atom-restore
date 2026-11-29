@@ -26,7 +26,7 @@ from .runner import tail
 
 log = logging.getLogger("smartsnap")
 
-BUNDLE_FORMAT = 1
+BUNDLE_FORMAT = names.FORMAT
 
 # Excluded from etc.tar: the key files for backup disks are meant to be lost
 # together with the system disk (spec D5, appendix B) and have no use in a backup.

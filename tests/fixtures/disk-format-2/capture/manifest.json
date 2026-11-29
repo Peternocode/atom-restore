@@ -1,0 +1,79 @@
+{
+  "created": "2026-11-15T10:00:00Z",
+  "files": {
+    "crypttab": {
+      "sha256": "0f0d01c95e36bf6faef2c32eed50bb118ef1b61eca9b0cd492b4b327df933924",
+      "size": 41
+    },
+    "differences.json": {
+      "sha256": "074eb5ae4f53aa463ef67b5f9e94b887a20250d677adfef8a1086c86d11020d4",
+      "size": 13270
+    },
+    "etc-diff.txt": {
+      "sha256": "f91086354562aad93ee98e3b7c171cacf0fa8355f659823efc10c21f78889257",
+      "size": 3793
+    },
+    "etc-group": {
+      "sha256": "1ea625cb8762ec0e5d876683eb344b32166dee5b5987bf5566c732e7abfbfdff",
+      "size": 41
+    },
+    "etc-passwd": {
+      "sha256": "c1fe6f9fca71a2d7426a0d25120812e3b7dd919ff300f696f54e78942987840d",
+      "size": 73
+    },
+    "etc.tar": {
+      "sha256": "e9fd994c2f1c75a25d20671a9dd975e971397d607b4d8074a33d7773f98012ca",
+      "size": 20480
+    },
+    "flatpak-system.txt": {
+      "sha256": "84415747a088241b8b948819247cb330b165e4d5ac25e3cdf6e326fcb2b4fa60",
+      "size": 446
+    },
+    "flatpak-user.txt": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "fstab": {
+      "sha256": "6a482118a2ab3c1fcd3dcc41afcc9aad4376905a7f41ef69a1aec77c8d1e328b",
+      "size": 938
+    },
+    "image.json": {
+      "sha256": "d66fba1badff7ed7c03539795d3c6a9f647aab4347e4e1a9f992194cc0a9a462",
+      "size": 470
+    },
+    "kargs.txt": {
+      "sha256": "210fc0f78c5a52814dd10e58edd3c8beba3519fb89bdb37a1c7ab335d37c5d9f",
+      "size": 279
+    },
+    "machine.json": {
+      "sha256": "6ade73ae1850f43360b268965629cd2bab9de4c0c0131469edcd0ffc669ae186",
+      "size": 289
+    },
+    "selinux-local.txt": {
+      "sha256": "1fd7372d4c3ba8d7df3c7f703fc637beb6510e44b0875c5a3fb3af10e9030f69",
+      "size": 306
+    },
+    "subvolumes.json": {
+      "sha256": "bcc030b24b682a568cca7592e28e5653ea11780a49a35b39fb621055542f1dd5",
+      "size": 471
+    },
+    "usr-etc-sums.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "size": 3
+    },
+    "usr-lib-group": {
+      "sha256": "0f9229bf7c8c11546435e853b5b1f95f7ac50f633cc27d99eff933c87bab8c5f",
+      "size": 1196
+    },
+    "usr-lib-passwd": {
+      "sha256": "70c463130dd3f2273752caedee429b9e8ccaf4f2ad045ceddfc48d6eec5d8f30",
+      "size": 3342
+    }
+  },
+  "format": 2,
+  "hostname": "testhost",
+  "smartsnap_version": "golden",
+  "warnings": [
+    "DMI field product_uuid not readable"
+  ]
+}

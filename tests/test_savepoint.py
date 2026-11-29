@@ -63,7 +63,7 @@ class SavepointWorld(World):
         for sv in ("home", "var"):
             self.mkdir("%s/%s-savepoint.%s" % (SNAPS, sv, stamp))
         if label:
-            labels = json.loads(self.read(LABELS)) if self.exists(LABELS) else {"version": 1, "savepoints": {}}
+            labels = json.loads(self.read(LABELS)) if self.exists(LABELS) else {"format": 2, "savepoints": {}}
             labels["savepoints"][stamp] = label
             self.put(LABELS, json.dumps(labels))
 
@@ -87,7 +87,7 @@ class CreateTests(SavepointWorld):
 
     def test_the_label_is_kept_outside_the_name(self):
         self.cmd(["savepoint", "create", "before the cleanup"])
-        self.assertEqual(json.loads(self.read(LABELS)), {"version": 1, "savepoints": {"20261120T1200": "before the cleanup"}})
+        self.assertEqual(json.loads(self.read(LABELS)), {"format": 2, "savepoints": {"20261120T1200": "before the cleanup"}})
 
     def test_without_a_label_no_label_file_is_written(self):
         result, _ = self.cmd(["savepoint", "create"])

@@ -91,8 +91,8 @@ are the user's.
 
 M13 is kept as one folder of a change (ADR-0048, ADR-0058): `spec/changes/m13-list-of-differences/`, with its why
 (`proposal.md`), its steps and their state (`tasks.md`), and the new text of the sections it rewrites, until
-their code is written (`delta/`). While it runs, the bundle may differ from format 1 and no build of M13 is installed
-on the host (ADR-0059).
+their code is written (`delta/`). While it runs, no build of M13 is installed on the host (ADR-0059); the new format is
+recorded (step 8, ADR-0087).
 
 ### 10.6 M14: steps
 

@@ -10,7 +10,8 @@ from .context import Context
 from .errors import VerificationError
 
 BUNDLE_IN_HOME = ".smartsnap/capture"  # /var/home/.smartsnap/capture, relative to the `home` subvolume (4.1)
-FORMAT = 1
+FORMAT = 2  # written by capture; format 1, before M13, is still read (E.2, ADR-0087)
+READ_FORMATS = (1, 2)
 # The names of the files of a bundle (E.2), one constant each: `capture` writes them and the readers of `restore
 # system` read them by these names, so a name cannot change on one side only (F3 of the review of M17).
 ETC_TAR = "etc.tar"
@@ -28,9 +29,12 @@ FSTAB, CRYPTTAB = "fstab", "crypttab"
 MANIFEST = "manifest.json"
 FILES = (ETC_TAR, ETC_DIFF, USR_ETC_SUMS, IMAGE, KARGS, MACHINE, SELINUX_LOCAL, USR_LIB_PASSWD, USR_LIB_GROUP,
          ETC_PASSWD, ETC_GROUP, FLATPAK_SYSTEM, FLATPAK_USER, SUBVOLUMES, DIFFERENCES, FSTAB, CRYPTTAB, MANIFEST)
-# What `restore system` reads; the flatpak lists, fstab and crypttab are optional in a bundle (E.1).
+# What `restore system` reads; the flatpak lists, fstab and crypttab are optional in a bundle (E.1). Format 2 always
+# has the files of M13 but the export of SELinux, which is absent when SELinux is off: a reader that finds one of them
+# missing in a bundle of format 2 is reading a damaged bundle, not an older one (F3 of the review of M17).
 REQUIRED = (IMAGE, KARGS, MACHINE, ETC_DIFF, ETC_TAR, SUBVOLUMES, USR_LIB_PASSWD, USR_LIB_GROUP, ETC_PASSWD,
             ETC_GROUP)
+REQUIRED_BY_FORMAT = {1: REQUIRED, 2: REQUIRED + (DIFFERENCES, USR_ETC_SUMS)}
 
 
 class Bundle:
@@ -83,9 +87,12 @@ def open_bundle(ctx: Context, home_snapshot: str) -> Bundle:
         raise VerificationError("no capture bundle in %s (expected %s)" % (home_snapshot, directory))
     except (OSError, ValueError) as exc:
         raise VerificationError("the manifest of the bundle in %s cannot be read: %s" % (directory, exc))
-    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT or not isinstance(manifest.get("files"), dict):
-        raise VerificationError("the bundle in %s is not of format %d" % (directory, FORMAT))
-    problems = ["%s is not in the manifest" % n for n in REQUIRED if n not in manifest["files"]]
+    if not isinstance(manifest, dict) or manifest.get("format") not in READ_FORMATS \
+            or not isinstance(manifest.get("files"), dict):
+        raise VerificationError("the bundle in %s is not of a format this version reads (%s)"
+                                % (directory, ", ".join(map(str, READ_FORMATS))))
+    problems = ["%s is not in the manifest" % n for n in REQUIRED_BY_FORMAT[manifest["format"]]
+                if n not in manifest["files"]]
     for name, info in sorted(manifest["files"].items()):
         full = os.path.join(where, name)
         if not isinstance(info, dict) or os.path.basename(name) != name:

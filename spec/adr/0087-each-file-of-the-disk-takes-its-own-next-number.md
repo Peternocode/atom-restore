@@ -41,7 +41,8 @@ Option 1, proposed by the assistant and accepted by the user (2026-11-29, "По 
 
 ### Confirmation
 
-Pending: step 8 of M13 (`tests/test_disk_format.py` on both directories).
+`tests/test_disk_format.py::Writers.test_the_numbers_are_those_of_the_golden_files`,
+`tests/test_disk_format.py::Readers.test_the_bundle_is_verified_and_read` (both formats).
 
 ## Prior art
 

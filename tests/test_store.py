@@ -14,12 +14,8 @@ class DumpsTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 store.dumps({"x": value})
 
-    def test_a_frozen_format_passes_the_options_it_was_frozen_with(self):
-        """`savepoints.json` of format 1 (4.3): the order as given, the text not escaped."""
-        self.assertEqual(store.dumps({"b": "é", "a": 1}, sort_keys=False, ensure_ascii=False),
-                         '{\n  "b": "é",\n  "a": 1\n}\n'.encode("utf-8"))
-        self.assertEqual(store.dumps({"b": "é"}), b'{\n  "b": "\\u00e9"\n}\n')
-
+    def test_text_outside_ascii_and_a_name_that_is_not_utf8_are_escaped(self):
+        self.assertEqual(store.dumps({"b": "é", "p": "/x/\udcff"}), b'{\n  "b": "\\u00e9",\n  "p": "/x/\\udcff"\n}\n')
 
 if __name__ == "__main__":
     unittest.main()
