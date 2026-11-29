@@ -196,6 +196,13 @@
    "id": "Q31",
    "status": "decided",
    "title": "**Decided 2026-11-29:** the configuration is an inner JSON file changed only by commands, `config set` among them (ADR-0083)"
+  },
+  {
+   "closed_by": "the user",
+   "id": "Q32",
+   "status": "open",
+   "text": "**btrbk's names in `long-iso`** (noted 2026-11-29, ADR-0086). btrbk names the snapshots with `timestamp_format long` (5, E.8): local time without an offset, ambiguous when snapshots are made at a change of daylight saving time; its manual gives `long-iso` (`YYYYMMDDThhmmss±hhmm`) for that. It changes the names on the backup disk, so it is a format of the disk (4.3): if taken, in the new format of step 8 of M13, with the readers of names (`parsers`, `list`, `restore path`) reading both, and after checking what btrbk's manual says of `long-iso` and the reference time of its retention.",
+   "title": "**btrbk's names in `long-iso`**"
   }
  ]
 }
