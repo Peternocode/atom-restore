@@ -10,7 +10,7 @@ of that day; the files are the source.
 
 **The parts to look at again** (the sign, ADR-0075: `generic` made as `own`, or a part with a `candidate` in
 `sources.json`): the comparisons of trees (`fstree`, `compare`: rsync, `du`), the edits of TOML (`config_edit`:
-tomlkit, moot if Q31 makes `config.toml` an inner format), the questions to btrfs (`parsers`, `context`:
+tomlkit, moot: the configuration becomes JSON, ADR-0083), the questions to btrfs (`parsers`, `context`:
 python-btrfs, its licence Q27), the check of fstab (`restore_system`: `findmnt --verify` for `UUID=`).
 
 The supporting parts made as own with nothing found (`errors`, most of `parsers`, `config`, `context`, `preflight`,

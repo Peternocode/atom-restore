@@ -32,12 +32,13 @@ with its date when what it records is committed.
    **Done 2026-11-29.**
 3. **The machine-readable parts of the spec.** Each place that a test reads as data: who writes it, who reads it,
    which side holds the fact, and its form after the review: `forms.md`, `forms.json`. The form is decided by ADR-0079 (the
-   project's own data is JSON); `config.toml` is Q31. **Done 2026-11-29.**
+   project's own data is JSON); `config.toml` by ADR-0083 (Q31). **Done 2026-11-29.**
 4. **The order after it** (proposed, written 2026-11-29 from what steps 1 to 3 found; not started): the answers of
-   the user to Q31 (ADR-0083 proposes an answer; ADR-0077 answered); then **the owners of the policies** (below);
+   the user (ADR-0077, and Q31 by ADR-0083: done 2026-11-29); then **the owners of the policies** (below);
    then the review of the architecture with the inventory as its input; then the rewrites as items of the plan,
    the risky ones before M12. The candidates the inventory gives the review, by risk: the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemize-changes`;
-   the edits of TOML (`config_edit`) against tomlkit; the questions to btrfs (`parsers`, `context`) against
+   the edits of TOML (`config_edit`), moot: replaced by the configuration as JSON (ADR-0083), with the bug of a
+   hand edit that takes effect only after `install`; the questions to btrfs (`parsers`, `context`) against
    python-btrfs (its licence, Q27); the check of fstab (`restore_system`) against `findmnt --verify`; in the
    development zone, the table of imports against import-linter. The records ADR-0069 to ADR-0072 are answered after
    the inventory.

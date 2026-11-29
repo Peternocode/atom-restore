@@ -1,10 +1,9 @@
 ---
 id: ADR-0083
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [program, architecture, cli]
-revisit-when: the user answers Q31, or the review of the architecture of M17 (step 4) takes up `config_edit`
 ---
 
 # ADR-0083: The configuration is an inner JSON file, changed only by commands
@@ -31,7 +30,7 @@ the `[[target]]` tables name the disks the person chose; what happened to them i
 
 ## Decision Outcome
 
-Proposed by the assistant (2026-11-29), for Q31:
+Proposed by the assistant and accepted by the user ("ADR-0083 да", 2026-11-29), closing Q31:
 
 - `/etc/smartsnap/config.json` replaces `config.toml`: the same keys, written through the model of `config`
   (`Config` to a dict to the canonical JSON of ADR-0079) and read by `json` (Python 3.9, so E.3's 3.11 goes).
@@ -53,7 +52,7 @@ Proposed by the assistant (2026-11-29), for Q31:
 
 ### Confirmation
 
-Pending: the answer of the user, then the items of the plan after the review of M17.
+Pending: the items of the plan that rewrite `config` and `config_edit`, after the review of M17 (step 4).
 
 ## Prior art
 

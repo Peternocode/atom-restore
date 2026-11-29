@@ -192,11 +192,10 @@
    "title": "**What smartsnap protects, and from whom**"
   },
   {
-   "closed_by": "the user (ADR-0083)",
+   "closed_by": "user",
    "id": "Q31",
-   "status": "open",
-   "text": "**The configuration an inner JSON file, changed only by commands?** (noted 2026-11-29, M17, ADR-0079.) The whole of `config.toml` is configuration, the person's intent: the `[[target]]` tables name the chosen disks, what happened to them is in `state.json`. Proposed (ADR-0083): `config.json` written through the model, `smartsnap config set` for `mirror.*` and `check.*`, which applies the change (renders the timer and `btrbk.conf`, reloads systemd); `config_edit` and Python 3.11 for `tomllib` go; no reader of the old TOML. Found on the way: a hand edit of `send_every` or `target_keep` today takes effect only after `install`, and nothing says so",
-   "title": "**The configuration an inner JSON file, changed only by commands?**"
+   "status": "decided",
+   "title": "**Decided 2026-11-29:** the configuration is an inner JSON file changed only by commands, `config set` among them (ADR-0083)"
   }
  ]
 }
