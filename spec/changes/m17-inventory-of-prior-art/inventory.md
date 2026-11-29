@@ -110,11 +110,10 @@ bundle), 13 by nobody but the agent. What the pass found besides the serializati
   (`snapshot.stamp`, written again in four modules and read in `check`), the suffix of a name put aside
   (`%Y%m%dT%H%M%S`, nine copies), the time for a person (`%Y-%m-%d %H:%M`, seven). The suffixes come from `ctx.now`,
   which is UTC, while the names of the snapshots (btrbk) are local time: two clocks in the names on one pool.
-- **A copy that departs from its policy, for the user**: the phrase of `disk enroll` (`disk._confirmed`) is asked on
-  stdout and read from stdin with no check of a terminal, so a pipe answers it, and the tests do so. Section 8 puts
-  questions on stderr and asks nothing without a terminal; it calls this a typed confirmation apart from the
-  template, and E.14 says "no terminal: exit 4" only of `disk remove`. Whether a script may enroll a disk by piping
-  the phrase is D6's question.
+- **An exception that looked like a departure**: the phrase of `disk enroll` (`disk._confirmed`) is asked on
+  stdout and read from stdin with no check of a terminal. It is decided so in E.14 ("Piping the phrase on stdin
+  works: that is typing it"; no `--yes`), and the VM scenario relies on it; the pass first took it for a departure
+  from section 8 because it read the code and section 8 before E.14.
 - **A gap in a checked policy**: the table of E.10 holds every external command that deletes, and "a new place that
   deletes cannot appear without this table being changed"; the deletes of the standard library (`os.remove`,
   `shutil.rmtree` in `capture`, `disk`, `install`, `progress`, `files`) are outside it. Each is reasonable, none is

@@ -243,9 +243,9 @@
    "check": "none",
    "copies": [
     {
-     "note": "the phrase of disk enroll is asked on stdout and read from stdin without a check of a terminal: a pipe answers it, and the tests do so (test_disk, FakeStdin(False, PHRASE)); section 8 calls it a typed confirmation, apart from the template, and E.14 says no terminal is exit 4 for disk remove only; for the user",
+     "note": "the phrase of disk enroll, a typed confirmation apart from the template (section 8): E.14 says \"Piping the phrase on stdin works: that is typing it\", and the VM scenario reads it from the refusal on stdout and pipes it back (vmtests/scenario.py)",
      "site": "disk:96-100",
-     "verdict": "departs"
+     "verdict": "exception"
     },
     {
      "note": "isatty only to choose the message",
