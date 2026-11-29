@@ -132,5 +132,6 @@ are decided when the step comes.
    writer's test become data of the test itself (E.15), not the recordings of the host in `tests/fixtures/`: the golden
    files freeze the format, not a sample of one system, and the recordings stay free to be updated. Moving this folder to
    `history/changes/` makes the test strict again, so M13 cannot end without this step. The new format also carries what step 6a changes on the disk: `config.json` and the field
-   `format` (ADR-0084). Whether btrbk's names move to `long-iso` is decided here (Q32).
+   `format` (ADR-0084). The numbers (2026-11-29, user, ADR-0087): one per file, the bundle 2, `state.json` 2, `savepoints.json` 2,
+   the marker 1, `config.json` 1; btrbk's names stay `long` (Q32 deferred).
 
