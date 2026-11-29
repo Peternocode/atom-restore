@@ -8,11 +8,11 @@ that disk's next `send`.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from typing import Any, Dict, List, Optional
 
+from . import store
 from .blockdev import luks_devices
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, UsageError, VerificationError
@@ -36,7 +36,8 @@ def write_labels(ctx: Context, labels: Dict[str, str]) -> None:
     path = ctx.host.path(SAVEPOINTS_PATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     data = {"version": LABELS_VERSION, "savepoints": dict(sorted(labels.items()))}
-    atomic_write(path, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o644)
+    # Frozen so in format 1 (4.3): unsorted, not escaped; `format` and sorted keys come with the next number.
+    atomic_write(path, store.dumps(data, sort_keys=False, ensure_ascii=False), 0o644)
 
 
 def _check_label(label: str) -> None:

@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import store
 from .blockdev import luks_devices, open_mappings
 from .config import Target
 from .context import Context, fs_usage
@@ -102,7 +102,7 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
                          lines(found, reasons=True) if found is not None else None)
     _put(os.path.join(mount_dir, README_NAME), readme.encode("utf-8"), 0o644)
     if found is not None:
-        _put(os.path.join(dest, DIFFERENCES_NAME), json.dumps({"rules": found}, indent=2, sort_keys=True).encode() + b"\n",
+        _put(os.path.join(dest, DIFFERENCES_NAME), store.dumps({"rules": found}),
              0o644)
     warnings: List[str] = []
     for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.toml", 0o644)):

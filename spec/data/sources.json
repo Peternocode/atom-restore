@@ -801,6 +801,17 @@
    ],
    "why": "supporting"
   },
+  "store": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "`dumps`, the one serialization of the program's files",
+     "source": "Home Assistant's `Store` (one helper writes every JSON file of the program, with its version) and `json`'s `allow_nan=False` (searched, M17); taken: one owner and the refusal of NaN; not taken: the migration of versions, which 4.3 does by format numbers"
+    }
+   ],
+   "why": "generic"
+  },
   "target": {
    "decisions": [
     "D5",

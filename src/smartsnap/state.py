@@ -11,6 +11,7 @@ import logging
 import os
 from typing import Any, Callable, Dict
 
+from . import store
 from .files import atomic_write
 
 log = logging.getLogger("smartsnap")
@@ -79,5 +80,5 @@ def update_state(path: str, mutate: Callable[[Dict[str, Any]], None]) -> Dict[st
     state = load_state(path)
     mutate(state)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    atomic_write(path, (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8"), 0o644)
+    atomic_write(path, store.dumps(state), 0o644)
     return state

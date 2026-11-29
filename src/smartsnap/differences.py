@@ -15,6 +15,7 @@ import os
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from . import bundle as names
+from . import store
 from .config import Config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
@@ -195,7 +196,7 @@ def rows(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optional[Sizes] =
 
 
 def differences_json(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optional[Sizes] = None) -> bytes:
-    return (json.dumps({"rules": rows(cfg, subvolumes, sizes)}, indent=2, sort_keys=True) + "\n").encode()
+    return store.dumps({"rules": rows(cfg, subvolumes, sizes)})
 
 
 # --- shown where only the backup exists (10.5 step 4): the README of the disk, `install`, `smartsnap differences` ---

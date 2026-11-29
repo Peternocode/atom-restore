@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import dataclasses
 import fnmatch
-import json
 import os
 import stat as statmod
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 from .bundle import Bundle
 from . import bundle as names
+from . import store
 from .context import Context
 from . import differences
 from .differences import (ACCOUNT_FILES, BOTH_DIFFS, ETC_RULES, FRESH_ONLY, INSTALL_BOUND_KARGS, KARG_RULES,
@@ -493,7 +493,7 @@ def write(ctx: Context, directory: str, lines: List[Line], when: str, backup: Di
     if not ctx.runner.dry_run:
         os.makedirs(ctx.host.path(directory), mode=0o700, exist_ok=True)
         atomic_write(ctx.host.path(base + ".txt"), ("\n".join(text) + "\n").encode(), 0o600)
-        atomic_write(ctx.host.path(base + ".json"), (json.dumps(data, indent=1, sort_keys=True) + "\n").encode(), 0o600)
+        atomic_write(ctx.host.path(base + ".json"), store.dumps(data), 0o600)
     return base + ".txt", base + ".json"
 
 

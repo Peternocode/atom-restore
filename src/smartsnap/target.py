@@ -14,6 +14,7 @@ import stat as statmod
 import sys
 from typing import Any, Iterator, List, NamedTuple, Optional
 
+from . import store
 from .config import Config, Target
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
@@ -190,10 +191,9 @@ WHAT A RESTORE DOES NOT BRING BACK
 
 
 def marker_text(ctx: Context, luks_uuid: str, btrfs_uuid: str, name: str) -> str:
-    return json.dumps({"format": MARKER_FORMAT, "tool": "smartsnap", "target_id": luks_uuid.lower(),
-                       "luks_uuid": luks_uuid.lower(), "btrfs_uuid": btrfs_uuid.lower(), "name": name,
-                       "hostname": ctx.hostname, "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")},
-                      indent=2, sort_keys=True) + "\n"
+    return store.dumps({"format": MARKER_FORMAT, "tool": "smartsnap", "target_id": luks_uuid.lower(),
+                        "luks_uuid": luks_uuid.lower(), "btrfs_uuid": btrfs_uuid.lower(), "name": name,
+                        "hostname": ctx.hostname, "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}).decode()
 
 
 class Marker(NamedTuple):

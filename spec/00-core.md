@@ -195,7 +195,10 @@ is where they are told apart.
 | The formats on the backup disk | what is written to the disk and read later, by a newer version of the tool or by hand: the layout of 4.2, the marker, the capture bundle (E.2), the savepoint labels and `state.json` inside the snapshots | stays readable by every later version, and by a person without the tool (E.22) | a format number; a change only adds fields or takes a new number (E.2) | golden files read and written by the tests, the fuzzed readers and the inputs that once crashed them (E.15) |
 
 **Formats** (ADR-0079): the project's own data is JSON, indented, keys sorted; text for a person only where one
-reads (section 8, E.13, E.22).
+reads (section 8, E.13, E.22). The program writes its files through one module, `store` (E.10, ADR-0084). A format
+frozen on the backup disk keeps its bytes until its next number: `savepoints.json` of format 1 stays unsorted, and
+the field of the version (`version` in `state.json` and `savepoints.json`, `format` elsewhere) becomes `format` with
+the new number of step 8 of M13.
 
 ---
 

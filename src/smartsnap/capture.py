@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
 from . import bundle as names
+from . import store
 from .context import Context, resolve_user, selinux_enabled
 from .differences import SMARTSNAP_KEYS, differences_json, measure
 from .errors import EXIT_OK, Failure
@@ -45,7 +46,7 @@ class Bundle:
 
 
 def _jdump(obj: Any) -> bytes:
-    return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode()
+    return store.dumps(obj)
 
 
 DMI_FIELDS = ("sys_vendor", "board_name", "product_name", "product_uuid")

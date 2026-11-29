@@ -11,6 +11,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `runner` | `Runner`, `CommandResult`, `tail` | errors |
   | `parsers` | parsers of command output and system files | errors |
   | `files` | `atomic_write`, `fsync_dir` | — |
+  | `store` | the program's own files as JSON: the one serialization of 4.3 "Formats" (ADR-0079, ADR-0084) | — |
   | `config` | `Config` and its tables, loading, validation | errors |
   | `config_edit` | edits of `config.toml` (below) | errors, files, config |
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled`, the subvolume questions (`is_subvolume`, `subvolume_info`), `mv_has_exchange`, `selinux_enabled`, the system's device and the pool's fstab line (E.5) | errors, runner, config, parsers |
@@ -25,7 +26,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `render` | generated files (E.8) | config, parsers |
   | `exclude` | 5.7 | core, config_edit, fstree, ui |
   | `install` | 5.2, E.11 | core, capture, config_edit, differences, preflight, render, ui |
-  | `state` | `state.json` (E.12) | files |
+  | `state` | `state.json` (E.12) | files, store |
   | `snapshot` | taking a snapshot: capture, then btrbk on one group; used by `send` and `savepoint` (5.3, D9, E.12) | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
   | `check` | 5.6, E.13 | core, exclude, render, state |
@@ -49,7 +50,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, snapshots, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
-  "Core" is `errors`, `runner`, `parsers`, `files`, `config`, `context`, `text`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (the program's zone, 4.3). `test_architecture` checks both.
+  "Core" is `errors`, `runner`, `parsers`, `files`, `store`, `config`, `context`, `text`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (the program's zone, 4.3). `test_architecture` checks both.
 - **The source of each module** (M17, ADR-0076): `spec/data/sources.json`, one entry per module with its **why**
   (`core` and the decisions of the user it carries, `supporting`, `generic`) and **how** each part is made
   (`dependency`, `prior art`, `own`), its source, and a `candidate` where a dependency or model was found and not

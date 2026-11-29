@@ -13,6 +13,7 @@ import sys
 import zipfile
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
+from . import store
 from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, VerificationError
 from .files import atomic_write
@@ -56,7 +57,7 @@ class Progress:
         directory = self.ctx.host.path(self.directory)
         os.makedirs(directory, mode=0o700, exist_ok=True)
         os.chmod(directory, 0o700)
-        atomic_write(self.ctx.host.path(self.path), (json.dumps(self.state, indent=1, sort_keys=True) + "\n").encode(),
+        atomic_write(self.ctx.host.path(self.path), store.dumps(self.state),
                      0o600)
 
     def done(self, step: str) -> bool:

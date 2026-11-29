@@ -117,7 +117,9 @@ are decided when the step comes.
    - **F3:** one constant per file of the bundle, imported by the writer and the readers (`bundle`). **Done 2026-11-29**
      (`bundle.FILES`, E.10; the reading of each file through its reader by the golden test comes with step 8).
    - **F5:** one module of storage for the program's own files, with the options of ADR-0079, `allow_nan=False` and
-     one field `format`; a file frozen in format 1 (`savepoints.json`) keeps its bytes in format 1.
+     one field `format`; a file frozen in format 1 (`savepoints.json`) keeps its bytes in format 1. **Done 2026-11-29**
+     (`store`, 4.3, E.10) but for the field: `format` in `state.json` and `savepoints.json`, and the sorted keys
+     of `savepoints.json`, are written with the new number of step 8.
    - **ADR-0083:** `config.json` written by commands, `config set`, `config_edit` gone; the line of 10.4 step 5 on
      the exclusions of `config.toml` follows.
 7. **The VM tests**, all of them, once at the end (E.20).

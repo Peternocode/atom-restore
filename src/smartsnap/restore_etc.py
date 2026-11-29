@@ -12,7 +12,6 @@ import dataclasses
 import difflib
 import hashlib
 import io
-import json
 import os
 import tarfile
 import zlib
@@ -20,6 +19,7 @@ from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tup
 
 from .bundle import Bundle
 from . import bundle as names
+from . import store
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE, image_default_sums
 from .context import Context, selinux_enabled
 from .differences import SAME_MACHINE, etc_rule, holds
@@ -311,7 +311,7 @@ class Reference:
             atomic_write(self._path(FRESH_DIFF), diff_text.encode(), 0o600)
             atomic_write(self._path("files.tar"), tar_data, 0o600)
             sums = {p: _sum(f) for p, f in sorted(files.items())}
-            atomic_write(self._path("sums.json"), (json.dumps(sums, indent=1, sort_keys=True) + "\n").encode(), 0o600)
+            atomic_write(self._path("sums.json"), store.dumps(sums), 0o600)
         return diff, files
 
 
