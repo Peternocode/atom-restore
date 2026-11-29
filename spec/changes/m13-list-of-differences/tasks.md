@@ -121,7 +121,8 @@ are decided when the step comes.
      (`store`, 4.3, E.10) but for the field: `format` in `state.json` and `savepoints.json`, and the sorted keys
      of `savepoints.json`, are written with the new number of step 8.
    - **ADR-0083:** `config.json` written by commands, `config set`, `config_edit` gone; the line of 10.4 step 5 on
-     the exclusions of `config.toml` follows.
+     the exclusions of `config.toml` follows. `config.json` through the model and `config_edit` gone: **done 2026-11-29** (5.1, E.3, E.10,
+     E.11); `config set` follows.
 7. **The VM tests**, all of them, once at the end (E.20).
 8. **The new format of the bundle** (ADR-0059). Until this step the writer's test of `test_disk_format` does not
    compare the manifest of the bundle and accepts added files, and no build of M13 is installed on the host. Here:

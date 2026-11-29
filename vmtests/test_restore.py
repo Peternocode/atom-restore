@@ -152,10 +152,10 @@ class RestoreTest(unittest.TestCase):
         self.assertIn("psk=target-secret-psk", profile)
         self.assertNotIn("8.8.4.4", profile)
         self.assertEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
-        # smartsnap's own generated files wait for C4 (7.6); its config.toml is taken
+        # smartsnap's own generated files wait for C4 (7.6); its config.json is taken
         self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'smartsnap-*'").stdout, "")  # units and their links
         self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-smartsnap.rules", check=False).returncode == 0)
-        self.assertIn("[[target]]", sc.sh(v, "cat /etc/smartsnap/config.toml").stdout)
+        self.assertTrue(json.loads(sc.sh(v, "cat /etc/smartsnap/config.json").stdout)["target"])
         self.assertIn("'/srv/smartsnap-test(/.*)?'", sc.sh(v, "semanage export").stdout)  # B6.selinux (7.6)
         sums = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/fresh-etc/sums.json" % sc.POOL).stdout)
         self.assertIn("locale.conf", sums)  # in the old diff and on the fresh system: in the reference

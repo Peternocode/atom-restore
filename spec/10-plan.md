@@ -75,8 +75,9 @@ are the user's.
    started in the background during phase A); the VM tests of `restore system` run once.
 5. **Preparation on the host, by the user:** the passphrase of the backup disk tested (`cryptsetup open
    --test-passphrase`: after the wipe it is the only key, D5); the current build installed and sent, `status`
-   clean; `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
-   `~/NoBackup`, which is excluded; what the backup does not hold, by the exclusions of `config.toml` (on
+   clean (the first build of ADR-0083 does not read `config.toml`: its disk is recorded again by `disk adopt` and
+   its exclusions by `exclude add`, as `install` says); `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
+   `~/NoBackup`, which is excluded; what the backup does not hold, by `smartsnap differences` (on
    2026-11-26: `steamapps/common` 91 GB, `steamapps/downloading` 16 GB, `~/VMs` 28 GB, `~/NoBackup` 8.5 GB); a full
    image of the whole disk (Windows and the EFI partition with it) taken from a live system onto a third disk and
    read back. The installer keeps the EFI partition and Windows (dual boot, 2.2).
@@ -145,7 +146,7 @@ From the review of M17 (`history/changes/m17-inventory-of-prior-art/review.md`, 
 
 1. **The file of the owners** in `spec/data/`: each policy, its owner, its exceptions each with its reason and its
    section or record; one test reads it (the project's own check of the AST) and replaces
-   `test_only_the_runner_starts_processes`, `test_toml_is_read_only_inside_a_function` and
+   `test_only_the_runner_starts_processes`, `test_the_program_reads_no_toml` and
    `test_the_code_names_bazzite_only_where_it_means_something`; E.10 keeps why.
 2. **F1:** the deletes of the standard library (`os.remove`, `os.unlink`, `os.rmdir`, `shutil.rmtree`) as rows of
    it, by owner, as the table of E.10 has the commands.

@@ -60,7 +60,7 @@ ETC_RULES: Tuple[Rule, ...] = (
     Rule(ETC, "policy store", ("selinux/targeted", "selinux/targeted/*"), "the compiled SELinux policy of the image"),
     Rule(ETC, "runtime state tied to numeric ids", ("systemd/system.control", "systemd/system.control/*"),
          "runtime state of systemd that names numeric ids"),
-    # written by `install` in step C4 with the binary they start and the new key; config.toml is the person's (7.6)
+    # written by `install` in step C4 with the binary they start and the new key; config.json comes from the backup (7.6)
     Rule(ETC, "smartsnap's own generated files",
          ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
           UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop"),
@@ -144,7 +144,7 @@ def _row(what: str, name: str, paths: Iterable[str], by: str, reason: str, **ext
 
 
 def _excluded(cfg: Config) -> set:
-    """(subvolume, path inside it) of every exclusion of config.toml that lies in a backed-up subvolume."""
+    """(subvolume, path inside it) of every exclusion of config.json that lies in a backed-up subvolume."""
     found = set()
     for exclude in cfg.excludes:
         try:
@@ -182,7 +182,7 @@ def measure(ctx: Context, subvolumes: List[Dict[str, Any]]) -> Sizes:
 
 def rows(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optional[Sizes] = None) -> List[Dict[str, Any]]:
     """The rows of `differences.json` (E.23): the rules of the program, then one row per nested subvolume of
-    `subvolumes.json`, the person's when config.toml excludes it; `size` from `sizes` where it was measured."""
+    `subvolumes.json`, the person's when config.json excludes it; `size` from `sizes` where it was measured."""
     sizes = sizes or {}
     out = [_row(r.what, r.name, r.patterns, PROGRAM, r.reason, unless=r.unless, when=r.when, size=sizes.get((r.what, r.name)),
                 **({"attributes": ["value"]} if r.what == KARGS else {})) for r in PROGRAM_RULES]
@@ -202,7 +202,7 @@ def differences_json(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optio
 # --- shown where only the backup exists (10.5 step 4): the README of the disk, `install`, `smartsnap differences` ---
 
 GROUPS = (  # the headings of the list as people read it, in this order (ADR-0070)
-    ("excluded by you (config.toml)", lambda r: r["what"] == SUBVOLUME and r["by"] == USER),
+    ("excluded by you (exclude add)", lambda r: r["what"] == SUBVOLUME and r["by"] == USER),
     ("subvolumes of other programs: a snapshot does not hold them", lambda r: r["what"] == SUBVOLUME and r["by"] != USER),
     ("/var: the new system's own is kept", lambda r: r["what"] == VAR),
     ("/etc: the new system's own is kept", lambda r: r["what"] == ETC),

@@ -28,7 +28,7 @@ from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
 from .ui import LineReader, terminal_line, yes_no
 
-DISK_CONFIG = "smartsnap/config.toml"  # copied to the disk by every send (E.16)
+DISK_CONFIG = "smartsnap/config.json"  # copied to the disk by every send (E.16)
 
 
 # --- the configuration, the preflight and the pool ------------------------------------------------------------

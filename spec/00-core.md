@@ -159,7 +159,7 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 | Path | Content |
 |---|---|
 | `/usr/local/bin/smartsnap`, `/usr/local/bin/btrbk` | executables |
-| `/etc/smartsnap/config.toml` | settings (section 5.1) |
+| `/etc/smartsnap/config.json` | settings, written by commands (section 5.1) |
 | `/etc/smartsnap/btrbk.conf` | generated, never edited by hand (5.3) |
 | `/etc/smartsnap/keys/<luks-uuid>.key` | key file, root 0400 |
 | `/var/lib/smartsnap/state.json` | last results of `send`, `savepoint` and `check`, the savepoint labels |
@@ -175,7 +175,7 @@ LUKS2 (label smartsnap-backup)
 └─ btrfs (label smartsnap-backup, mounted with compress=zstd:3,noatime)
    ├─ .smartsnap-target        marker: target id, creation date
    ├─ README.txt               restoring from this disk, reading it without the tool, what a restore does not bring back (E.22)
-   ├─ smartsnap/               smartsnap, btrbk, config.toml, unit templates, savepoints.json, differences.json (E.16)
+   ├─ smartsnap/               smartsnap, btrbk, config.json, unit templates, savepoints.json, differences.json (E.16)
    ├─ bazzite_home/            home.<timestamp> (mirror), home-savepoint.<timestamp> ...
    └─ bazzite_var/             var.<timestamp>, var-savepoint.<timestamp> ...
 ```

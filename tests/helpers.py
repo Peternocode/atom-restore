@@ -192,6 +192,12 @@ class FakeStdin:
 Outcome = collections.namedtuple("Outcome", "code out err")
 
 
+def config_json(**keys):
+    """The text of a config.json of format 1 with these keys, the others left to their defaults (5.1, ADR-0083):
+    `target` and `exclude` take lists of dicts."""
+    return json.dumps(dict(keys, format=1), indent=2, sort_keys=True) + "\n"
+
+
 def call(fn, *args, stdin=None, **kwargs):
     """Call a command handler the way `main` does and return Outcome(code, out, err).
 

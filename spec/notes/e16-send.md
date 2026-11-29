@@ -8,7 +8,7 @@ writes it, `send` checks it) and `blockdev.luks_devices` (which enrolled disks a
 `capture` or a `savepoint create` that happens to be running is no reason to fail and notify; `send` waits up to 10
 minutes, then exits 3 naming the holder.
 
-**Which disks.** Every enrolled disk that is connected, in the order of `config.toml`, found by LUKS UUID
+**Which disks.** Every enrolled disk that is connected, in the order of `config.json`, found by LUKS UUID
 (`luks_devices`). A LUKS disk that is not enrolled is not in the list, so it is never opened (T-foreign). None
 enrolled, `install` not run, or none connected is exit 3 and nothing is run; with `--if-connected` (what the unit runs,
 from udev and from the timer, 5.5) the last two are exit 0 without output. **Two disks used in turn** (Q21): the SSD
@@ -37,7 +37,7 @@ open):
    `run` and `resume` is parsed by `parsers.parse_btrbk_summary` (`***` received without a parent, `>>>`
    incrementally, `---` deleted, `!!!` an error) and added up into the counts; a summary with an error line is a
    failure even when the exit status is 0.
-6. `refresh_tool`: `README.txt` written anew (E.22); to `smartsnap/` on the disk, `smartsnap`, `btrbk`, `config.toml`
+6. `refresh_tool`: `README.txt` written anew (E.22); to `smartsnap/` on the disk, `smartsnap`, `btrbk`, `config.json`
    (the one in use), `differences.json` (the list of the capture this send took, E.23), `savepoints.json` (from `/var/lib/smartsnap/`) and `generated/<name>` for every file of
    `render_all` (E.8). A file that already has these bytes and mode is not rewritten. **A source that is missing (a
    run from the sources, not from the installed file) is a warning**, printed and counted in `state.json`, not a
@@ -46,7 +46,7 @@ open):
    close`, by the release of the opened disk (E.14: a `umount` that fails is repeated as `umount -l`; every release
    failure is logged and never hides the real error).
 
-**State** (`targets.<luks-uuid>`, 5.6, E.12; the key is the UUID as written in `config.toml`, as `check` and `disk list`
+**State** (`targets.<luks-uuid>`, 5.6, E.12; the key is the UUID as written in `config.json`, as `check` and `disk list`
 look it up): `name`, `last_attempt`, `last_ok`, `last_error`, `last_success` (kept when a later run fails),
 `snapshots_sent`, `snapshots_full`, `snapshots_deleted`, `warnings`, `used_bytes`, `free_bytes`, `savepoints` (found on
 the disk), `savepoints_to_remove` (the removed ones leave it; a failed send keeps it as it was); `local` gets the mirror

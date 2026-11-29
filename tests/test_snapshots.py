@@ -21,7 +21,7 @@ class SnapWorld(helpers.World):
 
     def setUp(self):
         super().setUp()
-        self.config_path = self.path("/etc/smartsnap/config.toml")
+        self.config_path = self.path("/etc/smartsnap/config.json")
 
     def ctx(self, euid=0):
         return self.make_ctx(FakeRunner([]), None, euid=euid, config_path=self.config_path)
@@ -55,7 +55,7 @@ class DiscoveryTests(SnapWorld):
         self.assertEqual(found[0].path, LOCAL_DIR + "/home.20261114T1557")  # the path as the program knows it
 
     def test_the_pool_comes_from_the_configuration_when_there_is_one(self):
-        self.put("/etc/smartsnap/config.toml", 'pool = "/srv/pool"\nsnapshot_dir = "snaps"\n')
+        self.put("/etc/smartsnap/config.json", helpers.config_json(pool="/srv/pool", snapshot_dir="snaps"))
         self.snap("/srv/pool/snaps", "home.20261114T1557")
         self.assertEqual([s.name for s in snapshots.find_snapshots(self.ctx(), None, None)], ["home.20261114T1557"])
 

@@ -8,7 +8,7 @@ import os
 import shutil
 import subprocess
 
-from helpers import (BUNDLE_REQUIRED, POOL, SubvolumeRunner, World, call, etc_tar, fixture, lsblk_out, node,
+from helpers import (BUNDLE_REQUIRED, POOL, SubvolumeRunner, World, call, config_json, etc_tar, fixture, lsblk_out, node,
                      write_bundle)
 
 from smartsnap import fstree, restore_system
@@ -248,7 +248,7 @@ class RestoreWorld(World):
         self.put("/etc/group", TESTER_GROUP)
         self.put("/proc/sys/kernel/random/boot_id", "boot-1\n")
         self.put("/proc/cmdline", "BOOT_IMAGE=x " + fixture("fresh-kargs.txt"))
-        self.put(RESTORE_DISK + "/smartsnap/config.toml", 'pool = "/var/mnt/btr_pool"\nuser = "tester"\n')
+        self.put(RESTORE_DISK + "/smartsnap/config.json", config_json(pool="/var/mnt/btr_pool", user="tester"))
         self.mkdir(RESTORE_DISK + "/bazzite_var/var." + RESTORE_STAMP)
         self.backup()
 

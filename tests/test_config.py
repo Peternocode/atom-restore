@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -68,37 +69,58 @@ class ConfigTests(helpers.TestCase):
             with self.assertRaises(errors.Failure, msg=str(bad)):
                 config.config_from_dict(bad)
 
-    def test_the_tables_of_the_archive_model_are_refused_with_the_reason(self):
-        # D9 removed them; a file that still sets one would otherwise mean something it no longer does
-        for table in ("retention", "budget"):
-            with self.assertRaises(errors.Failure) as cm:
-                config.config_from_dict({table: {}})
-            self.assertIn("[%s] no longer exists" % table, str(cm.exception))
-            self.assertIn("D9", str(cm.exception))
-
     def test_every_field_type_has_a_check(self):
         # A new field of a new type must get a check, otherwise validation rejects every configuration.
         config.validate_config(config.Config(user="pedro", targets=[config.Target(LUKS, BTRFS, "a")],
                                              excludes=[config.Exclude("/x", True)]))
 
     def test_missing_file_gives_defaults(self):
-        self.assertEqual(config.load_config("/nonexistent/smartsnap.toml"), config.Config())
+        self.assertEqual(config.load_config("/nonexistent/config.json"), config.Config())
 
-    def test_load_toml(self):
-        try:
-            import tomllib  # noqa: F401
-        except ImportError:
-            self.skipTest("tomllib needs Python 3.11")
+    def test_load_json_of_format_1(self):
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "c.toml")
+            p = os.path.join(d, "config.json")
             with open(p, "w") as fh:
-                fh.write('pool = "/q"\nuser = "u"\n[[exclude]]\npath = "/e"\n')
+                fh.write(helpers.config_json(pool="/q", user="u", exclude=[{"path": "/e"}]))
             c = config.load_config(p)
             self.assertEqual((c.pool, c.user, c.excludes[0].path), ("/q", "u", "/e"))
-            with open(p, "w") as fh:
-                fh.write("pool = = 1\n")
+            for bad in ("pool = = 1\n", '{"pool": "/q"}\n', '{"format": 2}\n', "[]\n"):
+                with self.subTest(text=bad), open(p, "w") as fh:
+                    fh.write(bad)
+                with self.assertRaises(errors.Failure):
+                    config.load_config(p)
+
+    def test_written_through_the_model_with_every_key_and_read_back_the_same(self):
+        """ADR-0083: commands write the file from the model; `user` is left out while it is unset."""
+        cfg = config.Config(user="pedro", targets=[config.Target(LUKS, BTRFS, "a")], excludes=[config.Exclude("/x")])
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "etc", "config.json")
+            config.save_config(p, cfg)
+            self.assertEqual(config.load_config(p), cfg)
+            with open(p, encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.assertEqual(sorted(data), ["check", "exclude", "format", "mirror", "pool", "snapshot_dir",
+                                            "subvolumes", "target", "user"])
+            self.assertEqual(data["format"], 1)
+            self.assertEqual(os.stat(p).st_mode & 0o777, 0o644)
+            config.save_config(p, config.Config())
+            with open(p, encoding="utf-8") as fh:
+                self.assertNotIn("user", json.load(fh))
+
+    def test_an_invalid_configuration_is_never_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            config.save_config(p, config.Config(user="pedro"))
             with self.assertRaises(errors.Failure):
-                config.load_config(p)
+                config.update_config(p, lambda c: config.Config(pool="relative"))
+            self.assertEqual(config.load_config(p).user, "pedro")
+
+    def test_an_update_that_changes_nothing_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            self.assertEqual(config.update_config(p, lambda c: None), config.Config())
+            self.assertFalse(os.path.exists(p))
+
 
 class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
     module = "config"

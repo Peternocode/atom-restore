@@ -4,8 +4,10 @@
 import datetime
 import io
 import json
+import os
 import logging
 import tarfile
+import tempfile
 import unittest
 
 try:
@@ -15,7 +17,7 @@ except ImportError:
 
 import helpers
 from helpers import FakeRunner
-from smartsnap import check, config, config_edit, errors, parsers, restore_etc, savepoint, snapshots, state, status, target
+from smartsnap import check, config, errors, parsers, restore_etc, savepoint, snapshots, state, status, target
 
 LUKS = "52f41072-4363-4d8e-a64a-02baeebc0c94"
 DISK = config.Target(LUKS, "fb6940c7-716a-4e33-8975-a1384c9c7ae1", "usb-red")
@@ -67,19 +69,14 @@ class RoundTrips(helpers.TestCase):
 
     @given(st.fixed_dictionaries({}, optional={"user": st.from_regex(r"\A[a-z][a-z0-9]{0,8}\Z"),
                                                "snapshot_dir": st.sampled_from(["_btrbk_snap", "snaps"]),
-                                               "subvolumes": st.just(["home", "var"])}),
-           st.booleans())
-    def test_adding_the_missing_keys_keeps_every_old_value(self, old, comment):
-        text = ("# the person's own comment\n" if comment else "") + "".join(
-            "%s = %s\n" % (k, json.dumps(v)) for k, v in old.items())
-        wanted = {"pool": "/var/mnt/btr_pool", "user": "pedro", "snapshot_dir": "_btrbk_snap"}
-        new, added = config_edit.plan_missing_keys(text, wanted, "config.toml")
-        self.assertEqual(sorted(added), sorted(set(wanted) - set(old)))
-        if new is not None:
-            self.assertTrue(new.startswith(text), "the old text stays as it was")
-            import tomllib
-            parsed = tomllib.loads(new)
-            self.assertEqual({k: parsed[k] for k in old}, old)
+                                               "subvolumes": st.just(["home", "var"])}))
+    def test_the_configuration_written_is_the_one_read(self, values):
+        """ADR-0083: commands write config.json from the model; what they wrote reads back as the same model."""
+        cfg = config.Config(**values)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "config.json")
+            config.save_config(path, cfg)
+            self.assertEqual(config.load_config(path), cfg)
 
 
 class StructuredInputs(helpers.TestCase):

@@ -105,7 +105,7 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
         _put(os.path.join(dest, DIFFERENCES_NAME), store.dumps({"rules": found}),
              0o644)
     warnings: List[str] = []
-    for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.toml", 0o644)):
+    for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.json", 0o644)):
         try:
             with open(ctx.host.path(src), "rb") as fh:
                 data = fh.read()

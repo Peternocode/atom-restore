@@ -38,7 +38,7 @@ log = logging.getLogger("smartsnap")
 # What `main` does before a command runs. Every command takes one of these profiles; a command that
 # needs a different combination later gets its own dict, not a new mechanism.
 #   preflight: the checks of spec 2.3 (Bazzite layout, root, btrbk)
-#   config:    load and validate config.toml; without it ctx.cfg is None
+#   config:    load and validate config.json; without it ctx.cfg is None
 #   lock:      hold the smartsnap lock (lock.py), skipped in --dry-run
 #   skip_checks: names of preflight checks (preflight.CHECKS) this profile does not need
 #   lock_wait: seconds to wait for the lock instead of refusing at once (the scheduled send)
@@ -57,7 +57,7 @@ SAVEPOINT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
 # `notify` is what tells the person that something failed, so it must not depend on anything that may be
 # the thing that failed: no preflight, no lock, and it reads the configuration itself and survives its absence.
 NOTIFY = {"preflight": False, "config": False, "lock": False}
-# `restore system` runs on a fresh installation, which has neither config.toml nor the pool mounted: it reads the old
+# `restore system` runs on a fresh installation, which has neither config.json nor the pool mounted: it reads the old
 # machine's configuration from the backup disk and runs the preflight and the pool step itself (spec E.21, Q22).
 RESTORE = {"preflight": False, "config": False, "lock": True}
 
@@ -182,7 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     inst = command(sub, "install", cmd_install, INSTALL, "install tools, configs and units", section="set up",
                    description="Copy this file and btrbk to /usr/local/bin, write the configuration (an existing "
-                   "config.toml only gets the keys it lacks), the btrbk configuration, the systemd units and the "
+                   "config.json keeps its values and gets the user if it names none), the btrbk configuration, the systemd units and the "
                    "udev rule. The plan is shown before anything is written, with two choices: disable an enabled "
                    "btrbk.timer, and enable the send and check timers. Run it again after an update: files that "
                    "are already right are left alone.\n\nRun it from the built file, not from the sources.",
@@ -203,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
                      "what opens the disk on a new installation.",
                      examples=("sudo smartsnap disk enroll /dev/sdb --name usb-red",))
     enroll.add_argument("device", help="the disk or partition to format, such as /dev/sdb")
-    enroll.add_argument("--name", help="the name in config.toml (default: disk- and the start of the LUKS UUID)")
+    enroll.add_argument("--name", help="the name it is recorded by (default: disk- and the start of the LUKS UUID)")
     enroll.add_argument("--passphrase-file", metavar="FILE",
                         help="read the passphrase from this private file instead of asking (for scripts and tests)")
     adopt = command(disk, "adopt", cmd_disk_adopt, CHANGES, "make a backup disk of an earlier installation this "
@@ -216,7 +216,7 @@ def build_parser() -> argparse.ArgumentParser:
     adopt.add_argument("--passphrase-file", metavar="FILE", help="read the disk's passphrase from this private file")
     command(disk, "remove", cmd_disk_remove, CHANGES, "stop using an enrolled backup disk (the disk is not touched)",
             "disk remove",
-            description="This machine forgets the disk: its entry in config.toml, its udev rule and its key file. "
+            description="This machine forgets the disk: its entry in config.json, its udev rule and its key file. "
                         "The disk and its backups stay and open with the passphrase; `disk adopt` takes it back. "
                         "You are asked to type the name to confirm.",
             examples=("sudo smartsnap disk remove usb-red",)).add_argument(
@@ -231,7 +231,7 @@ def build_parser() -> argparse.ArgumentParser:
     e = command(excl, "add", cmd_exclude_add, CHANGES, "turn a directory into an excluded nested subvolume",
                 "exclude add",
                 description="Copy the directory into a new nested subvolume, verify the copy, exchange the two and "
-                "record the exclusion in config.toml; the old directory is removed after a second comparison. "
+                "record the exclusion in config.json; the old directory is removed after a second comparison. "
                 "Nothing is exchanged while a program uses the directory.",
                 examples=("sudo smartsnap exclude add ~/.cache", "sudo smartsnap exclude add ~/VMs --nocow"))
     e.add_argument("path", help="the directory to exclude")
@@ -240,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="keep the old directory (renamed) instead of removing it after verification")
     e.add_argument("--yes", action="store_true", help="answer the Steam safeguard question with yes")
     command(excl, "list", cmd_exclude_list, READS, "list exclusions", "exclude list",
-            description="The excluded directories recorded in config.toml.")
+            description="The excluded directories recorded in config.json.")
 
     cap = command(sub, "capture", cmd_capture, CHANGES, "write the capture bundle",
                   description="Write the description of the system (packages, Flatpaks, users, subvolumes) that "
@@ -279,7 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
     command(sub, "check", cmd_check, READS, "warn about stale backups and low space", section="inspect",
             description="Warn when the last backup of a disk is older than max_backup_age_days, or the free space "
             "on the pool or a disk is below min_free_local_gib or min_free_target_gib (the [check] table of "
-            "config.toml). Exits 1 when it finds something, so that its timer reports it.")
+            "config.json). Exits 1 when it finds something, so that its timer reports it.")
     notify = command(sub, "notify", cmd_notify, NOTIFY, None)  # hidden: started by the OnFailure= units
     notify.add_argument("--unit", required=True)
     command(sub, "status", cmd_status, READS, "show last results", section="inspect",
@@ -288,7 +288,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     command(sub, "differences", cmd_differences, READS, "show what a restore does not bring back", section="inspect",
             description="What a restore from the last backup does not bring back, and why: the rules of the program, "
-            "the exclusions of config.toml and the subvolumes of other programs, with their sizes as the last send "
+            "your exclusions (`exclude add`) and the subvolumes of other programs, with their sizes as the last send "
             "measured them (spec E.23). The same list is in README.txt on the backup disk.",
             examples=("sudo smartsnap differences", "sudo smartsnap differences --json")).add_argument(
         "--json", action="store_true", help="print the list as JSON, as the backup holds it (differences.json)")

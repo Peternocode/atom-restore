@@ -7,13 +7,15 @@ alone, so a run that stopped half-way is repeated by running the command again.
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import os
 import sys
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
-from .config_edit import plan_missing_keys
+from . import store
+from .config import config_to_dict
 from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
@@ -51,7 +53,7 @@ class InstallPlan:
     binaries: List[FileAction]
     config_path: str
     config_kind: str                      # "new", "changed" or "unchanged"
-    config_text: Optional[str]            # the new text of config.toml, None when nothing is missing
+    config_text: Optional[str]            # the new text of config.json, None when it is already so
     config_added: List[str]
     files: List[FileAction]               # generated btrbk configs, units, udev rule
     old_timer: Optional[str]              # state of the old btrbk.timer when it is enabled
@@ -258,15 +260,19 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
 
     passwd = parse_passwd(ctx.host.read_text("/etc/passwd") or "")
     user = resolve_user(ctx, passwd).name
-    wanted = {"pool": cfg.pool, "snapshot_dir": cfg.snapshot_dir, "subvolumes": list(cfg.subvolumes), "user": user}
+    # The file is written from the model (ADR-0083): every key with its value or its default, and the user if the
+    # file names none; a value it has is never changed here.
     old_config = ctx.host.read_text(ctx.config_path)
-    config_text, added = plan_missing_keys(old_config, wanted, ctx.config_path)
+    new_config = store.dumps(config_to_dict(dataclasses.replace(cfg, user=cfg.user or user))).decode("utf-8")
+    config_text = None if old_config == new_config else new_config
+    old_keys = set(json.loads(old_config)) if old_config is not None else set()
+    added = sorted(set(json.loads(new_config)) - old_keys - {"format"}) if config_text is not None else []
     config_kind = "unchanged" if config_text is None else ("new" if old_config is None else "changed")
 
     files = [_action(ctx, path, text.encode("utf-8"), 0o644) for path, text in sorted(render_all(cfg).items())]
 
     for problem in (untested_image_warning(ctx), pool_fstab_problem(ctx), compression_problem(ctx),
-                    snapper_problem(ctx)):
+                    snapper_problem(ctx), old_config_problem(ctx)):
         if problem:
             warnings.append(problem)
     obsolete = [p for p in OBSOLETE_FILES if ctx.host.exists(p)]
@@ -280,6 +286,18 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
                        None if os.path.isdir(ctx.host.path(snapdir)) else snapdir, warnings, notes)
 
 
+OLD_CONFIG = "/etc/smartsnap/config.toml"  # before ADR-0083; never read
+
+
+def old_config_problem(ctx: Context) -> Optional[str]:
+    """A config.toml of an earlier version is not read (ADR-0083): its disks and exclusions are not in config.json
+    until a command records them."""
+    if not ctx.host.exists(OLD_CONFIG):
+        return None
+    return ("%s is of an earlier version and is not read: record its disks with `sudo smartsnap disk adopt DEVICE` "
+            "and its exclusions with `sudo smartsnap exclude add PATH`, then remove it" % OLD_CONFIG)
+
+
 def format_plan(plan: InstallPlan) -> str:
     out: List[str] = []
     out.append("programs:")
@@ -291,8 +309,8 @@ def format_plan(plan: InstallPlan) -> str:
         out.append("  nothing is missing")
     else:
         out.append("  %s; keys to add: %s" % ("file is created" if plan.config_kind == "new" else
-                                              "the file is kept, the missing keys are inserted before its first table",
-                                              ", ".join(plan.config_added)))
+                                              "written again from its values, which stay",
+                                              ", ".join(plan.config_added) or "none"))
     out.append("generated files:")
     out += columns([(a.path, a.kind) for a in plan.files], "  ")
     if plan.snapshot_dir:
@@ -359,8 +377,8 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
     if plan.config_text is not None:
         real = ctx.host.path(plan.config_path)
         os.makedirs(os.path.dirname(real), exist_ok=True)
-        atomic_write(real, plan.config_text.encode("utf-8"))
-        print("  wrote %s (added: %s)" % (plan.config_path, ", ".join(plan.config_added)))
+        atomic_write(real, plan.config_text.encode("utf-8"), 0o644)
+        print("  wrote %s (added: %s)" % (plan.config_path, ", ".join(plan.config_added) or "none"))
     changed = [a for a in plan.files if a.kind != "unchanged"]
     for a in changed:
         _write(ctx, a)

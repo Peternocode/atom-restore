@@ -1,17 +1,25 @@
-"""config.toml: data model, loading and validation (spec 5.1, E.3). Editing the file is `config_edit`."""
+"""config.json: data model, loading, validation and writing (spec 5.1, E.3, ADR-0083).
+
+The file is the program's: commands write it through this model (`install`, `disk enroll`, `disk adopt`, `disk
+remove`, `exclude add`, `config set`), never by editing its text, and it is read with `json`, so the portable part
+reads it on Python 3.9 (D8)."""
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
+from . import store
 from .errors import Failure
+from .files import atomic_write
 
 log = logging.getLogger("smartsnap")
 
-DEFAULT_CONFIG_PATH = "/etc/smartsnap/config.toml"
+DEFAULT_CONFIG_PATH = "/etc/smartsnap/config.json"
+CONFIG_FORMAT = 1  # the field `format` of the file (ADR-0079); another number is refused, with no migration
 
 
 @dataclasses.dataclass
@@ -68,17 +76,13 @@ def _build(cls: Any, data: Any, where: str) -> Any:
 
 def _tables(data: Any, key: str) -> List[Any]:
     if not isinstance(data, list):
-        raise Failure("%s: expected an array of tables ([[%s]])" % (key, key))
+        raise Failure("%s: expected a list" % key)
     return data
 
 
 def config_from_dict(data: Dict[str, Any]) -> Config:
     """Build and validate a Config; every command gets a configuration that passed validate_config."""
     data = dict(data)
-    removed = sorted(k for k in REMOVED_TABLES if k in data)
-    if removed:
-        raise Failure("config: [%s] no longer exists since the mirror model (spec D9, 5.3); remove it from the file "
-                      "(what the disk keeps is [mirror] target_keep)" % "], [".join(removed))
     kwargs: Dict[str, Any] = {}
     for key, cls in (("mirror", Mirror), ("check", CheckCfg)):
         if key in data:
@@ -97,23 +101,52 @@ def config_from_dict(data: Dict[str, Any]) -> Config:
 
 
 def load_config(path: str) -> Config:
-    """Load config.toml; a missing file gives defaults (install writes the file)."""
+    """Load config.json; a missing file gives defaults (install writes the file)."""
     if not os.path.exists(path):
         log.debug("no config at %s, using defaults", path)
         return Config()
     try:
-        import tomllib  # Python 3.11+
-    except ImportError:
-        raise Failure("reading %s needs Python 3.11 or newer (tomllib)" % path)
-    try:
         with open(path, "rb") as fh:
-            data = tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+            data = json.loads(fh.read())
+    except (OSError, ValueError) as exc:
         raise Failure("cannot read %s: %s" % (path, exc))
+    if not isinstance(data, dict):
+        raise Failure("%s: expected an object" % path)
+    data = dict(data)
+    if data.pop("format", None) != CONFIG_FORMAT:
+        raise Failure("%s: not a configuration of format %d" % (path, CONFIG_FORMAT))
     return config_from_dict(data)
 
 
-REMOVED_TABLES = ("retention", "budget")  # the history of the archive model, before D9
+def config_to_dict(cfg: Config) -> Dict[str, Any]:
+    """The content of config.json: every key, with its value or its default, and the format."""
+    data = dataclasses.asdict(cfg)
+    data["target"], data["exclude"] = data.pop("targets"), data.pop("excludes")
+    if data["user"] is None:
+        del data["user"]
+    data["format"] = CONFIG_FORMAT
+    return data
+
+
+def save_config(path: str, cfg: Config) -> None:
+    """Write config.json atomically, after the validation that every reader does (a timer reading it at the same
+    moment sees the old or the new file)."""
+    validate_config(cfg)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        atomic_write(path, store.dumps(config_to_dict(cfg)), 0o644)
+    except OSError as exc:
+        raise Failure("cannot write %s: %s" % (path, exc))
+
+
+def update_config(path: str, change: Callable[[Config], Optional[Config]]) -> Config:
+    """Load, change and write config.json; `change` returns None when nothing is to be written."""
+    new = change(load_config(path))
+    if new is None:
+        return load_config(path)
+    save_config(path, new)
+    return new
+
 
 _RETENTION_RE = re.compile(r"^\d+[hdwmy](?: \d+[hdwmy])*$")
 # OnCalendar= values: "daily", "*-*-* 12:00:00", "Mon..Fri 18:00"; one line, no `%` (a unit specifier).

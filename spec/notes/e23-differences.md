@@ -47,7 +47,7 @@ How these rules are checked against fresh installations, and how the restore com
 `/etc` and `var`: M13 (10.5).
 
 **The rows of the bundle.** After the rules of the program, one row per nested subvolume of `subvolumes.json`
-(E.2): `by` is `user` when an `[[exclude]]` of `config.toml` names it (5.7), and `system` otherwise (a subvolume
+(E.2): `by` is `user` when an exclusion of `config.json` names it (5.7), and `system` otherwise (a subvolume
 another program made, such as `var/lib/machines`; a snapshot does not descend into it, 3.1).
 
 `differences.json`, sorted keys, two spaces of indent:

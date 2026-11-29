@@ -82,7 +82,7 @@ class CliTests(TestCase):
         with mock.patch.object(cli, "load_config", no_config), mock.patch.object(cli, "cmd_list", handler), \
                 mock.patch.object(cli, "cmd_restore_path", handler):
             for argv in (["list"], ["restore", "path", "/x", "--backup-root", "/m"]):
-                code, _, _ = run_main(["--config", "/nonexistent/bad.toml"] + argv, preflight=refuse)
+                code, _, _ = run_main(["--config", "/nonexistent/bad.json"] + argv, preflight=refuse)
                 self.assertEqual(code, 0, argv)  # the preflight that would have refused did not run
         self.assertEqual(seen, [None, None])
 
@@ -161,9 +161,9 @@ class ErrorBoundaryTests(TestCase):
 
     def test_an_invalid_config_is_exit_1_before_anything_runs(self):
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "c.toml")
+            p = os.path.join(d, "c.json")
             with open(p, "w") as fh:
-                fh.write("pool = 5\n")
+                fh.write(helpers.config_json(pool=5))
             code, _, err = run_main(["--config", p, "disk", "adopt", "/dev/x"], preflight=ok)
         self.assertEqual(code, 1)
         self.assertIn("pool must be str", err)

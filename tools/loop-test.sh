@@ -27,7 +27,7 @@ if [ "$(id -u)" -ne 0 ]; then echo "run with sudo"; exit 2; fi
 
 work=$(mktemp -d /var/tmp/smartsnap-loop.XXXXXX)
 img=$work/disk.img
-cfg=$work/config.toml
+cfg=$work/config.json
 pass=$work/pass
 mnt=$work/mnt
 dev=""; uuid=""
@@ -47,7 +47,7 @@ trap cleanup EXIT
 truncate -s 2G "$img"
 dev=$(losetup --find --show "$img") || { echo "no loop device"; exit 2; }
 case "$dev" in /dev/loop*) ;; *) echo "refusing: $dev is not a loop device"; exit 2;; esac
-printf 'user = "%s"\n' "${SUDO_USER:-root}" > "$cfg"
+printf '{"format": 1, "user": "%s"}\n' "${SUDO_USER:-root}" > "$cfg"
 printf '%s' "$PASS_TEXT" > "$pass"; chmod 600 "$pass"
 mkdir -p "$mnt"
 echo "device: $dev (image $img)"
@@ -74,7 +74,7 @@ check "label smartsnap-backup" grep -q 'Label:.*smartsnap-backup' <<<"$dump"
 check "the key file exists, mode 0400, 64 bytes" test "$(stat -c '%a %s' "/etc/smartsnap/keys/$uuid.key")" = "400 64"
 check "nothing left open" test ! -e /dev/mapper/smartsnap-enroll
 check "nothing left mounted" test -z "$(findmnt -n -S /dev/mapper/smartsnap-enroll)"
-check "the configuration names the disk" grep -q "luks_uuid = \"$uuid\"" "$cfg"
+check "the configuration names the disk" grep -q "\"luks_uuid\": \"$uuid\"" "$cfg"
 check "the udev rule names the disk" grep -q "$uuid" /etc/udev/rules.d/90-smartsnap.rules
 
 echo "4. the disk opens with the passphrase and with the key file, and holds what it should:"

@@ -13,7 +13,7 @@ from smartsnap import __version__
 
 PACKAGE = os.path.join(helpers.SRC, "smartsnap")
 # Spec D8: what `list` and `restore path` are built from must run on any Linux with Python 3.9.
-PORTABLE = {"errors", "runner", "parsers", "config", "context", "text", "snapshots", "restore_path"}
+PORTABLE = {"errors", "runner", "parsers", "files", "store", "config", "context", "text", "snapshots", "restore_path"}
 
 
 def modules():
@@ -179,11 +179,16 @@ class LayoutTests(helpers.TestCase):
         for name in modules():
             self.assertLessEqual(set(outside_imports(name)) - {"__future__"}, set(sys.stdlib_module_names), name)
 
-    def test_toml_is_read_only_inside_a_function(self):
-        """Spec E.10: `tomllib` (Python 3.11) is imported only when a function asks for it, so the portable
-        modules load on Python 3.9 (D8)."""
+    def test_the_program_reads_no_toml(self):
+        """ADR-0083: the configuration is JSON, so no module needs `tomllib` (Python 3.11) and the whole program,
+        the portable part with it, loads on Python 3.9 (D8, E.3)."""
         for name in modules():
-            self.assertFalse(outside_imports(name).get("tomllib", False), name)
+            with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            found = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                     and any(a.name.split(".")[0] == "tomllib" for a in n.names)
+                     or isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "tomllib"]
+            self.assertEqual(found, [], name)
 
     def test_every_runner_of_the_tests_is_the_real_runner(self):
         """Spec E.15: a test double replaces `_spawn` only, so it cannot drift from `Runner.run`."""

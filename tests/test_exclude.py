@@ -112,7 +112,7 @@ class Base(helpers.World):
         os.makedirs(self.target)
         self.proc = os.path.join(self.mount, "proc")
         os.makedirs(self.proc)
-        self.config = os.path.join(self.mount, "etc", "smartsnap", "config.toml")
+        self.config = os.path.join(self.mount, "etc", "smartsnap", "config.json")
         self.runner = ExcludeRunner(self.mount)
 
     def ctx(self, runner=None, cfg=None):
@@ -572,9 +572,7 @@ class ExecuteTests(Base):
 
     def test_config_is_updated(self):
         self.run_add(nocow=True)
-        with open(self.config) as fh:
-            text = fh.read()
-        self.assertIn('[[exclude]]\npath = "%s"\nnocow = true\n' % self.target, text)
+        self.assertEqual(config.load_config(self.config).excludes, [config.Exclude(self.target, True)])
 
     def test_a_failed_copy_leaves_the_original_alone(self):
         class FailingCp(ExcludeRunner):

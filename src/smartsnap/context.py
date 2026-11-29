@@ -56,7 +56,7 @@ class Host:
 class Context:
     runner: Runner
     host: Host
-    cfg: Optional[Config]  # None for the portable commands (spec D8), which must not depend on config.toml
+    cfg: Optional[Config]  # None for the portable commands (spec D8), which must not depend on config.json
     euid: int
     environ: Dict[str, str]
     now: Callable[[], datetime.datetime]
@@ -65,7 +65,7 @@ class Context:
 
 
 def resolve_user(ctx: Context, etc_passwd: Dict[str, PasswdEntry]) -> PasswdEntry:
-    """The user whose data is backed up: `user` of config.toml, else the one who ran sudo. Used by capture and install."""
+    """The user whose data is backed up: `user` of config.json, else the one who ran sudo. Used by capture and install."""
     name = ctx.cfg.user or ctx.environ.get("SUDO_USER")
     if not name or name == "root":
         raise PreconditionError("no user to record: set 'user' in %s or run through sudo" % ctx.config_path)

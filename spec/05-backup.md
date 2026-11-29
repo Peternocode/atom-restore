@@ -2,32 +2,31 @@
 
 ### 5.1 Configuration
 
-`/etc/smartsnap/config.toml`:
+`/etc/smartsnap/config.json` (ADR-0083): the program's file, not edited by hand. Commands write it through the model
+of `config`, each after validating the whole (E.3): `install` (the user, from `SUDO_USER`, when the file names none),
+`disk enroll` and `disk adopt` (a disk), `disk remove` (its entry), `exclude add` (an exclusion), `config set` (a value
+of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with every key and its value or default:
 
-```toml
-pool = "/var/mnt/btr_pool"
-snapshot_dir = "_btrbk_snap"
-subvolumes = ["home", "var"]
-user = "pedro"                      # receives notifications; owner check on restore
-
-[mirror]                            # D9, section 5.3
-target_keep = "1d"                  # the disk also keeps the first backup of today and of yesterday; "latest": newest only
-send_every  = "daily"               # the timer that finds a connected disk (5.5); a systemd OnCalendar value
-
-[check]
-max_backup_age_days = 7
-min_free_local_gib  = 30
-min_free_target_gib = 30
-
-[[target]]
-luks_uuid = "…"
-btrfs_uuid = "…"
-name = "disk-a"
-
-[[exclude]]                          # nested subvolumes, recreated empty on restore
-path = "/var/home/pedro/.local/share/Steam/steamapps/common"
-nocow = false
+```json
+{
+  "check": {"max_backup_age_days": 7, "min_free_local_gib": 30, "min_free_target_gib": 30},
+  "exclude": [{"nocow": false, "path": "/var/home/pedro/.local/share/Steam/steamapps/common"}],
+  "format": 1,
+  "mirror": {"send_every": "daily", "target_keep": "1d"},
+  "pool": "/var/mnt/btr_pool",
+  "snapshot_dir": "_btrbk_snap",
+  "subvolumes": ["home", "var"],
+  "target": [{"btrfs_uuid": "…", "luks_uuid": "…", "name": "disk-a"}],
+  "user": "pedro"
+}
 ```
+
+- `user` receives the notifications and owns the data checked on a restore.
+- `mirror` (D9, 5.3): `target_keep`, what the disk keeps besides the newest snapshot (`"1d"`: the first backup of
+  today and of yesterday; `"latest"`: the newest only); `send_every`, the systemd `OnCalendar` value of the timer that
+  finds a connected disk (5.5).
+- `check` (5.6): the limits of `smartsnap check`.
+- `target`: the enrolled disks (5.2); `exclude`: the nested subvolumes, recreated empty on a restore (5.7).
 
 ### 5.2 One-time preparation (`smartsnap install`, `smartsnap disk enroll`)
 
@@ -35,7 +34,7 @@ nocow = false
 
 1. Run the checks of section 2.3, except the one for btrbk (the command that puts btrbk on a system cannot require it first; it checks btrbk itself, see 2). Report, but do not silently fix, a missing or wrong fstab line for the pool (E.5).
 2. Copy `smartsnap` and `btrbk` to `/usr/local/bin`: the running single file (the command must be started from the built file, not from the sources), and the `btrbk` script found next to it (on the backup disk); without one next to it, an installed btrbk of at least 0.32 is kept. Details: Appendix E.11.
-3. Write `config.toml` if absent. If it exists (`exclude add` creates it with a single entry), add the keys that are missing, for example `user` taken from `SUDO_USER`, by inserting them before the first table header: a top-level key placed after a table would belong to that table. Existing values, comments and tables are never changed, and an existing file is never taken for a complete one. Generate the btrbk config, install and enable the units.
+3. Write `config.json` (5.1): every key with its value or its default, and `user` from `SUDO_USER` when the file names none; a value the file has is never changed (`exclude add` may have created it with a single entry). Generate the btrbk config, install and enable the units.
 4. Warn if snapper has a config for `/var/home`, and if compression is not active.
 5. If the earlier `btrbk.timer` is enabled, offer `systemctl disable --now btrbk.timer` as a choice of the template (section 8), taken by default; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
 6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`, next to the choice of the template that enables the timers. The send timer is enabled only after the user confirms (the template, or `--yes`); `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11; both are, since E.13).
@@ -46,7 +45,7 @@ nocow = false
 2. Require the user to type the device's size and model to confirm. There is no `--yes` for this step.
 3. Create LUKS2; slot 0 is a passphrase entered twice; slot 1 is a generated key file stored under `/etc/smartsnap/keys/`.
 4. Create btrfs, the directory layout of section 4.2, the marker and README.
-5. Add a `[[target]]` entry, install the udev rule, reload udev.
+5. Record the disk in `config.json`, install the udev rule, reload udev.
 6. Print a reminder to store a LUKS header backup of both disks off-machine.
 
 A disk that was never enrolled is ignored, whatever it contains.
@@ -55,13 +54,13 @@ A disk that was never enrolled is ignored, whatever it contains.
 
 1. Refuse unless the device is a LUKS container labelled `smartsnap-backup`, neither open nor mounted, and not part of the running system. Print what it holds: the marker's name and the snapshots on it, after step 3.
 2. The passphrase is typed once on a terminal or read from `--passphrase-file`. It must open slot 0, where `disk enroll` put it (`cryptsetup open --test-passphrase --key-slot 0`); otherwise stop, nothing changed.
-3. Open it with the passphrase, mount it read-only and read the marker by the same rule as `send` (E.14): its LUKS UUID is the device's, its btrfs UUID the mounted one's. A `[[target]]` of that LUKS UUID in `config.toml` (restored by B6) must have the same btrfs UUID; without one, a `[[target]]` with the marker's name is added (another disk of that name stops the run). Unmount and close.
+3. Open it with the passphrase, mount it read-only and read the marker by the same rule as `send` (E.14): its LUKS UUID is the device's, its btrfs UUID the mounted one's. A disk of that LUKS UUID in `config.json` (restored by B6) must have the same btrfs UUID; without one, the disk is recorded with the marker's name (another disk of that name stops the run). Unmount and close.
 4. Require the user to type the disk's name to confirm: the next step changes the LUKS header, and a machine that still had the old key file can no longer open the disk with it.
 5. A new key file `/etc/smartsnap/keys/<luks-uuid>.key`; `cryptsetup luksKillSlot` of slot 1 (the lost key) when it is in use, then `luksAddKey --key-slot 1` of the new key file, both with the passphrase; check that the key file opens slot 1. Write the udev rule again and reload udev.
 
 `disk remove <name>` (decided 2026-11-22, user; found when a backup disk had to move to a larger partition): this machine stops using an enrolled disk. `<name>` is the name `disk list` shows, or the LUKS UUID.
 
-1. Print what goes and what stays. Goes: the `[[target]]` entry in `config.toml`, the disk's line of the udev rule, the key file `/etc/smartsnap/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
+1. Print what goes and what stays. Goes: its entry in `config.json`, the disk's line of the udev rule, the key file `/etc/smartsnap/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
 2. Require the user to type the disk's name to confirm (an irreversible step, section 8: the key file is gone). There is no `--yes`.
 3. Remove the entry (validated, atomic), write the udev rule again and reload udev, delete the key file, remove the state entry. The disk need not be connected and is not touched when it is.
 4. With no enrolled disk left, `send` from the timer finds nothing to do (5.5); say so, and that `disk enroll` adds one.
@@ -135,7 +134,7 @@ Open detail: btrbk 0.32.7 has `send_compressed_data`; whether to enable it inste
 
 Directory and files are root-owned, mode 0700/0600: the bundle contains `/etc/shadow` and Wi-Fi keys.
 
-Container recipes (`distrobox assemble` ini files) are user-maintained files in `home`. Recording their paths from `config.toml` is deferred with step C3 (7.7, 2026-11-22); capture does not generate them.
+Container recipes (`distrobox assemble` ini files) are user-maintained files in `home`. Recording their paths in `config.json` is deferred with step C3 (7.7, 2026-11-22); capture does not generate them.
 
 ### 5.5 Units
 
@@ -169,7 +168,7 @@ Two details differ from the list above, for reasons in E.16: the disk is mounted
 
 ### 5.7 Exclusions
 
-`smartsnap exclude add <path> [--nocow]` turns a directory into a nested subvolume: create a new subvolume beside it, move the content with `cp -a --reflink=always`, swap, remove the old directory after verification. The entry is stored in `config.toml` and appears in `subvolumes.json`, so a restore can recreate it empty. Details, checks and measurements: Appendix E.9.
+`smartsnap exclude add <path> [--nocow]` turns a directory into a nested subvolume: create a new subvolume beside it, move the content with `cp -a --reflink=always`, swap, remove the old directory after verification. The entry is stored in `config.json` and appears in `subvolumes.json`, so a restore can recreate it empty. Details, checks and measurements: Appendix E.9.
 
 **What is excluded in version 1.** Exclusions are added by hand; there is no built-in catalog of known heavy locations (decision of 2026-11-15, see Q15). The expected set is small:
 

@@ -78,7 +78,7 @@ class SendWorld(helpers.Machine):
         super().setUp()
         put_recorded_machine(self)  # `send` runs `capture` before the mirror snapshot
         self.put(CONF, "# generated\n")
-        self.put("/etc/smartsnap/config.toml", 'user = "pedro"\n')
+        self.put("/etc/smartsnap/config.json", helpers.config_json(user="pedro"))
         self.put(KEY, "key", 0o400)
         self.put("/usr/local/bin/smartsnap", "TOOL", 0o755)
         self.put("/usr/local/bin/btrbk", "BTRBK", 0o755)
@@ -100,7 +100,7 @@ class SendWorld(helpers.Machine):
     def send(self, runner=None, cfg=None, *argv):
         runner = runner or FakeRunner(rules())
         args = cli.build_parser().parse_args(["send"] + list(argv))
-        result = helpers.call(send.cmd_send, self.ctx(runner, cfg or self.cfg(), config_path="/etc/smartsnap/config.toml"), args)
+        result = helpers.call(send.cmd_send, self.ctx(runner, cfg or self.cfg(), config_path="/etc/smartsnap/config.json"), args)
         return result.code, result.out, result.err, runner
 
     def state(self):
@@ -174,7 +174,8 @@ class RefreshTests(SendWorld):
 
     def test_the_tool_btrbk_and_the_configuration_are_copied_to_the_disk(self):
         self.send()
-        self.assertEqual((self.read("smartsnap"), self.read("btrbk"), self.read("config.toml")), (b"TOOL", b"BTRBK", b'user = "pedro"\n'))
+        self.assertEqual((self.read("smartsnap"), self.read("btrbk"), self.read("config.json")),
+                         (b"TOOL", b"BTRBK", helpers.config_json(user="pedro").encode()))
         self.assertEqual(os.stat(self.path(MOUNT + "/smartsnap/smartsnap")).st_mode & 0o7777, 0o755)
 
     def test_the_readme_is_written_for_this_disk(self):

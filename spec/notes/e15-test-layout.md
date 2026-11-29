@@ -70,7 +70,7 @@ profile `hook` (25 cases each, the same cases every time, so a commit is never r
 `HYPOTHESIS_PROFILE=thorough` draws 500 new ones. `test_restore_rerun`: `restore system` on the doubles, interrupted
 at any change of the run, before or after the change is made, then run again, reaches the tree and the steps of an
 uninterrupted run and removes nothing more (7.2, D7); a crash between two of Python's own writes is not modelled.
-`test_formats`: round trips of the marker, the snapshot names, the savepoint labels and the edits of `config.toml`,
+`test_formats`: round trips of the marker, the snapshot names, the savepoint labels and `config.json` written and read back,
 and documents of the right shape with any values for `check` and `status` (state.json) and for `read_tar`. They found
 at once that `check` and `status` trusted the shape of `state.json` (a list where a time belongs: `TypeError`); since
 then `state.check_shape` checks the type of every key they read, and a file that fails it is set aside as a damaged

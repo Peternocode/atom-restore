@@ -21,7 +21,7 @@ POOL = helpers.POOL
 class DiskAndPoolTests(RestoreWorld):
     def test_without_the_configuration_on_the_disk_nothing_happens(self):
         runner = Fresh(self)
-        os.remove(self.path(DISK + "/smartsnap/config.toml"))
+        os.remove(self.path(DISK + "/smartsnap/config.json"))
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("not a backup disk written by `smartsnap send`", str(out.code))

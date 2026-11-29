@@ -7,14 +7,14 @@ typed the confirmation, the execution, which cleans up after itself whatever hap
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import os
 import re
 import sys
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
-from .config import Target, load_config
-from .config_edit import edit_config, remove_target_from_config, toml_value
+from .config import Config, Target, update_config
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapError
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
@@ -87,7 +87,7 @@ def planned_commands(plan: EnrollPlan, subvolumes: List[str]) -> List[str]:
         "mkfs.btrfs -q -L %s %s" % (LABEL, mapper),
         "mount -o %s %s %s" % (MOUNT_OPTIONS, mapper, ENROLL_MOUNT),
         "write %s, README.txt and the directories %s on it" % (MARKER, ", ".join(d + "/" for d in ["smartsnap"] + directories(subvolumes))),
-        "add a [[target]] named %s to config.toml and the rule for it to %s; udevadm control --reload"
+        "record the disk as %s in config.json and the rule for it in %s; udevadm control --reload"
         % (repr(plan.name) if plan.name else "disk-<first 8 of the LUKS UUID>", UDEV_RULE_PATH),
         "umount %s; cryptsetup close %s" % (ENROLL_MOUNT, ENROLL_MAPPING),
     ]
@@ -100,9 +100,9 @@ def _confirmed(plan: EnrollPlan) -> bool:
     return typed == plan.phrase
 
 
-def target_block(luks_uuid: str, btrfs_uuid: str, name: str) -> str:
-    return "[[target]]\nluks_uuid = %s\nbtrfs_uuid = %s\nname = %s\n" % (
-        toml_value(luks_uuid), toml_value(btrfs_uuid), toml_value(name))
+def add_target(config_path: str, target: Target) -> Config:
+    """config.json with one more enrolled disk (5.2)."""
+    return update_config(config_path, lambda cfg: dataclasses.replace(cfg, targets=cfg.targets + [target]))
 
 
 def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str, str]:
@@ -141,13 +141,11 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
                     os.makedirs(os.path.join(mount_dir, d), exist_ok=True)
                 atomic_write(os.path.join(mount_dir, MARKER), marker_text(ctx, luks_uuid, btrfs_uuid, name).encode(), 0o644)
                 atomic_write(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, luks_uuid, name).encode(), 0o644)
-                block = target_block(luks_uuid, btrfs_uuid, name)
-                stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s. Add this to it "
-                         "yourself, then run `udevadm control --reload` after `sudo smartsnap install`:\n%s" % (ctx.config_path, block))
-                edit_config(ctx.config_path, block)
+                stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s: run "
+                         "`sudo smartsnap disk adopt %s` to record it" % (ctx.config_path, plan.device))
+                cfg = add_target(ctx.config_path, Target(luks_uuid, btrfs_uuid, name))
                 stage = ("the disk is encrypted, formatted and recorded in %s, but the udev rule that starts a backup when it "
                          "is plugged in was not written: run `sudo smartsnap install` to write it" % ctx.config_path)
-                cfg = load_config(ctx.config_path)
                 os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
                 atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
                 r.run(["udevadm", "control", "--reload"], mutating=True)
@@ -205,7 +203,7 @@ def cmd_disk_list(ctx: Context, args: argparse.Namespace) -> int:
 class AdoptPlan(NamedTuple):
     device: str
     luks_uuid: str
-    target: Optional[Target]  # its [[target]] in config.toml, or None when one is to be added from the marker
+    target: Optional[Target]  # its entry in config.json, or None when one is to be added from the marker
 
 
 def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
@@ -249,8 +247,8 @@ def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, s
             raise Failure("the marker of %s names another disk (LUKS %s, btrfs %s); this one is LUKS %s, btrfs %s"
                           % (plan.device, marker.luks_uuid or "none", marker.btrfs_uuid or "none", plan.luks_uuid, fs_uuid))
         if plan.target and plan.target.btrfs_uuid.lower() != fs_uuid:
-            raise Failure("config.toml has %s with btrfs %s, but the disk holds btrfs %s; edit or remove that [[target]] "
-                          "first" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid))
+            raise Failure("this machine has %s with btrfs %s, but the disk holds btrfs %s; remove it first (`sudo "
+                          "smartsnap disk remove %s`)" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid, plan.target.name))
         snaps = sorted(n for d in directories(ctx.cfg.subvolumes) for n in (ctx.host.listdir(os.path.join(ADOPT_MOUNT, d)) or []))
         return name, fs_uuid, snaps
 
@@ -294,9 +292,7 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
     if not key_opens(ctx, plan.device, 1, key=key):
         raise Failure("the new key file %s does not open slot 1 of %s; the disk still opens with its passphrase. "
                       "Run `sudo smartsnap disk adopt %s` again" % (key, plan.device, plan.device))
-    if not plan.target:
-        edit_config(ctx.config_path, target_block(plan.luks_uuid, btrfs_uuid, name))
-    cfg = load_config(ctx.config_path)
+    cfg = add_target(ctx.config_path, Target(plan.luks_uuid, btrfs_uuid, name)) if not plan.target else ctx.cfg
     os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
     atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
     r.run(["udevadm", "control", "--reload"], mutating=True)
@@ -318,7 +314,7 @@ def cmd_disk_remove(ctx: Context, args: argparse.Namespace) -> int:
     target = find_target(ctx, args.name)
     key = key_path(target.luks_uuid)
     print("%s (LUKS %s) is no longer used as a backup disk here. Removed:" % (target.name, target.luks_uuid))
-    print("  its [[target]] table in %s" % ctx.config_path)
+    print("  its entry in %s" % ctx.config_path)
     print("  its line of the udev rule %s" % UDEV_RULE_PATH)
     print("  the key file %s" % key)
     print("  its entry in %s" % STATE_PATH)
@@ -329,8 +325,8 @@ def cmd_disk_remove(ctx: Context, args: argparse.Namespace) -> int:
     typed = terminal_line("To go on, type the name of the disk (%s):" % target.name)
     if typed != target.name:
         raise Declined("not confirmed; nothing was changed")
-    remove_target_from_config(ctx.config_path, target.luks_uuid)
-    cfg = load_config(ctx.config_path)
+    cfg = update_config(ctx.config_path, lambda c: dataclasses.replace(
+        c, targets=[t for t in c.targets if t.luks_uuid.lower() != target.luks_uuid.lower()]))
     os.makedirs(os.path.dirname(ctx.host.path(UDEV_RULE_PATH)), exist_ok=True)
     atomic_write(ctx.host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
     ctx.runner.run(["udevadm", "control", "--reload"], mutating=True)

@@ -128,28 +128,12 @@ def _fixture(name):
 
 
 # Seeds that are not recorded output: a configuration and a marker as smartsnap writes them (E.3, E.14).
-CONFIG = """pool = "/var/mnt/btr_pool"
-snapshot_dir = "_btrbk_snap"
-subvolumes = ["home", "var"]
-user = "pedro"
-
-[mirror]
-target_keep = "1d"
-send_every = "daily"
-
-[check]
-max_backup_age_days = 7
-min_free_local_gib = 30
-
-[[target]]
-luks_uuid = "52f41072-4363-4d8e-a64a-02baeebc0c94"
-btrfs_uuid = "fb6940c7-716a-4e33-8975-a1384c9c7ae1"
-name = "usb-red"
-
-[[exclude]]
-path = "/var/home/pedro/.cache"
-nocow = false
-"""
+CONFIG = json.dumps({"format": 1, "pool": "/var/mnt/btr_pool", "snapshot_dir": "_btrbk_snap", "subvolumes": ["home", "var"],
+                     "user": "pedro", "mirror": {"target_keep": "1d", "send_every": "daily"},
+                     "check": {"max_backup_age_days": 7, "min_free_local_gib": 30},
+                     "target": [{"luks_uuid": "52f41072-4363-4d8e-a64a-02baeebc0c94",
+                                 "btrfs_uuid": "fb6940c7-716a-4e33-8975-a1384c9c7ae1", "name": "usb-red"}],
+                     "exclude": [{"path": "/var/home/pedro/.cache", "nocow": False}]}, indent=2, sort_keys=True)
 MARKER = json.dumps({"format": 1, "tool": "smartsnap", "target_id": "52f41072-4363-4d8e-a64a-02baeebc0c94",
                      "luks_uuid": "52f41072-4363-4d8e-a64a-02baeebc0c94",
                      "btrfs_uuid": "fb6940c7-716a-4e33-8975-a1384c9c7ae1", "name": "usb-red", "hostname": "h",
@@ -257,14 +241,14 @@ def _disk_readers():
         "load_state": ("state", _quiet(on_file("/state.json", lambda ctx, p: state.load_state(p))), [_golden("state.json")]),
         "Progress.load": ("progress", on_file("/pool/.smartsnap-restore/state.json",
                                               lambda ctx, p: progress.Progress(ctx, "/pool").load()), [PROGRESS]),
-        "load_config": ("config", on_file("/config.toml", lambda ctx, p: config.load_config(p)), [CONFIG]),
+        "load_config": ("config", on_file("/config.json", lambda ctx, p: config.load_config(p)), [CONFIG]),
     }
 
 
 def targets():
     """{name: (module, parse, seed texts, allowed errors)}; the test file of `module` runs its rows (E.15). The name is
     the reader's own (`Class.method` for a method), so that `test_architecture` can tell which readers have a row."""
-    from smartsnap import config_edit, errors, parsers, restore_after, snapshots, target
+    from smartsnap import errors, parsers, restore_after, snapshots, target
     fx = _fixture
     rows = {
         "parse_config_diff": ("parsers", parsers.parse_config_diff, [fx("ostree-config-diff.txt"), fx("fresh-config-diff.txt"),
@@ -291,7 +275,6 @@ def targets():
         "parse_subvolume_show": ("parsers", parsers.parse_subvolume_show,
                                  [fx("btrfs-subvolume-show-home.txt"), fx("btrfs-subvolume-show-received.txt")]),
         "parse_lsattr_recursive": ("parsers", parsers.parse_lsattr_recursive, [fx("lsattr-cow.txt"), fx("lsattr-nocow.txt")]),
-        "parse_toml": ("config_edit", lambda t: config_edit.parse_toml(t, "config.toml"), [CONFIG]),
         "parse_marker": ("target", lambda t: target.parse_marker(t, "the disk"), [MARKER]),
         "parse_flatpak_list": ("restore_after", restore_after.parse_flatpak_list,
                                [fx("flatpak-system.txt"), fx("flatpak-user.txt")]),
@@ -302,8 +285,6 @@ def targets():
         "parse_lsattr_nocow": ("parsers", parsers.parse_lsattr_nocow, [fx("lsattr-cow.txt"), fx("lsattr-nocow.txt")]),
         "parse_mount_options": ("parsers", parsers.parse_mount_options,
                                 ["subvol=home,compress=zstd:1,x-systemd.device-timeout=0", "rw,noatime,subvolid=5"]),
-        "plan_missing_keys": ("config_edit", lambda t: config_edit.plan_missing_keys(t, {"user": "pedro"}, "config.toml"),
-                              [CONFIG]),
     }
     rows.update(_disk_readers())
     allowed = {"parsers": (ParseError,)}
@@ -314,6 +295,7 @@ def targets():
 # Readers of outside data that have no row, and why (M10, ADR-0011): `test_architecture` finds every function named
 # parse_*/read_* or calling json.loads, tarfile.open, tomllib or configparser, and fails on one that is in neither.
 EXEMPT = {
+    "install.plan_install": "reads the keys of the config.json that `main` already loaded and validated (ctx.cfg)",
     "bundle.Bundle.read_bytes": "returns the bytes of a file that open_bundle verified; parses nothing",
     "bundle.Bundle.read_text": "returns the text of a file that open_bundle verified; parses nothing",
     "bundle.Bundle.read_json": "parses a file that open_bundle verified against the manifest, so it holds what capture wrote",

@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -114,7 +115,7 @@ class PlanTests(World):
         self.assertEqual([(a.path, a.kind) for a in p.binaries],
                          [(render.INSTALL_BIN, "new"), (render.BTRBK_BIN, "new")])
         self.assertEqual(p.config_kind, "new")
-        self.assertEqual(p.config_added, ["pool", "snapshot_dir", "subvolumes", "user"])
+        self.assertEqual(p.config_added, ["check", "exclude", "mirror", "pool", "snapshot_dir", "subvolumes", "target", "user"])
         self.assertEqual(len(p.files), 7)  # E.8: btrbk.conf, the udev rule, five units
         self.assertTrue(all(a.kind == "new" and a.mode == 0o644 for a in p.files))
         self.assertEqual(p.warnings, [])
@@ -210,23 +211,25 @@ class PlanTests(World):
 
 
 class ConfigPlanTests(World):
-    def test_existing_config_gets_only_the_missing_keys(self):
-        self.put("etc/smartsnap/config.toml", '# mine\nuser = "pedro"\npool = "/var/mnt/btr_pool"\n\n[[exclude]]\n'
-                                              'path = "/var/home/pedro/NoBackup"\nnocow = false\n')
-        p = self.plan()
-        self.assertEqual(p.config_added, ["snapshot_dir", "subvolumes"])
+    def test_an_existing_config_keeps_its_values_and_gets_the_keys_it_lacks(self):
+        """ADR-0083: the file is written again from the model; a value it has is never changed."""
+        self.put("etc/smartsnap/config.json", helpers.config_json(user="pedro", pool="/var/mnt/btr_pool", exclude=[
+            {"path": "/var/home/pedro/NoBackup", "nocow": False}]))
+        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.json"))  # as `main` loads it
+        p = self.plan(cfg=cfg)
+        self.assertEqual(p.config_added, ["check", "mirror", "snapshot_dir", "subvolumes", "target"])
         self.assertEqual(p.config_kind, "changed")
-        self.assertTrue(p.config_text.startswith("# mine\nuser = "))
-        self.assertLess(p.config_text.index("snapshot_dir"), p.config_text.index("[[exclude]]"))
-        self.assertIn('path = "/var/home/pedro/NoBackup"', p.config_text)
+        new = json.loads(p.config_text)
+        self.assertEqual((new["user"], new["exclude"], new["format"]),
+                         ("pedro", [{"path": "/var/home/pedro/NoBackup", "nocow": False}], 1))
 
     def test_complete_config_is_left_alone(self):
         self.apply()
         self.assertIsNone(self.plan().config_text)
 
     def test_user_from_the_config_wins_over_sudo_user(self):
-        self.put("etc/smartsnap/config.toml", 'user = "pedro"\n')
-        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.toml"))  # as `main` loads it
+        self.put("etc/smartsnap/config.json", helpers.config_json(user="pedro"))
+        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.json"))  # as `main` loads it
         self.assertNotIn("user", self.plan(cfg=cfg, environ={}).config_added)
 
     def test_no_user_at_all(self):
@@ -239,10 +242,12 @@ class ConfigPlanTests(World):
         with self.assertRaises(errors.Failure):
             self.plan(environ={"SUDO_USER": "nobody-here"})
 
-    def test_invalid_existing_config_is_refused(self):
-        self.put("etc/smartsnap/config.toml", "this is = = not toml\n")
-        with self.assertRaises(errors.Failure):
-            self.plan()
+    def test_a_config_toml_of_an_earlier_version_is_named_not_read(self):
+        """ADR-0083: no reader of the old TOML; the plan says how its disks and exclusions are recorded again."""
+        self.put("etc/smartsnap/config.toml", 'user = "pedro"\n[[target]]\n')
+        warnings = self.plan().warnings
+        self.assertTrue(any("config.toml is of an earlier version and is not read" in w and "disk adopt" in w
+                            and "exclude add" in w for w in warnings), warnings)
 
 
 class FileWriteTests(World):
@@ -252,12 +257,12 @@ class FileWriteTests(World):
             self.assertEqual(a.kind, "unchanged", a.path)
         self.assertEqual(os.stat(os.path.join(self.root, "usr/local/bin/smartsnap")).st_mode & 0o7777, 0o755)
         self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/btrbk.conf")).st_mode & 0o7777, 0o644)
-        self.assertIn('user = "pedro"', self.read("/etc/smartsnap/config.toml"))
-        self.assertIn("# [mirror]", self.read("/etc/smartsnap/config.toml"))  # the commented template of a new file
+        self.assertEqual(json.loads(self.read("/etc/smartsnap/config.json"))["user"], "pedro")
+        self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/config.json")).st_mode & 0o7777, 0o644)
 
     def test_the_new_config_loads(self):
         self.apply()
-        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.toml"))
+        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.json"))
         self.assertEqual((cfg.pool, cfg.user, cfg.subvolumes), (POOL, "pedro", ["home", "var"]))
 
     def test_systemd_and_udev_are_reloaded_when_a_unit_changed(self):
@@ -666,7 +671,7 @@ class CommandTests(World):
         code, out = self.run_cmd("--dry-run")
         self.assertEqual(code, 0)
         for expected in ("programs:", "/usr/local/bin/smartsnap", "generated files:", "/etc/udev/rules.d/90-smartsnap.rules",
-                         "keys to add: pool, snapshot_dir, subvolumes, user", "file is created",
+                         "keys to add: check, exclude, mirror, pool, snapshot_dir, subvolumes, target, user", "file is created",
                          "written, not enabled: smartsnap-send.timer", "  1 no   enable smartsnap-send.timer",
                          "dry run: nothing was changed"):
             self.assertIn(expected, out)
@@ -680,7 +685,7 @@ class CommandTests(World):
         self.assertEqual(self.asked, ["Take these? [Y/n]"])
         self.assertIn("installing:", out)
         self.assertIn("wrote /etc/smartsnap/btrbk.conf", out)
-        self.assertTrue(self.exists("/etc/smartsnap/config.toml"))
+        self.assertTrue(self.exists("/etc/smartsnap/config.json"))
         self.assertFalse([c for c in self.mutating() if c[:2] == ["systemctl", "enable"]])
 
     def test_without_a_terminal_nothing_is_written(self):

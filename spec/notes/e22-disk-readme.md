@@ -60,7 +60,7 @@ WHAT A RESTORE DOES NOT BRING BACK
 As the last backup found it, with the sizes on the old system then and the reason of each
 (the same as data: smartsnap/differences.json).
 
-excluded by you (config.toml):
+excluded by you (exclude add):
   2.1 GiB  /var/home/pedro/.cache
 subvolumes of other programs: a snapshot does not hold them:
   4.0 KiB  /var/lib/machines

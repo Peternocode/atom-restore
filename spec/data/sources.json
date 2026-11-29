@@ -210,9 +210,9 @@
      "source": "the keys are the project's (5.1, E.3)"
     },
     {
-     "how": "dependency",
-     "part": "reading TOML",
-     "source": "`tomllib`"
+     "how": "prior art",
+     "part": "reading and writing config.json through the model, by commands only",
+     "source": "the `*ctl` tools of systemd, `snapper set-config`, `borg config` (ADR-0083, searched); taken: commands write the file and apply the change; the file is `json` with a field `format`, as restic's config (searched)"
     },
     {
      "how": "own",
@@ -222,19 +222,6 @@
     }
    ],
    "why": "supporting"
-  },
-  "config_edit": {
-   "decisions": [],
-   "parts": [
-    {
-     "candidate": "tomlkit (4.3, ADR-0015)",
-     "how": "own",
-     "own": "searched",
-     "part": "appends and inserts into the person's TOML, never rewrites",
-     "source": "tomlkit (pure Python, keeps comments, whitespace and order; one case of an array of tables is moved) (searched)"
-    }
-   ],
-   "why": "generic"
   },
   "context": {
    "decisions": [],

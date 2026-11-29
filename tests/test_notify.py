@@ -53,7 +53,7 @@ class NotifyUserTests(helpers.Machine):
 class NotifyCommandTests(helpers.Machine):
     JOURNAL = (["journalctl", "-u"], 0, "line 1\nline 2\nbtrbk failed (exit 2)\n", "")
 
-    def run_cmd(self, runner, cfg=None, config_path="/nonexistent/config.toml", argv=("notify", "--unit", "smartsnap-send.service")):
+    def run_cmd(self, runner, cfg=None, config_path="/nonexistent/config.json", argv=("notify", "--unit", "smartsnap-send.service")):
         args = cli.build_parser().parse_args(list(argv))
         result = helpers.call(notify.cmd_notify, self.ctx(runner, cfg, config_path=config_path), args)
         return result.code, result.out
@@ -99,9 +99,9 @@ class NotifyCommandTests(helpers.Machine):
             self.assertIn("failed", out)  # the message is in the journal at least
 
     def test_an_invalid_configuration_does_not_stop_it(self):
-        bad = os.path.join(self.root, "bad.toml")
+        bad = os.path.join(self.root, "bad.json")
         with open(bad, "w") as fh:
-            fh.write("this is = = not toml\n")
+            fh.write("this is = = not json\n")
         with self.assertLogs("smartsnap", "WARNING") as logs:
             code, out = self.run_cmd(FakeRunner([self.JOURNAL]), None, config_path=bad)
         self.assertEqual(code, 0)
@@ -110,9 +110,9 @@ class NotifyCommandTests(helpers.Machine):
 
     def test_the_config_is_read_when_the_context_has_none(self):
         self.put("run/user/1000/bus")
-        path = os.path.join(self.root, "config.toml")
+        path = os.path.join(self.root, "config.json")
         with open(path, "w") as fh:
-            fh.write('user = "pedro"\n')
+            fh.write(helpers.config_json(user="pedro"))
         runner = FakeRunner([self.JOURNAL, (["runuser"], 0, "", "")])
         self.run_cmd(runner, None, config_path=path)
         self.assertTrue([c for c, _ in runner.calls if c[0] == "runuser"])

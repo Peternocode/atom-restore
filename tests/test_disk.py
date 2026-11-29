@@ -60,7 +60,7 @@ def rules(**over):
 class World(helpers.World):
     def setUp(self):
         super().setUp()
-        self.config_path = self.put("/etc/smartsnap/config.toml", 'user = "pedro"\n')
+        self.config_path = self.put("/etc/smartsnap/config.json", helpers.config_json(user="pedro"))
         self.runner = FakeRunner(rules())
 
     def ctx(self, cfg=None, runner=None):
@@ -378,18 +378,19 @@ class FailureTests(World):
         self.assertEqual(self.mutating()[-1], ["cryptsetup", "close", disk.ENROLL_MAPPING])
         self.assertNotIn(["umount", disk.ENROLL_MOUNT], self.mutating())
 
-    def test_failing_after_the_layout_unmounts_closes_and_gives_the_block_to_add(self):
-        # a config that makes the edit fail: the target name is taken by an entry the file already holds
+    def test_failing_after_the_layout_unmounts_closes_and_says_how_to_record_it(self):
+        # a config that makes the write fail: the target name is taken by an entry the file already holds
         with open(self.config_path, "w") as fh:
-            fh.write('user = "pedro"\n[[target]]\nluks_uuid = "11111111-2222-3333-4444-555555555555"\n'
-                     'btrfs_uuid = "%s"\nname = "disk-%s"\n' % (BTRFS, LUKS.replace("-", "")[:8]))
+            fh.write(helpers.config_json(user="pedro", target=[{
+                "luks_uuid": "11111111-2222-3333-4444-555555555555", "btrfs_uuid": BTRFS,
+                "name": "disk-%s" % LUKS.replace("-", "")[:8]}]))
         self.runner = FakeRunner(rules())
         cfg = config.load_config(self.config_path)
         cfg.targets = []  # the in-memory config does not know the entry; the file does
         exc, _ = self.enroll(cfg=cfg)
         self.assertIsInstance(exc, errors.Failure)
         self.assertIn("State: the disk is encrypted and formatted", str(exc))
-        self.assertIn("[[target]]\nluks_uuid = \"%s\"" % LUKS, str(exc))
+        self.assertIn("run `sudo smartsnap disk adopt %s` to record it" % DEVICE, str(exc))
         self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
 
     def test_failing_after_the_config_was_written_does_not_claim_it_was_not(self):
@@ -474,9 +475,9 @@ class RemoveTests(World):
     def setUp(self):
         super().setUp()
         with open(self.config_path, "w") as fh:
-            fh.write('user = "pedro"  # the person\'s comment stays\n\n[[target]]\nluks_uuid = "%s"\nbtrfs_uuid = "%s"\n'
-                     'name = "old-part"\n\n[[target]]\nluks_uuid = "%s"\nbtrfs_uuid = "%s"\nname = "new-part"\n'
-                     % (LUKS, BTRFS, self.OTHER, BTRFS))
+            fh.write(helpers.config_json(user="pedro", target=[
+                {"luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "old-part"},
+                {"luks_uuid": self.OTHER, "btrfs_uuid": BTRFS, "name": "new-part"}]))
         self.put(target.key_path(LUKS), "key")
         self.put(target.key_path(self.OTHER), "key")
         self.put(state.STATE_PATH, json.dumps({"version": state.STATE_VERSION, "local": {},
@@ -497,9 +498,8 @@ class RemoveTests(World):
     def test_everything_of_the_disk_here_goes_and_the_rest_stays(self):
         out, runner = self.remove("old-part", "old-part")
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(self.config_text(),
-                         'user = "pedro"  # the person\'s comment stays\n\n[[target]]\nluks_uuid = "%s"\n'
-                         'btrfs_uuid = "%s"\nname = "new-part"\n' % (self.OTHER, BTRFS))
+        cfg = config.load_config(self.config_path)
+        self.assertEqual(([(t.luks_uuid, t.name) for t in cfg.targets], cfg.user), ([(self.OTHER, "new-part")], "pedro"))
         rule = self.read(render.UDEV_RULE_PATH)
         self.assertNotIn(LUKS, rule)
         self.assertIn(self.OTHER, rule)
@@ -575,9 +575,9 @@ class AdoptTests(World):
         self.runner = AdoptRunner(self)
 
     def restored_config(self):
-        """config.toml as B6 brought it back: the disk's [[target]] is there, its key file is not."""
+        """config.json as B6 brought it back: the disk's entry is there, its key file is not."""
         with open(self.config_path, "w") as fh:
-            fh.write('user = "pedro"\n\n' + disk.target_block(LUKS, BTRFS, "toshiba"))
+            fh.write(helpers.config_json(user="pedro", target=[{"luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "toshiba"}]))
 
     def adopt(self, typed="toshiba", runner=None):
         runner = runner or self.runner

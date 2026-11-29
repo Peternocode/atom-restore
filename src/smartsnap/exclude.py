@@ -10,7 +10,7 @@ import shlex
 import stat as statmod
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from .config_edit import append_exclude_to_config
+from .config import Exclude, update_config
 from .context import Context, is_subvolume, mv_has_exchange
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
 from .fstree import compare_trees, walk_tree
@@ -35,6 +35,19 @@ class ExcludePlan:
     copy_bytes: int = 0  # data that is really copied (no-CoW only; a reflink copies nothing)
     external_links: List[str] = dataclasses.field(default_factory=list)  # files with a hard link outside
 
+
+
+def record_exclude(config_path: str, path: str, nocow: bool) -> bool:
+    """Record the exclusion in config.json (5.7); False if it is already there."""
+    added = []
+
+    def change(cfg):
+        if any(e.path == path for e in cfg.excludes):
+            return None
+        added.append(path)
+        return dataclasses.replace(cfg, excludes=cfg.excludes + [Exclude(path, nocow)])
+    update_config(config_path, change)
+    return bool(added)
 
 def mounts_under(path: str, mountinfo: str = "/proc/self/mountinfo") -> List[str]:
     """Mount points at or below `path`. `cp -a` would walk into them and copy another file system's content."""
@@ -276,7 +289,7 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
     old = plan.new_path
     try:
         r.run(steps["sync"], mutating=True)
-        if append_exclude_to_config(ctx.config_path, plan.path, plan.nocow):
+        if record_exclude(ctx.config_path, plan.path, plan.nocow):
             log.info("recorded in %s", ctx.config_path)
     except (SmartsnapError, OSError) as exc:
         raise Failure("%s\n%s is now an excluded subvolume, but the exclusion is not recorded in %s. "
@@ -369,7 +382,7 @@ def _already_a_subvolume(ctx: Context, real: str, nocow: bool) -> int:
     elif ctx.runner.dry_run:
         print("%s is already a subvolume; it would be recorded in %s" % (real, ctx.config_path))
     else:
-        append_exclude_to_config(ctx.config_path, real, nocow)
+        record_exclude(ctx.config_path, real, nocow)
         print("%s is already a subvolume; recorded it in %s" % (real, ctx.config_path))
     return EXIT_OK
 
