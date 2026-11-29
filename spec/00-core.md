@@ -175,7 +175,8 @@ LUKS2 (label smartsnap-backup)
 └─ btrfs (label smartsnap-backup, mounted with compress=zstd:3,noatime)
    ├─ .smartsnap-target        marker: target id, creation date
    ├─ README.txt               restoring from this disk, reading it without the tool, what a restore does not bring back (E.22)
-   ├─ smartsnap/               smartsnap, btrbk, config.json, unit templates, savepoints.json, differences.json (E.16)
+   ├─ smartsnap/               smartsnap, btrbk, config.json, unit templates, savepoints.json, differences.json (E.16),
+   │                           manifest.sh and manifests/ (the check of home without the tool, E.22)
    ├─ bazzite_home/            home.<timestamp> (mirror), home-savepoint.<timestamp> ...
    └─ bazzite_var/             var.<timestamp>, var-savepoint.<timestamp> ...
 ```

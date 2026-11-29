@@ -6,6 +6,8 @@ Decided 2026-11-23 (user): the user documentation waits until the architecture s
 
 **What it names.** The image the system boots, as the capture of the same `send` read it (`capture.Bundle`): that is the system to install (M11, 10.3: named by the image, so the text holds for every image, flagship or not; A2 refuses another image, 7.3). `disk enroll` takes no capture and names none ("a system booted from a container image", "the same image as the old system"); the first `send` replaces its text. The user from `config.toml`, the name of the disk and its LUKS UUID (`/dev/disk/by-uuid/<luks-uuid>`, which does not change between machines, where `/dev/sdX` does), the directories of the layout (4.2) and what `target_keep` keeps (5.3). Nothing secret: the passphrase is never in it.
 
+**The check without the tool** (Q29, ADR-0088). The section `CHECK A COPY OF home WITHOUT THE TOOL` gives the commands that compare a copy of `home` with the manifest of its savepoint: `smartsnap/manifest.sh` is `home_manifest.RECIPE`, the same bytes the program ran at the savepoint (`find`, `sha256sum`, `getfattr`, each sorted with `LC_ALL=C`; the format is its first line, `## smartsnap manifest 1`, and its golden file is in `tests/fixtures/disk-format-2/smartsnap/`), and `smartsnap/manifests/` holds one manifest per savepoint of `home` that the disk has; `send` puts both (`send.put_manifests`) and removes the manifest of a savepoint the disk no longer has. `var` and `/etc` are not in it: they are merges by design (7.5, 7.6).
+
 **Written by** `disk enroll` (5.2) and by every `send`, before the copy of the tool (E.16, step 6), so a disk always carries the text of the version of the tool that is on it. It is `target.readme_text`; the code is authoritative for the exact text and `test_spec.py` compares the rendering below with it (the configuration `user = "pedro"`, defaults otherwise, the disk `disk-0b7f3c2e`, written by a `send` whose newest `home` snapshot on the disk is `home.20261123T0845`, on the recorded image `ghcr.io/ublue-os/bazzite-nvidia-open`):
 
 `README.txt`:
@@ -42,6 +44,18 @@ With the tool, which needs only Python 3.9 or newer and btrfs:
     python3 /mnt/smartsnap/smartsnap list --backup-root /mnt
     python3 /mnt/smartsnap/smartsnap restore path <path> --date <date> --backup-root /mnt --to <dir>
 
+CHECK A COPY OF home WITHOUT THE TOOL
+
+Each savepoint has a list of every file of its home, made on the old system from the snapshot by standard
+tools only: smartsnap/manifests/, made by smartsnap/manifest.sh, which says how. Make the same list of a copy
+and compare; no output means the copy is the same in every byte, owner, mode, attribute and label:
+    cd /run/media/$USER/smartsnap-backup
+    sudo sh smartsnap/manifest.sh bazzite_home/home-savepoint.<time> > /tmp/copy.txt
+    diff smartsnap/manifests/home-savepoint.<time>.txt /tmp/copy.txt
+After a restore from a savepoint, the copy that came back is /var/mnt/btr_pool/_btrbk_snap/home-savepoint.<time>
+on the new system: put that path in the second line. The lists cover home only: /var and /etc are joined
+with the new system's own by design (below).
+
 WHAT IS ON THIS DISK
 
     bazzite_home/home.<time>             /var/home: the newest, and the earlier ones target_keep = "1d" keeps
@@ -49,6 +63,7 @@ WHAT IS ON THIS DISK
     bazzite_var/var.<time>               /var, the same way
     bazzite_var/var-savepoint.<time>
     smartsnap/                           the tool, btrbk, the configuration of the machine, the list of differences
+    smartsnap/manifests/                 the list of the files of each savepoint of home (above)
     .smartsnap-target                    which disk this is (JSON)
     README.txt                           this text
 

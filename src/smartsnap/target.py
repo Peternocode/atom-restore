@@ -134,6 +134,7 @@ def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = 
               (var + "/var.<time>", "/var, the same way"),
               (var + "/var-savepoint.<time>", ""),
               (TOOL_DIR + "/", "the tool, btrbk, the configuration of the machine, the list of differences"),
+              (TOOL_DIR + "/manifests/", "the list of the files of each savepoint of home (above)"),
               (MARKER, "which disk this is (JSON)"),
               (README_NAME, "this text")]
     return """\
@@ -168,6 +169,18 @@ With the tool, which needs only Python 3.9 or newer and btrfs:
     python3 /mnt/{tooldir}/smartsnap list --backup-root /mnt
     python3 /mnt/{tooldir}/smartsnap restore path <path> --date <date> --backup-root /mnt --to <dir>
 
+CHECK A COPY OF home WITHOUT THE TOOL
+
+Each savepoint has a list of every file of its home, made on the old system from the snapshot by standard
+tools only: {tooldir}/manifests/, made by {tooldir}/manifest.sh, which says how. Make the same list of a copy
+and compare; no output means the copy is the same in every byte, owner, mode, attribute and label:
+    cd /run/media/$USER/{label}
+    sudo sh {tooldir}/manifest.sh {home}/home-savepoint.<time> > /tmp/copy.txt
+    diff {tooldir}/manifests/home-savepoint.<time>.txt /tmp/copy.txt
+After a restore from a savepoint, the copy that came back is {snapshots}/home-savepoint.<time>
+on the new system: put that path in the second line. The lists cover home only: /var and /etc are joined
+with the new system's own by design (below).
+
 WHAT IS ON THIS DISK
 
 {layout}
@@ -179,6 +192,7 @@ WHAT A RESTORE DOES NOT BRING BACK
 
 {not_restored}
 """.format(name=name, user=user, device=device, tool=tool, label=LABEL, home=home, tooldir=TOOL_DIR,
+           snapshots="%s/%s" % (cfg.pool, cfg.snapshot_dir),
            system="a system with the image " + image if image else "a system booted from a container image",
            same="the same image, " + image if image else "the same image as the old system",
            example=newest or "home.<time>",

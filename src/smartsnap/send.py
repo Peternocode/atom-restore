@@ -15,7 +15,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import store
+from . import home_manifest as manifest, store
 from .blockdev import luks_devices, open_mappings
 from .config import Target
 from .context import Context, fs_usage
@@ -120,7 +120,21 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
         pass
     for path, text in sorted(render_all(ctx.cfg).items()):
         _put(os.path.join(dest, GENERATED_DIR, os.path.basename(path)), text.encode("utf-8"), 0o644)
+    put_manifests(ctx, mount_dir)
     return warnings
+
+
+def put_manifests(ctx: Context, mount_dir: str) -> None:
+    """The recipe and the manifest of each savepoint of `home` that the disk has; a manifest of a savepoint the disk
+    no longer has goes (ADR-0088, E.22)."""
+    _put(os.path.join(mount_dir, TOOL_DIR, manifest.RECIPE_NAME), manifest.RECIPE.encode("utf-8"), 0o644)
+    wanted = {manifest.file_name(stamp) for stamp in disk_savepoints(ctx, [manifest.SUBVOLUME])}
+    there = os.path.join(mount_dir, manifest.ON_DISK)
+    for name in sorted(wanted & set(manifest.local_names(ctx))):
+        with open(ctx.host.path(os.path.join(manifest.LOCAL_DIR, name)), "rb") as fh:
+            _put(os.path.join(there, name), fh.read(), 0o644)
+    for name in sorted(set(os.listdir(there)) - wanted) if os.path.isdir(there) else []:
+        os.remove(os.path.join(there, name))
 
 
 def pending_removals(ctx: Context, target: Target) -> List[str]:

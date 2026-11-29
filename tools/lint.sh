@@ -32,7 +32,7 @@ if [ "${1:-}" != "--report" ]; then
         --ignore-imports=y --ignore-signatures=y --score=n src/smartsnap tests || failed=1
 
     step "shellcheck: shell scripts, the git hooks and the scripts of the VM tests"
-    "$bin/shellcheck" tools/*.sh tools/hooks/* vmtests/*.sh || failed=1
+    "$bin/shellcheck" tools/*.sh tools/hooks/* vmtests/*.sh tests/fixtures/disk-format-*/smartsnap/*.sh || failed=1
 fi
 
 step "report: size (source lines of code per module)"

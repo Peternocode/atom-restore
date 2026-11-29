@@ -111,7 +111,8 @@ are decided when the step comes.
    unexplained one, and a person changes a list with a reason.
 6. **For M12:** the recipe for the person (Q29, closed by ADR-0088): `find`, `sha256sum`, `getfattr`, sorted, and
    `diff`, for `home` only; in the README of the disk (E.22), made at every savepoint and by a command of the README,
-   kept on the disk beside its snapshot.
+   kept on the disk beside its snapshot. **Done 2026-11-29** (`home_manifest`, 4.2, 5.9, E.2, E.10, E.22); the VM
+   runs it with step 5 and step 7.
 6a. **From the review of M17** (ADR-0084, ADR-0085), before steps 7 and 8:
    - **F4** (ADR-0085): one function in `blockdev` for the source and the LUKS device of the file system
      holding a path, called by `restore_disk` and `restore_after`. **Done 2026-11-29** (`blockdev.holder_of`, E.21).

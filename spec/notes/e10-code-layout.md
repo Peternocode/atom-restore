@@ -26,6 +26,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `exclude` | 5.7 | core, fstree, ui |
   | `install` | 5.2, E.11 | core, capture, differences, preflight, render, ui |
   | `state` | `state.json` (E.12) | files, store |
+  | `home_manifest` | the manifest of `home` by standard tools (`RECIPE`), made at each savepoint and put on the disk by `send`: the check of a restore without the tool (5.9, E.22, ADR-0088) | core |
   | `snapshot` | taking a snapshot: capture, then btrbk on one group; used by `send` and `savepoint` (5.3, D9, E.12) | core, capture, render, state |
   | `notify` | 5.6, E.13 | core |
   | `check` | 5.6, E.13 | core, exclude, render, state |
@@ -35,8 +36,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
   | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, install, render |
-  | `send` | 5.5, E.16 | core, blockdev, differences, notify, render, snapshot, snapshots, state, target, ui |
-| `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
+  | `send` | 5.5, E.16 | core, blockdev, differences, home_manifest, notify, render, snapshot, snapshots, state, target, ui |
+  | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, home_manifest, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, differences, progress |

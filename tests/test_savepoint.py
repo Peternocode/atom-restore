@@ -9,6 +9,7 @@ from smartsnap import cli, config, errors
 CONF = "/etc/smartsnap/btrbk.conf"
 SNAPS = POOL + "/_btrbk_snap"
 LABELS = "/var/lib/smartsnap/savepoints.json"
+MANIFESTS = "/var/lib/smartsnap/manifests"
 STATE = "/var/lib/smartsnap/state.json"
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 DISK_A = config.Target(LUKS, "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101", "disk-a")
@@ -25,13 +26,17 @@ class Snapshotting(FakeRunner):
     """`btrbk snapshot savepoint` makes the savepoint directories, as btrbk would (one timestamp for all)."""
 
     def __init__(self, world, stamp, *args, **kwargs):
+        manifest_rc = kwargs.pop("manifest_rc", 0)
         super().__init__(*args, **kwargs)
-        self.world, self.stamp = world, stamp
+        self.world, self.stamp, self.manifest_rc = world, stamp, manifest_rc
 
     def _spawn(self, argv, *, input, text, timeout):
         if argv[:1] == ["btrbk"] and argv[-3:] == ["--preserve", "snapshot", "savepoint"] and self.stamp:
             for sv in ("home", "var"):
                 self.world.mkdir("%s/%s-savepoint.%s" % (SNAPS, sv, self.stamp))
+        if argv[:2] == ["sh", "-c"] and self.manifest_rc == 0:  # the shell's redirection writes the file
+            with open(argv[-1], "w") as fh:  # a path of the host, as the shell is given it
+                fh.write("## smartsnap manifest 1\n")
         return super()._spawn(argv, input=input, text=text, timeout=timeout)
 
 
@@ -42,14 +47,15 @@ class SavepointWorld(World):
         self.put(CONF, "# generated\n")
         self.mkdir(SNAPS + "/home.20261120T0900")  # a mirror snapshot: not a savepoint
 
-    def runner(self, stamp="20261120T1200", connected=(), du=None, dry=False):
+    def runner(self, stamp="20261120T1200", connected=(), du=None, dry=False, manifest_rc=0):
         rules = capture_rules() + [
+            (["sh", "-c"], manifest_rc, "", "find: ‘./x’: Permission denied\n" if manifest_rc else ""),
             (["btrbk", "-c"], 0, "", ""),
             (["btrfs", "filesystem", "du"], *(du or (0, DU % "x", ""))),
             (["btrfs", "subvolume", "delete"], 0, "", ""),
             (["lsblk"], 0, lsblk(*connected), ""),
         ]
-        return Snapshotting(self, stamp, rules, dry_run=dry)
+        return Snapshotting(self, stamp, rules, dry_run=dry, manifest_rc=manifest_rc)
 
     def cmd(self, argv, runner=None, answer=None):
         runner = runner or self.runner()
@@ -84,6 +90,22 @@ class CreateTests(SavepointWorld):
                          [["btrbk", "-c", CONF, "--preserve", "snapshot", "savepoint"]])  # E.18: targets not read
         self.assertIn('savepoint 20261120T1200 "before the cleanup" taken', result.out)
         self.assertIn("smartsnap savepoint remove 20261120T1200", result.out)
+
+    def test_the_manifest_of_home_is_made_from_the_savepoint_by_the_recipe(self):
+        result, runner = self.cmd(["savepoint", "create"])
+        self.assertEqual(result.code, 0, result)
+        [call] = [c for c in runner.mutating_calls() if c[0] == "sh"]
+        self.assertEqual(call[-2:], [self.path(SNAPS + "/home-savepoint.20261120T1200"),
+                                     self.path(MANIFESTS + "/home-savepoint.20261120T1200.txt.part")])
+        self.assertIn("sha256sum", call[-3])  # the recipe itself, the bytes put on the disk (ADR-0088)
+        self.assertLess([c[0] for c, _ in runner.calls].index("btrbk"), [c[0] for c, _ in runner.calls].index("sh"))
+        self.assertEqual(os.listdir(self.path(MANIFESTS)), ["home-savepoint.20261120T1200.txt"])
+
+    def test_a_manifest_that_fails_leaves_no_file_and_says_why(self):
+        result, _ = self.cmd(["savepoint", "create"], self.runner(manifest_rc=1))
+        self.assertIsInstance(result.code, errors.Failure)
+        self.assertIn("Permission denied", str(result.code))
+        self.assertEqual(os.listdir(self.path(MANIFESTS)), [])
 
     def test_the_label_is_kept_outside_the_name(self):
         self.cmd(["savepoint", "create", "before the cleanup"])
@@ -154,6 +176,14 @@ class RemoveTests(SavepointWorld):
             ["btrfs", "subvolume", "delete", SNAPS + "/var-savepoint.20261118T0800"]])
         self.assertEqual(self.entry()["savepoints_to_remove"], ["20261118T0800"])
         self.assertEqual(json.loads(self.read(LABELS))["savepoints"], {})
+
+    def test_the_manifest_goes_with_its_savepoint(self):
+        self.savepoint("20261118T0800")
+        self.put(MANIFESTS + "/home-savepoint.20261118T0800.txt", "x")
+        self.put(MANIFESTS + "/home-savepoint.20261119T0800.txt", "y")
+        result, _ = self.cmd(["savepoint", "remove", "20261118T0800"], answer="yes\n")
+        self.assertEqual(result.code, 0, result)
+        self.assertEqual(os.listdir(self.path(MANIFESTS)), ["home-savepoint.20261119T0800.txt"])
 
     def test_no_means_nothing_is_changed(self):
         self.savepoint("20261118T0800")

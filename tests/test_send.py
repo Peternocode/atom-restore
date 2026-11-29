@@ -453,6 +453,19 @@ class SavepointTests(SendWorld):
         self.send()
         self.assertEqual(self.state()[LUKS]["savepoints"], ["20261118T0800"])
 
+    def test_the_recipe_and_the_manifests_of_the_savepoints_on_the_disk_go_to_it(self):
+        self.disk_savepoint("20261118T0800")
+        local = "/var/lib/smartsnap/manifests/home-savepoint.%s.txt"
+        self.put(local % "20261118T0800", "## smartsnap manifest 1\nkept\n")
+        self.put(local % "20261120T1200", "not on the disk yet\n")  # its savepoint goes with the next send
+        self.put(MOUNT + "/smartsnap/manifests/home-savepoint.20261001T0800.txt", "removed savepoint\n")
+        self.send()
+        there = MOUNT + "/smartsnap/manifests/"
+        self.assertEqual(os.listdir(self.path(there)), ["home-savepoint.20261118T0800.txt"])
+        self.assertEqual(self.read(there + "home-savepoint.20261118T0800.txt"), "## smartsnap manifest 1\nkept\n")
+        recipe = self.read(MOUNT + "/smartsnap/manifest.sh")
+        self.assertTrue(recipe.startswith("#!/bin/sh\n") and "sha256sum" in recipe and "getfattr" in recipe, recipe)
+
     def test_the_labels_go_to_the_disk(self):
         self.put("/var/lib/smartsnap/savepoints.json", '{"version": 1, "savepoints": {"20261118T0800": "x"}}')
         self.send()

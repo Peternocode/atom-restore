@@ -92,6 +92,8 @@ def produce(world, dest):
     send.record_target(ctx, disk, STARTED, None, sent)
     for rel, src in (("savepoints.json", snapshots.SAVEPOINTS_PATH), ("state.json", state.STATE_PATH)):
         shutil.move(ctx.host.path(src), os.path.join(dest, rel))
+    os.makedirs(os.path.join(dest, target.TOOL_DIR))
+    send.put_manifests(ctx, dest)  # the recipe a person runs (ADR-0088); no savepoint on this disk
 
 
 class Writers(helpers.World):

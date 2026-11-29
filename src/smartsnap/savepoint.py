@@ -12,7 +12,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
-from . import store
+from . import home_manifest as manifest, store
 from .blockdev import luks_devices
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, UsageError, VerificationError
@@ -60,6 +60,11 @@ def cmd_savepoint_create(ctx: Context, args: argparse.Namespace) -> int:
     if not new:
         raise VerificationError("btrbk finished, but no new savepoint is in %s" % os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir))
     name = new[-1]
+    if manifest.SUBVOLUME in ctx.cfg.subvolumes:  # the check of a restore without the tool (ADR-0088, E.22)
+        snapshot = os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir, manifest.snapshot_name(name))
+        print("listing every file of %s with standard tools, for a check without smartsnap (this reads all of it)"
+              % snapshot)
+        manifest.make(ctx, snapshot, os.path.join(manifest.LOCAL_DIR, manifest.file_name(name)))
     if label:
         labels = read_labels(ctx, SAVEPOINTS_PATH)
         labels[name] = label
@@ -193,6 +198,7 @@ def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
             if name not in pending:
                 pending.append(name)
     update_state(ctx.host.path(STATE_PATH), mutate)
+    manifest.remove_local(ctx, name)
     labels = read_labels(ctx, SAVEPOINTS_PATH)
     if labels.pop(name, None) is not None:
         write_labels(ctx, labels)

@@ -54,6 +54,7 @@ A new number records `disk-format-<n>` beside it, and the readers are tested on 
 and is read as 2), the marker `format` 1 (`target.MARKER_FORMAT`; its format 2 is the layout of ADR-0039, M11), and
 `config.json` `format` 1 (`config.CONFIG_FORMAT`, ADR-0083). Format 2 of the bundle always holds `differences.json`
 and `usr-etc-sums.json` (`bundle.REQUIRED_BY_FORMAT`): a bundle of format 2 without them is damaged, not older.
+The manifest of a savepoint of `home` is format 1, named on its first line and made by `smartsnap/manifest.sh` on the same disk (E.22, ADR-0088).
 The golden files of what this version writes are `tests/fixtures/disk-format-2/`; its writer's inputs are frozen
 beside them in `tests/fixtures/disk-format-inputs/`, data of the test and not the recordings of the host (E.15).
 

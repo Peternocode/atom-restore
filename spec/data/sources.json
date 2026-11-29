@@ -363,6 +363,19 @@
    ],
    "why": "generic"
   },
+  "home_manifest": {
+   "decisions": [
+    "ADR-0088"
+   ],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the manifest of `home` and its comparison by `diff`",
+     "source": "AIDE and Tripwire (a database of paths, attributes and digests taken before and compared after; record, ADR-0043) and `sha256sum` of GNU coreutils; taken: the manifest by attribute and digests in the output of the standard tool; not taken: mtree(5), which has no keyword for xattrs and is not on the image (ADR-0088)"
+    }
+   ],
+   "why": "core"
+  },
   "install": {
    "decisions": [],
    "parts": [
