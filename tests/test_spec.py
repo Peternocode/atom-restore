@@ -227,7 +227,7 @@ def code_section_references(source):
 class References(helpers.TestCase):
     def test_every_function_the_spec_names_exists_in_its_module(self):
         modules, names = code_modules(), {}
-        for path in helpers.spec_files():
+        for path in helpers.spec_files() + helpers.spec_data_files():
             with open(path, encoding="utf-8") as fh:
                 for module, name in spec_code_references(fh.read()):
                     defined = names.setdefault(module, defined_names(modules[module]))

@@ -49,7 +49,7 @@ class DecisionLog(helpers.TestCase):
 
     def test_every_adr_reference_resolves(self):
         texts = {name: body for name, (_, _, body) in self.records.items()}
-        for rel in REFERRING + [os.path.relpath(p, helpers.ROOT) for p in helpers.spec_files()]:
+        for rel in REFERRING + [os.path.relpath(p, helpers.ROOT) for p in helpers.spec_files() + helpers.spec_data_files()]:
             with open(os.path.join(helpers.ROOT, rel), encoding="utf-8") as fh:
                 texts[rel] = fh.read()
         for name, text in texts.items():

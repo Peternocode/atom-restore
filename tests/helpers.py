@@ -358,6 +358,12 @@ def spec_files():
     return top + notes
 
 
+def spec_data_files():
+    """The JSON files of `spec/data/` (ADR-0079): data, not part of the text, but their prose is checked like it."""
+    directory = os.path.join(SPEC_DIR, "data")
+    return [os.path.join(directory, n) for n in sorted(os.listdir(directory)) if n.endswith(".json")]
+
+
 def spec_lines():
     for path in spec_files():
         with open(path, encoding="utf-8") as fh:

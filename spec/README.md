@@ -21,14 +21,14 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 | File | Sections | Read when | Read by a test |
 |---|---|---|---|
 | `00-core.md` | 1 Summary and the decisions D, 2 Scope, 3 Facts, 4 Architecture and paths | always | `test_architecture.py`: the decisions D of 1 |
-| `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions Q1–Q30 | always: what is done, what is next (M13: in `changes/`) | |
+| `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions (the text of the long ones in `data/questions.json`) | always: what is done, what is next (M13: in `changes/`) | |
 | `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` | |
 | `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7 |
 | `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option | `test_spec.py`: commands, options, exit codes |
 | `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test | `test_spec.py`: the table of T-* |
 | `appendices.md` | A Development machine, B Decision log before ADR-0001, C Related tools, D Sources | looking for why something was decided | |
 | `DECISIONS.md` | Index of the decision log `adr/` (ADR-0001): why, who decided, what was rejected | looking for why something was decided, or recording a decision | `test_decisions.py`: the index against the records |
-| `data/` | the project's own data, JSON (ADR-0079): `sources.json` (E.10) | working on what E.10 names | `test_architecture.py` |
+| `data/` | the project's own data, JSON (ADR-0079): `sources.json` (E.10), `questions.json` (the text of the long questions of 11) | working on what E.10 names, or on an open question | `test_architecture.py` |
 | `notes/` | E Implementation notes, one file per note (below) | working on the module the note describes | below |
 
 "Read by a test": the test takes its expected values from that section, so the section and the code cannot
