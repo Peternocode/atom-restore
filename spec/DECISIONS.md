@@ -98,3 +98,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0078](adr/0078-the-forms-of-the-machine-readable-parts-of-the-spec.md) | The forms of the machine-readable parts of the spec, by which side holds the fact | decision | superseded |
 | [0079](adr/0079-formats-for-the-parser-not-for-a-person.md) | The project's own data is written for the parser, not for a person | decision | accepted |
 | [0080](adr/0080-the-text-of-the-long-questions-out-of-the-mandatory-read.md) | The text of the long open questions out of the mandatory read | decision | accepted |
+| [0081](adr/0081-the-questions-out-of-the-mandatory-read.md) | The questions, all of them, out of the mandatory read | decision | accepted |

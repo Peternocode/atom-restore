@@ -137,41 +137,8 @@ M17 is kept as one folder of a change (ADR-0048, ADR-0058): `spec/changes/m17-in
 
 ## 11. Open questions
 
-The full text of a long question is in `spec/data/questions.json` (ADR-0080).
-
-| # | Question | Closed by |
-|---|---|---|
-| Q1 | **Closed 2026-11-15:** no nested subvolumes in `home` or `var` then (appendix A) | M0 |
-| Q2 | **Where the AmneziaVPN service keeps its settings.** Partly answered 2026-11-15 | inspection inside `vpn-root` (M0) |
-| Q3 | **Closed 2026-11-15:** one passphrase line, never transferred (7.6) | M0 |
-| Q4 | **Closed 2026-11-21: yes**, `mv -T --exchange` works on the mounted subvolumes (3.1, T-swap, E.20) | T-swap |
-| Q5 | **Moot:** btrbk runs only with the disk present (5.3, D9) | D9 |
-| Q6 | `send_compressed_data` or recompression on the target? | man page, measurement in VM |
-| Q7 | **Closed 2026-11-16: yes**, `runuser` and the session bus work from a system service under SELinux (E.13) | T-notify |
-| Q8 | **Closed 2026-11-21:** the installer makes the layout of the development machine; a fresh fstab has no line for the pool (E.19, Q22) | M4 |
-| Q9 | Fix compression via `rootflags`? One report of a broken system after this change | try in the VM first; separate from smartsnap |
-| Q10 | Which filesystem features does a fresh `mkfs.btrfs` enable, and what is the oldest kernel that can mount the backup disk? | `btrfs inspect-internal dump-super` on the enrolled disk; T-portable |
-| Q12 | **Moot:** there is no budget of the rate of change (5.8, D9) | D9 |
-| Q13 | **Decided 2026-11-15:** option (c), see 7.6; its assumption is Q14 | user |
-| Q14 | **Closed 2026-11-21: yes**, every generated file of the recorded diff is in the fresh diff: T-etc-fresh measured on the base VM image (7.6, E.20) | T-etc-fresh |
-| Q15 | **A catalog of known heavy locations, proposed at installation?** Deferred 2026-11-15 | decide after M6 from real usage |
-| Q16 | **Moot:** there is no hourly snapshot; `send` and `savepoint create` wait for the lock (E.12, D9) | D9 |
-| Q17 | **Decided 2026-11-20:** a timer, `send_every` (5.5) | user |
-| Q18 | **Closed by D9:** the SSD holds only what changed since the last send plus the savepoints (5.8); the guard is the free space of `check` (5.6) | D9 |
-| Q11 | **Moot:** there are no old snapshots to prune besides the savepoints, which are the user's (D9) | D9 |
-| Q19 | **Decided 2026-11-20:** option (a), `savepoint remove` (5.9) | user |
-| Q20 | **Closed 2026-11-20:** btrbk accepts the groups of 5.3 and sends a savepoint incrementally (E.18) | host run |
-| Q21 | **Two disks used in turn** | when a second disk is actually used |
-| Q22 | **Decided 2026-11-21:** option (a), see 7.2 | user |
-| Q23 | **Steam downloads and an excluded `common`.** Partly decided 2026-11-22 | the first game update on the host after `common` is excluded |
-| Q24 | **Decided 2026-11-26:** option (c), see 7.7 C2 | user |
-| Q25 | **The bootc composefs backend** | the first image of the family that ships a composefs variant |
-| Q26 | **Decided 2026-11-26:** (a) the check of 2.3; (b) only if installs from an ostree branch must still be restored (M11 step 5; what it takes is in `history/plan.md`); (c) rejected | user |
-| Q27 | **Licence and publication** | the user |
-| Q28 | **Removing smartsnap from a machine** | the user |
-| Q29 | **A check of a restore that does not trust smartsnap** | the user |
-| Q30 | **What smartsnap protects, and from whom** | the user |
-| Q31 | **`config.toml` an inner format?** Changed only by commands, it would follow ADR-0079 and `config_edit` would go | the user |
+The questions, open and closed, are in `spec/data/questions.json` (ADR-0081): for each its status, title,
+what closes it and, for a long one, its full text. The full text of a closed one is in `history/plan.md`.
 
 ---
 

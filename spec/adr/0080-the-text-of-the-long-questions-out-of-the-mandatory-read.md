@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [spec, meta]
+amended_by: [ADR-0081]
 ---
 
 # ADR-0080: The text of the long open questions out of the mandatory read

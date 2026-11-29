@@ -7,6 +7,7 @@ decide which, and change that one.
 import argparse
 import ast
 import io
+import json
 import os
 import re
 import tokenize
@@ -213,6 +214,8 @@ def spec_section_ids():
         ids |= {m.group(1)} if m else set()
         m = re.match(r"\| ([DQ][0-9]+) \|", line)
         ids |= {m.group(1)} if m else set()
+    with open(os.path.join(helpers.SPEC_DIR, "data", "questions.json"), encoding="utf-8") as fh:
+        ids |= {q["id"] for q in json.load(fh)["questions"]}  # section 11 (ADR-0081)
     return ids
 
 
