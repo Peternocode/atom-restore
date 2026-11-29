@@ -322,6 +322,52 @@ class SourcesOfModules(helpers.TestCase):
             text = fh.read()
         self.assertEqual(text, json.dumps(json.loads(text), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
 
+    def test_every_decision_of_section_1_has_its_source(self):
+        """M17 step 4: the D of section 1 and the older decisions of the plan, which are not records (ADR-0077)."""
+        with open(SOURCES, encoding="utf-8") as fh:
+            entries = json.load(fh)["decisions"]
+        self.assertEqual(decision_problems(entries, user_decisions()), [])
+
+    def test_the_check_of_decisions_finds_each_kind_of_problem(self):
+        def entry(**values):
+            e = {"id": "D9", "title": "t", "why": "core", "how": "own", "own": "needs its own", "source": "s"}
+            e.update(values)
+            return e
+        self.assertEqual(decision_problems([entry()], {"D9"}), [])
+        cases = [
+            ([], "D9: no source"),
+            ([entry(why="useful")], "why is 'useful'"),
+            ([entry(how="built")], "how is 'built'"),
+            ([entry(source="")], "an empty title or source"),
+            ([entry(own="by hand")], "own without"),
+            ([entry(candidate="")], "an empty candidate"),
+        ]
+        for entries, problem in cases:
+            with self.subTest(problem=problem):
+                found = decision_problems(entries, {"D9"})
+                self.assertTrue(any(problem in p for p in found), found)
+
+
+def decision_problems(entries, user_decisions):
+    """What makes the sources of the decisions fail: a D of section 1 without an entry, a value outside its list, an
+    empty title or source, an `own` that says neither that it was searched nor why it needs its own."""
+    ds = {d for d in user_decisions if re.fullmatch(r"D\d+", d)}
+    problems = ["%s: no source" % d for d in sorted(ds - {e.get("id") for e in entries})]
+    for e in entries:
+        where = "%s, %s" % (e.get("id"), e.get("title"))
+        if e.get("why") not in WHY:
+            problems.append("%s: why is %r" % (where, e.get("why")))
+        if e.get("how") not in HOW:
+            problems.append("%s: how is %r" % (where, e.get("how")))
+        if not e.get("title") or not e.get("source"):
+            problems.append("%s: an empty title or source" % where)
+        if e.get("how") == "own" and e.get("own") not in OWN:
+            problems.append("%s: own without what was searched or why it needs its own" % where)
+        if "candidate" in e and not e["candidate"]:
+            problems.append("%s: an empty candidate" % where)
+    return problems
+
+
 class FuzzedReaders(helpers.TestCase):
     """Every reader of outside data is a row of the fuzzer or an exemption with its reason (E.15, ADR-0011), and the
     test file of every module with rows runs them. A list kept complete only by care went incomplete once."""

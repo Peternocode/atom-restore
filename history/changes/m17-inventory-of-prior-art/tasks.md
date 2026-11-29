@@ -61,5 +61,6 @@ with its date when what it records is committed.
      the hook `commit-msg` also reads `spec/data/` (today it reads `spec/*.md` and `spec/notes/*.md` only, so a
      change of a rule kept as data asks for no `Decision:`). Whether ruff's `banned-api` is the engine: the
      review (inventory.md).
-   - **Before the folder goes to `history/`**: the values of the D of section 1 and of the four older decisions are
+   - **Before the folder goes to `history/`** (**done 2026-11-29**: under `decisions` in `spec/data/sources.json`, checked by
+     `test_architecture.SourcesOfModules`; `scan_policies.py` removed): the values of the D of section 1 and of the four older decisions are
      only in `decisions.json` of this folder (ADR-0077); they get a place in the spec first.

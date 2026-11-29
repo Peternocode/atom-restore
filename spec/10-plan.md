@@ -20,7 +20,7 @@
 | M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Before M13. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
 | M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066; after M13): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, rolls back by itself, and writes the result in a machine-readable report. **Status:** not started |
 | M16 | **The output of the command line checked against practice** (decided 2026-11-29, user, ADR-0068; before M12, the first real use by a person): what the program shows while it works and when it ends follows prior art (ADR-0067). Steps in 10.8 | each behaviour of 10.8 has a record with its prior art and tests of it. **Status:** not started |
-| M17 | **The inventory of prior art** (asked 2026-11-29, user; before the next review of the architecture, ADR-0073): every module and every machine-readable part of the spec says where it comes from, so that the few decisions of the project stand apart from what is taken or follows a model, and what is written without one is visible. Only reading and recording; what to rewrite is decided after the review. Steps in 10.9 | every module has its source and no source is empty; each machine-readable part of the spec has its writer, its reader, its prior art and the chosen form. **Status 2026-11-29:** steps 0 to 3 done (ADR-0075 to ADR-0079; E.10); Q31 decided (ADR-0083); step 4: the owners of the policies and the review done (`review.md`); the rewrites placed (ADR-0084, ADR-0085): F3, F5 and ADR-0083 in M13 before its step 8, F4 before its step 7, F1 and F2 in M18, F6 before step 2 of M15; left: the values of D1 to D9 get their place, `scan_policies.py` goes |
+| M17 | **The inventory of prior art** (asked 2026-11-29, user; before the next review of the architecture, ADR-0073): every module and every machine-readable part of the spec says where it comes from, so that the few decisions of the project stand apart from what is taken or follows a model, and what is written without one is visible. Only reading and recording; what to rewrite is decided after the review. Steps in 10.9 | every module has its source and no source is empty; each machine-readable part of the spec has its writer, its reader, its prior art and the chosen form. **Done 2026-11-29** (ADR-0073 to ADR-0079, ADR-0083 to ADR-0085; E.10): every module and every D of section 1 has its source (`spec/data/sources.json`); the review is in `history/changes/m17-inventory-of-prior-art/review.md`; its rewrites are placed in M13 (step 6a), M15 and M18 |
 | M18 | **The owners of the policies** (decided 2026-11-29, user, ADR-0084; from the review of M17): each decision that holds for the whole program and is not a module has one owner, written as data and checked by one test. Steps in 10.10 | the file of the owners in `spec/data/` and its one test replace the three tests of today; the deletes of the standard library are rows of it (F1); the mutated modules follow from it (F2); `commit-msg` reads `spec/data/`. **Status:** not started |
 
 ### 10.1 Where to start
@@ -136,12 +136,12 @@ record (ADR-0067):
 
 ### 10.9 M17: steps
 
-M17 is kept as one folder of a change (ADR-0048, ADR-0058): `spec/changes/m17-inventory-of-prior-art/`, with its why
-(`proposal.md`) and its steps and their state (`tasks.md`).
+Done 2026-11-29. Its folder, with its why, its steps, the inventory, the owners of the policies and the review, is
+`history/changes/m17-inventory-of-prior-art/` (ADR-0058).
 
 ### 10.10 M18: steps
 
-From the review of M17 (`spec/changes/m17-inventory-of-prior-art/review.md`, F1 and F2; ADR-0084):
+From the review of M17 (`history/changes/m17-inventory-of-prior-art/review.md`, F1 and F2; ADR-0084):
 
 1. **The file of the owners** in `spec/data/`: each policy, its owner, its exceptions each with its reason and its
    section or record; one test reads it (the project's own check of the AST) and replaces
