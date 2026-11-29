@@ -34,10 +34,27 @@ with its date when what it records is committed.
    which side holds the fact, and its form after the review: `forms.md`, `forms.json`. The form is decided by ADR-0079 (the
    project's own data is JSON); `config.toml` is Q31. **Done 2026-11-29.**
 4. **The order after it** (proposed, written 2026-11-29 from what steps 1 to 3 found; not started): the answers of
-   the user to Q31 (ADR-0077 answered); then the review of the architecture with the inventory as
-   its input; then the rewrites as items of the plan, the risky ones before M12. The candidates the inventory gives
-   the review, by risk: the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemize-changes`;
+   the user to Q31 (ADR-0083 proposes an answer; ADR-0077 answered); then **the owners of the policies** (below);
+   then the review of the architecture with the inventory as its input; then the rewrites as items of the plan,
+   the risky ones before M12. The candidates the inventory gives the review, by risk: the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemize-changes`;
    the edits of TOML (`config_edit`) against tomlkit; the questions to btrfs (`parsers`, `context`) against
    python-btrfs (its licence, Q27); the check of fstab (`restore_system`) against `findmnt --verify`; in the
    development zone, the table of imports against import-linter. The records ADR-0069 to ADR-0072 are answered after
    the inventory.
+   - **The owners of the policies** (agreed 2026-11-29, user, after the finding of `inventory.md`, "The data the
+     program keeps"): a lens that no step had. Each decision that holds for the whole program and is not a module
+     (the formats, ADR-0079; the atomic write and the processes, E.10; the codes of exit and the errors, 8, E.10;
+     the lock, E.10; the time in names; the path of the host): where it is written, its owner in the code, its
+     copies with a verdict (a copy, or an exception with its reason), and what checks it (a test, a check of the AST,
+     or none). The list comes from two sides: the rules of the spec, and the calls of the standard library that
+     carry a decision, by module (a script over the AST, used for this step only). The working file is
+     `policies.json` of this folder; it goes with the folder to `history/` (ADR-0058).
+   - What stays after the rewrites: one file of the spec with the owner of each policy (`spec/data/`), read by one
+     test that replaces the three of today (`test_only_the_runner_starts_processes`,
+     `test_toml_is_read_only_inside_a_function`, `test_the_code_names_bazzite_only_where_it_means_something`); E.10
+     keeps why. Two guards of the oracle: every exception names its reason and its section or record (checked), and
+     the hook `commit-msg` also reads `spec/data/` (today it reads `spec/*.md` and `spec/notes/*.md` only, so a
+     change of a rule kept as data asks for no `Decision:`). Whether ruff's `banned-api` is the engine: the
+     review (inventory.md).
+   - **Before the folder goes to `history/`**: the values of the D of section 1 and of the four older decisions are
+     only in `decisions.json` of this folder (ADR-0077); they get a place in the spec first.
