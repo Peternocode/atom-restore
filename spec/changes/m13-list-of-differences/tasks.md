@@ -114,7 +114,8 @@ are decided when the step comes.
 6a. **From the review of M17** (ADR-0084, ADR-0085), before steps 7 and 8:
    - **F4** (ADR-0085): one function in `blockdev` for the source and the LUKS device of the file system
      holding a path, called by `restore_disk` and `restore_after`. **Done 2026-11-29** (`blockdev.holder_of`, E.21).
-   - **F3:** one constant per file of the bundle, imported by the writer and the readers (`bundle`).
+   - **F3:** one constant per file of the bundle, imported by the writer and the readers (`bundle`). **Done 2026-11-29**
+     (`bundle.FILES`, E.10; the reading of each file through its reader by the golden test comes with step 8).
    - **F5:** one module of storage for the program's own files, with the options of ADR-0079, `allow_nan=False` and
      one field `format`; a file frozen in format 1 (`savepoints.json`) keeps its bytes in format 1.
    - **ADR-0083:** `config.json` written by commands, `config set`, `config_edit` gone; the line of 10.4 step 5 on

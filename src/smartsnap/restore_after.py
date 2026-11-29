@@ -8,6 +8,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Set
 
 from .blockdev import holder_of
 from .bundle import Bundle
+from . import bundle as names
 from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
 from .progress import Progress, Step, confirm_choices, run_phase
@@ -84,7 +85,7 @@ def flatpak_plan(ctx: Context, progress: Progress, bundle: Bundle, skip: Optiona
         if skip:
             print("--flatpak-skip is not applied: B7 brought the backup's lib/flatpak, so C2 installs nothing")
         return FlatpakPlan([], set(), set())
-    recorded = parse_flatpak_list(bundle.read_text("flatpak-system.txt")) if bundle.has("flatpak-system.txt") else []
+    recorded = parse_flatpak_list(bundle.read_text(names.FLATPAK_SYSTEM)) if bundle.has(names.FLATPAK_SYSTEM) else []
     unknown = sorted(set(skip or []) - {f.app for f in recorded})
     if unknown:
         raise PreconditionError("--flatpak-skip %s: not among the system Flatpaks of the backup" % " ".join(unknown))

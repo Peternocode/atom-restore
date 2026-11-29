@@ -11,6 +11,7 @@ import os
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
 from .context import Context, is_subvolume, pool_fstab, selinux_enabled, subvolume_info, system_device
@@ -87,7 +88,7 @@ def choose_backup(ctx: Context, backup_root: str, date: Optional[str]) -> Tuple[
 
 
 def describe_backup(home: Snapshot, var: Snapshot, bundle: Bundle) -> Dict[str, Any]:
-    image = bundle.read_json("image.json")
+    image = bundle.read_json(names.IMAGE)
     return {"home": home.name, "var": var.name, "kind": home.kind, "taken": home.taken.strftime("%Y-%m-%d %H:%M"),
             "reference": image.get("reference"), "version": image.get("version")}
 
@@ -116,7 +117,7 @@ class PhaseB:
     def check_user(self) -> None:
         """B3, done before anything is received: the user's directory in the backup must belong to the user of
         the same name here, by number (7.1: the same name; E.21: checked on the disk, before gigabytes move)."""
-        machine = self.bundle.read_json("machine.json")
+        machine = self.bundle.read_json(names.MACHINE)
         user = machine.get("user") or {}
         name, old_home = user.get("name"), user.get("home") or ""
         passwd = parse_passwd(self.ctx.host.read_text("/etc/passwd") or "")
@@ -130,7 +131,7 @@ class PhaseB:
                                     "uid %d (usermod -u) before the restore" % (rel, uid, name, passwd[name].uid, uid))
 
     def excluded(self) -> List[Dict[str, Any]]:
-        return [e for e in self.bundle.read_json("subvolumes.json") if e.get("subvolume") == "home"]
+        return [e for e in self.bundle.read_json(names.SUBVOLUMES) if e.get("subvolume") == "home"]
 
     def steps(self) -> List[Step]:
         ctx = self.ctx
@@ -432,7 +433,7 @@ def _inputs(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, va
     kept_var = set(progress.state.get(restore_var.SWITCHES) or {}) | set(getattr(args, "var_keep", None) or [])
     fresh = None
     if when == compare.AFTER:  # the new system's own diff, as B6 took it before it wrote /etc
-        path = ctx.host.path(os.path.join(progress.directory, restore_etc.FRESH_DIR, "config-diff.txt"))
+        path = ctx.host.path(os.path.join(progress.directory, restore_etc.FRESH_DIR, restore_etc.FRESH_DIFF))
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 fresh = fh.read()

@@ -10,13 +10,14 @@ import os
 from typing import Any, Dict, List
 
 from .bundle import Bundle
+from . import bundle as names
 from .context import Context, selinux_enabled
 from .files import atomic_write
 from .parsers import parse_semanage_export
 from .progress import Progress, Step
 
 STEP = "B6.selinux"
-FILE = "selinux-local.txt"  # in the bundle (E.2)
+FILE = names.SELINUX_LOCAL  # in the bundle (E.2)
 IMPORT = "selinux-import.txt"  # in the directory of the progress: what is given to `semanage import`
 
 

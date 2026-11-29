@@ -19,8 +19,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `text` | text for people: `human_size`, the one format of sizes, and `columns`, the one way of aligning a table (ADR-0069) | — |
   | `fstree` | comparing two directory trees (E.9; B7 uses it too), and the size of a tree as `du -sx` counts it (`allocated`, E.23) | — |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
-  | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes, their sizes, the text people read and `smartsnap differences` (E.23) | core, fstree, render, snapshots |
-  | `capture` | 5.4 | core, differences |
+  | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes, their sizes, the text people read and `smartsnap differences` (E.23) | core, bundle, fstree, render, snapshots |
+  | `capture` | 5.4 | core, bundle, differences |
   | `blockdev` | block devices: `lsblk` entries, the disks the system stands on, the connected LUKS disks (E.14) | core |
   | `render` | generated files (E.8) | config, parsers |
   | `exclude` | 5.7 | core, config_edit, fstree, ui |

@@ -13,6 +13,7 @@ import os
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .bundle import Bundle
+from . import bundle as names
 from .capture import DMI_FIELDS, machine_identity
 from .context import Context, fs_usage, subvolume_info
 from .differences import VAR_RULES, holds, var_never
@@ -108,7 +109,7 @@ class Identity:
 
 def identity(ctx: Context, bundle: Bundle, answer: Optional[str]) -> Identity:
     """The item with its default from `same_machine`, and the answer when one was given (stored or a flag)."""
-    recorded, current = bundle.read_json("machine.json"), machine_identity(ctx, [])
+    recorded, current = bundle.read_json(names.MACHINE), machine_identity(ctx, [])
     default = KEEP_IDENTITY if same_machine(recorded, current) else NEW_IDENTITY
     return Identity(default, same_machine_evidence(recorded, current), answer)
 
@@ -174,8 +175,8 @@ def id_map(ctx: Context, bundle: Bundle) -> IdMap:
                 groups.setdefault(gid, name)
         return {"uid": users, "gid": groups}
 
-    old = by_id([bundle.read_text("etc-passwd"), bundle.read_text("usr-lib-passwd")],
-                [bundle.read_text("etc-group"), bundle.read_text("usr-lib-group")])
+    old = by_id([bundle.read_text(names.ETC_PASSWD), bundle.read_text(names.USR_LIB_PASSWD)],
+                [bundle.read_text(names.ETC_GROUP), bundle.read_text(names.USR_LIB_GROUP)])
     here = by_id([ctx.host.read_text(p) or "" for p in ("/etc/passwd", "/usr/lib/passwd")],
                  [ctx.host.read_text(p) or "" for p in ("/etc/group", "/usr/lib/group")])
     return IdMap(old, {k: {name: n for n, name in v.items()} for k, v in here.items()})

@@ -13,6 +13,7 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
+from . import bundle as names
 from .context import Context, resolve_user, selinux_enabled
 from .differences import SMARTSNAP_KEYS, differences_json, measure
 from .errors import EXIT_OK, Failure
@@ -166,21 +167,21 @@ def collect_bundle(ctx: Context) -> Bundle:
         raise Failure("tar of /etc failed (exit %d): %s" % (res.returncode, tail(res.stderr)))
     if res.returncode == 1:
         warnings.append("tar: some /etc files changed while being read")
-    files["etc.tar"] = res.stdout
+    files[names.ETC_TAR] = res.stdout
 
     res = ctx.runner.run(["ostree", "admin", "config-diff"])
     diff = parse_config_diff(res.stdout)  # validate the format before storing it
-    files["etc-diff.txt"] = res.stdout.encode()
-    files["usr-etc-sums.json"] = _jdump(image_default_sums(ctx, [e.path for e in diff if e.flag == "M"]))
+    files[names.ETC_DIFF] = res.stdout.encode()
+    files[names.USR_ETC_SUMS] = _jdump(image_default_sums(ctx, [e.path for e in diff if e.flag == "M"]))
 
     res = ctx.runner.run(["rpm-ostree", "status", "--json"])
     booted = parse_rpm_ostree_status(res.stdout)
-    files["image.json"] = _jdump(booted)
+    files[names.IMAGE] = _jdump(booted)
 
     res = ctx.runner.run(["rpm-ostree", "kargs"])
-    files["kargs.txt"] = res.stdout.encode()
+    files[names.KARGS] = res.stdout.encode()
 
-    files["machine.json"] = _jdump(_collect_machine(ctx, user, warnings))
+    files[names.MACHINE] = _jdump(_collect_machine(ctx, user, warnings))
 
     # The local changes of SELinux (booleans, file contexts, ...), which live in the policy store that 7.6 does not
     # transfer (E.23); restored by `semanage import` (7.6).
@@ -188,37 +189,37 @@ def collect_bundle(ctx: Context) -> Bundle:
         res = ctx.runner.run(["semanage", "export"], check=False)
         if res.returncode == 0:
             parse_semanage_export(res.stdout)  # validate the format before storing it
-            files["selinux-local.txt"] = res.stdout.encode()
+            files[names.SELINUX_LOCAL] = res.stdout.encode()
         else:
             warnings.append("semanage export failed (exit %d); the local changes of SELinux are not recorded"
                             % res.returncode)
 
-    for fname, src in (("usr-lib-passwd", "/usr/lib/passwd"), ("usr-lib-group", "/usr/lib/group"),
-                       ("etc-passwd", "/etc/passwd"), ("etc-group", "/etc/group")):
+    for fname, src in ((names.USR_LIB_PASSWD, "/usr/lib/passwd"), (names.USR_LIB_GROUP, "/usr/lib/group"),
+                       (names.ETC_PASSWD, "/etc/passwd"), (names.ETC_GROUP, "/etc/group")):
         text = ctx.host.read_text(src)
         if text is None:
             raise Failure("%s not found" % src)
         files[fname] = text.encode()
 
-    for scope in ("system", "user"):
+    for scope, fname in (("system", names.FLATPAK_SYSTEM), ("user", names.FLATPAK_USER)):
         data = _flatpak_list(ctx, scope, user)
         if data is None:
             warnings.append("flatpak %s list not available" % scope)
             data = b""
-        files["flatpak-%s.txt" % scope] = data
+        files[fname] = data
 
     # Cross-check: an empty user list next to installed user applications means the list is wrong.
     app_dir = os.path.join(user.home, ".local/share/flatpak/app")
     installed = ctx.host.listdir(app_dir) or []
-    if installed and not files["flatpak-user.txt"].strip():
+    if installed and not files[names.FLATPAK_USER].strip():
         warnings.append("the flatpak user list is empty, but %d application(s) are installed under %s; "
                         "the list was not recorded correctly" % (len(installed), app_dir))
 
     subvolumes = collect_subvolumes(ctx, warnings)
-    files["subvolumes.json"] = _jdump(subvolumes)
-    files["differences.json"] = differences_json(ctx.cfg, subvolumes, measure(ctx, subvolumes))
+    files[names.SUBVOLUMES] = _jdump(subvolumes)
+    files[names.DIFFERENCES] = differences_json(ctx.cfg, subvolumes, measure(ctx, subvolumes))
 
-    for fname, src in (("fstab", "/etc/fstab"), ("crypttab", "/etc/crypttab")):
+    for fname, src in ((names.FSTAB, "/etc/fstab"), (names.CRYPTTAB, "/etc/crypttab")):
         text = ctx.host.read_text(src, soft=True)
         if text is None:
             warnings.append("%s not readable or missing; not recorded" % src)
@@ -233,7 +234,7 @@ def collect_bundle(ctx: Context) -> Bundle:
         "warnings": warnings,
         "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())},
     }
-    files["manifest.json"] = _jdump(manifest)
+    files[names.MANIFEST] = _jdump(manifest)
     return Bundle(files, warnings, image_name(booted["reference"]))
 
 
@@ -244,9 +245,9 @@ def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:
     unchanged, so that 49 MiB of `etc.tar` do not become new extents held by the snapshot (E.8).
     """
     try:
-        with open(os.path.join(bundle_dir, "manifest.json"), "rb") as fh:
+        with open(os.path.join(bundle_dir, names.MANIFEST), "rb") as fh:
             old = json.load(fh)
-        new = json.loads(bundle.files["manifest.json"])
+        new = json.loads(bundle.files[names.MANIFEST])
         if old.get("format") != new.get("format") or old.get("files") != new.get("files"):
             return False
         for name, info in new["files"].items():
@@ -260,7 +261,7 @@ def bundle_unchanged(bundle: Bundle, bundle_dir: str) -> bool:
 def _old_sums(bundle_dir: str) -> Dict[str, str]:
     """{name: sha256} of the files of the bundle in place, from its manifest; empty when there is none."""
     try:
-        with open(os.path.join(bundle_dir, "manifest.json"), "rb") as fh:
+        with open(os.path.join(bundle_dir, names.MANIFEST), "rb") as fh:
             return {n: i["sha256"] for n, i in json.load(fh)["files"].items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}

@@ -20,6 +20,7 @@ import stat as statmod
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 from .bundle import Bundle
+from . import bundle as names
 from .context import Context
 from . import differences
 from .differences import (ACCOUNT_FILES, BOTH_DIFFS, ETC_RULES, FRESH_ONLY, INSTALL_BOUND_KARGS, KARG_RULES,
@@ -82,7 +83,7 @@ def _after(group: str, when: str) -> str:
 # --- the image and the kernel arguments ---------------------------------------------------------------------
 
 def image_lines(ctx: Context, bundle: Bundle, when: str) -> List[Line]:
-    old, new = bundle.read_json("image.json"), booted_deployment(ctx)
+    old, new = bundle.read_json(names.IMAGE), booted_deployment(ctx)
     out = []
     if image_name(old.get("reference") or "") != image_name(new.get("reference") or ""):
         out.append(Line("image", "name", DIFFERS, ["value"], NOT_EXPLAINED,
@@ -94,7 +95,7 @@ def image_lines(ctx: Context, bundle: Bundle, when: str) -> List[Line]:
 
 
 def karg_lines(ctx: Context, bundle: Bundle, when: str) -> List[Line]:
-    old, new = kargs_tokens(bundle.read_text("kargs.txt")), kargs_tokens(current_kargs(ctx))
+    old, new = kargs_tokens(bundle.read_text(names.KARGS)), kargs_tokens(current_kargs(ctx))
     rule = KARG_RULES[0].name
     out = []
     for token in sorted(set(old) ^ set(new), key=lambda t: (karg_key(t), t)):
@@ -197,9 +198,9 @@ def etc_lines(ctx: Context, inputs: Inputs) -> List[Line]:
     """Every entry of /etc that differs between etc.tar and this system, under its rule (E.23, ADR-0065, ADR-0071):
     a rule of the path; the old system changed it (taken), or both did (the new system's is kept); a deletion of the
     old system; the old system did not change it (the new image's default) or only the new system did."""
-    with open(ctx.host.path(inputs.bundle.path("etc.tar")), "rb") as fh:
+    with open(ctx.host.path(inputs.bundle.path(names.ETC_TAR)), "rb") as fh:
         old = read_tar(fh)
-    old_flags = {e.path: e.flag for e in parse_config_diff(inputs.bundle.read_text("etc-diff.txt"))}
+    old_flags = {e.path: e.flag for e in parse_config_diff(inputs.bundle.read_text(names.ETC_DIFF))}
     fresh_diff = parse_config_diff(inputs.fresh_diff) if inputs.fresh_diff is not None else fresh_config_diff(ctx)
     new_flags = {e.path: e.flag for e in fresh_diff}
     here = live_tree(ctx)
@@ -345,12 +346,12 @@ def home_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]
 def compute(ctx: Context, inputs: Inputs) -> List[Line]:
     """Every line of the difference (ADR-0057)."""
     bundle = inputs.bundle
-    with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:
+    with open(ctx.host.path(bundle.path(names.ETC_TAR)), "rb") as fh:
         accounts = read_tar(fh, set(COMPARED))
-    if bundle.has("differences.json"):
-        rows = bundle.read_json("differences.json")["rules"]
+    if bundle.has(names.DIFFERENCES):
+        rows = bundle.read_json(names.DIFFERENCES)["rules"]
     else:  # a bundle of format 1: the rows of its nested subvolumes as `send` would write them now
-        rows = differences.rows(ctx.cfg, bundle.read_json("subvolumes.json"))
+        rows = differences.rows(ctx.cfg, bundle.read_json(names.SUBVOLUMES))
     subvolumes = [r for r in rows if r.get("what") == "subvolume"]
     return (image_lines(ctx, bundle, inputs.when) + karg_lines(ctx, bundle, inputs.when)
             + account_lines(ctx, accounts, inputs.when) + etc_lines(ctx, inputs)
@@ -358,13 +359,13 @@ def compute(ctx: Context, inputs: Inputs) -> List[Line]:
 
 
 def _group_order(group: str) -> Tuple[int, int]:
-    names = list(RULE_NAMES)
+    rule_names = list(RULE_NAMES)
     if group in (TAKEN, ASIDE):
         return (0, (TAKEN, ASIDE).index(group))
-    if group in names:
-        return (1, names.index(group))
+    if group in rule_names:
+        return (1, rule_names.index(group))
     if group in (EXCLUDED, OTHER_SUBVOLUME):
-        return (1, len(names) + (EXCLUDED, OTHER_SUBVOLUME).index(group))
+        return (1, len(rule_names) + (EXCLUDED, OTHER_SUBVOLUME).index(group))
     return (2, (CHOSEN, DELETION, NOT_EXPLAINED).index(group) if group in (CHOSEN, DELETION, NOT_EXPLAINED) else 0)
 
 

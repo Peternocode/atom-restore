@@ -14,6 +14,7 @@ import json
 import os
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
+from . import bundle as names
 from .config import Config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
@@ -240,7 +241,7 @@ def lines(found: List[Dict[str, Any]], reasons: bool = False) -> List[str]:
     return out
 
 
-LAST = os.path.join(BUNDLE_DIR, "differences.json")
+LAST = os.path.join(BUNDLE_DIR, names.DIFFERENCES)
 
 
 ROW_TYPES = {"what": str, "name": str, "paths": list, "by": str, "reason": str}

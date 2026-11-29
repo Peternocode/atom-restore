@@ -7,7 +7,7 @@ import unittest
 
 import helpers
 from helpers import FakeRunner, World, capture_rules as rules, fixture, recorded_ctx
-from smartsnap import capture, errors, parsers, runner
+from smartsnap import bundle, capture, errors, parsers, runner
 
 
 class CollectTests(World):
@@ -23,6 +23,13 @@ class CollectTests(World):
             "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group",
             "flatpak-system.txt", "flatpak-user.txt", "subvolumes.json", "differences.json",
             "fstab", "crypttab", "manifest.json", "selinux-local.txt", "usr-etc-sums.json"]))
+
+    def test_the_writer_writes_the_names_the_readers_read(self):
+        """F3 of the review of M17: the names are the constants of `bundle`, which the readers of `restore system`
+        use; a name written by the writer and unknown to the readers, or the other way round, fails here."""
+        b, _ = self.collect()
+        self.assertEqual(sorted(b.files), sorted(bundle.FILES))
+        self.assertLessEqual(set(bundle.REQUIRED), set(bundle.FILES))
 
     def test_the_image_defaults_of_the_modified_entries_are_summed(self):
         """E.2 `usr-etc-sums.json`: for each `M` entry the image's default, as 7.6 compares it with the new image."""

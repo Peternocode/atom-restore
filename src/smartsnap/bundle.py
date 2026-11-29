@@ -11,9 +11,26 @@ from .errors import VerificationError
 
 BUNDLE_IN_HOME = ".smartsnap/capture"  # /var/home/.smartsnap/capture, relative to the `home` subvolume (4.1)
 FORMAT = 1
+# The names of the files of a bundle (E.2), one constant each: `capture` writes them and the readers of `restore
+# system` read them by these names, so a name cannot change on one side only (F3 of the review of M17).
+ETC_TAR = "etc.tar"
+ETC_DIFF = "etc-diff.txt"
+USR_ETC_SUMS = "usr-etc-sums.json"
+IMAGE = "image.json"
+KARGS = "kargs.txt"
+MACHINE = "machine.json"
+SELINUX_LOCAL = "selinux-local.txt"
+USR_LIB_PASSWD, USR_LIB_GROUP, ETC_PASSWD, ETC_GROUP = "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group"
+FLATPAK_SYSTEM, FLATPAK_USER = "flatpak-system.txt", "flatpak-user.txt"
+SUBVOLUMES = "subvolumes.json"
+DIFFERENCES = "differences.json"
+FSTAB, CRYPTTAB = "fstab", "crypttab"
+MANIFEST = "manifest.json"
+FILES = (ETC_TAR, ETC_DIFF, USR_ETC_SUMS, IMAGE, KARGS, MACHINE, SELINUX_LOCAL, USR_LIB_PASSWD, USR_LIB_GROUP,
+         ETC_PASSWD, ETC_GROUP, FLATPAK_SYSTEM, FLATPAK_USER, SUBVOLUMES, DIFFERENCES, FSTAB, CRYPTTAB, MANIFEST)
 # What `restore system` reads; the flatpak lists, fstab and crypttab are optional in a bundle (E.1).
-REQUIRED = ("image.json", "kargs.txt", "machine.json", "etc-diff.txt", "etc.tar", "subvolumes.json",
-            "usr-lib-passwd", "usr-lib-group", "etc-passwd", "etc-group")
+REQUIRED = (IMAGE, KARGS, MACHINE, ETC_DIFF, ETC_TAR, SUBVOLUMES, USR_LIB_PASSWD, USR_LIB_GROUP, ETC_PASSWD,
+            ETC_GROUP)
 
 
 class Bundle:
@@ -60,7 +77,7 @@ def open_bundle(ctx: Context, home_snapshot: str) -> Bundle:
     directory = os.path.join(home_snapshot, BUNDLE_IN_HOME)
     where = ctx.host.path(directory)
     try:
-        with open(os.path.join(where, "manifest.json"), "rb") as fh:
+        with open(os.path.join(where, MANIFEST), "rb") as fh:
             manifest = json.loads(fh.read())
     except FileNotFoundError:
         raise VerificationError("no capture bundle in %s (expected %s)" % (home_snapshot, directory))

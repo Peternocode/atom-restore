@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional
 
 from .bundle import Bundle
+from . import bundle as names
 from .context import Context
 from .differences import INSTALL_BOUND_KARGS
 from .errors import EXIT_OK, PreconditionError, VerificationError
@@ -64,7 +65,7 @@ def version_reference(reference: str, version: str) -> str:
 class PhaseA:
     def __init__(self, ctx: Context, bundle: Bundle) -> None:
         self.ctx, self.bundle = ctx, bundle
-        self.recorded = bundle.read_json("image.json")
+        self.recorded = bundle.read_json(names.IMAGE)
         self.booted = booted_deployment(ctx)
 
     def check_image(self) -> None:
@@ -128,7 +129,7 @@ class PhaseA:
             ctx.runner.run(["rpm-ostree", "install", "--idempotent"] + missing, mutating=True)
             return {"packages": missing}
 
-        recorded_kargs = self.bundle.read_text("kargs.txt")
+        recorded_kargs = self.bundle.read_text(names.KARGS)
 
         def a5_missing() -> List[str]:
             return missing_kargs(recorded_kargs, self._current_kargs())

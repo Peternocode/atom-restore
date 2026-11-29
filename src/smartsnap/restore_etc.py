@@ -19,6 +19,7 @@ import zlib
 from typing import IO, Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from .bundle import Bundle
+from . import bundle as names
 from .capture import ETC_TAR_ATTRIBUTES, ETC_TAR_STABLE, image_default_sums
 from .context import Context, selinux_enabled
 from .differences import SAME_MACHINE, etc_rule, holds
@@ -31,7 +32,7 @@ from .restore_accounts import FILES as ACCOUNT_FILES
 TAKE, KEEP, SKIP = "take", "keep", "skip"
 # The reason of the rule `written by both systems` of E.23 (ADR-0065), as the plan shows it
 BOTH_WRITTEN = "written by both systems; this system's is kept"
-DEFAULT_SUMS = "usr-etc-sums.json"  # in the bundle: the image's default of each modified entry (capture, E.2)
+DEFAULT_SUMS = names.USR_ETC_SUMS  # in the bundle: the image's default of each modified entry (capture, E.2)
 
 SECRET_WORDS = ("psk", "password", "secret", "token", "key", "pass")
 HIDDEN = "<hidden>"
@@ -240,6 +241,7 @@ def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh
 # --- the fresh reference, the plan and step B6 --------------------------------------------------------------
 
 FRESH_DIR = "fresh-etc"  # in <pool>/.smartsnap-restore/ (7.6): kept after the restore, never deleted by the tool
+FRESH_DIFF = "config-diff.txt"  # in FRESH_DIR: the `config-diff` of the fresh system, read again by the summary
 STEP = "B6"
 
 
@@ -284,7 +286,7 @@ class Reference:
 
     def load_or_take(self, old_paths: List[str]) -> Tuple[List[ConfigDiffEntry], Dict[str, EtcFile]]:
         if os.path.exists(self._path("sums.json")):
-            with open(self._path("config-diff.txt"), encoding="utf-8") as fh:
+            with open(self._path(FRESH_DIFF), encoding="utf-8") as fh:
                 diff = parse_config_diff(fh.read())
             with open(self._path("files.tar"), "rb") as fh:
                 return diff, read_tar(fh)
@@ -306,7 +308,7 @@ class Reference:
         files = read_tar(io.BytesIO(tar_data))
         if not r.dry_run:
             os.makedirs(self._path(""), mode=0o700, exist_ok=True)
-            atomic_write(self._path("config-diff.txt"), diff_text.encode(), 0o600)
+            atomic_write(self._path(FRESH_DIFF), diff_text.encode(), 0o600)
             atomic_write(self._path("files.tar"), tar_data, 0o600)
             sums = {p: _sum(f) for p, f in sorted(files.items())}
             atomic_write(self._path("sums.json"), (json.dumps(sums, indent=1, sort_keys=True) + "\n").encode(), 0o600)
@@ -358,9 +360,9 @@ def live_file(ctx: Context, path: str) -> Optional[EtcFile]:
 def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[str, str],
                booted_version: Optional[str], same_machine: bool) -> Tuple[EtcPlan, Dict[str, EtcFile]]:
     """The plan of 7.6 from the bundle and the fresh reference; the old files are returned for the step."""
-    old_diff = parse_config_diff(bundle.read_text("etc-diff.txt"))
+    old_diff = parse_config_diff(bundle.read_text(names.ETC_DIFF))
     paths = [e.path for e in old_diff if e.flag in "MA"]
-    with open(ctx.host.path(bundle.path("etc.tar")), "rb") as fh:  # with the accounts, which B6 merges
+    with open(ctx.host.path(bundle.path(names.ETC_TAR)), "rb") as fh:  # with the accounts, which B6 merges
         old_files = read_tar(fh, set(paths) | set(ACCOUNT_FILES))
     fresh_diff, fresh_files = Reference(ctx, progress).load_or_take(paths + [e.path for e in old_diff if e.flag == "D"])
     if bundle.has(DEFAULT_SUMS):  # the defaults the old system's files were changed from: flag where they changed
@@ -368,7 +370,7 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
         here = image_default_sums(ctx, [p for p in paths if p in recorded])
         newer, defaults = True, {p for p in recorded if p in paths and here.get(p) != recorded[p]}
     else:  # a bundle before M13: flag every modified file over a default of a newer image
-        newer = bundle.read_json("image.json").get("version") != booted_version
+        newer = bundle.read_json(names.IMAGE).get("version") != booted_version
         defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
     plan = decide(old_diff, old_files, fresh_files, switches, newer, defaults, same_machine, fresh_diff)
     unknown = sorted(set(switches) - {i.path for i in plan.items})
@@ -447,7 +449,7 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
         members = dirs + [i.path for i in taken]
         if members:
             ctx.runner.run(["tar", *ETC_TAR_ATTRIBUTES, "--same-permissions", "-C", ctx.host.root, "--no-recursion",
-                            "--null", "-T", "-", "-x", "-f", ctx.host.path(bundle.path("etc.tar"))],
+                            "--null", "-T", "-", "-x", "-f", ctx.host.path(bundle.path(names.ETC_TAR))],
                            input=b"".join(b"etc/" + m.encode() + b"\0" for m in members), text=False, mutating=True)
         if selinux_enabled(ctx):
             ctx.runner.run(["restorecon", "-R", "/etc"], mutating=True)
