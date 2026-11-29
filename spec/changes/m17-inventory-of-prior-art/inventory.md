@@ -95,3 +95,34 @@ The proposal for the review: one module of storage (`write_json` with the option
 `allow_nan=False`; `read_json` with `parse_constant`, the field `format` and a refusal of another one), one field
 `format` in every file, a typed model for the state as for the configuration, and the configuration as JSON
 (ADR-0083).
+
+## The owners of the policies (step 4, 2026-11-29)
+
+`policies.json` of this folder, from the rules of the spec and from `scan_policies.py` (the calls of the standard
+library by module). 21 policies; 8 are held by a test, in part or whole (the readers, the processes, the owners of
+commands and of deletes, TOML in a function, the name of the image, the portable part, the golden files of the
+bundle), 13 by nobody but the agent. What the pass found besides the serialization:
+
+- **No owner**: the formats and the field of the format (above), the streams of output (131 prints to stdout in 19
+  modules, each command its own; for the review), the sha256 of the bundle (computed three times in `capture`,
+  checked in `bundle`; the number of the format defined in both).
+- **A policy that is written nowhere**: the time in names and files. Three formats and no owner: the stored time
+  (`snapshot.stamp`, written again in four modules and read in `check`), the suffix of a name put aside
+  (`%Y%m%dT%H%M%S`, nine copies), the time for a person (`%Y-%m-%d %H:%M`, seven). The suffixes come from `ctx.now`,
+  which is UTC, while the names of the snapshots (btrbk) are local time: two clocks in the names on one pool.
+- **A copy that departs from its policy, for the user**: the phrase of `disk enroll` (`disk._confirmed`) is asked on
+  stdout and read from stdin with no check of a terminal, so a pipe answers it, and the tests do so. Section 8 puts
+  questions on stderr and asks nothing without a terminal; it calls this a typed confirmation apart from the
+  template, and E.14 says "no terminal: exit 4" only of `disk remove`. Whether a script may enroll a disk by piping
+  the phrase is D6's question.
+- **A gap in a checked policy**: the table of E.10 holds every external command that deletes, and "a new place that
+  deletes cannot appear without this table being changed"; the deletes of the standard library (`os.remove`,
+  `shutil.rmtree` in `capture`, `disk`, `install`, `progress`, `files`) are outside it. Each is reasonable, none is
+  checked.
+- **A second implementation**: the bundle directory is replaced by its own swap of `.new` and `.old`
+  (`capture.write_bundle`), beside `files.atomic_write` for files; one file of `restore_system` is written with a
+  plain `open`.
+- **Cheap to check by the AST**, for the file of the spec that stays: `sys.exit` only in `__main__`,
+  `datetime.now` only in `cli`, `json.dump(s)` only in the owner of storage (and the CLI output), `sys.stdin` only in
+  `ui` and `target`, `fcntl` only in `lock`, the deletes of the standard library by owner as the commands are.
+- Not scanned: the path of the host (`ctx.host`), which `boundaries.py` of the skill covers in part.

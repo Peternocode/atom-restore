@@ -1,0 +1,451 @@
+{
+ "about": "M17 step 4, the owners of the policies (2026-11-29): each decision that holds for the whole program and is not a module, where it is written, its owner in the code, its copies with a verdict (copy, exception with its reason, departs), and what checks it. From the spec, and from the calls of the standard library by module (scan_policies.py of this folder). A working file: it goes with the folder to history/ (ADR-0058); what stays is decided after the review. Sites are module:line of 2026-11-29.",
+ "format": 1,
+ "policies": [
+  {
+   "check": "none",
+   "copies": [
+    {
+     "note": "indent 2",
+     "site": "state:82",
+     "verdict": "copy"
+    },
+    {
+     "note": "indent 2, no sort_keys, ensure_ascii=False (the only one)",
+     "site": "savepoint:39",
+     "verdict": "copy"
+    },
+    {
+     "note": "indent 2; the bundle, a format on the disk",
+     "site": "capture:47",
+     "verdict": "copy"
+    },
+    {
+     "note": "indent 1",
+     "site": "progress:59",
+     "verdict": "copy"
+    },
+    {
+     "note": "indent 1",
+     "site": "compare:495",
+     "verdict": "copy"
+    },
+    {
+     "note": "indent 1",
+     "site": "restore_etc:312",
+     "verdict": "copy"
+    },
+    {
+     "note": "indent 2",
+     "site": "differences:197",
+     "verdict": "copy"
+    },
+    {
+     "note": "the same document as differences:197 serialized a second time, from the rows of the capture",
+     "site": "send:105",
+     "verdict": "copy"
+    },
+    {
+     "note": "the marker, a format on the disk with its own number; one line",
+     "site": "target:193",
+     "verdict": "copy"
+    },
+    {
+     "note": "the output of `--json`, section 8",
+     "site": "differences:272",
+     "verdict": "exception"
+    },
+    {
+     "note": "the output of `--json`, section 8",
+     "site": "snapshots:198",
+     "verdict": "exception"
+    },
+    {
+     "note": "the output of `--json`, section 8",
+     "site": "status:74",
+     "verdict": "exception"
+    },
+    {
+     "note": "a TOML string quoted as JSON, goes with ADR-0083",
+     "site": "config_edit:93",
+     "verdict": "exception"
+    },
+    {
+     "note": "the same",
+     "site": "config_edit:117",
+     "verdict": "exception"
+    }
+   ],
+   "found": "allow_nan=False nowhere; the CLI output is not canonical either",
+   "id": "formats",
+   "owner": "none",
+   "policy": "the program's own data is written as JSON, indented, keys sorted, ensure_ascii=False",
+   "written": [
+    "4.3",
+    "ADR-0079"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [
+    {
+     "note": "`format`",
+     "site": "target:31",
+     "verdict": "copy"
+    },
+    {
+     "note": "`format`",
+     "site": "bundle:13",
+     "verdict": "copy"
+    },
+    {
+     "note": "`format`, the same number as bundle:13 defined twice",
+     "site": "capture:27",
+     "verdict": "copy"
+    },
+    {
+     "note": "`format`",
+     "site": "progress:23",
+     "verdict": "copy"
+    },
+    {
+     "note": "`version`",
+     "site": "state:19",
+     "verdict": "copy"
+    },
+    {
+     "note": "`version`, defined by the reader and written by savepoint",
+     "site": "snapshots:28, savepoint:38",
+     "verdict": "copy"
+    }
+   ],
+   "id": "format field",
+   "owner": "none",
+   "policy": "every file the program keeps names its format, and a reader refuses another",
+   "written": [
+    "4.3",
+    "E.2",
+    "ADR-0079"
+   ]
+  },
+  {
+   "check": "tests/test_architecture.py (test_every_reader_has_a_row_or_a_reason)",
+   "copies": [],
+   "found": "json.loads in 8 modules; parse_constant nowhere, so NaN and Infinity are read",
+   "id": "readers",
+   "owner": "the readers, by name",
+   "policy": "a reader of outside data is named parse_*, read_* or load*, and is fuzzed or exempt with a reason",
+   "written": [
+    "E.10",
+    "ADR-0011"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [
+    {
+     "note": "the bundle directory is replaced by its own swap of .new and .old, with files.fsync_dir: a directory, not a file; a second implementation of the policy",
+     "site": "capture:285-303",
+     "verdict": "exception"
+    },
+    {
+     "note": "a damaged state moved aside, not a write",
+     "site": "state:71",
+     "verdict": "exception"
+    },
+    {
+     "note": "open('w') of the note in a new subvolume, not atomic; harmless (a new file) but outside the owner",
+     "site": "restore_system:200",
+     "verdict": "copy"
+    }
+   ],
+   "id": "atomic write",
+   "owner": "files (atomic_write, write_new, fsync_dir)",
+   "policy": "a file is replaced atomically: a temporary file in the same directory, fsync, rename, fsync of the directory",
+   "written": [
+    "E.10"
+   ]
+  },
+  {
+   "check": "tests/test_architecture.py (test_only_the_runner_starts_processes)",
+   "copies": [],
+   "id": "processes",
+   "owner": "runner",
+   "policy": "only the runner starts processes",
+   "written": [
+    "E.10"
+   ]
+  },
+  {
+   "check": "tests/test_architecture.py (test_external_commands_are_built_only_by_their_owner)",
+   "copies": [],
+   "id": "owners of commands",
+   "owner": "the table of E.10",
+   "policy": "a command that touches a top quality attribute, or that formats, wipes a key slot or deletes, is built only by its owner",
+   "written": [
+    "E.10",
+    "2.1",
+    "D6",
+    "D7"
+   ]
+  },
+  {
+   "check": "partial: commands only",
+   "copies": [
+    {
+     "note": "shutil.rmtree of the .new and .old of its own bundle",
+     "site": "capture:290,303",
+     "verdict": "exception"
+    },
+    {
+     "note": "os.remove of the key file, which disk remove names (5.2)",
+     "site": "disk:338",
+     "verdict": "exception"
+    },
+    {
+     "note": "os.remove of generated units no longer used (4.1)",
+     "site": "install:374,377",
+     "verdict": "exception"
+    },
+    {
+     "note": "os.remove of the autostart of the continuation",
+     "site": "progress:254",
+     "verdict": "exception"
+    },
+    {
+     "note": "the temporary file of a failed atomic write",
+     "site": "files:51",
+     "verdict": "exception"
+    }
+   ],
+   "found": "the deletes of the standard library are outside the table; each is reasonable, none is checked",
+   "id": "deletes",
+   "owner": "the table of E.10, for commands only",
+   "policy": "a new place that deletes cannot appear without the table of E.10 being changed",
+   "written": [
+    "E.10",
+    "8"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "found": "sys.exit only in __main__; checkable by the AST",
+   "id": "errors and exit",
+   "owner": "cli.main, __main__",
+   "policy": "commands raise the exceptions of errors; main is the one place that prints them and turns them into exit codes",
+   "written": [
+    "E.10",
+    "8"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [
+    {
+     "note": "the phrase of disk enroll is asked on stdout and read from stdin without a check of a terminal: a pipe answers it, and the tests do so (test_disk, FakeStdin(False, PHRASE)); section 8 calls it a typed confirmation, apart from the template, and E.14 says no terminal is exit 4 for disk remove only; for the user",
+     "site": "disk:96-100",
+     "verdict": "departs"
+    },
+    {
+     "note": "isatty only to choose the message",
+     "site": "savepoint:185",
+     "verdict": "exception"
+    },
+    {
+     "note": "the passphrase, getpass, after its own check of a terminal",
+     "site": "target:254-259",
+     "verdict": "exception"
+    }
+   ],
+   "id": "questions",
+   "owner": "ui (terminal_line, confirm, answer)",
+   "policy": "a question is asked on stderr only on a terminal; without one nothing is asked and the answer is no",
+   "written": [
+    "8"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "found": "131 prints to stdout in 19 modules and 9 to stderr: each command prints its own; not judged here, for the review",
+   "id": "streams",
+   "owner": "none",
+   "policy": "questions and messages go to stderr, the plan and the results to stdout",
+   "written": [
+    "8"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "found": "datetime.now only in cli; checkable by the AST",
+   "id": "clock",
+   "owner": "cli (Context.now, UTC)",
+   "policy": "the time is asked of ctx.now",
+   "written": [
+    "E.10"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [
+    {
+     "note": "%Y-%m-%dT%H:%M:%SZ written again instead of snapshot.stamp",
+     "site": "capture:231, progress:66, restore_system:276, target:195",
+     "verdict": "copy"
+    },
+    {
+     "note": "the same format read",
+     "site": "check:27",
+     "verdict": "copy"
+    },
+    {
+     "note": "%Y%m%dT%H%M%S of a name put aside, nine times, no owner; from ctx.now, so UTC, while the names of the snapshots (btrbk) are local time",
+     "site": "exclude:239,387, restore_var:286, progress:146, restore_accounts:208, restore_etc:432, restore_system:67,149, restore_path:69",
+     "verdict": "copy"
+    },
+    {
+     "note": "%Y-%m-%d %H:%M for a person",
+     "site": "savepoint:96,177, snapshots:163,181, restore_system:91, restore_path:51,75",
+     "verdict": "copy"
+    },
+    {
+     "note": "btrbk's timestamp_format long, read by its owner parse_snapshot_name and accepted by --date",
+     "site": "parsers:352, snapshots:143",
+     "verdict": "exception"
+    }
+   ],
+   "found": "a policy with no written rule: three formats, no owner, two clocks in names",
+   "id": "time in names and files",
+   "owner": "snapshot.stamp for the stored time",
+   "policy": "(not written) the formats of time the program writes and reads",
+   "written": []
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "id": "environment and identity",
+   "owner": "cli (Context.environ, euid), runner for children",
+   "policy": "the environment and the user are read once into the context",
+   "written": [
+    "E.10"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "found": "fcntl only in lock; the profile is tested in test_cli (to check)",
+   "id": "lock",
+   "owner": "lock",
+   "policy": "commands of the profile changes hold the flock",
+   "written": [
+    "E.10",
+    "E.4"
+   ]
+  },
+  {
+   "check": "the golden files of the disk formats (E.15)",
+   "copies": [
+    {
+     "note": "computed, three times",
+     "site": "capture:149,234,294",
+     "verdict": "copy"
+    },
+    {
+     "note": "checked when read",
+     "site": "bundle:46",
+     "verdict": "copy"
+    },
+    {
+     "note": "the sums of /etc for its own comparison",
+     "site": "restore_etc:52",
+     "verdict": "exception"
+    }
+   ],
+   "id": "hash of the bundle",
+   "owner": "none",
+   "policy": "the files of the bundle are named with their sha256 in the manifest",
+   "written": [
+    "E.2"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [
+    {
+     "note": "the mode of a directory it creates",
+     "site": "capture:284, disk:129, progress:58",
+     "verdict": "exception"
+    },
+    {
+     "note": "the owner of the note, given by the list",
+     "site": "restore_system:202",
+     "verdict": "exception"
+    }
+   ],
+   "id": "modes of files",
+   "owner": "files.atomic_write takes the mode",
+   "policy": "(not written as one rule) the mode of each file the program writes",
+   "written": [
+    "E.1",
+    "E.14"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "found": "replaced by ADR-0083",
+   "id": "edits of the configuration",
+   "owner": "config_edit",
+   "policy": "edits of config.toml go through config_edit",
+   "written": [
+    "E.10"
+   ]
+  },
+  {
+   "check": "tests/test_architecture.py (test_toml_is_read_only_inside_a_function)",
+   "copies": [],
+   "found": "goes with ADR-0083",
+   "id": "toml in a function",
+   "owner": "config, config_edit",
+   "policy": "TOML is read only inside a function, so the portable part runs on 3.9",
+   "written": [
+    "E.10",
+    "D8"
+   ]
+  },
+  {
+   "check": "tests/test_architecture.py (test_the_code_names_bazzite_only_where_it_means_something)",
+   "copies": [],
+   "id": "the name of the image",
+   "owner": "the allowed places",
+   "policy": "the code names bazzite only where it means something",
+   "written": [
+    "E.10"
+   ]
+  },
+  {
+   "check": "tests/test_architecture.py (two tests)",
+   "copies": [],
+   "id": "portable part",
+   "owner": "the group of E.10",
+   "policy": "the modules of list and restore path import only each other and parse as 3.9",
+   "written": [
+    "E.10",
+    "D8"
+   ]
+  },
+  {
+   "check": "none",
+   "copies": [],
+   "found": "not scanned by this pass",
+   "id": "path of the host",
+   "owner": "context.Host",
+   "policy": "a path of the system is reached through ctx.host",
+   "written": [
+    "E.10"
+   ]
+  }
+ ]
+}

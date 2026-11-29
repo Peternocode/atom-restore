@@ -49,7 +49,9 @@ with its date when what it records is committed.
      copies with a verdict (a copy, or an exception with its reason), and what checks it (a test, a check of the AST,
      or none). The list comes from two sides: the rules of the spec, and the calls of the standard library that
      carry a decision, by module (a script over the AST, used for this step only). The working file is
-     `policies.json` of this folder; it goes with the folder to `history/` (ADR-0058).
+     `policies.json` of this folder, made with `scan_policies.py`; the file goes with the folder to `history/`
+     (ADR-0058), the script is removed then (git keeps it; ruff lints `spec/changes/`, not `history/`).
+     What it found: `inventory.md`, "The owners of the policies". **Done 2026-11-29.**
    - What stays after the rewrites: one file of the spec with the owner of each policy (`spec/data/`), read by one
      test that replaces the three of today (`test_only_the_runner_starts_processes`,
      `test_toml_is_read_only_inside_a_function`, `test_the_code_names_bazzite_only_where_it_means_something`); E.10
