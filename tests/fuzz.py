@@ -141,6 +141,7 @@ MARKER = json.dumps({"format": 1, "tool": "smartsnap", "target_id": "52f41072-43
 
 
 GOLDEN = "disk-format-1"  # the golden files of the formats on the backup disk (tests/test_disk_format.py)
+GOLDEN_2 = "disk-format-2"
 PROGRESS = json.dumps({"format": 1, "started": "2026-11-15T10:00:00Z", "backup": {"home": "home.20261115T1000",
                        "var": "var.20261115T1000", "disk": "52f41072-4363-4d8e-a64a-02baeebc0c94"},
                        "steps": {"B1": {"done": "2026-11-15T10:01:00Z"}, "B2": {"received": "home.20261115T1000",
@@ -149,9 +150,9 @@ PROGRESS = json.dumps({"format": 1, "started": "2026-11-15T10:00:00Z", "backup":
 NMCONNECTION = "[connection]\nid=home\ntype=wifi\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=x\n"
 
 
-def _golden(name, binary=False):
+def _golden(name, binary=False, golden=GOLDEN):
     import os
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", GOLDEN, name)
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", golden, name)
     with open(path, "rb") as fh:
         data = fh.read()
     return data.decode("latin-1") if binary else data.decode("utf-8")
@@ -237,8 +238,9 @@ def _disk_readers():
         "_ini": ("restore_etc", lambda t: restore_etc._ini(t.encode("utf-8", "surrogatepass")), [NMCONNECTION]),
         "open_bundle": ("bundle", read_bundle, [_golden("capture/manifest.json")]),
         "read_labels": ("snapshots", on_file("/disk/savepoints.json", lambda ctx, p: snapshots.read_labels(ctx, "/disk/savepoints.json")),
-                        [_golden("savepoints.json")]),
-        "load_state": ("state", _quiet(on_file("/state.json", lambda ctx, p: state.load_state(p))), [_golden("state.json")]),
+                        [_golden("savepoints.json"), _golden("savepoints.json", golden=GOLDEN_2)]),
+        "load_state": ("state", _quiet(on_file("/state.json", lambda ctx, p: state.load_state(p))),
+                       [_golden("state.json"), _golden("state.json", golden=GOLDEN_2)]),
         "Progress.load": ("progress", on_file("/pool/.smartsnap-restore/state.json",
                                               lambda ctx, p: progress.Progress(ctx, "/pool").load()), [PROGRESS]),
         "load_config": ("config", on_file("/config.json", lambda ctx, p: config.load_config(p)), [CONFIG]),
