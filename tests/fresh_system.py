@@ -76,8 +76,8 @@ class Fresh(SubvolumeRunner):
         w = self.world
         if self.fail and argv[:len(self.fail)] == self.fail:
             return 1, "", "injected failure"
-        if argv[:5] == ["findmnt", "-n", "-o", "SOURCE", "--target"]:  # the disk is a directory of the test
-            return (0, self.disk_source + "\n", "") if self.disk_source else (1, "", "")
+        if argv[:5] == ["findmnt", "-n", "-o", "SOURCE", "--target"] and argv[-1] != RESTORE_DISK:
+            return (0, self.disk_source + "\n", "") if self.disk_source else (1, "", "")  # a directory of the test
         if argv[:3] == ["lsblk", "-J", "-b"] and self.disk_source and argv[-1] == self.disk_source:
             return 0, lsblk_out(node(self.disk_source, type_="crypt", fstype="btrfs", children=[
                 node("/dev/vdz2", fstype="crypto_LUKS", label="smartsnap-backup", uuid=DISK_LUKS)])), ""
@@ -170,7 +170,7 @@ class Fresh(SubvolumeRunner):
             return 0, "", ""
         if argv[:3] == ["btrfs", "inspect-internal", "rootid"]:  # the subvolume mounted there: at boot, the pool's name
             return 0, "%d\n" % self.subvols[POOL + {"/var/home": "/home", "/var": "/var"}[argv[3]]]["id"], ""
-        if argv == ["findmnt", "-n", "-o", "SOURCE", "-M", RESTORE_DISK]:  # the disk as the person opened it (7.1)
+        if argv == ["findmnt", "-n", "-o", "SOURCE", "--target", RESTORE_DISK]:  # the disk as the person opened it (7.1)
             return 0, "/dev/mapper/smartsnap-backup\n", ""
         if argv[:2] == ["lsblk", "-J"] and argv[-1] == "/dev/mapper/smartsnap-backup":
             return 0, lsblk_out(node("/dev/mapper/smartsnap-backup", "crypt", fstype="btrfs", children=[

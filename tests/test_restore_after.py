@@ -39,6 +39,18 @@ class C4Tests(helpers.World):
         self.assertEqual(runner.calls, [])
 
 
+    def test_a_disk_opened_by_hand_is_named_by_the_file_system_that_holds_the_backup_root(self):
+        """F4 of the review of M17: the backup root need not be a mount point, and a btrfs mount of a subvolume
+        carries `[subvolume]` in its source; the lines still name the mapping and the LUKS device."""
+        inverse = helpers.lsblk_out(helpers.node("/dev/mapper/luks-a", "crypt", fstype="btrfs", children=[
+            helpers.node("/dev/sdb2", fstype="crypto_LUKS")]))
+        runner = helpers.FakeRunner([(["findmnt", "-n", "-o", "SOURCE", "--target", "/run/media/backup"], 0,
+                                      "/dev/mapper/luks-a[/top]\n", ""), (["lsblk"], 0, inverse, "")])
+        lines = restore_after.c4_lines(self.make_ctx(runner), "/run/media/backup")
+        self.assertIn("  sudo umount /run/media/backup && sudo cryptsetup close luks-a", lines)
+        self.assertIn("  sudo smartsnap disk adopt /dev/sdb2", lines)
+
+
 # --- B9 and phase C through the command (7.4, 7.7), on the fresh system of fresh_system.Fresh ----------
 
 class PhaseCTests(RestoreWorld):

@@ -69,6 +69,26 @@ def system_paths(ctx: Context) -> Set[str]:
     return found
 
 
+class Holder(NamedTuple):
+    source: str            # the device of the mount, without the `[subvolume]` of a btrfs mount
+    luks: Optional[Entry]  # the `crypto_LUKS` device it is made of, None on a plain disk
+
+
+def holder_of(ctx: Context, path: str) -> Optional[Holder]:
+    """The device of the file system that holds `path` (a mount point or any directory below one) and the LUKS
+    container it is made of; None when the source is not a device. The one answer for the disk of a backup root
+    (`restore system`, its C4)."""
+    res = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE", "--target", path], check=False)
+    source = res.stdout.strip().split("[")[0]
+    if res.returncode != 0 or not source.startswith("/dev/"):
+        return None
+    try:
+        tree = lsblk(ctx, source, inverse=True)
+    except Failure:
+        return Holder(source, None)
+    return Holder(source, next((e for e in tree if e.fstype == "crypto_LUKS"), None))
+
+
 def luks_devices(ctx: Context) -> Dict[str, str]:
     """{LUKS UUID (lower case): device path} of every connected block device that holds a LUKS container."""
     res = ctx.runner.run(["lsblk", "-J", "-o", "NAME,PATH,UUID,FSTYPE"], check=False)

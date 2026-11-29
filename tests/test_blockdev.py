@@ -72,6 +72,30 @@ class SystemPathsTests(helpers.Machine):
         self.assertEqual(self.paths(runner), {"/dev/sdz9"})
 
 
+class HolderTests(helpers.Machine):
+    """The disk under a backup root (E.21): one answer for the LUKS UUID of `restore system` and the lines of C4."""
+
+    def holder(self, rules):
+        return blockdev.holder_of(self.ctx(FakeRunner(rules), config.Config()), "/run/media/backup/sub")
+
+    def test_a_mount_of_a_subvolume_below_the_path_names_its_device_and_luks_container(self):
+        inverse = lsblk_out(node("/dev/mapper/luks-a", "crypt", fstype="btrfs", children=[
+            node("/dev/sdb2", fstype="crypto_LUKS", uuid="0e1c2d3f")]))
+        runner_rules = [(["findmnt", "-n", "-o", "SOURCE", "--target", "/run/media/backup/sub"], 0,
+                         "/dev/mapper/luks-a[/snapshots]\n", ""), (["lsblk"], 0, inverse, "")]
+        h = self.holder(runner_rules)
+        self.assertEqual((h.source, h.luks.path, h.luks.uuid), ("/dev/mapper/luks-a", "/dev/sdb2", "0e1c2d3f"))
+
+    def test_a_plain_disk_has_no_luks_and_a_source_that_is_no_device_no_holder(self):
+        plain = lsblk_out(node("/dev/vdz1", fstype="btrfs"))
+        self.assertEqual(self.holder([(["findmnt"], 0, "/dev/vdz1\n", ""), (["lsblk"], 0, plain, "")]),
+                         blockdev.Holder("/dev/vdz1", None))
+        self.assertEqual(self.holder([(["findmnt"], 0, "/dev/vdz1\n", ""), (["lsblk"], 1, "", "no")]),
+                         blockdev.Holder("/dev/vdz1", None))
+        self.assertIsNone(self.holder([(["findmnt"], 0, "overlay\n", "")]))
+        self.assertIsNone(self.holder([(["findmnt"], 1, "", "")]))
+
+
 class LuksDevicesTests(helpers.Machine):
     def found(self, rule):
         return blockdev.luks_devices(self.ctx(FakeRunner([(["lsblk"], *rule)]), config.Config()))

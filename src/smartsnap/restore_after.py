@@ -6,7 +6,7 @@ import dataclasses
 import os
 from typing import Callable, Dict, List, NamedTuple, Optional, Set
 
-from .blockdev import lsblk
+from .blockdev import holder_of
 from .bundle import Bundle
 from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
@@ -162,14 +162,9 @@ def c4_lines(ctx: Context, backup_root: str, device: Optional[str] = None) -> Li
                  "  sudo mkdir -p %s && sudo cryptsetup open %s smartsnap-backup && sudo mount /dev/mapper/smartsnap-backup "
                  "%s" % (HAND_MOUNT, real, HAND_MOUNT)]
                 + _c4_rest(HAND_MOUNT, "smartsnap-backup", real))
-    source = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE", "-M", backup_root], check=False).stdout.strip()
-    mapping, device = source.rsplit("/", 1)[-1] or "<mapping>", "<device>"
-    if source.startswith("/dev/"):
-        try:
-            below = [e for e in lsblk(ctx, source, inverse=True) if e.fstype == "crypto_LUKS"]
-        except Failure:
-            below = []
-        device = below[0].path if below else device
+    holder = holder_of(ctx, backup_root)
+    mapping = holder.source.rsplit("/", 1)[-1] if holder else "<mapping>"
+    device = holder.luks.path if holder and holder.luks else "<device>"
     return (["Step C4 (7.7), by hand: back up from this system to the same disk (the restore runs from it, and "
              "adopting it needs it closed):"]
             + _c4_rest(backup_root, mapping, device))

@@ -12,9 +12,9 @@ import logging
 import os
 from typing import Iterator, Optional
 
-from .blockdev import lsblk
+from .blockdev import holder_of, lsblk
 from .context import Context
-from .errors import Failure, PreconditionError
+from .errors import PreconditionError
 from .target import LABEL, MOUNT_OPTIONS, luks_opened, mounted, read_passphrase
 
 log = logging.getLogger("smartsnap")
@@ -49,13 +49,8 @@ def opened(ctx: Context, device: str, passphrase_file: Optional[str]) -> Iterato
 
 def luks_uuid(ctx: Context, backup_root: str) -> Optional[str]:
     """The LUKS UUID of the disk mounted at `backup_root`, or None when it is not on a LUKS container (a copy of the
-    backup on a plain disk): the source of the mount, then the `crypto_LUKS` device it is made of."""
-    res = ctx.runner.run(["findmnt", "-n", "-o", "SOURCE", "--target", backup_root], check=False)
-    source = res.stdout.strip().split("[")[0]
-    if res.returncode != 0 or not source.startswith("/dev/"):
+    backup on a plain disk): `blockdev.holder_of`."""
+    holder = holder_of(ctx, backup_root)
+    if holder is None or holder.luks is None or not holder.luks.uuid:
         return None
-    try:
-        tree = lsblk(ctx, source, inverse=True)
-    except Failure:
-        return None
-    return next(((e.uuid or "").lower() for e in tree if e.fstype == "crypto_LUKS" and e.uuid), None)
+    return holder.luks.uuid.lower()
