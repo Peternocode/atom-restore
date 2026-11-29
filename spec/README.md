@@ -28,6 +28,7 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 | `09-testing.md` | 9 Testing levels and the named tests T-* | writing an integration or VM test | `test_spec.py`: the table of T-* |
 | `appendices.md` | A Development machine, B Decision log before ADR-0001, C Related tools, D Sources | looking for why something was decided | |
 | `DECISIONS.md` | Index of the decision log `adr/` (ADR-0001): why, who decided, what was rejected | looking for why something was decided, or recording a decision | `test_decisions.py`: the index against the records |
+| `data/` | the project's own data, JSON (ADR-0079): `sources.json` (E.10) | working on what E.10 names | `test_architecture.py` |
 | `notes/` | E Implementation notes, one file per note (below) | working on the module the note describes | below |
 
 "Read by a test": the test takes its expected values from that section, so the section and the code cannot

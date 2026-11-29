@@ -1,0 +1,755 @@
+{
+ "about": "The source of each module of src/smartsnap/ (spec E.10, M17; the axes ADR-0074, the sign ADR-0075, the form ADR-0076, the rule of formats ADR-0079). why: core (with the decisions of the user it carries), supporting, generic. how per part: dependency, prior art, own; an own part says whether it was searched or needs its own. candidate: a dependency or model found and not taken (the sign). In a source, (searched) is a model found by the search of 2026-11-29, (record) one a record names, (to check) one named from knowledge.",
+ "format": 1,
+ "modules": {
+  "blockdev": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the disks, the devices under the system, the LUKS containers",
+     "source": "`lsblk --json`"
+    }
+   ],
+   "why": "generic"
+  },
+  "bundle": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the bundle verified before use",
+     "source": "BagIt, RFC 8493 (searched), `sha256sum -c`; taken: every file against its sum"
+    }
+   ],
+   "why": "supporting"
+  },
+  "capture": {
+   "decisions": [
+    "D3",
+    "ADR-0042"
+   ],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "what the bundle holds (5.4)",
+     "source": "what the restore by the list needs (ADR-0042)"
+    },
+    {
+     "how": "dependency",
+     "part": "the content",
+     "source": "`tar`, `ostree admin config-diff`, `rpm-ostree status --json`, `semanage export`, `flatpak list`, the DMI of sysfs, `bluetoothctl list`"
+    },
+    {
+     "how": "prior art",
+     "part": "the manifest of sums, the bundle replaced only when it changed",
+     "source": "BagIt, RFC 8493: a manifest of checksums, valid when every sum is verified (searched); taken: the manifest; not: the layout of a bag"
+    }
+   ],
+   "why": "core"
+  },
+  "check": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the limits of 5.6 in sentences",
+     "source": "the limits are the project's (5.6)"
+    }
+   ],
+   "why": "supporting"
+  },
+  "cli": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the parser",
+     "source": "`argparse`"
+    },
+    {
+     "how": "prior art",
+     "part": "the overview, the help and examples of each command",
+     "source": "clig.dev, git, gh, cargo (section 8; not in a record)"
+    }
+   ],
+   "why": "generic"
+  },
+  "compare": {
+   "decisions": [
+    "ADR-0057"
+   ],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the lines of each kind, under their rule",
+     "source": "ADR-0057"
+    },
+    {
+     "candidate": "`rsync -n -a -HAX --itemize-changes`, in the image",
+     "how": "prior art",
+     "part": "what differs in a tree",
+     "source": "the quick check of rsync and the attributes of `rsync -a -HAX` (ADR-0071)"
+    },
+    {
+     "how": "prior art",
+     "part": "the summary folded by directory",
+     "source": "`git diff --dirstat`, dust (ADR-0067, ADR-0071)"
+    }
+   ],
+   "why": "core"
+  },
+  "config": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the model of 5.1 and its defaults",
+     "source": "the keys are the project's (5.1, E.3)"
+    },
+    {
+     "how": "dependency",
+     "part": "reading TOML",
+     "source": "`tomllib`"
+    },
+    {
+     "how": "own",
+     "own": "searched",
+     "part": "the validation",
+     "source": "jsonschema (needs rpds-py, compiled Rust) (searched), pydantic (a compiled core) (to check); not taken: 4.3 takes only pure Python"
+    }
+   ],
+   "why": "supporting"
+  },
+  "config_edit": {
+   "decisions": [],
+   "parts": [
+    {
+     "candidate": "tomlkit (4.3, ADR-0015)",
+     "how": "own",
+     "own": "searched",
+     "part": "appends and inserts into the person's TOML, never rewrites",
+     "source": "tomlkit (pure Python, keeps comments, whitespace and order; one case of an array of tables is moved) (searched)"
+    }
+   ],
+   "why": "generic"
+  },
+  "context": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "`Host` with a root that tests replace, the clock",
+     "source": "the seam of the unit tests (E.15)"
+    },
+    {
+     "candidate": "python-btrfs for the subvolume questions",
+     "how": "dependency",
+     "part": "the subvolume questions, `mv --exchange`, SELinux, units, usage",
+     "source": "`btrfs subvolume show`, `mv`, `selinuxenabled`, `systemctl is-enabled`, `os.statvfs`"
+    }
+   ],
+   "why": "supporting"
+  },
+  "differences": {
+   "decisions": [
+    "ADR-0042"
+   ],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the rules of the program and their reasons",
+     "source": "the list is the project's value (ADR-0042); its model, the system exclusions of Time Machine (to check, step 2)"
+    },
+    {
+     "how": "prior art",
+     "part": "the sizes of the rows",
+     "source": "`du -sx` (ADR-0070)"
+    },
+    {
+     "how": "prior art",
+     "part": "the text people read",
+     "source": "ADR-0070"
+    }
+   ],
+   "why": "core"
+  },
+  "disk": {
+   "decisions": [
+    "D5",
+    "D6"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "format, key slots",
+     "source": "`cryptsetup luksFormat`, `luksAddKey`, `luksKillSlot`, `luksDump`, `mkfs.btrfs`"
+    },
+    {
+     "how": "prior art",
+     "part": "the typed confirmation of a format",
+     "source": "GitHub asks for the repository's name to be typed before it is deleted (searched); taken: a typed answer; not: the name (here the size and the model, D6)"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "enroll, adopt, remove",
+     "source": "D5, D6 (5.2)"
+    }
+   ],
+   "why": "core"
+  },
+  "errors": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "searched",
+     "part": "the exit codes 0 to 5 of section 8",
+     "source": "sysexits.h (64 to 78; deprecated by FreeBSD, advised against by OpenBSD) (searched); not taken: section 8 keeps the small numbers"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "one exception class per exit code",
+     "source": "the codes are the project's contract (section 8)"
+    }
+   ],
+   "why": "supporting"
+  },
+  "exclude": {
+   "decisions": [
+    "D4"
+   ],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "create, copy with reflinks, verify, exchange, remove",
+     "source": "the recipe of the btrfs lists for a directory into a subvolume: move aside, `subvolume create`, `cp -a --reflink=always`, verify, delete (searched); taken: the steps and `--reflink=always`; not: the move aside (here the exchange, D7)"
+    },
+    {
+     "how": "own",
+     "own": "searched",
+     "part": "the checks before: mounts, external hard links, open files, no-CoW",
+     "source": "the recipe (searched) has none of them; they are what makes it safe on a live `home`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the rule of the Steam saves",
+     "source": "one fixed rule of 5.7"
+    }
+   ],
+   "why": "core"
+  },
+  "files": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "`atomic_write`, `write_new`, `fsync_dir`",
+     "source": "a temporary file in the same directory, fsync, rename, fsync of the directory, as atomic-write libraries of Rust and Go do it (searched); taken: the four steps"
+    }
+   ],
+   "why": "generic"
+  },
+  "fstree": {
+   "decisions": [],
+   "parts": [
+    {
+     "candidate": "rsync, in the image",
+     "how": "own",
+     "own": "searched",
+     "part": "comparing two trees",
+     "source": "`rsync -n -a -HAX --itemize-changes` (bup's `compare-trees` uses `rsync -niaHAX`), tdiff (searched)"
+    },
+    {
+     "candidate": "`du -sxB1`, in the image",
+     "how": "prior art",
+     "part": "the size of a tree as `du -sx` counts it",
+     "source": "`du -sx` (ADR-0070)"
+    }
+   ],
+   "why": "generic"
+  },
+  "install": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the plan, shown, then applied",
+     "source": "`terraform plan` and `apply`: the plan shown, then confirmed (searched); taken: the plan first; not: a saved plan file"
+    },
+    {
+     "how": "prior art",
+     "part": "the template of choices",
+     "source": "section 8 (`ui`)"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the checks of the layout: fstab, compression, snapper, large files",
+     "source": "the layout of 2.3"
+    }
+   ],
+   "why": "supporting"
+  },
+  "lock": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "one changing command at a time, released by the kernel",
+     "source": "`fcntl.flock`"
+    },
+    {
+     "how": "prior art",
+     "part": "refuse at once and name the holder, or wait",
+     "source": "flock(1): `-n` fails at once, `-w` waits (searched); taken: both modes; not: its exit code 1 (section 8 gives 3); the holder written into the file: own"
+    }
+   ],
+   "why": "generic"
+  },
+  "notify": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "a desktop notification when a unit fails",
+     "source": "`OnFailure=` of systemd, `runuser`, `notify-send`"
+    }
+   ],
+   "why": "generic"
+  },
+  "parsers": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the tools with a machine format: `lsblk -J`, `findmnt -J`, `rpm-ostree status --json`",
+     "source": "`json`, the tools' own JSON"
+    },
+    {
+     "candidate": "python-btrfs (4.3, ADR-0015",
+     "how": "own",
+     "own": "searched",
+     "part": "`btrfs subvolume show`, `btrfs filesystem du`",
+     "source": "python-btrfs (pure Python, standard library only, LGPL-3.0, the kernel's ioctls) (searched); the licence is Q27)"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the text of btrbk, `config-diff`, `lsattr`, `semanage export`, `bluetoothctl list`",
+     "source": "these tools print no machine format and no library reads them; each parser is tested on a recording (E.6)"
+    },
+    {
+     "how": "own",
+     "own": "searched",
+     "part": "`passwd`, `group`, fstab, mountinfo of a file that is not the running system's",
+     "source": "`pwd`, `grp` read only the running system's databases; libmount has no Python binding in the standard library"
+    }
+   ],
+   "why": "supporting"
+  },
+  "preflight": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the checks of 2.3",
+     "source": "the supported layout is the project's (2.3)"
+    },
+    {
+     "how": "dependency",
+     "part": "what the checks ask",
+     "source": "`rpm-ostree status --json`, `/run/ostree-booted`, `findmnt`, `btrbk --version`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the flagships and the warning of another image",
+     "source": "the list of tested images (ADR-0037, ADR-0038)"
+    }
+   ],
+   "why": "supporting"
+  },
+  "progress": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the steps planned, applied, verified, skipped when done",
+     "source": "Ansible: `ok`, `changed`, `skipped`, a run twice changes nothing (searched); checkpoint and restart (to check, step 2); taken: a step done reports nothing to do"
+    },
+    {
+     "how": "dependency",
+     "part": "the exchange of a live subvolume",
+     "source": "`mv -T --exchange` (`renameat2(RENAME_EXCHANGE)`)"
+    },
+    {
+     "how": "dependency",
+     "part": "the continuation after a reboot",
+     "source": "the XDG autostart entry of the desktop"
+    }
+   ],
+   "why": "supporting"
+  },
+  "render": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the text of `btrbk.conf`, the units, the udev rule",
+     "source": "the content is the project's configuration (5.3, 5.5)"
+    },
+    {
+     "how": "prior art",
+     "part": "the header of a generated file",
+     "source": "Go's `Code generated … DO NOT EDIT.` and protoc's `DO NOT EDIT!` (searched); taken: the warning in the first line; not: Go's exact form"
+    }
+   ],
+   "why": "supporting"
+  },
+  "restore_accounts": {
+   "decisions": [
+    "ADR-0063"
+   ],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the accounts merged by name",
+     "source": "Migration Assistant: an account of the same name is renamed or replaced (searched); rsync maps owners by name, root never (searched); taken: the name is the key; not: the question (ADR-0063 merges)"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_after": {
+   "decisions": [
+    "D3"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the labels of the taken `var`, the Flatpaks of the list",
+     "source": "`restorecon`, `flatpak install`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the report after a restore",
+     "source": "7.7"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_disk": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the backup disk opened read-only",
+     "source": "`cryptsetup open --readonly`"
+    }
+   ],
+   "why": "supporting"
+  },
+  "restore_etc": {
+   "decisions": [
+    "ADR-0042",
+    "ADR-0065"
+   ],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the plan of 7.6: the old diff against the fresh system",
+     "source": "the list (ADR-0042, ADR-0065); its model, the three-way merge of `/etc` by ostree (to check, step 2)"
+    },
+    {
+     "how": "dependency",
+     "part": "the files, their attributes, the keys of an INI file",
+     "source": "`ostree admin config-diff`, `tarfile`, `configparser`, `restorecon`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the secrets hidden in a shown difference",
+     "source": "which keys are secrets (7.6)"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_os": {
+   "decisions": [
+    "D3"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the image, the version, the layered packages, the kernel arguments",
+     "source": "`rpm-ostree rebase`, `install`, `kargs`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "what differs and what is bound to an installation",
+     "source": "7.3"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_path": {
+   "decisions": [
+    "D7",
+    "D8"
+   ],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the plan, the copy beside the old one",
+     "source": "D7"
+    },
+    {
+     "how": "dependency",
+     "part": "the copy",
+     "source": "`cp -a --reflink`, `restorecon`"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_selinux": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the local changes of SELinux",
+     "source": "`semanage export`, `semanage import`"
+    }
+   ],
+   "why": "supporting"
+  },
+  "restore_system": {
+   "decisions": [
+    "D7",
+    "ADR-0042"
+   ],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the phases, their order, the choice of the backup",
+     "source": "section 7"
+    },
+    {
+     "candidate": "`findmnt --verify` for `UUID=`",
+     "how": "own",
+     "own": "searched",
+     "part": "the check of fstab before the reboot",
+     "source": "`findmnt --verify` (util-linux, in the image: a source exists, a tag resolves) (searched); it does not check that a `subvol=` exists"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_var": {
+   "decisions": [
+    "ADR-0061",
+    "ADR-0063"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the receive of the backup's `var`",
+     "source": "`btrfs send`, `btrfs receive`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the rows of the list copied in from the fresh `var`, the identity",
+     "source": "ADR-0061, ADR-0063; the identity's model, VMware's \"moved or copied\" (to check, step 2)"
+    },
+    {
+     "how": "prior art",
+     "part": "the owners mapped by name",
+     "source": "rsync maps owners by name unless `--numeric-ids`, root never (searched); taken: by name; not: the fallback to the number"
+    }
+   ],
+   "why": "core"
+  },
+  "runner": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "starting commands without a shell, their log",
+     "source": "`subprocess`"
+    },
+    {
+     "how": "prior art",
+     "part": "the dry run that skips a call written `mutating=True`",
+     "source": "`make -n`, `rsync -n`, Ansible check mode: what would change is reported and nothing is changed (searched); taken: the report; not: a per-call override"
+    }
+   ],
+   "why": "generic"
+  },
+  "savepoint": {
+   "decisions": [
+    "D9"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "create, list, remove",
+     "source": "btrbk (D1), `btrfs subvolume delete`, `btrfs filesystem du`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the labels, the name typed for removal",
+     "source": "5.9"
+    }
+   ],
+   "why": "core"
+  },
+  "send": {
+   "decisions": [
+    "D9"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the transfer",
+     "source": "btrbk (D1)"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the leftovers of a killed run released, the tool refreshed on the disk, the removed savepoints",
+     "source": "D9, E.16, E.22"
+    }
+   ],
+   "why": "core"
+  },
+  "snapshot": {
+   "decisions": [
+    "D9"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the snapshot of one group",
+     "source": "btrbk (D1)"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the bundle written before the snapshot",
+     "source": "the bundle travels inside `home` (5.4)"
+    }
+   ],
+   "why": "core"
+  },
+  "snapshots": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "searched",
+     "part": "finding and choosing a snapshot by date",
+     "source": "`btrbk list` (needs btrbk and its configuration, which D8 does not assume)"
+    },
+    {
+     "how": "dependency",
+     "part": "the forms of `--date`",
+     "source": "`datetime.strptime`"
+    }
+   ],
+   "why": "supporting"
+  },
+  "state": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the shape of `state.json`",
+     "source": "what the runs record (5.6, E.12)"
+    },
+    {
+     "how": "prior art",
+     "part": "a damaged file set aside",
+     "source": "Firefox moves a damaged `places.sqlite` to `places.sqlite.corrupt` and starts empty (searched); taken: set aside, start empty"
+    }
+   ],
+   "why": "supporting"
+  },
+  "status": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the report of the last runs",
+     "source": "the shape of `state.json` (E.12)"
+    }
+   ],
+   "why": "supporting"
+  },
+  "target": {
+   "decisions": [
+    "D5",
+    "D6"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "open, mount, release a disk",
+     "source": "`cryptsetup open`, `mount`, `umount -l`, `cryptsetup close`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the marker that binds a disk to its enrollment",
+     "source": "D6 (E.14)"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the README of the disk",
+     "source": "what a person without the machine reads (E.22)"
+    }
+   ],
+   "why": "core"
+  },
+  "text": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the format of sizes, the alignment of columns",
+     "source": "ADR-0069"
+    }
+   ],
+   "why": "generic"
+  },
+  "ui": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the questions of section 8: `[y/N]`, nothing asked without a terminal, the template of choices",
+     "source": "clig.dev, GNU, apt, dnf, pacman, Anaconda, Calamares (section 8, checked 2026-11-22; not in a record)"
+    }
+   ],
+   "why": "generic"
+  }
+ }
+}

@@ -1,53 +1,40 @@
-# M17 step 1: what the sources of the modules show
+# M17: what the inventory shows
 
-The values are in E.10, "The source of each module" (ADR-0076); this file is what they show on 2026-11-29, for the
-review of the architecture (step 4). It is a reading of the table, not a second copy: the counts below are of that
-day, and `test_architecture` holds the table, not this file.
+A reading of the data of steps 1 and 2 on 2026-11-29, for the review of the architecture (step 4): the modules in
+`spec/data/sources.json` (E.10, ADR-0076), the decisions in `decisions.json` of this folder (ADR-0077). The counts are
+of that day; the files are the source.
 
-## Counts
+## The modules (step 1)
 
-41 modules, 84 parts.
+41 modules, 84 parts. Why: core 16, supporting 15, generic 10. How: own 37, dependency 25, prior art 22.
 
-- **Why:** core 16, supporting 15, generic 10.
-- **How, of the parts:** own 37, dependency 25, prior art 22.
-- **Why by how:** core and own 19, core and dependency 11, core and prior art 9; supporting and own 16, supporting
-  and dependency 9, supporting and prior art 6; generic and prior art 7, generic and dependency 5, generic and own 2.
+**The parts to look at again** (the sign, ADR-0075: `generic` made as `own`, or a part with a `candidate` in
+`sources.json`): the comparisons of trees (`fstree`, `compare`: rsync, `du`), the edits of TOML (`config_edit`:
+tomlkit, moot if Q31 makes `config.toml` an inner format), the questions to btrfs (`parsers`, `context`:
+python-btrfs, its licence Q27), the check of fstab (`restore_system`: `findmnt --verify` for `UUID=`).
 
-## The parts to look at again
-
-**By the sign** (ADR-0075: `generic` made as `own`, or a source that names a candidate):
-
-| Module | Why | How | Part | Candidate |
-|---|---|---|---|---|
-| `config_edit` | generic | own | appends and inserts into the person's TOML | tomlkit (pure Python; 4.3, ADR-0015) |
-| `fstree` | generic | own | comparing two trees | `rsync -n -a -HAX --itemize-changes`, in the image |
-| `fstree` | generic | prior art | the size of a tree | `du -sxB1`, in the image |
-| `compare` | core | prior art | what differs in a tree | `rsync -n -a -HAX --itemize-changes` |
-| `parsers` | supporting | own | `btrfs subvolume show`, `btrfs filesystem du` | python-btrfs (pure Python, LGPL-3.0: Q27) |
-| `context` | supporting | dependency | the subvolume questions | python-btrfs |
-| `restore_system` | core | own | the check of fstab before the reboot | `findmnt --verify` for `UUID=` (not for `subvol=`) |
-
-**Not a sign since ADR-0075** (the first form of ADR-0074: `supporting` or `generic` made as `own`), besides the two generic rows above,
-the supporting parts made as own: `errors` (the codes, the classes), `parsers` (the three groups), `config` (the
-model, the validation), `context` (`Host`, the clock), `preflight` (the checks, the flagships), `render` (the text of
-the generated files), `install` (the checks of the layout), `state` (the shape), `check`, `snapshots`, `status`.
-All but the `parsers` of btrfs say why nothing outside does it, or what was searched and found nothing that fits
+The supporting parts made as own with nothing found (`errors`, most of `parsers`, `config`, `context`, `preflight`,
+`render`, `install`, `state`, `check`, `snapshots`, `status`) say why nothing outside does it, or what was searched
 (jsonschema and pydantic are not pure Python, sysexits.h is deprecated, `btrbk list` needs btrbk, which D8 does not
-assume): the case ADR-0075 took off the sign.
+assume): expected by ADR-0075.
+
+The value is where the user's decisions are: the mirror (D9: `send`, `savepoint`, `snapshot`), the disk (D5, D6),
+the exclusions (D4) and the restore by the list (ADR-0042, ADR-0057, ADR-0061, ADR-0063). Their own parts are mostly
+the decision itself; what they do is mostly a tool of the image (btrbk, cryptsetup, rpm-ostree, `btrfs send/receive`).
+
+## The decisions (step 2)
+
+72 entries: the D of section 1, four older decisions, 59 records. The core is the D and the records of the restore
+by the list (ADR-0042, ADR-0057, ADR-0061, ADR-0063 to ADR-0066); most have a model found by the search, none is a
+model taken whole: what the project adds is said in its source ("not ...").
+
+**With a candidate:** import-linter for the table of imports of E.10 (development zone, ADR-0013), Atheris
+(ADR-0011, already ADR-0028), greenboot for ADR-0066 (M15; whether it is in the image is to check).
 
 ## Models still to check
 
-Named from knowledge, to be searched in step 2 with the architectural decisions: pydantic's compiled core (`config`,
-the validation); the system exclusions of Time Machine (`differences`, the rules); checkpoint and restart
-(`progress`); the three-way merge of `/etc` by ostree (`restore_etc`, the plan of 7.6); VMware's "moved or copied"
-(`restore_var`, the identity). FIT and Concordion (ADR-0076) belong to step 3.
-
-## What the inventory shows
-
-- The value is where the user's decisions are: the mirror (D9: `send`, `savepoint`, `snapshot`), the disk (D5, D6),
-  the exclusions (D4) and the restore by the list (ADR-0042, ADR-0057, ADR-0061, ADR-0063). Most of their own parts
-  are the decision itself; what they do is mostly a tool of the image (btrbk, cryptsetup, rpm-ostree, `btrfs
-  send/receive`).
-- What is written instead of a tool lies in the comparison of trees (`fstree`, `compare`), the edits of TOML
-  (`config_edit`) and the questions to btrfs (`parsers`, `context`): the same places the draft of one axis found,
-  now with python-btrfs and `findmnt --verify` added by the search.
+Named from knowledge, marked `(to check)` in the two files: pydantic's core (`config`); the system exclusions of Time
+Machine and checkpoint and restart were searched in step 2; crypttab's key files (D5), rpm's `.rpmsave` (D7), btrbk's
+`target_preserve_min latest` (D9), OSS-Fuzz (ADR-0011), vendoring into a zipapp (ADR-0015), the regression corpus
+(ADR-0020), the Swiss cheese model (ADR-0023), golden tests (ADR-0034), the restore drill (ADR-0041), MADR's
+immutable records (ADR-0055), a traceability matrix (7), OpenAPI and Concordion (step 3). None changes a value of how.

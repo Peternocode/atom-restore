@@ -1,10 +1,10 @@
 ---
 id: ADR-0078
 type: decision
-status: proposed
+status: superseded
+superseded_by: ADR-0079
 decision-makers: [assistant]
 tags: [meta, spec, architecture]
-revisit-when: the user answers question 1 of step 3 of M17, or the review of the architecture takes it up
 ---
 
 # ADR-0078: The forms of the machine-readable parts of the spec, by which side holds the fact

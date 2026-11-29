@@ -1,0 +1,84 @@
+{
+ "about": "M17 step 3: each place of the spec that a test reads as data, who holds the fact (spec: a rule the code obeys; code: a fact of the code that the spec copies; output: the bytes of a file), who reads it, and its form after the review of the architecture under ADR-0079.",
+ "format": 1,
+ "places": [
+  {
+   "form": "a JSON file of `spec/data/`; candidate: an import-linter configuration generated from it (development zone)",
+   "holds": "spec",
+   "place": "E.10 the module table",
+   "read_by": "`test_architecture`"
+  },
+  {
+   "form": "a JSON file of `spec/data/`",
+   "holds": "spec",
+   "place": "E.10 the owners of commands",
+   "read_by": "`test_architecture`"
+  },
+  {
+   "form": "done: `spec/data/sources.json`",
+   "holds": "spec",
+   "place": "E.10 the sources of the modules",
+   "read_by": "`test_architecture`"
+  },
+  {
+   "form": "stays prose: the D are text the user decides on; the test reads only their numbers",
+   "holds": "spec",
+   "place": "1 the D",
+   "read_by": "`test_architecture`"
+  },
+  {
+   "form": "a JSON file of `spec/data/`",
+   "holds": "spec",
+   "place": "7 the steps A1 to C5",
+   "read_by": "`test_spec`"
+  },
+  {
+   "form": "a JSON file of `spec/data/`",
+   "holds": "spec",
+   "place": "9 the named tests T-*",
+   "read_by": "`test_spec`"
+  },
+  {
+   "form": "a JSON file (the files, what each holds, when to read, the tests that read it); the mandatory read names it",
+   "holds": "spec",
+   "place": "`spec/README.md` the index",
+   "read_by": "`test_spec`, `tools/nav.py`"
+  },
+  {
+   "form": "one source: the JSON file packed into the program (4.3) or `differences.PROGRAM_RULES` alone, the spec pointing to it",
+   "holds": "code",
+   "place": "E.23 the rules of the program",
+   "read_by": "`test_differences`"
+  },
+  {
+   "form": "the parser is the source; the spec points to `smartsnap help`, or a JSON of the commands both read",
+   "holds": "code",
+   "place": "8 the synopsis",
+   "read_by": "`test_spec`"
+  },
+  {
+   "form": "the code is the source (`errors.EXIT_*`); the spec points to it",
+   "holds": "code",
+   "place": "8 the exit codes",
+   "read_by": "`test_spec`"
+  },
+  {
+   "form": "`pyproject.toml` is the source; E.15 points to it",
+   "holds": "code",
+   "place": "E.15 the mutated modules",
+   "read_by": "`test_measure`"
+  },
+  {
+   "form": "stays: other tools' formats, compared byte for byte",
+   "holds": "output",
+   "place": "E.8 the generated files",
+   "read_by": "`test_spec`"
+  },
+  {
+   "form": "stays: a text for a person (ADR-0079)",
+   "holds": "output",
+   "place": "E.22 the README of the disk",
+   "read_by": "`test_spec`"
+  }
+ ]
+}

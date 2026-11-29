@@ -12,7 +12,7 @@ revisit-when: the user answers whether every architectural record gets `## Prior
 ## Context and Problem Statement
 
 Step 2 of M17 gave the D of section 1, four older decisions of the spec and the 59 records of type `decision` that
-are not rejected their why, how and source (`spec/changes/m17-inventory-of-prior-art/decisions.md`). ADR-0074 left to
+are not rejected their why, how and source (`spec/changes/m17-inventory-of-prior-art/decisions.json`). ADR-0074 left to
 the user whether every architectural record gets the section `## Prior art` that ADR-0067 asks of the records tagged
 `cli`. Two facts bear on it: an accepted record is sealed (ADR-0055), so a section added to one of the 49 accepted
 records changes its fixed part and fails `test_decisions`; and the D of section 1 and the older decisions have no

@@ -1,0 +1,661 @@
+{
+ "about": "M17 step 2: the source of each architectural decision (the D of section 1, the older decisions the plan names, the records of type decision that are not rejected), by the axes of ADR-0074 and the form of spec/data/sources.json (ADR-0076, ADR-0079). Where it is kept for good is open (ADR-0077); no test reads it.",
+ "decisions": [
+  {
+   "decisions": [
+    "D1"
+   ],
+   "how": "dependency",
+   "id": "D1",
+   "source": "btrbk; `btrfs send/receive` where btrbk has no function (ADR-0036)",
+   "title": "btrbk is the engine",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D2"
+   ],
+   "how": "own",
+   "id": "D2",
+   "own": "needs its own",
+   "source": "the layout of 3.1; snapper and Timeshift snapshot `@` and `@home` (searched), the system there is not an image",
+   "title": "`home` and `var` both snapshotted",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D3"
+   ],
+   "how": "prior art",
+   "id": "D3",
+   "source": "the image as the recipe of the system (rpm-ostree, bootc), `/etc` as its difference from the image (`ostree admin config-diff`) (searched); replaced for `/etc`, `var` and the accounts by ADR-0042",
+   "title": "restored from lists and recipes",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D4"
+   ],
+   "how": "prior art",
+   "id": "D4",
+   "source": "a btrfs snapshot does not enter a nested subvolume, and the Arch wiki on snapper: filters do not exclude, use subvolumes (searched); taken: the exclusion as a subvolume",
+   "title": "exclusion by a nested subvolume",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D5"
+   ],
+   "how": "dependency",
+   "id": "D5",
+   "source": "`cryptsetup`, two key slots of LUKS2; the key file on the encrypted system disk as crypttab's key files (to check)",
+   "title": "LUKS2 with a passphrase and a key file",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D6"
+   ],
+   "how": "prior art",
+   "id": "D6",
+   "source": "fstab and crypttab name a disk by `UUID=`; GitHub's typed name before a deletion (searched, E.10 `disk`)",
+   "title": "disks only by UUID, after enrollment",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D7"
+   ],
+   "how": "prior art",
+   "id": "D7",
+   "source": "ostree keeps the previous deployment; `renameat2(RENAME_EXCHANGE)`, which `mv --exchange` and util-linux `exch` wrap (searched); `terraform plan` then `apply` (searched); rpm's `.rpmsave` (to check)",
+   "title": "nothing deleted; the old state kept under a new name",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D8"
+   ],
+   "how": "own",
+   "id": "D8",
+   "own": "needs its own",
+   "source": "the backup is read where the tool is not installed (2.1)",
+   "title": "`list` and `restore path` on any Linux",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "D9"
+   ],
+   "how": "prior art",
+   "id": "D9",
+   "source": "a mirror of the newest state with `rsync --delete`, btrbk's `target_preserve_min latest` (to check); taken: the newest only, savepoints apart",
+   "title": "a mirror, not an archive",
+   "why": "core"
+  },
+  {
+   "candidate": "import-linter in the development zone (ADR-0013)",
+   "decisions": [],
+   "how": "own",
+   "id": "E.10",
+   "own": "searched",
+   "source": "import-linter, its `layers` and `forbidden` contracts in a config file (searched), ArchUnit (Java); the table of E.10 would then be its config, or generate it",
+   "title": "the table of imports, held by `test_architecture`",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "E.10",
+   "own": "searched",
+   "source": "import-linter checks imports, not the commands a module builds; nothing found for literals",
+   "title": "the owners of external commands",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "7.2",
+   "source": "checkpoint and restart: a record per finished step, a step marked done after its check, safe to run again, a hook that starts it after the reboot (searched; installer frameworks, Jenkins); taken: all four, the hook being XDG autostart",
+   "title": "a restore that continues after a reboot",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "8",
+   "source": "`terraform plan` and `apply` (searched); apt, dnf (section 8)",
+   "title": "planned, shown, confirmed",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0001",
+   "source": "MADR 4.0 (record)",
+   "title": "a log of MADR records",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0002",
+   "source": "MADR, the ADR tools compared on 2026-11-26 (record)",
+   "title": "how the log is kept",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0003",
+   "source": "one fact in one place (the spec's rule 1, DRY)",
+   "title": "the disk prefix defined once",
+   "why": "supporting"
+  },
+  {
+   "decisions": [
+    "ADR-0004"
+   ],
+   "how": "own",
+   "id": "ADR-0004",
+   "own": "needs its own",
+   "source": "the scope",
+   "title": "the Fedora Atomic Desktops a secondary goal",
+   "why": "core"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0005",
+   "own": "needs its own",
+   "source": "the layout of the code",
+   "title": "phase B of `home` moved",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0006",
+   "source": "one fact in one place",
+   "title": "one function says whether SELinux is on",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0007",
+   "own": "needs its own",
+   "source": "the scope of ADR-0004 in the code",
+   "title": "`bazzite` only where it means something",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0008",
+   "own": "searched",
+   "source": "as for the owners of E.10",
+   "title": "the SELinux commands in the table of owners",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "dependency",
+   "id": "ADR-0009",
+   "source": "shellcheck",
+   "title": "shellcheck",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0010",
+   "own": "needs its own",
+   "source": "the writes of the VM tests (E.15)",
+   "title": "only `test_restore` copies `lib/flatpak`",
+   "why": "supporting"
+  },
+  {
+   "candidate": "Atheris (ADR-0028)",
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0011",
+   "source": "fuzzing of parsers (OSS-Fuzz, Atheris) (to check); the fuzzer itself standard library only",
+   "title": "every reader fuzzed or exempted",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0012",
+   "source": "as ADR-0011",
+   "title": "the readers of the disk fuzzed",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0013",
+   "own": "needs its own",
+   "source": "the rule of a zone (4.3)",
+   "title": "development takes the best tool",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "dependency",
+   "id": "ADR-0014",
+   "source": "Hypothesis",
+   "title": "Hypothesis",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0015",
+   "source": "vendoring into a zipapp, as pip's `_vendor` and shiv or pex (to check)",
+   "title": "a pure-Python dependency packed into the file",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0016",
+   "own": "needs its own",
+   "source": "the aims of this project (4.3)",
+   "title": "three zones",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "dependency",
+   "id": "ADR-0017",
+   "source": "mutmut, the fuzzer of ADR-0011",
+   "title": "mutation and fuzzing before a milestone closes",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0018",
+   "source": "one fact in one place",
+   "title": "the dist directory defined once",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0019",
+   "own": "needs its own",
+   "source": "a fact of rpm-ostree to observe",
+   "title": "the digest of a staged deployment checked on the host",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0020",
+   "source": "the regression corpus of libFuzzer and OSS-Fuzz, Hypothesis's example database (to check)",
+   "title": "inputs that crashed a reader kept",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "dependency",
+   "id": "ADR-0021",
+   "source": "ruff, shellcheck",
+   "title": "every file under its linter",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0022",
+   "own": "needs its own",
+   "source": "which modules guard the data",
+   "title": "the mutated modules are those of data safety",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0023",
+   "source": "the Swiss cheese model of layered defences (to check)",
+   "title": "a map of the layers of checking",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "dependency",
+   "id": "ADR-0024",
+   "source": "`pyproject.toml` (PEP 621)",
+   "title": "the virtual environment in `pyproject.toml`",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "dependency",
+   "id": "ADR-0028",
+   "source": "Atheris",
+   "title": "coverage-guided fuzzing with Atheris",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0032",
+   "own": "needs its own",
+   "source": "the zones of 4.3",
+   "title": "the test files by zone",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0033",
+   "source": "ArchUnit's violation store, ruff's `per-file-ignores`, import-linter (record)",
+   "title": "the zone from a rule, exceptions next to it",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0034",
+   "source": "golden and snapshot tests (to check); a format number (E.2)",
+   "title": "golden files frozen",
+   "why": "supporting"
+  },
+  {
+   "decisions": [
+    "ADR-0036"
+   ],
+   "how": "own",
+   "id": "ADR-0036",
+   "own": "needs its own",
+   "source": "the vision",
+   "title": "the vision: the working state, btrbk and the system's tools as engines",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0037"
+   ],
+   "how": "own",
+   "id": "ADR-0037",
+   "own": "needs its own",
+   "source": "the images tested",
+   "title": "the flagships",
+   "why": "core"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0038",
+   "own": "needs its own",
+   "source": "where a person reads it",
+   "title": "where a non-flagship is warned",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0039",
+   "own": "needs its own",
+   "source": "a neutral name (ADR-0004)",
+   "title": "`snapshots/<subvolume>` on the disk",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0040",
+   "own": "needs its own",
+   "source": "the width of a row; its prior art, M16 (ADR-0068)",
+   "title": "how `list` shows the image",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0041",
+   "source": "the restore drill: a backup is known only once restored (to check)",
+   "title": "one supervised real restore",
+   "why": "supporting"
+  },
+  {
+   "decisions": [
+    "ADR-0042"
+   ],
+   "how": "prior art",
+   "id": "ADR-0042",
+   "source": "Time Machine writes the exclusions of each backup into it, `.exclusions.plist` with `standardExclusionPaths`, since Big Sur in place of `StdExclusions.plist` (searched); taken: the list in every backup; not: a list of paths only, without reasons",
+   "title": "the restored system is the old one, except one list",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0042"
+   ],
+   "how": "prior art",
+   "id": "ADR-0043",
+   "source": "`rsync -HAX` for the comparison, mtree rejected (record); the rows by observation",
+   "title": "how the list is made and checked",
+   "why": "core"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0044",
+   "own": "needs its own",
+   "source": "this spec",
+   "title": "the spec for an agent",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0054",
+   "own": "needs its own",
+   "source": "this spec",
+   "title": "no rule about the Read tool",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0055",
+   "source": "MADR's immutable accepted records, amended by a new one (to check); git as the seal: own",
+   "title": "an accepted record sealed by git",
+   "why": "generic"
+  },
+  {
+   "decisions": [
+    "ADR-0057"
+   ],
+   "how": "prior art",
+   "id": "ADR-0057",
+   "source": "`git status`, `git diff --dirstat`, dust (ADR-0071)",
+   "title": "the difference shown whole",
+   "why": "core"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0058",
+   "source": "OpenSpec's `changes/` with proposal, tasks and deltas (record)",
+   "title": "the layout of a folder of a change",
+   "why": "generic"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0059",
+   "own": "needs its own",
+   "source": "a format in change",
+   "title": "the test of the writer relaxed while M13 runs",
+   "why": "supporting"
+  },
+  {
+   "decisions": [
+    "ADR-0042"
+   ],
+   "how": "own",
+   "id": "ADR-0060",
+   "own": "needs its own",
+   "source": "ADR-0042",
+   "title": "details of the first list",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0061"
+   ],
+   "how": "prior art",
+   "id": "ADR-0061",
+   "source": "VMware's \"I moved it\" (the UUID and the MAC kept) or \"I copied it\" (new ones) (searched); taken: one question decides the identity; not: asked without a default (here the default comes from `same_machine`)",
+   "title": "the same machine and the question of the identity",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0042"
+   ],
+   "how": "own",
+   "id": "ADR-0062",
+   "own": "needs its own",
+   "source": "observed (E.20)",
+   "title": "what the observation of installations changed",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0063"
+   ],
+   "how": "prior art",
+   "id": "ADR-0063",
+   "source": "Migration Assistant: an account of the same name renamed or replaced (searched); taken: the old account wins on the same name",
+   "title": "the old password, `var` received",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0064"
+   ],
+   "how": "own",
+   "id": "ADR-0064",
+   "own": "needs its own",
+   "source": "ADR-0042",
+   "title": "the choices of step 3 of M13",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0065"
+   ],
+   "how": "prior art",
+   "id": "ADR-0065",
+   "source": "the three-way merge of `/etc` by ostree: a changed file is kept, an unchanged one follows the new default (searched); taken: what one side changed wins; not: ostree's local side winning on both (here the fresh one wins)",
+   "title": "a file written by both systems stays the fresh one",
+   "why": "core"
+  },
+  {
+   "candidate": "greenboot, if it is in the image (to check",
+   "decisions": [
+    "ADR-0066"
+   ],
+   "how": "prior art",
+   "id": "ADR-0066",
+   "source": "greenboot: required health checks at each boot, a boot counter of the bootloader, `rpm-ostree rollback` after failed boots (searched); 2.1 forbids layering)",
+   "title": "the receiving system keeps booting",
+   "why": "core"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0067",
+   "source": "the \"Prior art\" section of the Rust RFCs (record)",
+   "title": "a written behaviour has its prior art",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0068",
+   "source": "clig.dev, GNU (record)",
+   "title": "the output checked against practice",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0069",
+   "source": "(record)",
+   "title": "one format of sizes, one way of aligning",
+   "why": "generic"
+  },
+  {
+   "decisions": [
+    "ADR-0042"
+   ],
+   "how": "prior art",
+   "id": "ADR-0070",
+   "source": "(record)",
+   "title": "the list shown where only the backup exists",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0057"
+   ],
+   "how": "prior art",
+   "id": "ADR-0071",
+   "source": "(record)",
+   "title": "the whole difference before and after",
+   "why": "core"
+  },
+  {
+   "decisions": [
+    "ADR-0061"
+   ],
+   "how": "prior art",
+   "id": "ADR-0072",
+   "source": "(record)",
+   "title": "the wording of the identity",
+   "why": "core"
+  },
+  {
+   "decisions": [],
+   "how": "own",
+   "id": "ADR-0073",
+   "own": "needs its own",
+   "source": "this project",
+   "title": "the inventory, a milestone",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0074",
+   "source": "strategic DDD, Wardley maps (record, checked by ADR-0075)",
+   "title": "the two axes",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0075",
+   "source": "(record)",
+   "title": "the rules checked",
+   "why": "supporting"
+  },
+  {
+   "decisions": [],
+   "how": "prior art",
+   "id": "ADR-0076",
+   "source": "FIT, fitness functions (record)",
+   "title": "the sources kept in E.10",
+   "why": "supporting"
+  }
+ ],
+ "format": 1
+}

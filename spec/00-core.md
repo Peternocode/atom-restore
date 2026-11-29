@@ -194,5 +194,8 @@ is where they are told apart.
 | Development | `tests/`, `vmtests/`, `tools/`, the virtual environment `~/.venvs/smartsnap-dev` | find defects early, at a low cost in time and in writes to the host's SSD | the best tool for the task, in the virtual environment; not taking one needs a reason other than that it is a dependency, and the reason is written (ADR-0013); the unit tests and the hook run without the environment; no network in a run (E.15); no root on the host (CLAUDE.md) | the hook, the lint, `tools/measure.py`, the map of the layers and the tests of their completeness (E.15) |
 | The formats on the backup disk | what is written to the disk and read later, by a newer version of the tool or by hand: the layout of 4.2, the marker, the capture bundle (E.2), the savepoint labels and `state.json` inside the snapshots | stays readable by every later version, and by a person without the tool (E.22) | a format number; a change only adds fields or takes a new number (E.2) | golden files read and written by the tests, the fuzzed readers and the inputs that once crashed them (E.15) |
 
+**Formats** (ADR-0079): the project's own data is JSON, indented, keys sorted; text for a person only where one
+reads (section 8, E.13, E.22).
+
 ---
 

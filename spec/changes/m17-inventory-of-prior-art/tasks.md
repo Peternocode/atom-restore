@@ -22,21 +22,18 @@ with its date when what it records is committed.
    - **The search** (agreed 2026-11-29, user): `WebSearch` in its standard mode first; the agent `web-fetch` only for
      a quotation; `deep-research` at most once, for a survey of the whole inventory.
    - **Done 2026-11-29.**
-1. **The modules.** Each module of `src/smartsnap/` by the two axes of step 0, one row per part, in the table "The
-   source of each module" of E.10, held by `test_architecture.SourcesOfModules` (where and the test: ADR-0076,
-   proposed). What the values show, the parts to look at again by both forms of the sign and the models still to
-   check: `inventory.md`. **Done 2026-11-29.**
+1. **The modules.** Each module of `src/smartsnap/` by the two axes of step 0, one entry per module and its parts,
+   in `spec/data/sources.json` (E.10), held by `test_architecture.SourcesOfModules` (ADR-0076, ADR-0079). What the
+   values show: `inventory.md`. **Done 2026-11-29.**
 2. **The architectural decisions.** The D of section 1, the older decisions the plan names and the records of type
    `decision` that are not rejected, by the same axes, with the models of the plan checked by a search:
-   `decisions.md`. **The user's:** whether every architectural record gets the section `## Prior art` of ADR-0067
-   (options and the assistant's proposal: ADR-0077); until then no test reads `decisions.md`. **Done 2026-11-29.**
+   `decisions.json`. **The user's:** whether every architectural record gets the section `## Prior art` of ADR-0067
+   (options and the assistant's proposal: ADR-0077); until then no test reads `decisions.json`. **Done 2026-11-29.**
 3. **The machine-readable parts of the spec.** Each place that a test reads as data: who writes it, who reads it,
-   which side holds the fact, its prior art and the proposed form (`forms.md`, ADR-0078, proposed). A rule for the
-   code stays a table read by a test (FIT); an approved output stays (approval testing); a copy of a fact of the code
-   is where the user's first view applies. **The user's:** question 1 of `forms.md`, whether a table of the spec may
-   be generated from the code with a check of staleness (cog). **Done 2026-11-29.**
+   which side holds the fact, and its form after the review: `forms.md`, `forms.json`. The form is decided by ADR-0079 (the
+   project's own data is JSON); `config.toml` is Q31. **Done 2026-11-29.**
 4. **The order after it** (proposed, written 2026-11-29 from what steps 1 to 3 found; not started): the answers of
-   the user to ADR-0075, ADR-0077 and ADR-0078 question 1; then the review of the architecture with the inventory as
+   the user to ADR-0077 and Q31; then the review of the architecture with the inventory as
    its input; then the rewrites as items of the plan, the risky ones before M12. The candidates the inventory gives
    the review, by risk: the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemize-changes`;
    the edits of TOML (`config_edit`) against tomlkit; the questions to btrfs (`parsers`, `context`) against
