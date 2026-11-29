@@ -111,6 +111,14 @@ are decided when the step comes.
    fails on an unexplained one, and a person changes a list with a reason.
 6. **For M12:** the same comparison as a recipe for the person (Q29): a manifest taken by the standard tools before the
    wipe and kept off the backup disk, compared after the restore.
+6a. **From the review of M17** (ADR-0084, ADR-0085), before steps 7 and 8:
+   - **F4** (ADR-0085, `proposed`): one function in `blockdev` for the source and the LUKS device of the file system
+     holding a path, called by `restore_disk` and `restore_after`.
+   - **F3:** one constant per file of the bundle, imported by the writer and the readers (`bundle`).
+   - **F5:** one module of storage for the program's own files, with the options of ADR-0079, `allow_nan=False` and
+     one field `format`; a file frozen in format 1 (`savepoints.json`) keeps its bytes in format 1.
+   - **ADR-0083:** `config.json` written by commands, `config set`, `config_edit` gone; the line of 10.4 step 5 on
+     the exclusions of `config.toml` follows.
 7. **The VM tests**, all of them, once at the end (E.20).
 8. **The new format of the bundle** (ADR-0059). Until this step the writer's test of `test_disk_format` does not
    compare the manifest of the bundle and accepts added files, and no build of M13 is installed on the host. Here:
@@ -118,5 +126,6 @@ are decided when the step comes.
    allowance is removed from the test, and the number is decided against ADR-0039 (the user's). The inputs of the
    writer's test become data of the test itself (E.15), not the recordings of the host in `tests/fixtures/`: the golden
    files freeze the format, not a sample of one system, and the recordings stay free to be updated. Moving this folder to
-   `history/changes/` makes the test strict again, so M13 cannot end without this step.
+   `history/changes/` makes the test strict again, so M13 cannot end without this step. The new format also carries what step 6a changes on the disk: `config.json` and the field
+   `format` (ADR-0084).
 

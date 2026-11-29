@@ -5,6 +5,7 @@ status: accepted
 decision-makers: [user]
 tags: [development, disk-format, restore]
 amends: ADR-0034
+amended_by: ADR-0084
 ---
 
 # ADR-0059: While M13 runs, the bundle may differ from format 1; the new format is recorded once, at its end
