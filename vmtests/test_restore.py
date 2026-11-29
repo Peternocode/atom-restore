@@ -3,10 +3,13 @@ VM, restored onto a fresh overlay of the base image from the shared backup disk.
 
     python3 tools/build.py && python3 -m unittest discover -s vmtests -p test_restore.py -v      (about 12 minutes)
 """
+import gzip
 import json
+import os
 import unittest
 
 import scenario as sc
+import tdiff
 import vm
 
 DISK = "restore-disk"
@@ -17,7 +20,7 @@ class RestoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = sc.cached_source()  # built once, then reused (E.20)
-        cls.source = source.final
+        cls.source, cls.whole = source.final, source
         vm.backup_overlay(DISK, source.disk)
 
     @classmethod
@@ -29,8 +32,10 @@ class RestoreTest(unittest.TestCase):
         with vm.VM(name="restore-dst", backup=DISK) as v:
             t.lap("boot of the target")
             sc.prepare_target(v)
+            fresh = sc.tdiff_trees(v, "/var/home", "/var")  # T-diff: the fresh system, before the restore
+            fresh_diff = sc.sh(v, "ostree admin config-diff").stdout
             sc.open_disk(v)
-            t.lap("prepare the target, open the disk")
+            t.lap("prepare the target, its manifests, open the disk")
             out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
             t.lap("restore: pool and phase A")
             self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
@@ -65,6 +70,8 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(state["steps"]["C2"]["skipped"], "nothing to do")
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/smartsnap-ids").stdout, "")
             self.assertIn("  sudo smartsnap disk adopt /dev/vdb\n", out.replace("\r", ""))
+            self.check_tdiff(v, fresh, fresh_diff)
+            t.lap("T-diff")
 
             # C4 by hand, as printed; then T-chain: the first send after the restore is incremental for home and for
             # var, whose received snapshot is the parent (7.5)
@@ -103,6 +110,36 @@ class RestoreTest(unittest.TestCase):
             t.lap("the remaining checks")
             t.done()
 
+    def check_tdiff(self, v, fresh, fresh_diff):
+        """T-diff (9.2, E.20, ADR-0088): the restored system against the backup, by the recipe of standard tools,
+        each difference explained by the list that the backup carries or by the noise; then the kernel arguments,
+        the accounts and the image. The identity is kept (the same hardware), so `same machine` holds."""
+        noise = tdiff.load_noise()
+        rules = json.loads(sc.sh(v, "cat %s/smartsnap/differences.json" % sc.MOUNT).stdout)["rules"]
+        restored = sc.tdiff_trees(v, "/var/home", "/var")
+        with gzip.open(os.path.join(vm.vm_dir(), "tdiff-run.json.gz"), "wt", encoding="utf-8") as fh:  # to look again
+            json.dump({"fresh": fresh, "restored": restored, "fresh_diff": fresh_diff, "rules": rules}, fh)
+        parsed = {tree: tuple(tdiff.parse(m[tree]) for m in (self.whole.tdiff, fresh, restored)) for tree in tdiff.TREES}
+        conditions = {"same machine": True,
+                      "when": tdiff.etc_conditions(self.whole.etc_diff, fresh_diff, parsed["etc"][0], parsed["etc"][1])}
+        lines = tdiff.check(parsed, rules, noise, conditions)
+        report = os.path.join(vm.vm_dir(), "tdiff-report.txt")
+        with open(report, "w", encoding="utf-8") as fh:
+            fh.write(tdiff.text(lines) + "\n\nrules not observed: %s\n" % ", ".join(tdiff.unobserved(parsed, rules, conditions)))
+        # the kernel arguments of the source are here, but those of this installation (the rules of `kargs`)
+        kept = {r for x in rules if x["what"] == "kargs" for r in x["paths"]}
+        here = set(sc.sh(v, "cat /proc/cmdline").stdout.split())
+        missing = [a for a in self.whole.facts["kargs"].split() if a.split("=", 1)[0] not in kept and a not in here]
+        names = lambda text: {line.split(":", 1)[0] for line in text.splitlines() if line}  # noqa: E731
+        accounts = sorted(names(self.whole.facts["passwd"]) - names(sc.sh(v, "getent passwd").stdout))
+        groups = sorted(names(self.whole.facts["group"]) - names(sc.sh(v, "getent group").stdout))
+        image = sc.facts(v)["image"]
+        with open(report, "a", encoding="utf-8") as fh:
+            fh.write("kernel arguments missing: %s\naccounts missing: %s\ngroups missing: %s\nimage: %s (source: %s)\n"
+                     % (missing, accounts, groups, image.strip(), self.whole.facts["image"].strip()))
+        self.assertEqual((lines[:200], len(lines), missing, accounts, groups, image),
+                         ([], 0, [], [], [], self.whole.facts["image"]), "the whole report: %s" % report)
+
     def check_var_plan(self, out):
         """T-var (7.5): the backup's var whole, this system's rows, the shifted account."""
         text = out.replace("\r", "")
@@ -136,7 +173,7 @@ class RestoreTest(unittest.TestCase):
         self.assertIn("wifi-security.psk: <hidden> → <hidden>", text)
         self.assertNotIn("secret-psk", text)
         self.assertRegex(text, r"not transferred by the list of differences \(.*install- or machine-bound \d+")
-        self.assertIn("deleted on the old system, not acted on:", text)
+        self.assertIn("deleted on the old system and not here either:", text)
 
     def check_etc(self, v):
         """T-etc, the files on the target: content, mode, owner; the kept profile; the identity of the source;

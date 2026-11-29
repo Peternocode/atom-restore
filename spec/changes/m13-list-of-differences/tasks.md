@@ -109,6 +109,10 @@ are decided when the step comes.
    short list, each row narrow (by attribute, not a whole directory) and with its reason, checked by a fresh system
    booted twice without a restore. Neither list is ever rewritten from an observed difference: a test fails on an
    unexplained one, and a person changes a list with a reason.
+   **Written 2026-11-29** (`vmtests/tdiff.py`, `vmtests/noise.json`, in `test_restore`; 9.2, E.20). The first run
+   that reached it left 31 unexplained lines (`<vm dir>/tdiff-report.txt`), for the user to decide: the labels C1
+   sets in `var` and one in `/etc`, the policy store that B6 imports, `hostname` under two rules, two mount points,
+   the files of `podman ps` of C5, the xattrs of the journal.
 6. **For M12:** the recipe for the person (Q29, closed by ADR-0088): `find`, `sha256sum`, `getfattr`, sorted, and
    `diff`, for `home` only; in the README of the disk (E.22), made at every savepoint and by a command of the README,
    kept on the disk beside its snapshot. **Done 2026-11-29** (`home_manifest`, 4.2, 5.9, E.2, E.10, E.22); the VM

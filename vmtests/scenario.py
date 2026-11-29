@@ -1,5 +1,6 @@
 """Steps of the restore scenarios of spec E.20, shared by the VM tests: a source VM that is set up, populated and
 backed up to a shared backup disk, and a target VM, a fresh overlay that the disk is restored onto."""
+import gzip
 import hashlib
 import inspect
 import json
@@ -71,6 +72,38 @@ def manifest(v, root):
     sh(v, "mkdir -p %s" % DIST)
     v.put(os.path.join(HERE, "manifest.py"), DIST + "/manifest.py")
     return json.loads(sh(v, "python3 -I %s/manifest.py %s" % (DIST, shlex.quote(root))).stdout)
+
+
+# The recipe the person runs (E.22, ADR-0088), as the disk carries it: the golden file equals `home_manifest.RECIPE`
+# byte for byte (test_disk_format), so T-diff runs the bytes the program puts on the disk without importing it.
+RECIPE = os.path.join(HERE, "..", "tests", "fixtures", "disk-format-2", "smartsnap", "manifest.sh")
+RECIPE_GUEST = "/run/smartsnap-tdiff/manifest.sh"  # under /run: in no tree the recipe lists
+
+
+def recipe(v, root):
+    """The manifest of `root` by the recipe, as text (T-diff, E.20)."""
+    sh(v, "mkdir -p %s" % os.path.dirname(RECIPE_GUEST))
+    v.put(RECIPE, RECIPE_GUEST)
+    return sh(v, "sh %s %s" % (RECIPE_GUEST, shlex.quote(root))).stdout
+
+
+def tdiff_trees(v, home, var, etc="/etc"):
+    """The manifests of the three trees of T-diff: `home` and `var` as subvolumes (a snapshot, or the live mount
+    point), `/etc`."""
+    return {"home": recipe(v, home), "var": recipe(v, var), "etc": recipe(v, etc)}
+
+
+FACTS = {  # what T-diff compares besides the trees (10.5 step 5)
+    "kargs": "cat /proc/cmdline",
+    "passwd": "getent passwd",
+    "group": "getent group",
+    "image": "rpm-ostree status --booted --json | python3 -c 'import json,sys; "
+             "print(json.load(sys.stdin)[\"deployments\"][0].get(\"container-image-reference\"))'",
+}
+
+
+def facts(v):
+    return {name: sh(v, command).stdout for name, command in FACTS.items()}
 
 
 def prepare_target(v, adapter=True):
@@ -145,12 +178,13 @@ def cache_key():
     h = hashlib.sha256()
     tool = os.path.join(HERE, "..", "build", "smartsnap")
     for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
-                 os.path.join(HERE, "local-flatpak.sh"), vm.asset(vm.BUSYBOX_ARCHIVE)):
+                 os.path.join(HERE, "local-flatpak.sh"), vm.asset(vm.BUSYBOX_ARCHIVE), RECIPE):
         with open(path, "rb") as fh:
             h.update(hashlib.sha256(fh.read()).digest())
-    for function in (sh, prepare_source, populate, enroll, manifest, cached_source):  # not local_flatpak: the target's
+    # not local_flatpak: the target's
+    for function in (sh, prepare_source, populate, enroll, manifest, recipe, tdiff_trees, facts, cached_source):
         h.update(inspect.getsource(function).encode())
-    h.update(repr((DIST, TOOL, POOL, HOME, PASSPHRASE, FLATPAK_REPO)).encode())
+    h.update(repr((DIST, TOOL, POOL, HOME, PASSPHRASE, FLATPAK_REPO, RECIPE_GUEST, FACTS)).encode())
     base = os.stat(os.path.join(vm.vm_dir(), vm.BASE))
     h.update(("%d %d" % (base.st_size, base.st_mtime_ns)).encode())
     return h.hexdigest()[:16]
@@ -158,11 +192,16 @@ def cache_key():
 
 class Source(NamedTuple):
     """What the prepared source leaves: the cached backup disk (a name for `vm.backup_overlay`), the manifest of the
-    newest backup, and the savepoint made before the last change, with the manifest of that moment and its date."""
+    newest backup, and the savepoint made before the last change, with the manifest of that moment and its date;
+    for T-diff, the manifests of the recipe of what the last `send` sent (`tdiff`: {tree: text}), the `config-diff`
+    of its capture and the facts of the source."""
     disk: str
     final: dict
     savepoint: dict
     savepoint_date: str
+    tdiff: dict
+    etc_diff: str
+    facts: dict
 
 
 def cached_source():
@@ -188,16 +227,26 @@ def cached_source():
             sh(src, "runuser -u tester -- sh -c \"echo later > %s/Documents/after-savepoint.txt\"" % HOME)
             final = manifest(src, HOME)
             sh(src, "%s send" % TOOL)
+            newest = {sv: sh(src, "ls %s/_btrbk_snap | grep -E '^%s\\.[0-9]' | sort | tail -n 1" % (POOL, sv)).stdout.strip()
+                      for sv in ("home", "var")}
+            trees = tdiff_trees(src, "%s/_btrbk_snap/%s" % (POOL, newest["home"]), "%s/_btrbk_snap/%s" % (POOL, newest["var"]))
+            etc_diff = sh(src, "cat /var/home/.smartsnap/capture/etc-diff.txt").stdout
+            source_facts = facts(src)
+        with gzip.open(listing + ".tdiff.gz", "wt", encoding="utf-8") as fh:  # some hundred MB of text, a tenth packed
+            json.dump(trees, fh)
         os.rename(os.path.join(vm.vm_dir(), building + ".qcow2"), os.path.join(vm.vm_dir(), disk + ".qcow2"))
         vm.record_written(disk + ".qcow2", "cache of the prepared source")
         os.chmod(os.path.join(vm.vm_dir(), disk + ".qcow2"), 0o444)
         date = "%s-%s-%sT%s:%s" % (stamp[0:4], stamp[4:6], stamp[6:8], stamp[9:11], stamp[11:13])
         with open(listing + ".part", "w") as fh:  # last, so that a cache entry with a manifest is complete
-            json.dump({"final": final, "savepoint": at_savepoint, "savepoint_date": date}, fh)
+            json.dump({"final": final, "savepoint": at_savepoint, "savepoint_date": date, "etc_diff": etc_diff,
+                       "facts": source_facts}, fh)
         os.rename(listing + ".part", listing)
     with open(listing) as fh:
         data = json.load(fh)
-    return Source(disk, data["final"], data["savepoint"], data["savepoint_date"])
+    with gzip.open(listing + ".tdiff.gz", "rt", encoding="utf-8") as fh:
+        trees = json.load(fh)
+    return Source(disk, data["final"], data["savepoint"], data["savepoint_date"], trees, data["etc_diff"], data["facts"])
 
 
 class Timer:

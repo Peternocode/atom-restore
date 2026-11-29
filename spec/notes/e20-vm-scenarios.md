@@ -84,6 +84,22 @@ back only what it names, in its own version. The way back is the image's copy (`
 What VM cannot show, and was not observed: real firmware and its UEFI variables, a TPM, a GPU and its driver state,
 NVMe disks (the VM disks are virtio; `nvme/hostid` and `hostnqn` differ because the installer writes them).
 
+**T-diff** (M13 step 5, ADR-0043, ADR-0088; `vmtests/tdiff.py`, in `test_restore`). Three manifests of each of
+`home`, `var` (without the subvolumes below it) and `/etc`, all made by `smartsnap/manifest.sh` (its golden file,
+the bytes `send` puts on the disk): S of what the last `send` of the cached source sent (its snapshots, and `/etc`),
+F of the fresh target after `prepare_target` and before the restore, R after phase C, before C4. Nothing of
+smartsnap is imported; the list is read as data from the disk (`smartsnap/differences.json`). An attribute in which
+R differs from S (presence, type, mode, owner, content, xattrs with the labels) is explained by a rule of the list
+whose path and condition hold (`unless: same machine` with the identity kept; the conditions `when` of `/etc` from
+the `config-diff` of the capture and of the fresh target), and R is then F; or by a row of `vmtests/noise.json`, each
+narrow and with its reason, taken from the noise the observation saw (a fresh system booted twice, above). Where a
+rule holds and S differed from F, R must not be S. Every other line fails the test; the whole report is written to
+`<vm dir>/tdiff-report.txt`, with the rules not observed (S equal to F on all their paths, so the run could not tell).
+Then the kernel arguments of the source, but the keys of the rules of `kargs`, are in `/proc/cmdline`; every account
+and group of the source exists by name; the image is the same. The system works: the failed units are those of the
+fresh system, the check `test_restore` already has (the full set of checks is M15's, 10.7). Neither list is changed
+from what a run shows: a person adds a row with its reason.
+
 **When the VM tests run** (decided 2026-11-24, user: a default, not a gate, so that the cost is weighed against what a missed failure of the restore would cost, which is more than tens of GB written to an SSD rated for hundreds of TB).
 
 - **A change of behaviour** of a command runs the VM tests that call it (`grep -l` the command in `vmtests/`). A change of `restore_*`, `progress`, `target`, `disk`, `send` or `install` runs all of them: every scenario goes through these.
@@ -94,7 +110,7 @@ NVMe disks (the VM disks are virtio; `nvme/hostid` and `hostnqn` differ because 
 - `build/smartsnap` is not rebuilt while a run is going on: the scenarios copy it when they start a VM, and a new build also changes the key of the cache.
 - **Said, not asked:** the reply and the commit say which VM tests ran and why, or why none did. Whether the cost was worth it is judged from the numbers: `tools/vm.py writes` sums what the images took on the host (`writes.log`, from 2026-11-24 on).
 
-**Cache of the prepared source** (decided 2026-11-22, user; `scenario.cached_source`, `vm.backup_overlay`). The source VM is needed only for what it leaves behind: the backup disk after `send` and the manifest of its data. Both are kept in the VM directory as `cache-<key>.qcow2` (read-only) and `cache-<key>.json`; the key is a hash of `build/smartsnap`, the host's `btrbk`, `populate.sh`, `manifest.py`, `scenario.py` and the size and time of `base.qcow2` (hashing 14 GB would cost more than it saves). On a miss the source VM is built as before (about 4.5 minutes, 4.7 GB for the disk), older entries are removed, the manifest is written last, so an entry with a manifest is complete. A restore test restores from `vm.backup_overlay(name, cache)`, a qcow2 overlay on the cached disk, so what a target writes to the disk (`disk adopt` changes the LUKS header, the restore mounts it) never reaches the cache. The key also covers the code of the functions that build the source (`cached_source`, `populate`, `enroll`, `prepare_source`, `manifest`, `sh`) and not the target's, so changing how a target is prepared costs nothing. A change of the code or of the data set therefore costs one rebuild, and every other run starts at the target. `scenario.Timer` prints where the minutes of a test go.
+**Cache of the prepared source** (decided 2026-11-22, user; `scenario.cached_source`, `vm.backup_overlay`). The source VM is needed only for what it leaves behind: the backup disk after `send` and the manifest of its data. Both are kept in the VM directory as `cache-<key>.qcow2` (read-only) and `cache-<key>.json`, with the manifests of T-diff packed beside it (`cache-<key>.json.tdiff.gz`); the key is a hash of `build/smartsnap`, the host's `btrbk`, `populate.sh`, `manifest.py`, `scenario.py` and the size and time of `base.qcow2` (hashing 14 GB would cost more than it saves). On a miss the source VM is built as before (about 4.5 minutes, 4.7 GB for the disk), older entries are removed, the manifest is written last, so an entry with a manifest is complete. A restore test restores from `vm.backup_overlay(name, cache)`, a qcow2 overlay on the cached disk, so what a target writes to the disk (`disk adopt` changes the LUKS header, the restore mounts it) never reaches the cache. The key also covers the code of the functions that build the source (`cached_source`, `populate`, `enroll`, `prepare_source`, `manifest`, `sh`) and not the target's, so changing how a target is prepared costs nothing. A change of the code or of the data set therefore costs one rebuild, and every other run starts at the target. `scenario.Timer` prints where the minutes of a test go.
 
 **NetworkManager profiles in the VM.** The fresh system with QEMU's user network keeps its wired connection in memory and writes no `Wired connection 1.nmconnection` (it is absent from the fresh diff). The T-etc case "a profile of the same name on both systems" therefore needs the data script to create the profile on the target too, before the restore, standing for "connected to the same network during the installation".
 
