@@ -36,3 +36,10 @@ directly only where btrbk has no function (B1 of the restore).
 
 No check: a statement of scope. What it rests on is held by the checks of 2.3 (`tests/test_preflight.py`) and the
 table of owners of E.10 (`tests/test_architecture.py`).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: own (needs its own).
+- The vision.

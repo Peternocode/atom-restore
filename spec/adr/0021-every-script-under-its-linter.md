@@ -19,3 +19,10 @@ A test fails when a `*.sh` or `*.py` file of the project is not under the linter
 ### Confirmation
 
 `tests/test_lint.py::EveryScriptIsLinted`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: dependency.
+- Ruff, shellcheck.

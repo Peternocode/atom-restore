@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [program, cli, meta]
+amended_by: ADR-0077
 ---
 
 # ADR-0067: A behaviour written instead of a dependency has its prior art
@@ -37,8 +38,8 @@ The rule is in the table of zones (4.3), the constraints of the program.
 
 ### Confirmation
 
-`tests/test_decisions.py::DecisionLog.test_a_record_of_the_command_line_names_its_prior_art`,
-`tests/test_decisions.py::Helpers.test_prior_art_is_read_up_to_the_next_section_and_asked_only_of_new_cli_records`.
+`tests/test_decisions.py::DecisionLog.test_a_decision_record_names_its_prior_art`,
+`tests/test_decisions.py::Helpers.test_prior_art_is_read_up_to_the_next_section_and_asked_of_every_decision_not_rejected`.
 
 ## Prior art
 

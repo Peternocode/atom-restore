@@ -73,6 +73,13 @@ index, and every `Decision:` trailer in the history; `tests/test_decisions.py::H
 warning of the hook. `tools/decisions.py report` lists the `proposed` records with how long since each was touched
 (as `report-open-questions.ts` of foxhole) and the accepted decisions that no test holds yet.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: prior art.
+- MADR 4.0 (named in this record).
+
 ## More Information
 
 MADR: adr.github.io/madr. Record 0009 of `claude-skills`: `docs/adr/0009-decision-records-madr-with-git-trailers.md`

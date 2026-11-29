@@ -81,10 +81,10 @@ class DecisionLog(helpers.TestCase):
                 missing = ["%s::%s" % ref if ref[1] else ref[0] for ref in named if not decisions.test_exists(*ref)]
                 self.assertEqual(missing, [])
 
-    def test_a_record_of_the_command_line_names_its_prior_art(self):
-        """ADR-0067: a behaviour written instead of a dependency names the tools that do the same."""
+    def test_a_decision_record_names_its_prior_art(self):
+        """ADR-0067, ADR-0077: a decision names the tools and models that do the same, found before it or after."""
         for name, (meta, _, body) in self.records.items():
-            if decisions.needs_prior_art(name, meta):
+            if decisions.needs_prior_art(meta):
                 with self.subTest(record=name):
                     self.assertTrue(decisions.prior_art(body), "a `## Prior art` section, or \"None found\" in it")
 
@@ -142,8 +142,11 @@ class AcceptedRecordsStayAsAccepted(helpers.TestCase):
         text = ("---\nid: ADR-0001\nstatus: accepted\ntags: [x]\n---\n\n# ADR-0001: x\n\nContext.\n\n"
                 "### Confirmation\n\nPending: x.\n\n## More Information\n\ny\n")
         later = (text.replace("status: accepted", "status: superseded\nsuperseded_by: ADR-0002")
-                 .replace("Pending: x.", "`tests/test_spec.py`"))
+                 .replace("Pending: x.", "`tests/test_spec.py`")
+                 .replace("## More Information", "## Prior art (found after the decision)\n\n- z\n\n## More Information"))
         self.assertEqual(decisions.fixed_part(text), decisions.fixed_part(later))
+        sealed = text.replace("## More Information", "## Prior art\n\n- z\n\n## More Information")
+        self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(sealed), "prior art written with it")
         self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(text.replace("Context.", "Other.")))
         self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(text.replace("tags: [x]", "tags: [y]")))
         self.assertNotEqual(decisions.fixed_part(text), decisions.fixed_part(text.replace("\ny\n", "\nz\n")))
@@ -173,13 +176,16 @@ class Helpers(helpers.TestCase):
         self.assertIsNone(decisions.confirmation("# ADR-0001: x\n"))
         self.assertTrue(decisions.unchecked("Pending: step 3 of M10 (10.2)."))
 
-    def test_prior_art_is_read_up_to_the_next_section_and_asked_only_of_new_cli_records(self):
+    def test_prior_art_is_read_up_to_the_next_section_and_asked_of_every_decision_not_rejected(self):
         body = "## Context\nx\n## Prior art\n- git diff --dirstat\n## More Information\ny\n"
         self.assertEqual(decisions.prior_art(body), "- git diff --dirstat")
+        later = body.replace("## Prior art\n", "## Prior art (found after the decision)\n")
+        self.assertEqual(decisions.prior_art(later), "- git diff --dirstat")
         self.assertIsNone(decisions.prior_art("## Context\nx\n"))
-        self.assertTrue(decisions.needs_prior_art("0067-x.md", {"tags": ["cli"]}))
-        self.assertFalse(decisions.needs_prior_art("0066-x.md", {"tags": ["cli"]}))
-        self.assertFalse(decisions.needs_prior_art("0068-x.md", {"tags": ["restore"]}))
+        self.assertTrue(decisions.needs_prior_art({"type": "decision", "status": "accepted"}))
+        self.assertTrue(decisions.needs_prior_art({"type": "decision", "status": "proposed"}))
+        self.assertFalse(decisions.needs_prior_art({"type": "decision", "status": "rejected"}))
+        self.assertFalse(decisions.needs_prior_art({"type": "finding", "status": "accepted"}))
 
     def test_a_named_test_exists_only_when_its_file_and_name_do(self):
         self.assertTrue(decisions.test_exists("tests/test_spec.py", "SpecLayout.test_no_heading_is_in_two_places"))

@@ -21,3 +21,10 @@ One constant, imported by the others.
 
 No check: the constant `vm.GUEST_DIST` is imported by `vmtests/scenario.py`, and `populate.sh` refuses to run
 without the `TOOL` that scenario gives it.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- One fact in one place.

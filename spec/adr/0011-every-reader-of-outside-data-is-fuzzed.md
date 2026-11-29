@@ -23,3 +23,10 @@ rule goes into E.10.
 
 `tests/test_architecture.py::FuzzedReaders` (every reader a row or an exemption, every module with rows
 runs them, and the finder itself).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- Fuzzing of parsers (OSS-Fuzz, Atheris) (to check); the fuzzer itself standard library only.

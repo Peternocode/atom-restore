@@ -26,6 +26,13 @@ its hook sees the reads of Bash as well as of Read (ADR-0051).
 
 No check: a rule not made.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- This spec.
+
 ## More Information
 
 ADR-0044, ADR-0051, 10.6.

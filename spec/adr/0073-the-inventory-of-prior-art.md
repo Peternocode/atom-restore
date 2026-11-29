@@ -32,6 +32,13 @@ written in 10.9 to be decided in the step.
 
 Pending: M17 (10.9).
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- This project.
+
 ## More Information
 
 ADR-0015, ADR-0067, ADR-0068, 4.3, E.10, 10.9.

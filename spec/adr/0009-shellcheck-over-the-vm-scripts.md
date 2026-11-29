@@ -20,3 +20,10 @@ shellcheck runs over `vmtests/*.sh` too; ADR-0021 makes such a gap a failing tes
 ### Confirmation
 
 `tests/test_lint.py::EveryScriptIsLinted.test_every_shell_script_is_given_to_shellcheck`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: dependency.
+- Shellcheck.

@@ -46,6 +46,13 @@ subscriptions of `cups`, the entries `D`).
 
 `tests/test_differences.py` for the rules; step 3 of M13 for the restore of `/etc`.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: own (needs its own).
+- Observed (E.20).
+
 ## More Information
 
 ADR-0042, ADR-0043, ADR-0057, ADR-0061, E.20, E.23, 10.5.

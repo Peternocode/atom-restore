@@ -24,3 +24,10 @@ until one is.
 
 `tests/test_architecture.py` checks that every import is the standard library or the package; a dependency taken
 under this rule changes that test in the same commit as its record.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- Vendoring into a zipapp, as pip's `_vendor` and shiv or pex (to check).

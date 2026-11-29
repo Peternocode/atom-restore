@@ -22,3 +22,10 @@ One function in `context` answers it; the four places call it.
 `tests/test_restore_etc.py::EtcTests.test_without_selinux_nothing_is_relabelled` and
 `tests/test_restore_after.py::PhaseCTests.test_c1_without_selinux_relabels_nothing`; the one place is held by the
 table of owners (ADR-0008).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- One fact in one place.

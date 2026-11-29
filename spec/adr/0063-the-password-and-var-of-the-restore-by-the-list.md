@@ -35,6 +35,14 @@ Asked 2026-11-28 with the template of questions; the user chose the recommended 
 Pending: parts (b) and (c) of step 3 of M13 (`spec/changes/m13-list-of-differences/tasks.md`), then the VM tests of
 step 7.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- Migration Assistant: an account of the same name renamed or replaced (searched); taken: the old account wins on
+  the same name.
+
 ## More Information
 
 ADR-0042, ADR-0057, ADR-0061, 7.4, 7.5, 10.5.

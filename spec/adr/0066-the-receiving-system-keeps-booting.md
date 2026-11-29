@@ -43,6 +43,14 @@ Option 2 (2026-11-28, "1 и 2": the goal as a decision, the mechanism as a miles
 
 Pending: M15 (`spec/10-plan.md`, 10.7).
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- Greenboot: required health checks at each boot, a boot counter of the bootloader, `rpm-ostree rollback` after
+  failed boots (searched); 2.1 forbids layering).
+
 ## More Information
 
 ADR-0042, ADR-0057, ADR-0062, ADR-0065, E.20 (the deletion of `nsswitch.conf`), 2.1, 7.2.

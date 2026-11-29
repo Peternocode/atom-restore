@@ -20,3 +20,10 @@ They are declared in `pyproject.toml` as `[dependency-groups]` (PEP 735); the sc
 
 No check: `pip install --group dev` from it makes the environment; `tools/lint.sh` and `tools/measure.py` point
 there.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: dependency.
+- `pyproject.toml` (PEP 621).

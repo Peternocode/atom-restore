@@ -45,6 +45,13 @@ not decided).
 Pending: step 2 of M11 writes the golden files of format 2, the test that a format 1 disk is read and moved, and a
 VM test of an incremental `send` after the move.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- A neutral name (ADR-0004).
+
 ## More Information
 
 ADR-0003 (the prefix defined once), ADR-0037; 4.2, E.2, 10.3.

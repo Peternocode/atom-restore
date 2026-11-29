@@ -28,3 +28,10 @@ file in no zone or in two; the hook and the reports print the counts per zone.
 ### Confirmation
 
 `tests/test_zones.py::EveryTestFileHasAZone`; the counts are printed by the hook (`tools/zones.py`).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- The zones of 4.3.

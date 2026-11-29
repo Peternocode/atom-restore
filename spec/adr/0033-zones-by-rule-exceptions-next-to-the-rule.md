@@ -40,3 +40,10 @@ with the practice of other projects).
 
 `tests/test_zones.py::EveryTestFileHasAZone` (placed once, no needless row, no row of a missing file); the
 names of the lists of exceptions in E.15 are checked by `tests/test_spec.py::References`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- ArchUnit's violation store, ruff's `per-file-ignores`, import-linter (named in this record).

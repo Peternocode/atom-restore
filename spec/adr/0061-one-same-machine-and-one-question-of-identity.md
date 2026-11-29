@@ -44,6 +44,14 @@ Option 3 ("да, записывай и коммить"):
 
 Pending: steps 3 and 4 of M13 (`spec/changes/m13-list-of-differences/tasks.md`).
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- VMware's "I moved it" (the UUID and the MAC kept) or "I copied it" (new ones) (searched); taken: one question
+  decides the identity; not: asked without a default (here the default comes from `same_machine`).
+
 ## More Information
 
 ADR-0042, ADR-0057, E.21, 7.5, section 8, 10.5.

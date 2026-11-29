@@ -23,3 +23,10 @@ of the fuzzer, seeded from the golden files of the disk format (step 3 of M10).
 `tests/test_architecture.py::FuzzedReaders.test_every_reader_has_a_row_or_a_reason` holds the rows; they run in
 `tests/test_bundle.py::FuzzTests`, `tests/test_restore_etc.py::FuzzTests`, `tests/test_snapshots.py::FuzzTests` and
 `tests/test_parsers.py::FuzzTests`, seeded from the golden files of `tests/test_disk_format.py`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- As ADR-0011.

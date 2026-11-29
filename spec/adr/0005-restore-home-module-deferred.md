@@ -18,3 +18,10 @@ order of the phases and also `PhaseB` and `check_fstab` (B1–B5, the exchange o
 
 Deferred by the user: the move touches the most dangerous steps of the restore for tidiness only, and no change
 planned needs it. Taken up when the condition above is met.
+
+## Prior art
+
+From the inventory of M17 (2026-11-29).
+
+- Why: supporting; how: own (needs its own).
+- The layout of the code.

@@ -35,6 +35,13 @@ that it left undecided. How it is shown was the assistant's proposal; accepted b
 `tests/test_snapshots.py::ListCommandTests.test_a_table_with_the_image_its_version_and_the_location`,
 `tests/test_snapshots.py::ImageTests.test_each_snapshot_says_its_own_image`.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- The width of a row; its prior art, M16 (ADR-0068).
+
 ## More Information
 
 ADR-0039; E.17.

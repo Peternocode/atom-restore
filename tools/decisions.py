@@ -36,9 +36,9 @@ LINKS = {"superseded_by": "supersedes", "supersedes": "superseded_by", "amends":
 # A test named by a Confirmation: `tests/test_x.py`, `tests/test_x.py::Name` or `tests/test_x.py::Class.method`.
 TEST_REF = re.compile(r"`((?:tests|vmtests)/[\w/]+\.py)(?:::([\w.]+))?`")
 UNCHECKED = ("Pending:", "No check:")
-# From this record on, a record tagged `cli` names its prior art (ADR-0067); the older ones were written without.
-PRIOR_ART_FROM = 67
-PRIOR_ART_TAG = "cli"
+# The section a record names its prior art in (ADR-0067); one added after the record was accepted says so in its
+# heading and may change later (ADR-0077).
+PRIOR_ART_LATER = "## Prior art (found after the decision)"
 
 
 def parse_value(raw):
@@ -73,17 +73,20 @@ def parse_record(name, text):
 
 
 # What may change in a record after it is accepted (ADR-0055): its status, its links, when to revisit it, and how it is
-# checked (the section Confirmation). Everything else stays as it was in the first commit where it was accepted.
+# checked (the section Confirmation), and the prior art found after it (ADR-0077). Everything else stays as it was in
+# the first commit where it was accepted.
 MUTABLE_FIELDS = ("status", "superseded_by", "amended_by", "revisit-when")
 # Accepted records whose fixed part was changed later, each with the user's word for it: {id: reason}.
 CORRECTIONS = {}
 
 
 def fixed_part(text):
-    """The text of a record without what may change after it is accepted (MUTABLE_FIELDS, the Confirmation)."""
+    """The text of a record without what may change after it is accepted (MUTABLE_FIELDS, the Confirmation, the prior
+    art found after the decision)."""
     head, sep, body = text.partition("\n---\n")
     lines = [ln for ln in head.splitlines() if ln.partition(":")[0].strip() not in MUTABLE_FIELDS]
     body = re.sub(r"^### Confirmation\n.*?(?=^## |\Z)", "", body, flags=re.S | re.M)
+    body = re.sub(r"^%s\n.*?(?=^## |\Z)" % re.escape(PRIOR_ART_LATER), "", body, flags=re.S | re.M)
     return "\n".join(lines) + sep + body
 
 
@@ -119,14 +122,14 @@ def confirmation(body):
     return m.group(1).strip() if m else None
 
 
-def needs_prior_art(name, meta):
-    """ADR-0067: a record of a behaviour of the command line, from PRIOR_ART_FROM on."""
-    return int(name[:4]) >= PRIOR_ART_FROM and PRIOR_ART_TAG in meta.get("tags", [])
+def needs_prior_art(meta):
+    """ADR-0067, ADR-0077: every record of type decision that is not rejected."""
+    return meta.get("type") == "decision" and meta.get("status") != "rejected"
 
 
 def prior_art(body):
-    """The text of the `## Prior art` section, or None."""
-    m = re.search(r"^## Prior art\n(.*?)(?=^## |\Z)", body, re.M | re.S)
+    """The text of the `## Prior art` section (written with the decision or found after it), or None."""
+    m = re.search(r"^## Prior art(?: \(found after the decision\))?\n(.*?)(?=^## |\Z)", body, re.M | re.S)
     return m.group(1).strip() if m else None
 
 

@@ -45,6 +45,13 @@ ADR-0037 says that an image that is not a flagship is used with a warning, not r
 `tests/test_preflight.py::PreflightTests.test_a_system_from_an_ostree_branch_keeps_the_refusal_and_gets_no_warning`,
 `tests/test_restore_system.py::DiskAndPoolTests.test_a_flagship_gets_no_warning`.
 
+## Prior art
+
+From the inventory of M17 (2026-11-29).
+
+- Why: supporting; how: own (needs its own).
+- Where a person reads it.
+
 ## More Information
 
 ADR-0037; E.5; 10.3.

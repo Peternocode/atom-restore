@@ -27,3 +27,10 @@ E.15.
 
 No check: a rule for choosing tools. The baseline that stays is held by the hook, which runs the unit tests without
 the environment (`tools/hooks/pre-commit`).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- The rule of a zone (4.3).

@@ -49,6 +49,13 @@ set of checks named in E.20.
 
 Pending: 10.5 steps 2 and 5.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- `rsync -HAX` for the comparison, mtree rejected (named in this record); the rows by observation.
+
 ## More Information
 
 Sources read on 2026-11-27: the AIDE manual and Red Hat's chapter on AIDE; nix-community impermanence and its

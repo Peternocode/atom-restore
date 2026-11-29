@@ -38,3 +38,10 @@ The warning of step 1 of M11 (E.5, ADR-0038): `tests/test_preflight.py::Prefligh
 `tests/test_install.py::PlanTests.test_an_image_that_is_not_a_flagship_is_installed_with_a_warning`,
 `tests/test_restore_system.py::DiskAndPoolTests.test_a_system_that_is_not_a_flagship_is_restored_onto_with_a_warning`.
 Silverblue and Kinoite in the table: pending, step 2 of M11.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: own (needs its own).
+- The images tested.

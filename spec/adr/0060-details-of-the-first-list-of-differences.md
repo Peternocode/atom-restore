@@ -31,6 +31,13 @@ assistant chose the following while writing it; the user accepted them (2026-11-
 
 `tests/test_differences.py`.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: own (needs its own).
+- ADR-0042.
+
 ## More Information
 
 ADR-0042, ADR-0057, E.23, 10.5.

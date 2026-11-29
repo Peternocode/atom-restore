@@ -21,3 +21,10 @@ with a new seed; the results go into E.15.
 ### Confirmation
 
 No check: a step of closing a milestone, done by hand; its result is written in E.15.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: dependency.
+- Mutmut, the fuzzer of ADR-0011.

@@ -21,3 +21,10 @@ E.15 gets a table: the layer, the class of defects it catches, its known holes.
 ### Confirmation
 
 No check: a description. The lists it rests on are checked by ADR-0011, ADR-0021 and ADR-0022.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- The Swiss cheese model of layered defences (to check).

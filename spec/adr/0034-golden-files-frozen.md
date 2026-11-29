@@ -26,3 +26,10 @@ The user is shown the golden files of format 1 once, to check that the first sna
 
 `tests/test_disk_format.py::Frozen`. The user is shown the golden files of format 1 in the report that closes
 M10.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- Golden and snapshot tests (to check); a format number (E.2).

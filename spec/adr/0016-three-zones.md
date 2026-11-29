@@ -24,3 +24,10 @@ environment, ADR-0013); the formats on the backup disk (a format number, golden 
 
 No check: a table (4.3) that names the checks of each zone; those of the formats on the disk are ADR-0011, ADR-0012
 and ADR-0020, and of the program `tests/test_architecture.py`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- The aims of this project (4.3).

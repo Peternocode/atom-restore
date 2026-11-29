@@ -30,3 +30,10 @@ and `test_other_machine` keep it with `--var-keep`; `test_resume` interrupts the
 
 `vmtests/test_continue.py`, `vmtests/test_other_machine.py` and `vmtests/test_resume.py` keep it, and
 `vmtests/test_restore.py` copies it; how much less a run writes is shown by `tools/vm.py writes` (E.20).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- The writes of the VM tests (E.15).

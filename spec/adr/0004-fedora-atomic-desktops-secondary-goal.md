@@ -23,3 +23,10 @@ nothing by itself. 2.3 does not change; support of another image is decided apar
 ### Confirmation
 
 No check: an intention of scope. What does not change is held by the checks of 2.3 (`tests/test_preflight.py`).
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: own (needs its own).
+- The scope.

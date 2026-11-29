@@ -32,6 +32,13 @@ rule for everything else.
 
 No check: a run by a person. Its result is written in 10 (M12) and E.20.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- The restore drill: a backup is known only once restored (to check).
+
 ## More Information
 
 9.1, 10.4; ADR-0037 (the flagships), ADR-0019 (the digest of a staged deployment, which the run may show).

@@ -47,6 +47,13 @@ useful evidence is the reading before a concrete mistake.
 
 `tests/test_nav.py`, `tests/test_decisions.py`.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- This spec.
+
 ## More Information
 
 10.6; ADR-0001, ADR-0002; the review of 2026-11-27 (practices: OpenSpec, Spec Kit, Kiro, Agent Skills, llms.txt,

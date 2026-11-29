@@ -7,11 +7,12 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 - **New record:** `spec/adr/NNNN-slug.md` with the next free number, front matter first (`id`, `type`, `status`,
   `decision-makers`, `tags`; `revisit-when` for a `proposed` or deferred one), then a row here, in the same commit.
   That commit, and every later one that carries the decision out, ends with the trailer `Decision: ADR-NNNN`.
-  A record tagged `cli` has a section `## Prior art` before `## More Information` (ADR-0067).
+  A record of type `decision` has a section `## Prior art` before `## More Information` (ADR-0067); one added to an
+  accepted record is headed `## Prior art (found after the decision)` and may change later (ADR-0077).
 - **Who decides:** `accepted` and `rejected` only on the user's word (`decision-makers: [user]`); a choice of the
   assistant is `proposed` until the user answers (CLAUDE.md).
 - **Changing a decision:** a new record that supersedes or amends the old one; in the old one only the status fields
-  change. Its body stays as written, except its Confirmation.
+  change. Its body stays as written, except its Confirmation and its prior art found after the decision.
 - **Dates and history** come from git: `git log --diff-filter=A --format=%ad -- spec/adr/<file>`; the commits of a
   record: `git log --format='%h %s' --grep='^Decision: ADR-0001$'`.
 - **Check:** `tests/test_decisions.py` (with the unit tests); **report:** `tools/decisions.py report`.
@@ -94,7 +95,7 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0074](adr/0074-the-two-axes-of-the-inventory.md) | The two axes of the inventory, and the architecture in it | decision | accepted |
 | [0075](adr/0075-the-rules-of-the-inventory-checked-against-their-prior-art.md) | The rules of the inventory checked against their prior art | decision | accepted |
 | [0076](adr/0076-the-sources-of-the-modules-kept-in-e10.md) | The sources of the modules kept in one file of data, with a test that fails on an empty one | decision | accepted |
-| [0077](adr/0077-where-the-prior-art-of-a-decision-is-kept.md) | Where the prior art of an architectural decision is kept | decision | proposed |
+| [0077](adr/0077-where-the-prior-art-of-a-decision-is-kept.md) | Every decision record has its prior art; one found later says so | decision | accepted |
 | [0078](adr/0078-the-forms-of-the-machine-readable-parts-of-the-spec.md) | The forms of the machine-readable parts of the spec, by which side holds the fact | decision | superseded |
 | [0079](adr/0079-formats-for-the-parser-not-for-a-person.md) | The project's own data is written for the parser, not for a person | decision | accepted |
 | [0080](adr/0080-the-text-of-the-long-questions-out-of-the-mandatory-read.md) | The text of the long open questions out of the mandatory read | decision | accepted |

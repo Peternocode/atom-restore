@@ -19,3 +19,10 @@ A test fails when they differ.
 ### Confirmation
 
 `tests/test_measure.py::MutatedModules`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- Which modules guard the data.

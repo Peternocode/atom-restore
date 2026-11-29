@@ -1,7 +1,7 @@
 # M17: what the inventory shows
 
 A reading of the data of steps 1 and 2 on 2026-11-29, for the review of the architecture (step 4): the modules in
-`spec/data/sources.json` (E.10, ADR-0076), the decisions in `decisions.json` of this folder (ADR-0077). The counts are
+`spec/data/sources.json` (E.10, ADR-0076), the decisions in `decisions.json` of this folder and in the records (ADR-0077). The counts are
 of that day; the files are the source.
 
 ## The modules (step 1)

@@ -22,3 +22,10 @@ and the listed texts for the person.
 
 `tests/test_architecture.py::BazziteNamedOnlyWhereItMeans`, with the allowed places and their reasons in
 `BAZZITE_ALLOWED`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- The scope of ADR-0004 in the code.

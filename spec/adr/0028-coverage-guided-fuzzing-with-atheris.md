@@ -16,3 +16,10 @@ The fuzzer of E.15 has no feedback from coverage. Atheris (libFuzzer for Python)
 ## Decision Outcome
 
 To be taken when the condition above is met; until then the fuzzer of E.15 and the structured inputs of ADR-0014.
+
+## Prior art
+
+From the inventory of M17 (2026-11-29).
+
+- Why: generic; how: dependency.
+- Atheris.

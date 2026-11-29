@@ -1,5 +1,5 @@
 {
- "about": "M17 step 2: the source of each architectural decision (the D of section 1, the older decisions the plan names, the records of type decision that are not rejected), by the axes of ADR-0074 and the form of spec/data/sources.json (ADR-0076, ADR-0079). Where it is kept for good is open (ADR-0077); no test reads it.",
+ "about": "M17 step 2: the source of each architectural decision (the D of section 1, the older decisions the plan names, the records of type decision that are not rejected), by the axes of ADR-0074 and the form of spec/data/sources.json (ADR-0076, ADR-0079). The records carry these values in their section of prior art (ADR-0077); the D and the older decisions of the spec keep them here until step 4 gives them their place; no test reads it.",
  "decisions": [
   {
    "decisions": [

@@ -21,3 +21,10 @@ The labels of restored files (7.5, 7.6) are such a dependency, and their command
 
 `tests/test_architecture.py`, which reads the table of owners of E.10 and fails on a command built outside its
 owners.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (searched).
+- As for the owners of E.10.

@@ -54,6 +54,13 @@ ADR-0043 keeps its practices; step 2 of M13 now bounds the rules of the program,
 
 Pending: 10.5 steps 4 and 5.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- `git status`, `git diff --dirstat`, dust (ADR-0071).
+
 ## More Information
 
 ADR-0042, ADR-0043, 10.5.

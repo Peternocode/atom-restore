@@ -5,6 +5,7 @@ status: accepted
 decision-makers: [user]
 tags: [meta, spec]
 amends: ADR-0001
+amended_by: ADR-0077
 ---
 
 # ADR-0055: An accepted record stays as it was accepted; git is the seal
@@ -37,6 +38,13 @@ the fixed part (a typo) is a row of `decisions.CORRECTIONS` with the user's word
 ### Confirmation
 
 `tests/test_decisions.py::AcceptedRecordsStayAsAccepted`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: prior art.
+- MADR's immutable accepted records, amended by a new one (to check); git as the seal: own.
 
 ## More Information
 

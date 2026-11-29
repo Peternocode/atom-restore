@@ -20,3 +20,10 @@ Each input that crashed a reader is kept as a case next to the golden files and 
 
 The kept cases run with the rows of their module (`tests/fuzz.py`, `regression_cases`), in
 `tests/test_restore_etc.py::FuzzTests` and `tests/test_parsers.py::FuzzTests`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: prior art.
+- The regression corpus of libFuzzer and OSS-Fuzz, Hypothesis's example database (to check).

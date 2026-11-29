@@ -25,3 +25,10 @@ the readers of JSON and tar.
 
 `tests/prop/test_restore_rerun.py::RerunAfterACrash` and `tests/prop/test_formats.py::RoundTrips`,
 `tests/prop/test_formats.py::StructuredInputs`; the hook runs them when Hypothesis is installed.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: dependency.
+- Hypothesis.

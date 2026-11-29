@@ -23,3 +23,10 @@ and `snapshots` import it, and a test fails on the literal anywhere else.
 ### Confirmation
 
 `tests/test_architecture.py::BazziteNamedOnlyWhereItMeans` fails on the literal anywhere but `parsers`.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: prior art.
+- One fact in one place (the spec's rule 1, DRY).

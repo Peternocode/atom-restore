@@ -20,3 +20,10 @@ The user checks it on the host when an update is staged, and the result is writt
 ### Confirmation
 
 Pending: the user, when the host stages an update.
+
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- A fact of rpm-ostree to observe.

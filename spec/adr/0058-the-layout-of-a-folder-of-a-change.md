@@ -35,6 +35,13 @@ have, so a note such as E.23 has to be in the spec as soon as its module is.
 
 No check: a layout of files; the metric of H3 is in ADR-0048.
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: generic; how: prior art.
+- OpenSpec's `changes/` with proposal, tasks and deltas (named in this record).
+
 ## More Information
 
 ADR-0048, ADR-0044, 10.5, `spec/changes/m13-list-of-differences/`.

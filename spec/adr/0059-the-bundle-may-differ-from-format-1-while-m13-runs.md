@@ -46,6 +46,13 @@ outside the check of integrity (E.1).
 
 `tests/test_disk_format.py::Writers`; the last step of M13 (its `tasks.md`).
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: supporting; how: own (needs its own).
+- A format in change.
+
 ## More Information
 
 ADR-0034, ADR-0039, ADR-0042, E.2, 10.5.

@@ -44,6 +44,14 @@ Option 2 ("да, записывай новым ADR и переделывай", 2
 
 `tests/test_restore_etc.py`, `tests/test_differences.py`; the VM tests of step 7 (`vmtests/test_restore.py`).
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- The three-way merge of `/etc` by ostree: a changed file is kept, an unchanged one follows the new default
+  (searched); taken: what one side changed wins; not: ostree's local side winning on both (here the fresh one wins).
+
 ## More Information
 
 ADR-0042, ADR-0057, ADR-0061, ADR-0062, ADR-0064, 7.6, E.23.

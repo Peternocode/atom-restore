@@ -29,6 +29,13 @@ assistant's and are kept apart here so that ADR-0001 holds only what the user de
 - **The report** is `tools/decisions.py report`, which also holds the reader the guard uses, so the two cannot
   read a record differently. Standard library only, like the guard.
 
+## Prior art
+
+From the inventory of M17 (2026-11-29).
+
+- Why: generic; how: prior art.
+- MADR, the ADR tools compared on 2026-11-26 (named in this record).
+
 ## More Information
 
 ADR-0001; 10.2.

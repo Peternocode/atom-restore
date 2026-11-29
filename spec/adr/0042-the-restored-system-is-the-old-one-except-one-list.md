@@ -37,6 +37,15 @@ image and the Flatpak lists stay as D3 says.
 
 Pending: T-diff (10.5 step 5).
 
+## Prior art (found after the decision)
+
+Found in the inventory of M17 (2026-11-29), after the decision: what the decision agrees with, not what it stood on.
+
+- Why: core; how: prior art.
+- Time Machine writes the exclusions of each backup into it, `.exclusions.plist` with `standardExclusionPaths`,
+  since Big Sur in place of `StdExclusions.plist` (searched); taken: the list in every backup; not: a list of paths
+  only, without reasons.
+
 ## More Information
 
 D3, 7.5, 7.6, Q13; ADR-0043 (how the list is made and checked); M12 waits for M13.
