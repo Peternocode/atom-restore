@@ -120,7 +120,7 @@ is in its record.
    and of the work, how the exchange of `var` is undone, the machine-readable report.
 3. **Whether M12 waits for M15** is the user's, decided before M12 starts.
 
-Before step 2: the time in names (F6 of the review of M17, ADR-0085, `proposed`): one rule and one owner of the
+Before step 2: the time in names (F6 of the review of M17, ADR-0085): one rule and one owner of the
 formats of a time, the clock of the names put aside decided by the user.
 
 ### 10.8 M16: steps

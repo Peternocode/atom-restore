@@ -1,10 +1,9 @@
 ---
 id: ADR-0085
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [program, architecture, restore]
-revisit-when: the user answers, or before step 7 of M13
 ---
 
 # ADR-0085: Where the other rewrites of the review of M17 go
@@ -18,7 +17,7 @@ the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemi
 
 ## Decision Outcome
 
-Proposed by the assistant (2026-11-29), not yet answered:
+Proposed by the assistant and accepted by the user ("ADR-0085 да", 2026-11-29):
 
 - **F4** in M13, before its step 7, so that the one run of every VM test covers it.
 - **F6** before step 2 of M15 (the mechanism of the undo must find the names put aside); which clock the names use
