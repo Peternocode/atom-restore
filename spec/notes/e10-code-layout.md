@@ -34,6 +34,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
+  | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, install, render |
   | `send` | 5.5, E.16 | core, blockdev, differences, notify, render, snapshot, snapshots, state, target, ui |
 | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |

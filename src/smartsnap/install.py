@@ -15,7 +15,7 @@ import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import store
-from .config import config_to_dict
+from .config import Config, config_to_dict
 from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write
@@ -260,14 +260,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
 
     passwd = parse_passwd(ctx.host.read_text("/etc/passwd") or "")
     user = resolve_user(ctx, passwd).name
-    # The file is written from the model (ADR-0083): every key with its value or its default, and the user if the
-    # file names none; a value it has is never changed here.
-    old_config = ctx.host.read_text(ctx.config_path)
-    new_config = store.dumps(config_to_dict(dataclasses.replace(cfg, user=cfg.user or user))).decode("utf-8")
-    config_text = None if old_config == new_config else new_config
-    old_keys = set(json.loads(old_config)) if old_config is not None else set()
-    added = sorted(set(json.loads(new_config)) - old_keys - {"format"}) if config_text is not None else []
-    config_kind = "unchanged" if config_text is None else ("new" if old_config is None else "changed")
+    config_text, added, config_kind = plan_config(ctx, dataclasses.replace(cfg, user=cfg.user or user))
 
     files = [_action(ctx, path, text.encode("utf-8"), 0o644) for path, text in sorted(render_all(cfg).items())]
 
@@ -284,6 +277,18 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     return InstallPlan(binaries, ctx.config_path, config_kind, config_text, added, files, old_timer_state(ctx),
                        obsolete, obsolete_timer, moved, timers_enabled, find_large_files(ctx), _not_restored(ctx, warnings),
                        None if os.path.isdir(ctx.host.path(snapdir)) else snapdir, warnings, notes)
+
+
+def plan_config(ctx: Context, cfg: Config) -> Tuple[Optional[str], List[str], str]:
+    """(the new text of config.json or None when it is already so, the keys the file lacked, new/changed/unchanged).
+    The file is written from the model (ADR-0083): every key with its value or its default; the caller sets only the
+    user, and only when the file names none."""
+    old = ctx.host.read_text(ctx.config_path)
+    new = store.dumps(config_to_dict(cfg)).decode("utf-8")
+    if old == new:
+        return None, [], "unchanged"
+    old_keys = set(json.loads(old)) if old is not None else set()
+    return new, sorted(set(json.loads(new)) - old_keys - {"format"}), "new" if old is None else "changed"
 
 
 OLD_CONFIG = "/etc/smartsnap/config.toml"  # before ADR-0083; never read

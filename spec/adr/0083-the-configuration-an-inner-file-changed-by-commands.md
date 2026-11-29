@@ -52,7 +52,10 @@ Proposed by the assistant and accepted by the user ("ADR-0083 да", 2026-11-29)
 
 ### Confirmation
 
-Pending: the items of the plan that rewrite `config` and `config_edit`, after the review of M17 (step 4).
+`tests/test_config.py::ConfigTests.test_written_through_the_model_with_every_key_and_read_back_the_same`,
+`tests/test_settings.py::SetTests.test_the_value_is_recorded_and_the_timer_written_again_and_applied`,
+`tests/test_architecture.py::LayoutTests.test_the_program_reads_no_toml` (step 6a of M13). The bare `smartsnap config`
+is `config list`, so that `config` is a group like `disk` (section 8).
 
 ## Prior art
 

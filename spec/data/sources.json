@@ -723,6 +723,17 @@
    ],
    "why": "core"
   },
+  "settings": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "one setting changed by a command and applied at once",
+     "source": "`hostnamectl set-hostname`, `timedatectl set-timezone` (write and apply in one step), `snapper set-config KEY=value`, `borg config` (ADR-0083, searched); taken: the form of the command and the apply"
+    }
+   ],
+   "why": "supporting"
+  },
   "snapshot": {
    "decisions": [
     "D9"

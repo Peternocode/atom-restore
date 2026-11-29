@@ -29,6 +29,7 @@ from .runner import Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
 from .restore_system import cmd_restore_system
+from .settings import cmd_config_list, cmd_config_set, settable
 from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove, resolve_remove
 from .snapshots import cmd_list
 from .status import cmd_status
@@ -241,6 +242,21 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--yes", action="store_true", help="answer the Steam safeguard question with yes")
     command(excl, "list", cmd_exclude_list, READS, "list exclusions", "exclude list",
             description="The excluded directories recorded in config.json.")
+
+    conf = group(sub, "config", "config_command", "ACTION", "show and change the settings", section="set up",
+                 description="The settings that no other command records: what a backup disk keeps and how often "
+                 "it is looked for, and the limits of `check`. A change is applied at once.")
+    command(conf, "list", cmd_config_list, VIEWS, "show the settings and their values", "config list",
+            description="Every setting with its value, marked where it has its default, and what the other "
+                        "commands record (the pool, the user, the disks, the exclusions).")
+    cs = command(conf, "set", cmd_config_set, CHANGES, "change a setting and apply it", "config set",
+                 description="Check the value, record it, then write again the btrbk configuration and the timers "
+                 "it changes and reload systemd. A value that is not valid is refused and nothing is changed. "
+                 "Settings: " + ", ".join(settable()) + ".",
+                 examples=('sudo smartsnap config set mirror.target_keep "7d 4w"',
+                           "sudo smartsnap config set check.max_backup_age_days 14"))
+    cs.add_argument("key", help="the setting, as `config list` names it")
+    cs.add_argument("value", help="its new value")
 
     cap = command(sub, "capture", cmd_capture, CHANGES, "write the capture bundle",
                   description="Write the description of the system (packages, Flatpaks, users, subvolumes) that "
