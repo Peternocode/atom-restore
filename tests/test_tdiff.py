@@ -1,6 +1,7 @@
 """vmtests/tdiff.py: the reading of manifests of the recipe and the check of T-diff (10.5 step 5, E.20, ADR-0088).
 The run is in the VM; the expected values here come from the rules of E.23 and the test itself."""
 import os
+import re
 import sys
 
 import helpers
@@ -82,6 +83,46 @@ class Check(helpers.TestCase):
         trees = {"etc": ({"machine-id": entry("s")}, {"machine-id": entry("f")}, {"machine-id": entry("f")})}
         self.assertEqual(tdiff.check(trees, rules, [], {"same machine": False}), [])
         self.assertEqual(tdiff.check(trees, rules, [], {"same machine": True})[0][3], "not explained")
+
+    def test_the_rules_of_the_identity_come_first_when_it_is_kept(self):
+        # 7.6, ADR-0065: kept, the identity's files are taken although both systems wrote them
+        rules = [rule("etc", "the identity of the computer", ["hostname"], unless="same machine"),
+                 rule("etc", "written by both systems", ["*"], when="both")]
+        backup = entry("s")
+        trees = {"etc": ({"hostname": backup}, {"hostname": entry("f")}, {"hostname": backup})}
+        conditions = {"same machine": True, "when": {"both": lambda p: True}}
+        self.assertEqual(tdiff.check(trees, rules, [], conditions), [])
+        trees["etc"] = ({"hostname": backup}, {"hostname": entry("f")}, {"hostname": entry("f")})
+        self.assertEqual(tdiff.check(trees, rules, [], conditions)[0][3], "not explained")
+
+    def test_a_step_of_the_restore_explains_its_attributes_and_lets_a_rule_see_the_backups(self):
+        step = {"what": "etc", "below": True, "paths": ["selinux/targeted/active"], "attributes": ["content"],
+                "reason": "7.6"}
+        rules = [rule("etc", "policy store", ["selinux/targeted/active", "selinux/targeted/active/*"])]
+        backup = entry("s")
+        trees = {"etc": ({"selinux/targeted/active/x": backup}, {"selinux/targeted/active/x": entry("f")},
+                         {"selinux/targeted/active/x": backup})}
+        self.assertEqual(tdiff.check(trees, rules, [], {}, [step]), [])
+        self.assertEqual(len(tdiff.check(trees, rules, [], {})), 1)
+        trees = {"etc": ({"selinux/targeted/active/x": backup}, {}, {"selinux/targeted/active/x": entry("r")})}
+        self.assertEqual(tdiff.check(trees, [], [], {}, [step]), [])
+
+    def test_the_steps_name_their_section_and_are_narrow(self):
+        for row in tdiff.STEPS:
+            with self.subTest(row=row["paths"]):
+                self.assertRegex(row["reason"], r"^7\.\d")
+                self.assertNotIn("*", "".join(row["paths"]))
+                self.assertLessEqual(set(row["attributes"]), {"content", "mode", "owner", "xattrs"})
+
+    def test_every_step_of_the_restore_is_thought_over_for_t_diff(self):
+        # the tables of 7.3, 7.4 and 7.7: a step the spec adds must get its line in RESTORE_STEPS first
+        with open(os.path.join(helpers.SPEC_DIR, "06-restore.md"), encoding="utf-8") as fh:
+            ids = set(re.findall(r"^\| ([ABC]\d) \|", fh.read(), re.M))
+        self.assertEqual(ids, set(tdiff.RESTORE_STEPS))
+        for row in tdiff.STEPS:
+            self.assertIn("steps:", tdiff.RESTORE_STEPS[row["step"]], row["step"])
+        named = {k for k, v in tdiff.RESTORE_STEPS.items() if "STEPS" in v}
+        self.assertEqual(named, {row["step"] for row in tdiff.STEPS})
 
     def test_noise_explains_only_its_attributes(self):
         noise = [{"what": "var", "paths": ["log/journal"], "attributes": ["content"], "reason": "r"}]

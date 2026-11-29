@@ -32,7 +32,7 @@ class RestoreTest(unittest.TestCase):
         with vm.VM(name="restore-dst", backup=DISK) as v:
             t.lap("boot of the target")
             sc.prepare_target(v)
-            fresh = sc.tdiff_trees(v, "/var/home", "/var")  # T-diff: the fresh system, before the restore
+            fresh = sc.pool_trees(v)  # T-diff: the fresh system, before the restore
             fresh_diff = sc.sh(v, "ostree admin config-diff").stdout
             sc.open_disk(v)
             t.lap("prepare the target, its manifests, open the disk")
@@ -112,17 +112,17 @@ class RestoreTest(unittest.TestCase):
 
     def check_tdiff(self, v, fresh, fresh_diff):
         """T-diff (9.2, E.20, ADR-0088): the restored system against the backup, by the recipe of standard tools,
-        each difference explained by the list that the backup carries or by the noise; then the kernel arguments,
+        each difference explained by the list that the backup carries, by a step of the restore or by the noise; then the kernel arguments,
         the accounts and the image. The identity is kept (the same hardware), so `same machine` holds."""
         noise = tdiff.load_noise()
         rules = json.loads(sc.sh(v, "cat %s/smartsnap/differences.json" % sc.MOUNT).stdout)["rules"]
-        restored = sc.tdiff_trees(v, "/var/home", "/var")
+        restored = sc.pool_trees(v)
         with gzip.open(os.path.join(vm.vm_dir(), "tdiff-run.json.gz"), "wt", encoding="utf-8") as fh:  # to look again
             json.dump({"fresh": fresh, "restored": restored, "fresh_diff": fresh_diff, "rules": rules}, fh)
         parsed = {tree: tuple(tdiff.parse(m[tree]) for m in (self.whole.tdiff, fresh, restored)) for tree in tdiff.TREES}
         conditions = {"same machine": True,
                       "when": tdiff.etc_conditions(self.whole.etc_diff, fresh_diff, parsed["etc"][0], parsed["etc"][1])}
-        lines = tdiff.check(parsed, rules, noise, conditions)
+        lines = tdiff.check(parsed, rules, noise, conditions, tdiff.STEPS)
         report = os.path.join(vm.vm_dir(), "tdiff-report.txt")
         with open(report, "w", encoding="utf-8") as fh:
             fh.write(tdiff.text(lines) + "\n\nrules not observed: %s\n" % ", ".join(tdiff.unobserved(parsed, rules, conditions)))

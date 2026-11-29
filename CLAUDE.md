@@ -14,6 +14,10 @@
   records or carries out a decision ends with `Decision: ADR-NNNN` next to `Spec:` (the `commit-msg` hook warns when a
   change of a decision of the spec has none). `tools/decisions.py report` lists what is still `proposed`; the hook `SessionStart` prints
   `tools/decisions.py brief`, the open questions and the proposed records by number (ADR-0082).
+- A difference or failure a check finds (a test, T-diff, a review) is sorted before it reaches the user: described
+  by the spec or a decision record (also an amended one, or `history/`): name the section and fix the check; an
+  artefact of the harness or the test: fix it; described nowhere: only this is a question to the user, with where it
+  was looked for. The user does not decide twice what is already decided.
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.

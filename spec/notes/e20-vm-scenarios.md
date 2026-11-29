@@ -87,13 +87,20 @@ NVMe disks (the VM disks are virtio; `nvme/hostid` and `hostnqn` differ because 
 **T-diff** (M13 step 5, ADR-0043, ADR-0088; `vmtests/tdiff.py`, in `test_restore`). Three manifests of each of
 `home`, `var` (without the subvolumes below it) and `/etc`, all made by `smartsnap/manifest.sh` (its golden file,
 the bytes `send` puts on the disk): S of what the last `send` of the cached source sent (its snapshots, and `/etc`),
-F of the fresh target after `prepare_target` and before the restore, R after phase C, before C4. Nothing of
-smartsnap is imported; the list is read as data from the disk (`smartsnap/differences.json`). An attribute in which
-R differs from S (presence, type, mode, owner, content, xattrs with the labels) is explained by a rule of the list
-whose path and condition hold (`unless: same machine` with the identity kept; the conditions `when` of `/etc` from
-the `config-diff` of the capture and of the fresh target), and R is then F; or by a row of `vmtests/noise.json`, each
-narrow and with its reason, taken from the noise the observation saw (a fresh system booted twice, above). Where a
-rule holds and S differed from F, R must not be S. Every other line fails the test; the whole report is written to
+F of the fresh target after `prepare_target` and before the restore, R after phase C, before C4. F and R are made
+from the subvolumes of the target's top level, mounted privately (`scenario.pool_trees`), not from the live `/var`:
+a snapshot holds no mounted file system, so the live view would show the pool and `rpc_pipefs` as differences of
+the harness. Nothing of smartsnap is imported; the list is read as data from the disk (`smartsnap/differences.json`).
+An attribute in which R differs from S (presence, type, mode, owner, content, xattrs with the labels) is explained,
+as the three kinds of 7.8: by a rule of the list whose path and condition hold (`unless: same machine` with the
+identity kept; the conditions `when` of `/etc` from the `config-diff` of the capture and of the fresh target), and
+R is then anything but S (F, or what the running system made of it); the rules with `unless` come first, so with
+the identity kept their paths are taken and no other rule holds for them (7.6, ADR-0065); by a step of the restore
+that changes an entry after taking it (`tdiff.STEPS`, each with its section: the `semanage import` of B6, 7.6; the
+`podman ps -a` of C5, 7.7; `tdiff.RESTORE_STEPS` says for every step of the tables of 7.3, 7.4 and 7.7 what it
+does to the trees, and `tests/test_tdiff.py` fails on a step it does not name); or by a row of `vmtests/noise.json`, each narrow and with its reason, taken from the
+noise the observation saw (a fresh system booted twice, above). Where a rule holds and S differed from F, R must
+not be S, unless a step made it so. Every other line fails the test; the whole report is written to
 `<vm dir>/tdiff-report.txt`, with the rules not observed (S equal to F on all their paths, so the run could not tell).
 Then the kernel arguments of the source, but the keys of the rules of `kargs`, are in `/proc/cmdline`; every account
 and group of the source exists by name; the image is the same. The system works: the failed units are those of the

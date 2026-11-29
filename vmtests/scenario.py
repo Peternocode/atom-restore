@@ -93,6 +93,20 @@ def tdiff_trees(v, home, var, etc="/etc"):
     return {"home": recipe(v, home), "var": recipe(v, var), "etc": recipe(v, etc)}
 
 
+POOL_VIEW = "/run/smartsnap-tdiff/pool"
+
+
+def pool_trees(v):
+    """The manifests of T-diff of the target (F, R) as the source's are made, from the subvolumes, not from the live
+    mount points: the top level of the system's btrfs mounted privately, so that `home` and `var` are seen without the
+    file systems mounted on them (the pool, `rpc_pipefs`), as a snapshot is (one file system each, 7.8, E.11)."""
+    sh(v, 'mkdir -p %s && mount -o subvolid=5 "$(findmnt -nvo SOURCE /sysroot)" %s' % (POOL_VIEW, POOL_VIEW))
+    try:
+        return tdiff_trees(v, POOL_VIEW + "/home", POOL_VIEW + "/var")
+    finally:
+        sh(v, "umount %s" % POOL_VIEW)
+
+
 FACTS = {  # what T-diff compares besides the trees (10.5 step 5)
     "kargs": "cat /proc/cmdline",
     "passwd": "getent passwd",
