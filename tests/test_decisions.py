@@ -152,6 +152,15 @@ class AcceptedRecordsStayAsAccepted(helpers.TestCase):
 class Helpers(helpers.TestCase):
     """The pieces of the guard and of the commit-msg warning, on inputs whose answer is known."""
 
+    def test_the_brief_names_only_what_is_open_by_number(self):
+        records = {"0001-a.md": ({"id": "ADR-0001", "status": "accepted"}, "a", ""),
+                   "0002-b.md": ({"id": "ADR-0002", "status": "proposed"}, "b", "")}
+        questions = [{"id": "Q1", "status": "closed"}, {"id": "Q2", "status": "open"}, {"id": "Q3", "status": "moot"}]
+        self.assertEqual(decisions.brief_lines(records, questions),
+                         ["open questions: Q2 (spec/data/questions.json)",
+                          "proposed records: ADR-0002 (tools/decisions.py report)"])
+        self.assertEqual(decisions.brief_lines({}, [])[0], "open questions: none (spec/data/questions.json)")
+
     def test_a_record_without_front_matter_or_with_another_id_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no front matter"):
             decisions.parse_record("0001-x.md", "# ADR-0001: x\n")

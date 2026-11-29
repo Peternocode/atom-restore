@@ -5,12 +5,16 @@ only, standard library only: nothing here is needed to build or run smartsnap.
     tools/decisions.py report               the `proposed` records with how long since each was touched and when
                                             to revisit it, the experiments running (ADR-0044), and the accepted
                                             decisions that no test holds yet
+    tools/decisions.py brief                one line each: the open questions of section 11 and the records still
+                                            `proposed`, by number; the hook SessionStart of `.claude/settings.json`
+                                            runs it, so a session knows what is open (ADR-0082)
     tools/decisions.py check-message FILE   the commit-msg hook: warns (never refuses) when the staged change
                                             touches a decision of the spec and the message has no `Decision:`
 
 The guard `tests/test_decisions.py` reads the records with the functions below.
 """
 import ast
+import json
 import os
 import re
 import subprocess
@@ -19,6 +23,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADR_DIR = os.path.join(ROOT, "spec", "adr")
+QUESTIONS = os.path.join(ROOT, "spec", "data", "questions.json")
 INDEX = os.path.join(ROOT, "spec", "DECISIONS.md")
 
 FILENAME = re.compile(r"^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
@@ -209,9 +214,27 @@ def report():
     return 0
 
 
+def brief_lines(records, questions):
+    """What is open, by number only (ADR-0082): the details are a file away, and only the numbers are needed to
+    know that a question is not to be decided on the way."""
+    open_q = [q["id"] for q in questions if q["status"] == "open"]
+    proposed = sorted(m["id"] for m, _, _ in records.values() if m["status"] == "proposed")
+    return ["open questions: %s (spec/data/questions.json)" % (" ".join(open_q) or "none"),
+            "proposed records: %s (tools/decisions.py report)" % (" ".join(proposed) or "none")]
+
+
+def brief():
+    with open(QUESTIONS, encoding="utf-8") as fh:
+        questions = json.load(fh)["questions"]
+    print("\n".join(brief_lines(read_records(), questions)))
+    return 0
+
+
 def main(argv):
     if argv[:1] == ["report"]:
         return report()
+    if argv[:1] == ["brief"]:
+        return brief()
     if argv[:1] == ["check-message"] and len(argv) == 2:
         return check_message(argv[1])
     print(__doc__, file=sys.stderr)

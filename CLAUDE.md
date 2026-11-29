@@ -12,7 +12,8 @@
   who decided. A choice the assistant makes while working, which the user has not answered, is written as a record with
   `status: proposed`; `accepted` or `rejected` with `decision-makers: [user]` only on the user's word. A commit that
   records or carries out a decision ends with `Decision: ADR-NNNN` next to `Spec:` (the `commit-msg` hook warns when a
-  change of a decision of the spec has none). `tools/decisions.py report` lists what is still `proposed`.
+  change of a decision of the spec has none). `tools/decisions.py report` lists what is still `proposed`; the hook `SessionStart` prints
+  `tools/decisions.py brief`, the open questions and the proposed records by number (ADR-0082).
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.

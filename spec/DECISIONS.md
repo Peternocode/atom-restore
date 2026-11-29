@@ -99,3 +99,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0079](adr/0079-formats-for-the-parser-not-for-a-person.md) | The project's own data is written for the parser, not for a person | decision | accepted |
 | [0080](adr/0080-the-text-of-the-long-questions-out-of-the-mandatory-read.md) | The text of the long open questions out of the mandatory read | decision | accepted |
 | [0081](adr/0081-the-questions-out-of-the-mandatory-read.md) | The questions, all of them, out of the mandatory read | decision | accepted |
+| [0082](adr/0082-a-session-starts-knowing-what-is-open.md) | A session starts knowing what is open, by number | decision | accepted |
