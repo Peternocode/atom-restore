@@ -35,7 +35,8 @@ with its date when what it records is committed.
    project's own data is JSON); `config.toml` by ADR-0083 (Q31). **Done 2026-11-29.**
 4. **The order after it** (proposed, written 2026-11-29 from what steps 1 to 3 found; not started): the answers of
    the user (ADR-0077, and Q31 by ADR-0083: done 2026-11-29); then **the owners of the policies** (below);
-   then the review of the architecture with the inventory as its input; then the rewrites as items of the plan,
+   then the review of the architecture with the inventory as its input (`review.md`, **done 2026-11-29**: six
+   findings, F1 to F6, and a gap of the plan of ADR-0083); then the rewrites as items of the plan,
    the risky ones before M12. The candidates the inventory gives the review, by risk: the comparisons of trees (`fstree`, `compare`) against `rsync -n -a -HAX --itemize-changes`;
    the edits of TOML (`config_edit`), moot: replaced by the configuration as JSON (ADR-0083), with the bug of a
    hand edit that takes effect only after `install`; the questions to btrfs (`parsers`, `context`) against
