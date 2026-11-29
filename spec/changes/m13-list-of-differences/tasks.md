@@ -99,18 +99,19 @@ are decided when the step comes.
    `proposed`); (d) the item of the identity checked against clig.dev and the installers **done 2026-11-29**
    (ADR-0072, `proposed`).
    **Done 2026-11-29** (7.4, 7.8, 8, E.1, E.10, E.11, E.16, E.21, E.22, E.23). The VM tests wait for step 7.
-5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: `rsync -n -a -HAX
-   --checksum --itemize-changes` as root over `home`, `var` and `/etc` (mtree has no keyword for xattrs and would not
-   see a wrong SELinux label, ADR-0043), plus the accounts, the kernel arguments and the image. The system also
-   works: a set of checks named in E.20 before the test is written (proposed: `graphical.target` is reached,
-   `systemctl --failed` is empty, the user logs in, the network is up). In the VM: a manifest of the source before `send`, one of the target after the
-   restore; every observed difference is a row of the list or of the noise, every row of the list is observed or its
-   condition did not hold. **The noise** (what a booted system changes by itself: the journal, caches, `random-seed`)
-   is a separate short list, each row narrow (by attribute, not a whole directory) and with its reason, checked by a
-   fresh system booted twice without a restore. Neither list is ever rewritten from an observed difference: a test
-   fails on an unexplained one, and a person changes a list with a reason.
-6. **For M12:** the same comparison as a recipe for the person (Q29): a manifest taken by the standard tools before the
-   wipe and kept off the backup disk, compared after the restore.
+5. **The independent check, T-diff** (9.2, E.20). The comparison shares no code with the list: a manifest of the
+   source before the last `send` and one of the target after the restore, both made by the recipe of step 6 (standard
+   tools; ADR-0088 amends ADR-0043: no rsync against a copy, which needed a third disk), over `home`, `var` and
+   `/etc`, plus the accounts, the kernel arguments and the image. The system also works: the failed units are those
+   of a fresh system, the check the VM tests have (ADR-0088; the full set of checks is M15's, 10.7 step 2). Every
+   observed difference is a row of the list or of the noise, every row of the list is observed or its condition did
+   not hold. **The noise** (what a booted system changes by itself: the journal, caches, `random-seed`) is a separate
+   short list, each row narrow (by attribute, not a whole directory) and with its reason, checked by a fresh system
+   booted twice without a restore. Neither list is ever rewritten from an observed difference: a test fails on an
+   unexplained one, and a person changes a list with a reason.
+6. **For M12:** the recipe for the person (Q29, closed by ADR-0088): `find`, `sha256sum`, `getfattr`, sorted, and
+   `diff`, for `home` only; in the README of the disk (E.22), made at every savepoint and by a command of the README,
+   kept on the disk beside its snapshot.
 6a. **From the review of M17** (ADR-0084, ADR-0085), before steps 7 and 8:
    - **F4** (ADR-0085): one function in `blockdev` for the source and the LUKS device of the file system
      holding a path, called by `restore_disk` and `restore_after`. **Done 2026-11-29** (`blockdev.holder_of`, E.21).

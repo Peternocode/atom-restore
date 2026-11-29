@@ -106,3 +106,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0085](adr/0085-the-order-of-the-other-rewrites-of-the-review.md) | Where the other rewrites of the review of M17 go | decision | accepted |
 | [0086](adr/0086-names-put-aside-in-local-time-with-its-offset.md) | A name put aside carries the local time with its offset, as btrbk's `long-iso` | decision | accepted |
 | [0087](adr/0087-each-file-of-the-disk-takes-its-own-next-number.md) | The new format of M13 is a number per file; btrbk's names wait | decision | accepted |
+| [0088](adr/0088-a-manifest-of-standard-tools-for-the-person-and-for-t-diff.md) | One manifest of standard tools, for the person (Q29) and for T-diff | decision | accepted |

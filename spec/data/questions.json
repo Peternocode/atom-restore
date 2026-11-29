@@ -180,9 +180,8 @@
   {
    "closed_by": "the user",
    "id": "Q29",
-   "status": "open",
-   "text": "**A check of a restore that does not trust smartsnap** (noted 2026-11-26, a question of the user). What can be checked against the backup: `home` as received (B1, the read-only snapshot stays in `_btrbk_snap/`, 3.4) and `home.restored` before the reboot, which differs from it only by the empty subvolumes of B4 and their `NOT-BACKED-UP.txt`. `var` is not byte-identical by design: the fresh `var` with the directories taken (7.5), owners mapped by `IdMap`, labels set by C1. `/etc`, the image and the Flatpaks are merges (7.6, phase A, C2), checked only by the tool's own verify steps (E.21). A manifest computed from the disk proves only the way disk to system; to be independent it is made by another tool from the source snapshot before `send` and kept off the disk (paths, type, mode, owner, xattrs, sha256 of content, as `bsdtar --format=mtree` gives). The VM tests already do this for T-full (E.20). Options: (a) `smartsnap verify`, which is not independent; (b) a recipe in the README of the disk (E.22) with standard tools only; (c) nothing",
-   "title": "**A check of a restore that does not trust smartsnap**"
+   "status": "closed",
+   "title": "**Closed 2026-11-29:** a recipe of standard tools for `home`, in the README of the disk; T-diff runs the same recipe (ADR-0088)"
   },
   {
    "closed_by": "the user",
