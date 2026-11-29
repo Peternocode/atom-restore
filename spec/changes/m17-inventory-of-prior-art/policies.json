@@ -46,7 +46,7 @@
      "verdict": "copy"
     },
     {
-     "note": "the marker, a format on the disk with its own number; one line",
+     "note": "the marker, a format on the disk with its own number; indent 2, sort_keys",
      "site": "target:193",
      "verdict": "copy"
     },
