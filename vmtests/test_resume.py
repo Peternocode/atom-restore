@@ -16,6 +16,7 @@ DISK = "resume-disk"
 
 
 class ResumeTest(unittest.TestCase):
+    maxDiff = None  # a difference of labels is read whole
     @classmethod
     def setUpClass(cls):
         source = sc.cached_source()  # built once, then reused (E.20)
@@ -58,9 +59,11 @@ class ResumeTest(unittest.TestCase):
             sc.sh(v, "printf 'y\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
                   % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
                                 % (shlex.quote(sc.PTY), command)))
-            deadline = time.time() + 600
+            # phase B up to the kill; since M13 it includes the receive of the backup's var whole (6.8 GiB), which
+            # outgrew 600 s (2026-11-30: every question answered, still receiving)
+            deadline = time.time() + 1800
             while sc.sh(v, "test -e /root/killed", check=False).returncode != 0:
-                self.assertLess(time.time(), deadline, sc.sh(v, "tail -n 20 /root/first.log").stdout)
+                self.assertLess(time.time(), deadline, sc.sh(v, "cat /root/first.log").stdout)  # every question asked
                 time.sleep(1)
             sc.sh(v, "sleep 2; rm -rf /root/shim")  # the terminal of the first run ends with its child
             self.assertEqual(sc.sh(v, "grep -l -e '[r]estore.system' /proc/[0-9]*/cmdline 2>/dev/null | wc -l").stdout.strip(), "0")
@@ -100,7 +103,9 @@ class ResumeTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertEqual(sc.compare(self.source, sc.manifest(v, sc.HOME), skip=(".cache", "VMs")), [])
             self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
-            self.assertEqual(sc.sh(v, "restorecon -n -v -R -x /var").stdout, "")
+            # what C1 relabelled is as the policy says (E.21, C1); lib/flatpak is left out: C2 installed into it
+            # after C1, and flatpak labels the objects it pulls itself (seen 2026-11-30: user_tmp_t on a .commit)
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R -x -e /var/lib/flatpak /var").stdout, "")
             self.assertEqual(sc.sh(v, "cat /var/lib/smartsnap-ids/state").stdout, "state\n")  # the backup's var
 
 

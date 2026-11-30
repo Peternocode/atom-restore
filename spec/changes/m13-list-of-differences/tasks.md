@@ -130,7 +130,8 @@ are decided when the step comes.
      the exclusions of `config.toml` follows. `config.json` through the model and `config_edit` gone: **done 2026-11-29** (5.1, E.3, E.10,
      E.11); `config list` and `config set`: **done 2026-11-29** (5.1, 8, E.10). Step 6a is done; the VM
      tests of step 7 run it.
-7. **The VM tests**, all of them, once at the end (E.20).
+7. **The VM tests**, all of them, once at the end (E.20). **Done 2026-11-30** (E.20): six passed at once,
+   `test_resume` after two fixes of the test; 63.5 GB written.
 8. **The new format of the bundle** (ADR-0059). Until this step the writer's test of `test_disk_format` does not
    compare the manifest of the bundle and accepts added files, and no build of M13 is installed on the host. Here:
    the golden files of the new format are recorded beside those of format 1, the readers are tested on both, the
