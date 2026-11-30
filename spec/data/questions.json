@@ -202,6 +202,13 @@
    "status": "open",
    "text": "**btrbk's names in `long-iso`** (noted 2026-11-29, ADR-0086). btrbk names the snapshots with `timestamp_format long` (5, E.8): local time without an offset, ambiguous when snapshots are made at a change of daylight saving time; its manual gives `long-iso` (`YYYYMMDDThhmmss±hhmm`) for that. It changes the names on the backup disk, so it is a format of the disk (4.3): if taken, in the new format of step 8 of M13, with the readers of names (`parsers`, `list`, `restore path`) reading both, and after checking what btrbk's manual says of `long-iso` and the reference time of its retention. **Deferred 2026-11-29** (user, ADR-0087): btrbk keeps `long`; taken up after M12.",
    "title": "**btrbk's names in `long-iso`**"
+  },
+  {
+   "closed_by": "the user",
+   "id": "Q33",
+   "status": "open",
+   "title": "**btrbk on the Fedora Atomic Desktops, which have no Perl**",
+   "text": "**btrbk on the Fedora Atomic Desktops, which have no Perl** (found 2026-11-30, M16 planning). btrbk is a Perl script, carried beside the program (E.11) and run by the image's `perl`. Bazzite has `perl` (5.42.3); a fresh Fedora Kinoite 44 (`kinoite.qcow2`, E.19) has none, and no package of it needs Perl: the common manifest of the Fedora Atomic Desktops keeps Perl out on purpose (it installs `git-core`, \"Do not include full Git as it brings in Perl\", `fedora-common-ostree.yaml` of workstation-ostree-config). On Silverblue and Kinoite `send`, and so every backup, cannot run; the restore does not use btrbk. `python3` is there, needed by `flatpak`, `firewalld`, `tuned`, `policycoreutils-python-utils` (`semanage`) and some 30 others. Ways seen, none chosen: `perl` layered with `rpm-ostree` (against nothing layered on the image); btrbk as one file with its Perl (PAR::Packer, as borg ships a PyInstaller file: a floor of glibc, a `/tmp` without `noexec`); btrbk in a container (`podman` is in the image); the part of btrbk that smartsnap uses (snapshots, `send`/`receive`, retention) written in Python. Before step 2 of M11 (the flagships, 10.3), which cannot pass without it."
   }
  ]
 }

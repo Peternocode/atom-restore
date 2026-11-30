@@ -47,7 +47,7 @@ Agreed 2026-11-26 (user), with automatic commits: what does not wait for Fedora 
 What remains, and waits: **step 2**, when Fedora installs Silverblue and Kinoite from bootable container images (the
 F46 plan): install Silverblue in the VM and record it beside Kinoite (E.6), the terminal of the continuation on GNOME
 (E.21), the checks of 2.3 for them, their image names into `preflight.FLAGSHIPS` and the flagships into `--help`, and
-the layout of ADR-0039; **step 5**, Q26 (b), only if installs from an ostree branch must still be restored then. M11 is
+the layout of ADR-0039, and btrbk without the Perl that these images lack (Q33); **step 5**, Q26 (b), only if installs from an ostree branch must still be restored then. M11 is
 done when the flagships pass the VM tests on their bases (run when the user asks, E.20) and other images get the
 warning.
 
