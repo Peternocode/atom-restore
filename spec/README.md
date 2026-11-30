@@ -21,7 +21,7 @@ step touches (the "read when" column). Nothing else needs to be read in full.
 | File | Sections | Read when | Read by a test |
 |---|---|---|---|
 | `00-core.md` | 1 Summary and the decisions D, 2 Scope, 3 Facts, 4 Architecture and paths | always | `test_architecture.py`: the decisions D of 1 |
-| `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions, a pointer to `data/questions.json` | always: what is done, what is next (M13: in `changes/`) | |
+| `10-plan.md` | 10 Milestones, where to start, the steps of M10 to M14; 11 Open questions, a pointer to `data/questions.json` | always: what is done, what is next | |
 | `05-backup.md` | 5 Backup: configuration, install and enroll, btrbk config, capture, units, notifications, exclusions, retained data, savepoints | working on `install`, `disk`, `capture`, `savepoint`, `send`, `check`, `exclude` | |
 | `06-restore.md` | 6 Restoring a path, 7 Restoring a system (phases A–C, `var`, `/etc`) | working on `list`, `restore path`, `restore system` | `test_spec.py`: the step tables of 7 |
 | `08-cli.md` | 8 Command-line contract: commands, exit codes, constraints | adding or changing a command or option | `test_spec.py`: commands, options, exit codes |

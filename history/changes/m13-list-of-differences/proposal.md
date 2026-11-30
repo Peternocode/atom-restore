@@ -27,4 +27,4 @@ the disk and its marker, and the reading of format 1 (an old disk stays readable
 
 ## Status
 
-Planned; the steps and their state are in `tasks.md`. M12 starts when M13 is done.
+Done 2026-11-30; the steps and their state are in `tasks.md`. M12 can start.

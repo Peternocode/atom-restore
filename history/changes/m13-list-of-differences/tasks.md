@@ -143,5 +143,5 @@ are decided when the step comes.
    the marker 1, `config.json` 1; btrbk's names stay `long` (Q32 deferred).
    **Done 2026-11-29** (E.2, E.6, E.12, E.18, 4.3): `tests/fixtures/disk-format-2/` and its frozen inputs
    `disk-format-inputs/`, the readers on both, the allowance of ADR-0059 gone from the test; what is left of the step
-   is the move of this folder when M13 ends.
+   is the move of this folder when M13 ends: moved 2026-11-30.
 
