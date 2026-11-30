@@ -17,7 +17,7 @@ FRESH_FAILED = ["nvidia-cdi-refresh.path", "nvidia-cdi-refresh.service"]  # ever
 class FullTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = sc.cached_source()
+        cls.source = sc.cached_source("small")  # lib/flatpak is kept: the image's Flatpaks are not needed (ADR-0090)
         vm.backup_overlay(DISK, cls.source.disk)
 
     @classmethod
@@ -25,6 +25,9 @@ class FullTest(unittest.TestCase):
         vm.VM(name="full-dst", backup=DISK).discard_backup()
 
     def test_full(self):
+        # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
+        self.assertEqual(sc.missing(self.source, home=["Documents/after-savepoint.txt"],
+                                    var=["lib/containers/storage", "usrlocal/bin/hello.sh"], flatpaks=["org.smartsnap.Hello"]), [])
         t = sc.Timer()
         with vm.VM(name="full-dst", backup=DISK) as v:
             sc.prepare_target(v)

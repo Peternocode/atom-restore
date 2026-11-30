@@ -28,6 +28,9 @@ class RestoreTest(unittest.TestCase):
         vm.VM(name="restore-dst", backup=DISK).discard_backup()
 
     def test_phases_a_and_b(self):
+        # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
+        self.assertEqual(sc.missing(self.whole, var=["lib/flatpak/repo", "lib/smartsnap-ids/state", "usrlocal/bin/hello.sh"],
+                                    flatpaks=["org.kde.kcalc", "org.smartsnap.Hello"]), [])
         t = sc.Timer()
         with vm.VM(name="restore-dst", backup=DISK) as v:
             t.lap("boot of the target")

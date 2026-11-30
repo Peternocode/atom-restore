@@ -19,7 +19,8 @@ class ResumeTest(unittest.TestCase):
     maxDiff = None  # a difference of labels is read whole
     @classmethod
     def setUpClass(cls):
-        source = sc.cached_source()  # built once, then reused (E.20)
+        source = sc.cached_source()  # built once, then reused (E.20); the full one: B7 receives all of lib/flatpak
+        cls.whole = source
         cls.source = source.final
         vm.backup_overlay(DISK, source.disk)
 
@@ -31,6 +32,9 @@ class ResumeTest(unittest.TestCase):
         return json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
 
     def test_kill_in_the_copy_of_b7(self):
+        # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
+        self.assertEqual(sc.missing(self.whole, var=["lib/flatpak/repo", "lib/systemd", "lib/smartsnap-ids/state",
+                                                     "usrlocal/bin/hello.sh"]), [])
         with vm.VM(name="resume-dst", backup=DISK) as v:
             sc.prepare_target(v)
             sc.open_disk(v)

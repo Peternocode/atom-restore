@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vm  # noqa: E402,F401  (the tests import vm after this module put tools/ on the path)
+import tdiff  # noqa: E402  (beside this module)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = vm.GUEST_DIST
@@ -183,6 +184,14 @@ def compare(expected, got, skip=()):
 # disk, so nothing a target writes reaches it.
 
 CACHE_PREFIX = "cache-"
+VARIANTS = ("full", "small")  # small: without the image's system Flatpaks (ADR-0090)
+
+
+def stale_entries(names, variant):
+    """The files of the cache that a miss of `variant` removes: its own older entries and those of the format before
+    the variants (`cache-<key>`), never the other variant's, which then would be built again on every run."""
+    others = tuple("%s%s-" % (CACHE_PREFIX, v) for v in VARIANTS if v != variant)
+    return sorted(n for n in names if n.startswith(CACHE_PREFIX) and not n.startswith(others))
 
 
 def cache_key():
@@ -216,23 +225,40 @@ class Source(NamedTuple):
     tdiff: dict
     etc_diff: str
     facts: dict
+    flatpaks: list
 
 
-def cached_source():
+def missing(source, home=(), var=(), flatpaks=()):
+    """What a scenario needs of its source and the source lacks (ADR-0090): paths of the newest backup's `home` and
+    `var` (relative to the subvolume) and system Flatpaks; a check of a restore cannot pass for want of anything to
+    restore. Empty when all are there."""
+    var_tree = tdiff.parse(source.tdiff["var"]) if var else {}
+    return (["home: " + p for p in home if p not in source.final] + ["var: " + p for p in var if p not in var_tree]
+            + ["flatpak: " + a for a in flatpaks if a not in source.flatpaks])
+
+
+def cached_source(variant="full"):
     """The prepared source: built by a source VM on a cache miss (about 5 minutes), taken from the cache otherwise.
-    Older cache entries are removed on a miss. The order is the data, a savepoint, a pause so that the next `send`
-    has another minute in its names, one more file, then the `send` (so `--date` has two moments to choose from)."""
-    key = cache_key()
-    disk, listing = "%s%s" % (CACHE_PREFIX, key), os.path.join(vm.vm_dir(), "%s%s.json" % (CACHE_PREFIX, key))
+    Older cache entries of the variant are removed on a miss (`stale_entries`). `small` uninstalls the image's system
+    Flatpaks but `org.smartsnap.Hello` and its runtime before the savepoint (ADR-0090). The order is the data, a
+    savepoint, a pause so that the next `send` has another minute in its names, one more file, then the `send` (so
+    `--date` has two moments to choose from)."""
+    assert variant in VARIANTS, variant
+    name = "%s%s-%s" % (CACHE_PREFIX, variant, cache_key())
+    disk, listing = name, os.path.join(vm.vm_dir(), name + ".json")
     if not (os.path.exists(os.path.join(vm.vm_dir(), disk + ".qcow2")) and os.path.exists(listing)):
-        for name in os.listdir(vm.vm_dir()):
-            if name.startswith(CACHE_PREFIX):
-                os.remove(os.path.join(vm.vm_dir(), name))
+        for stale in stale_entries(os.listdir(vm.vm_dir()), variant):
+            os.remove(os.path.join(vm.vm_dir(), stale))
         building = "cache-building"
         vm.VM(name="cache-src", backup=building).discard_backup()
         with vm.VM(name="cache-src", backup=building) as src:
             prepare_source(src)
             populate(src)
+            if variant == "small":
+                sh(src, "flatpak list --system --app --columns=application | grep -vx org.smartsnap.Hello "
+                        "| xargs -r flatpak uninstall --system -y --noninteractive >/dev/null && "
+                        "flatpak uninstall --system -y --noninteractive --unused >/dev/null")
+            flatpaks = sh(src, "flatpak list --system --app --columns=application").stdout.split()
             enroll(src)
             sh(src, "%s savepoint create smartsnap-test" % TOOL)
             at_savepoint = manifest(src, HOME)
@@ -254,13 +280,14 @@ def cached_source():
         date = "%s-%s-%sT%s:%s" % (stamp[0:4], stamp[4:6], stamp[6:8], stamp[9:11], stamp[11:13])
         with open(listing + ".part", "w") as fh:  # last, so that a cache entry with a manifest is complete
             json.dump({"final": final, "savepoint": at_savepoint, "savepoint_date": date, "etc_diff": etc_diff,
-                       "facts": source_facts}, fh)
+                       "facts": source_facts, "flatpaks": flatpaks}, fh)
         os.rename(listing + ".part", listing)
     with open(listing) as fh:
         data = json.load(fh)
     with gzip.open(listing + ".tdiff.gz", "rt", encoding="utf-8") as fh:
         trees = json.load(fh)
-    return Source(disk, data["final"], data["savepoint"], data["savepoint_date"], trees, data["etc_diff"], data["facts"])
+    return Source(disk, data["final"], data["savepoint"], data["savepoint_date"], trees, data["etc_diff"], data["facts"],
+                  data["flatpaks"])
 
 
 class Timer:

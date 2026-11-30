@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [development, vm]
+amended_by: [ADR-0090]
 ---
 
 # ADR-0010: Only test_restore copies lib/flatpak in a VM run

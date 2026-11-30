@@ -17,7 +17,7 @@ OTHER = {"manufacturer": "OtherMaker", "product": "Other Model 1", "serial": "OT
 class OtherMachineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = sc.cached_source()
+        cls.source = sc.cached_source("small")  # lib/flatpak is kept: the image's Flatpaks are not needed (ADR-0090)
         vm.backup_overlay(DISK, cls.source.disk)
 
     @classmethod
@@ -25,6 +25,9 @@ class OtherMachineTest(unittest.TestCase):
         vm.VM(name="other-dst", backup=DISK, smbios=OTHER).discard_backup()
 
     def test_hardware_directories_are_not_offered(self):
+        # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
+        self.assertEqual(sc.missing(self.source, var=["lib/bluetooth/AA:BB:CC:DD:EE:FF/settings", "usrlocal/bin/hello.sh"],
+                                    flatpaks=["org.smartsnap.Hello"]), [])
         with vm.VM(name="other-dst", backup=DISK, smbios=OTHER) as v:
             self.assertIn("OtherMaker", sc.sh(v, "cat /sys/class/dmi/id/sys_vendor").stdout)
             sc.prepare_target(v, adapter=False)  # another machine has no adapter of the source's address
