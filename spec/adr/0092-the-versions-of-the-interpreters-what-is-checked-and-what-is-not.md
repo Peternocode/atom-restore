@@ -86,8 +86,12 @@ itself. Widened:
 
 ### Confirmation
 
-Pending: the steps of M19 (10.11); the test of ADR-0091 (`tests/test_environment.py`) is to read the kinds, the
-languages, the modules and the versions.
+`tests/test_environment.py`: `test_a_write_of_an_executable_file_names_the_file_it_carries`,
+`test_the_kind_of_a_file_says_what_runs_it`, `test_an_elf_file_names_its_machine_and_its_loader`,
+`test_every_language_of_the_program_has_its_row_and_every_row_is_one`, the module readers and their probe,
+`test_every_record_has_asked_the_version_of_every_language`,
+`test_every_language_on_a_system_is_of_the_stated_minimum_or_a_known_reason`,
+`test_a_deprecation_the_program_runs_into_fails_the_test`; vermin in `tools/lint.sh`.
 
 ## Prior art
 
