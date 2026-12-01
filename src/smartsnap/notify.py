@@ -9,19 +9,25 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
-from typing import Optional
+from typing import List, Optional
 
 from .config import Config, load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, SmartsnapError
 from .parsers import parse_passwd
+from .render import INSTALL_BIN
 
 log = logging.getLogger("smartsnap")
 
 _UNIT_RE = re.compile(r"^[A-Za-z0-9_.@:-]+$")
 BODY_LINES = 6
 BODY_CHARS = 600
+# What failed, for a person who does not know the units (M16, ADR-0094); another unit is named as it is.
+TITLES = {"smartsnap-send.service": "smartsnap: the backup failed",
+          "smartsnap-check.service": "smartsnap: the backups need attention"}
+IDENTIFIER = os.path.basename(INSTALL_BIN)  # systemd tags the program's lines with the name it was started by
 
 
 def notify_user(ctx: Context, user_name: str, title: str, body: str, urgency: str = "normal") -> bool:
@@ -59,14 +65,26 @@ def _config(ctx: Context) -> Optional[Config]:
         return None
 
 
+def unit_lines(ctx: Context, unit: str) -> List[str]:
+    """The lines the program wrote in the last run of `unit`: those of its invocation (systemd keeps the id of a
+    failed unit) with the program's identifier, without systemd's own lines about the unit (found in the VM on
+    2026-12-01: they were the last three of six). Without an id, the program's last lines of the unit."""
+    res = ctx.runner.run(["systemctl", "show", "-p", "InvocationID", "--value", unit], check=False)
+    invocation = res.stdout.strip() if res.returncode == 0 else ""
+    match = ["_SYSTEMD_INVOCATION_ID=" + invocation] if re.fullmatch(r"[0-9a-f]{32}", invocation) else ["-u", unit, "-n", "12"]
+    res = ctx.runner.run(["journalctl"] + match + ["-t", IDENTIFIER, "--no-pager", "-o", "cat"], check=False)
+    return res.stdout.strip().splitlines() if res.returncode == 0 else []
+
+
 def cmd_notify(ctx: Context, args: argparse.Namespace) -> int:
     unit = args.unit
     if not _UNIT_RE.match(unit):
         raise Failure("not a unit name: %r" % unit)
-    res = ctx.runner.run(["journalctl", "-u", unit, "-n", "12", "--no-pager", "-o", "cat"], check=False)
-    lines = res.stdout.strip().splitlines()[-BODY_LINES:] if res.returncode == 0 else []
-    body = "\n".join(lines)[-BODY_CHARS:] or "(no log lines found; see: journalctl -u %s)" % unit
-    title = "smartsnap: %s failed" % unit
+    lines = unit_lines(ctx, unit)[-BODY_LINES:]
+    details = "Details: journalctl -u %s" % unit
+    body = ("\n".join(lines)[-(BODY_CHARS - len(details) - 1):] + "\n" + details) if lines else \
+        "(no log lines found; see: journalctl -u %s)" % unit
+    title = TITLES.get(unit, "smartsnap: %s failed" % unit)
     print(title)
     print(body)  # into the journal of the notify unit as well
     cfg = _config(ctx)

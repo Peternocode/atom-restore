@@ -29,7 +29,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `state` | `state.json` (E.12) | files, store |
   | `home_manifest` | the manifest of `home` by standard tools (`RECIPE`), made at each savepoint and put on the disk by `send`: the check of a restore without the tool (5.9, E.22, ADR-0088) | core |
   | `snapshot` | taking a snapshot: capture, then btrbk on one group; used by `send` and `savepoint` (5.3, D9, E.12) | core, capture, render, state |
-  | `notify` | 5.6, E.13 | core |
+  | `notify` | 5.6, E.13 | core, render |
   | `check` | 5.6, E.13 | core, exclude, render, state |
   | `target` | the layout of a backup disk, its marker, its passphrase, and opening and mounting it (4.2, E.14, E.16) | core, render |
   | `snapshots` | `list`, finding and choosing snapshots (6, E.17) | core |

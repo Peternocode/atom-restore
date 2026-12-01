@@ -112,3 +112,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0091](adr/0091-what-the-program-needs-of-a-system-derived-and-checked.md) | What the program needs of a system is derived from the code and checked against each system's record | decision | accepted |
 | [0092](adr/0092-the-versions-of-the-interpreters-what-is-checked-and-what-is-not.md) | The versions of the languages the program runs on: why, what is checked and what is not | decision | accepted |
 | [0093](adr/0093-the-progress-of-a-long-transfer.md) | The progress of a long transfer, counted beside the stream, not in it | decision | proposed |
+| [0094](adr/0094-the-text-of-the-notifications.md) | A failure is named in words, and its body is the program's own lines of that run | decision | proposed |
