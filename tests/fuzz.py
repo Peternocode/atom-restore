@@ -250,7 +250,7 @@ def _disk_readers():
 def targets():
     """{name: (module, parse, seed texts, allowed errors)}; the test file of `module` runs its rows (E.15). The name is
     the reader's own (`Class.method` for a method), so that `test_architecture` can tell which readers have a row."""
-    from smartsnap import errors, parsers, restore_after, snapshots, target
+    from smartsnap import errors, parsers, restore_after, snapshots, target, transfer
     fx = _fixture
     rows = {
         "parse_config_diff": ("parsers", parsers.parse_config_diff, [fx("ostree-config-diff.txt"), fx("fresh-config-diff.txt"),
@@ -285,6 +285,8 @@ def targets():
                                 ["home.20261115T1000", "home-savepoint.20261114T1530_2", "var.20261115T1000"]),
         "parse_btrbk_version": ("parsers", parsers.parse_btrbk_version, ["btrbk command line client, version 0.32.7\n"]),
         "parse_lsattr_nocow": ("parsers", parsers.parse_lsattr_nocow, [fx("lsattr-cow.txt"), fx("lsattr-nocow.txt")]),
+        "parse_io": ("transfer", transfer.parse_io, [fx("proc-io.txt")]),
+        "parse_stat_ppid": ("transfer", transfer.parse_stat_ppid, [fx("proc-stat.txt"), "1 (a b) c) S 77 1 1 0"]),
         "parse_mount_options": ("parsers", parsers.parse_mount_options,
                                 ["subvol=home,compress=zstd:1,x-systemd.device-timeout=0", "rw,noatime,subvolid=5"]),
     }

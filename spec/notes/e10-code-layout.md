@@ -18,6 +18,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose` | — |
   | `text` | text for people: `human_size`, the one format of sizes, and `columns`, the one way of aligning a table (ADR-0069) | — |
   | `fstree` | comparing two directory trees (E.9; B7 uses it too), and the size of a tree as `du -sx` counts it (`allocated`, E.23) | — |
+  | `transfer` | the progress of a long transfer of `btrfs receive`, read beside the stream from `/proc` (ADR-0093) | text |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
   | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes, their sizes, the text people read and `smartsnap differences` (E.23) | core, bundle, fstree, render, snapshots |
   | `capture` | 5.4 | core, bundle, differences |
@@ -36,7 +37,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
   | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, install, render |
-  | `send` | 5.5, E.16 | core, blockdev, differences, home_manifest, notify, render, snapshot, snapshots, state, target, ui |
+  | `send` | 5.5, E.16 | core, blockdev, differences, home_manifest, notify, render, snapshot, snapshots, state, target, transfer, ui |
   | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, home_manifest, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
@@ -45,10 +46,10 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_selinux` | step B6 of `restore system`, the local changes of SELinux (7.6) | core, bundle, progress |
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, differences, progress, restore_accounts |
   | `restore_after` | phase C of `restore system`, after the reboot B9 (7.7, E.21) | core, blockdev, bundle, progress, restore_var, ui |
-  | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, differences, fstree, progress, ui |
+  | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, differences, fstree, progress, transfer, ui |
   | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
   | `compare` | the whole difference between a backup and the system it is restored onto, its summary and its file (7.8, ADR-0071) | core, bundle, differences, restore_etc, restore_os |
-  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, snapshots, ui |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, snapshots, transfer, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `store`, `config`, `context`, `text`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (the program's zone, 4.3). `test_architecture` checks both.

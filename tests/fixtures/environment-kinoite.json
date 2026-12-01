@@ -69,6 +69,7 @@
   "python3(tarfile)": "/usr/lib64/python3.14/tarfile.py",
   "python3(tempfile)": "/usr/lib64/python3.14/tempfile.py",
   "python3(textwrap)": "/usr/lib64/python3.14/textwrap.py",
+  "python3(threading)": "/usr/lib64/python3.14/threading.py",
   "python3(time)": "built-in",
   "python3(typing)": "/usr/lib64/python3.14/typing.py",
   "python3(zipfile)": "/usr/lib64/python3.14/zipfile/__init__.py",

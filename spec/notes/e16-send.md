@@ -32,7 +32,9 @@ open):
    `btrfs subvolume delete <mount>/bazzite_<sv>/<sv>-savepoint.<name>` for each subvolume where it exists; one already
    gone is fine. Then `btrbk clean` (incomplete backups of an interrupted run); `capture` (the bundle goes into the
    snapshot about to be taken, E.12); `btrbk run mirror` (snapshot of `home` and `var`, transfer, the retention on both
-   sides, 5.3); `btrbk resume savepoint` (the savepoints the disk lacks, nothing created). The output is shown; a
+   sides, 5.3); `btrbk resume savepoint` (the savepoints the disk lacks, nothing created). While each runs, the
+   receives btrbk starts are counted beside the stream (`transfer.watch`, `<disk>: sending`, E.21, ADR-0093; btrbk's
+   own `--progress` needs `mbuffer`, which the images lack). The output is shown; a
    non-zero exit is a failure with the end of stderr (btrbk exits 10 when a task aborted). The "Backup Summary" of
    `run` and `resume` is parsed by `parsers.parse_btrbk_summary` (`***` received without a parent, `>>>`
    incrementally, `---` deleted, `!!!` an error) and added up into the counts; a summary with an error line is a

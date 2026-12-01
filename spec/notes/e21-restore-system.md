@@ -39,6 +39,8 @@ Section 7 says what the restore does; this note says how the code is arranged an
 
 **Phase B for `home`** (7.4). One plan and one confirmation for B1, B2, B4 and B5.
 
+**The progress of a receive** (M16, ADR-0093). B1 and `B7.receive` are watched by `transfer.watch`: once a second the bytes `btrfs receive` has read (`rchar` of `/proc/<pid>/io`); on a terminal one line on stderr, rewritten and cleared at the end (`B1 receiving home: 12 GiB, 210 MiB/s`); off a terminal nothing until the end. At the end one line on stdout with the size, the time and the rate (`B1 receiving home: 41 GiB in 3 min 20 s (210 MiB/s)`). `send` shows the same around each btrbk run (`<disk>: sending`), for the receives btrbk starts (E.16).
+
 - **B3 is checked first, on the disk**, before anything is received: the user named in `machine.json` must exist here (7.1), and the owner of their directory inside the `home` snapshot on the disk must be that user's uid here; otherwise the run stops (exit 3) and says to run `usermod -u` first. Checking after B2, as the table orders it, would come after gigabytes were received for nothing.
 - **B1** `btrfs send <disk>/bazzite_home/<name> | btrfs receive <pool>/<snapshot_dir>/` through `Runner.pipe` (E.4); verify: `Received UUID` is set. The received snapshot keeps its name (`home.<ts>` or `home-savepoint.<ts>`) and stays, the parent of the next incremental send (3.4). A subvolume of that name without a received UUID is the remainder of an interrupted receive: it is renamed to `<name>.interrupted.<time>` (no command deletes a subvolume, section 8), then the receive runs again.
 - **B2** `btrfs subvolume snapshot` of it to `<pool>/home.restored`; verify: its `Parent UUID` is the UUID of the received one and it is not read-only.
@@ -77,7 +79,7 @@ Section 7 says what the restore does; this note says how the code is arranged an
   the number of that name here; a number the backup does not name (the ids inside a container's storage), or one of
   an account this system lacks, stays as it is. Read with `find -printf '%U %G %P\0'`, changed with `chown -h` in
   batches of 200 paths; the rows are left out (they are this system's); ACL entries are not remapped.
-- **`B7.receive`**: as B1, into the snapshot directory of the pool; an interrupted receive is moved aside first.
+- **`B7.receive`**: as B1, into the snapshot directory of the pool; an interrupted receive is moved aside first. Its progress has the size of the backup's `var` from the plan (`du -sb`), so it shows a share and the time left.
   **Verify**: the subvolume has a received UUID.
 - **`B7.copy`**: `btrfs subvolume snapshot` of the received `var` to `<pool>/var.restored` unless it exists; for each
   row and kept path, the backup's in `var.restored` is removed (`rm -rf --one-file-system`) and this system's copied

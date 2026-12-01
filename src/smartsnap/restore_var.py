@@ -12,6 +12,7 @@ import glob
 import os
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from . import transfer
 from .bundle import Bundle
 from . import bundle as names
 from .capture import DMI_FIELDS, machine_identity
@@ -286,7 +287,8 @@ def receive_step(ctx: Context, plan: VarPlan) -> Step:
         if os.path.lexists(ctx.host.path(received)):  # an interrupted receive leaves a subvolume without it
             aside = "%s.interrupted.%s" % (received, ctx.now().strftime("%Y%m%dT%H%M%S"))
             ctx.runner.run(["mv", "-T", received, aside], mutating=True)
-        ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True)
+        with transfer.watch("B7 receiving var", plan.size):
+            ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True)
         return {"subvolume": received, "interrupted_moved_to": aside}
 
     def verify() -> bool:

@@ -11,6 +11,7 @@ import os
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import transfer
 from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
@@ -149,7 +150,8 @@ class PhaseB:
             if os.path.lexists(ctx.host.path(self.received)):  # an interrupted receive leaves a subvolume without it
                 aside = "%s.interrupted.%s" % (self.received, ctx.now().strftime("%Y%m%dT%H%M%S"))
                 ctx.runner.run(["mv", "-T", self.received, aside], mutating=True)
-            ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True)
+            with transfer.watch("B1 receiving home"):
+                ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True)
             return {"subvolume": self.received, "interrupted_moved_to": aside}
 
         def restored_ok() -> bool:

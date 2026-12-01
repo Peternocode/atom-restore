@@ -15,6 +15,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import transfer
 from . import home_manifest as manifest, store
 from .blockdev import luks_devices, open_mappings
 from .config import Target
@@ -221,7 +222,9 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
         btrbk(ctx, "clean")  # incomplete backups of an interrupted run
         sent.bundle, sent.capture_warnings, sent.image = capture_now(ctx)
         for verb, group in (("run", MIRROR_GROUP), ("resume", SAVEPOINT_GROUP)):
-            summary = parse_btrbk_summary(btrbk(ctx, verb, group))
+            with transfer.watch("%s: sending" % target.name):
+                output = btrbk(ctx, verb, group)
+            summary = parse_btrbk_summary(output)
             if summary.errors:
                 raise Failure("btrbk reported errors:\n%s" % "\n".join(summary.errors[:5]))
             sent.full += summary.full

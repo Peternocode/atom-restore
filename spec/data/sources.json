@@ -860,6 +860,27 @@
    ],
    "why": "generic"
   },
+  "transfer": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "the progress line: bytes, rate, a share and the time left only with a size known before",
+     "source": "pv (searched): no ETA without `-s`; taken: the fields and the rule"
+    },
+    {
+     "how": "prior art",
+     "part": "no progress off a terminal, a line at the end",
+     "source": "clig.dev (no animations if not a TTY), restic (progress off on a non-interactive console) (searched); taken"
+    },
+    {
+     "how": "prior art",
+     "part": "the bytes counted beside the stream, from /proc",
+     "source": "`pv --watchfd`, the `progress` tool (Xfennec), proc(5) `rchar` (searched); taken: reading another process, `rchar` since a pipe has no position"
+    }
+   ],
+   "why": "supporting"
+  },
   "ui": {
    "decisions": [],
    "parts": [
