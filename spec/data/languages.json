@@ -1,0 +1,9 @@
+{
+ "about": "The languages that run a part of the program (E.5, ADR-0092): one row per language that tools/environment.py derives (the interpreter of a file the program carries, from its first line; the shell the code gives its scripts to; for an ELF file, the C library). Each row says how a system is asked its version (an argv, or null with why there is none), the minimum the program states, where that minimum comes from, and how a module is asked of the system (null: the language has no modules the program uses). A derived language without a row, or a row no longer derived, fails tests/test_environment.py: a new language asks for its row.",
+ "format": 1,
+ "languages": [
+  {"name": "python3", "version": ["python3", "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], "minimum": "3.9", "minimum_from": "D8: the portable part runs on Python 3.9, and the whole program keeps to it; vermin derives the floor from the code (10.11 step 5)", "modules": "python"},
+  {"name": "perl", "version": ["perl", "-e", "printf('%vd', $^V)"], "minimum": null, "minimum_from": "none: btrbk is not our code and states no minimum Perl (its README names a Perl interpreter only); the VM tests run it on the Perl of the images, and its modules are what a system can lack", "modules": "perl"},
+  {"name": "sh", "version": null, "minimum": null, "minimum_from": "none: the system's POSIX shell, which has no version to ask; the scripts the code gives it keep to POSIX sh", "modules": null}
+ ]
+}

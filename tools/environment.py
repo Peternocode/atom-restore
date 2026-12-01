@@ -22,6 +22,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "src", "smartsnap")
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+LANGUAGES = os.path.join(ROOT, "spec", "data", "languages.json")
 RUN_METHODS = {"run": 1, "pipe": 2}  # the methods of the runner and how many of their first arguments are argv
 NOT_THE_PROGRAM = {"runner"}         # the runner passes on what it is given
 
@@ -370,6 +371,85 @@ def _nearest_function(node, parents):
     return node
 
 
+ELF_MACHINES = {3: "i386", 62: "x86_64", 40: "arm", 183: "aarch64", 243: "riscv64", 21: "ppc64"}
+
+
+def file_kind(path):
+    """("script", [interpreter words]), ("elf", {"machine", "loader", "glibc"}) or ("unknown", None): what runs a
+    file, by its first bytes, as the kernel decides it (binfmt: `#!` and ELF are the kinds the images use)."""
+    with open(path, "rb") as fh:
+        head = fh.read(4)
+    if head[:2] == b"#!":
+        return "script", interpreter(path)
+    if head == b"\x7fELF":
+        return "elf", elf_info(path)
+    return "unknown", None
+
+
+def elf_info(path):
+    """The machine, the loader (PT_INTERP) and the newest GLIBC_ version an ELF file asks for (its version needs, as
+    auditwheel reads them; by `readelf`, None when the host has none)."""
+    import re
+    import struct
+    import subprocess
+    with open(path, "rb") as fh:
+        data = fh.read()
+    is64, little = data[4] == 2, data[5] == 1
+    end = "<" if little else ">"
+    machine = struct.unpack_from(end + "H", data, 18)[0]
+    if is64:
+        phoff, = struct.unpack_from(end + "Q", data, 32)
+        phentsize, phnum = struct.unpack_from(end + "HH", data, 54)
+    else:
+        phoff, = struct.unpack_from(end + "I", data, 28)
+        phentsize, phnum = struct.unpack_from(end + "HH", data, 42)
+    loader = None
+    for i in range(phnum):
+        at = phoff + i * phentsize
+        if struct.unpack_from(end + "I", data, at)[0] == 3:  # PT_INTERP
+            off, size = struct.unpack_from(end + ("QQQQ" if is64 else "IIII"), data, at + (8 if is64 else 4))[0::3]
+            loader = data[off:off + size].rstrip(b"\0").decode()
+    try:
+        out = subprocess.run(["readelf", "--version-info", "--wide", path], capture_output=True, text=True,
+                             check=True).stdout
+        versions = sorted({tuple(int(p) for p in v.split(".")) for v in re.findall(r"Name: GLIBC_([0-9.]+)", out)})
+        glibc = ".".join(map(str, versions[-1])) if versions else None
+    except (OSError, subprocess.CalledProcessError):
+        glibc = None
+    return {"machine": ELF_MACHINES.get(machine, str(machine)), "loader": loader, "glibc": glibc}
+
+
+def language_of(kind, info):
+    """The language a file of this kind is run by: the interpreter's name (`/usr/bin/env python3` -> python3,
+    `/usr/bin/perl` -> perl), "elf" for a binary, None for a file nothing here knows how to run."""
+    if kind == "script" and info:
+        words = [w for w in info if not w.startswith("-")]
+        name = os.path.basename(words[0])
+        return words[1] if name == "env" and len(words) > 1 else name
+    if kind == "elf":
+        return "elf"
+    return None
+
+
+def languages():
+    """{language: [what is run by it]}: the language of each carried file, and the shells the code gives scripts
+    to; a carried file of unknown kind is named as None."""
+    out = {}
+    for name, source in carried().items():
+        if os.path.exists(source):
+            kind, info = file_kind(source)
+            out.setdefault(language_of(kind, info), set()).add(name)
+    for head, modules in Resolver().run().needs.items():
+        if head in SHELLS:
+            out.setdefault(head, set()).update("the scripts of %s" % m for m in modules)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def load_languages():
+    with open(LANGUAGES, encoding="utf-8") as fh:
+        return {row["name"]: row for row in json.load(fh)["languages"]}
+
+
 def carried():
     """{name: source} of the files the program puts on a system and runs (E.11), from the writes of executable files
     in the code (`executable_writes`). The source of `smartsnap` is the built file; that of btrbk the host's
@@ -410,9 +490,13 @@ def needs():
         if not os.path.exists(source):
             missing.append(source)
             continue
-        for word in interpreter(source)[:2]:
-            if not word.startswith("-"):
-                out.setdefault(word, set()).add("the first line of %s" % path)
+        kind, info = file_kind(source)
+        if kind == "script":
+            for word in info[:2]:
+                if not word.startswith("-"):
+                    out.setdefault(word, set()).add("the first line of %s" % path)
+        elif kind == "elf" and info["loader"]:
+            out.setdefault(info["loader"], set()).add("the loader of %s" % path)
     unplaced = ["%s a write of an executable file that names no carried file (CARRIED_BY)" % site
                 for site, kind in executable_writes() if kind is None]
     return {k: sorted(v) for k, v in sorted(out.items())}, resolver.unresolved + unplaced, sorted(set(missing))

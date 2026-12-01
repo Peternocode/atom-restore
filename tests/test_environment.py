@@ -129,6 +129,26 @@ class Reader(helpers.TestCase):
             self.assertEqual(environment.interpreter(path), words, line)
         shutil.rmtree(os.path.dirname(path))
 
+    def test_the_kind_of_a_file_says_what_runs_it(self):
+        directory = tempfile.mkdtemp()
+        try:
+            for name, text in (("s", "#!/usr/bin/env python3\nx\n"), ("p", "#!/usr/bin/perl -w\nx\n"), ("t", "plain\n")):
+                with open(os.path.join(directory, name), "w") as fh:
+                    fh.write(text)
+            self.assertEqual(environment.language_of(*environment.file_kind(os.path.join(directory, "s"))), "python3")
+            self.assertEqual(environment.language_of(*environment.file_kind(os.path.join(directory, "p"))), "perl")
+            self.assertEqual(environment.file_kind(os.path.join(directory, "t")), ("unknown", None))
+            self.assertIsNone(environment.language_of("unknown", None))
+        finally:
+            shutil.rmtree(directory)
+
+    def test_an_elf_file_names_its_machine_and_its_loader(self):
+        python = os.path.realpath(sys.executable)  # an ELF file on every system that runs this test
+        kind, info = environment.file_kind(python)
+        self.assertEqual((kind, environment.language_of(kind, info)), ("elf", "elf"))
+        self.assertEqual(info["machine"], os.uname().machine)
+        self.assertTrue(info["loader"].startswith("/"), info)
+
     def test_the_probe_reads_what_is_there_and_what_is_not(self):
         self.assertEqual(environment.parse_probe("btrfs\t/usr/bin/btrfs\n/usr/bin/perl\t\n"),
                          {"btrfs": "/usr/bin/btrfs", "/usr/bin/perl": None})
@@ -148,6 +168,19 @@ class Systems(helpers.TestCase):
 
     def test_the_program_carries_itself_and_btrbk(self):
         self.assertEqual(sorted(environment.carried()), ["btrbk", "smartsnap"])
+
+    def test_every_language_of_the_program_has_its_row_and_every_row_is_one(self):
+        derived = environment.languages()
+        self.assertNotIn(None, derived, "a carried file of a kind nothing here knows how to run: %s" % derived.get(None))
+        self.assertEqual(sorted(derived), sorted(environment.load_languages()),
+                         "a row of spec/data/languages.json per language the program is run by (ADR-0092)")
+
+    def test_every_row_of_a_language_says_how_and_why(self):
+        for name, row in environment.load_languages().items():
+            with self.subTest(language=name):
+                self.assertTrue(row["minimum_from"])
+                self.assertTrue(row["version"] is None or isinstance(row["version"], list))
+                self.assertIn(row["modules"], (None, "python", "perl"))
 
     def test_every_command_of_the_program_can_be_read_from_the_code(self):
         self.assertEqual(self.unresolved, [], "write the argv where the reader can follow it (E.5)")
