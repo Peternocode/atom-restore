@@ -50,8 +50,10 @@ The user (2026-12-01), on the cases of prior art below: "со следствия
 
 ### Confirmation
 
-Pending: the test of M20 step 4 and its check that a planted literal is found; the unit tests unchanged, since every
-value stays the same; every VM test (E.20).
+Done 2026-12-01: `tests/test_architecture.py::LayoutTests.test_the_name_of_the_program_is_written_in_one_place` fails on the name written outside `NAME`, and
+`tests/test_architecture.py::LayoutTests.test_the_name_check_finds_a_planted_name` finds a planted one; the unit tests
+keep their expected values (only the renamed identifiers and test data changed in them, the check of the imports
+learned that `NAME` is not a module, and the two tests of the name were added); every VM test passed (E.20).
 
 ## Prior art
 
