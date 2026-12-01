@@ -29,6 +29,18 @@ class RunnerTests(helpers.TestCase):
             runner.Runner().run(["definitely-not-a-command-xyz"])
         self.assertIn("not found", str(cm.exception))
 
+    def test_a_script_whose_interpreter_is_missing_is_named_with_its_interpreter(self):
+        # the kernel says ENOENT for both; bash says "bad interpreter" (E.5, ADR-0091: btrbk without Perl)
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "btrbk")
+            with open(script, "w") as fh:
+                fh.write("#!/nonexistent/perl\nprint 1;\n")
+            os.chmod(script, 0o755)
+            with self.assertRaises(errors.Failure) as cm:
+                runner.Runner().run([script, "--version"])
+        self.assertEqual(str(cm.exception), "%s cannot run: its interpreter /nonexistent/perl is not on this system "
+                                            "(the first line of %s)" % (script, script))
+
     def test_shell_string_rejected(self):
         with self.assertRaises(TypeError):
             runner.Runner().run("echo hi")

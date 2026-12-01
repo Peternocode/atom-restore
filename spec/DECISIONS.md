@@ -109,3 +109,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0088](adr/0088-a-manifest-of-standard-tools-for-the-person-and-for-t-diff.md) | One manifest of standard tools, for the person (Q29) and for T-diff | decision | accepted |
 | [0089](adr/0089-labels-by-the-policy-and-the-journal-recreated-after-a-restore.md) | After a restore, labels are the policy's and the journal is a new file | decision | accepted |
 | [0090](adr/0090-a-second-source-without-the-images-flatpaks.md) | A second cached source without the image's Flatpaks, for the scenarios that keep lib/flatpak | decision | accepted |
+| [0091](adr/0091-what-the-program-needs-of-a-system-derived-and-checked.md) | What the program needs of a system is derived from the code and checked against each system's record | decision | accepted |

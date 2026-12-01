@@ -55,6 +55,8 @@ Before every commit the hook `tools/hooks/pre-commit` runs the unit tests, the p
 VM tests (level 2, `python3 -m unittest discover -s vmtests -v`, 10 to 40 minutes): when to run which is the default in
 spec E.20 ("When the VM tests run"); say which ran and why. `python3 tools/vm.py writes` shows what they wrote.
 The runs use no network (E.15); what the VM tests take from outside is fetched once: `python3 tools/vm.py fetch`.
+What the program needs of a system is derived and checked against each recorded system (E.5): after a new
+command in the code or a new supported system, `python3 tools/environment.py record NAME` for each VM base.
 
 Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
 Build the single-file tool that gets installed (zipapp, reproducible):

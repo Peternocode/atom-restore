@@ -46,7 +46,7 @@ for the exact text; the notes explain why.
 | `e02-schemas.md` | E.2 Schemas of the bundle (format 1) | `manifest.json`, `image.json`, `machine.json`, `subvolumes.json` | |
 | `e03-configuration.md` | E.3 Configuration | `config` | |
 | `e04-command-line.md` | E.4 Command line | `cli`, `runner` | |
-| `e05-preflight.md` | E.5 Preflight | `preflight` | |
+| `e05-preflight.md` | E.5 Preflight, what the program needs of a system | `preflight`, `tools/environment.py` | `test_environment.py`: the needs against each recorded system |
 | `e06-tests-fixtures.md` | E.6 Tests and fixtures | `tests/fixtures` | |
 | `e07-config-diff.md` | E.7 Findings from the recorded `config-diff` | restore of `/etc` (7.6) | |
 | `e08-generated-files.md` | E.8 Generated files | `render` | `test_spec.py`: every file, byte for byte |

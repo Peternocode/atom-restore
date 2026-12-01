@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -52,7 +53,7 @@ class Runner:
         try:
             returncode, stdout, stderr = self._spawn(argv, input=input, text=text, timeout=timeout)
         except FileNotFoundError:
-            raise Failure("command not found: %s" % argv[0])
+            raise Failure(not_found(argv[0]))
         except subprocess.TimeoutExpired:
             raise Failure("command timed out after %ss: %s" % (timeout, line))
         result = CommandResult(argv, returncode, stdout, stderr)
@@ -124,6 +125,24 @@ class Runner:
             kwargs["input"] = input
         proc = subprocess.run(argv, **kwargs)
         return proc.returncode, proc.stdout, proc.stderr
+
+
+def not_found(program: str) -> str:
+    """Why a program could not be started. The kernel answers the same for a script whose interpreter is missing
+    as for a missing program; as bash does ("bad interpreter"), the script and its interpreter are named (E.5,
+    ADR-0091: btrbk is a Perl script, and the Fedora Atomic Desktops have no Perl)."""
+    path = shutil.which(program) or (program if os.path.isabs(program) and os.path.exists(program) else None)
+    if path:
+        try:
+            with open(path, "rb") as fh:
+                first = fh.readline(256).decode("utf-8", "replace").strip()
+        except OSError:
+            first = ""
+        if first.startswith("#!"):
+            interpreter = (first[2:].split() or ["?"])[0]
+            return "%s cannot run: its interpreter %s is not on this system (the first line of %s)" % (
+                program, interpreter, path)
+    return "command not found: %s" % program
 
 
 def tail(data: Any, lines: int = 5) -> str:

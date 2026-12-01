@@ -1,0 +1,7 @@
+{
+ "about": "What a recorded system lacks of what the program needs, known and kept on purpose (E.5, ADR-0091): each row names the system (the name of its record, tests/fixtures/environment-<system>.json), the thing it lacks, why, and the open question or record that decides it. Like the excludelist of AppImage, a list of what is assumed and where it is not so; a row goes when the system has the thing or the program no longer needs it (the test says so). The needs themselves are not written here: tools/environment.py derives them from the code.",
+ "format": 1,
+ "known": [
+  {"system": "kinoite", "lacks": "/usr/bin/perl", "reason": "the Fedora Atomic Desktops keep Perl out of the image on purpose, and btrbk is a Perl script: send cannot run there, the restore does not use btrbk", "decided_by": "Q33"}
+ ]
+}
