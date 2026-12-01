@@ -18,6 +18,9 @@
   by the spec or a decision record (also an amended one, or `history/`): name the section and fix the check; an
   artefact of the harness or the test: fix it; described nowhere: only this is a question to the user, with where it
   was looked for. The user does not decide twice what is already decided.
+- Prior art comes before the code (ADR-0067): before writing the code of a new decision (a check, a tool, a
+  mechanism, a behaviour), search how known tools do it, and write what is taken and what is not into the record's
+  `## Prior art` first. An agreed "do it" is not a reason to skip the search.
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.
