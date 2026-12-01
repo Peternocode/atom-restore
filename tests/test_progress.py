@@ -247,7 +247,7 @@ class ContinuationTests(helpers.World):
         def ask(question):
             asked.append(question)
             return answer
-        with helpers.mock.patch.object(progress, "running_tool", return_value=self.tool if tool else None):
+        with helpers.mock.patch.object(progress, "built_file", return_value=self.tool if tool else None):
             out = helpers.call(progress.want_reboot, ctx, p, "A", ask)
         return out, asked, runner, p
 

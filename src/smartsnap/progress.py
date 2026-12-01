@@ -10,13 +10,12 @@ import json
 import os
 import shlex
 import sys
-import zipfile
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
 from . import store
 from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, VerificationError
-from .files import atomic_write
+from .files import atomic_write, built_file
 from .ui import LineReader, choose
 
 STATE_DIR = ".smartsnap-restore"
@@ -206,12 +205,6 @@ TERMINALS = (("/usr/bin/xdg-terminal-exec", ["--"]), ("/usr/bin/konsole", ["-e"]
              ("/usr/bin/gnome-terminal", ["--"]))
 
 
-def running_tool() -> Optional[str]:
-    """The file this run was started from, when it is the built single file (a zipapp) that can be copied."""
-    path = os.path.realpath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-    return path if path and zipfile.is_zipfile(path) else None
-
-
 def continuation_command(progress: Progress) -> Optional[List[str]]:
     device = progress.state.get("continue_device")
     if not device:
@@ -224,7 +217,7 @@ def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:
     """Copy the tool to the pool and write the autostart entry that runs it after the next login. Returns what to
     tell the person."""
     command = continuation_command(progress)
-    tool = running_tool()
+    tool = built_file(sys.argv[0] if sys.argv else "")
     if command is None:
         return ["The backup disk is not a LUKS disk, so the restore does not continue by itself after the reboot."]
     if tool is None:

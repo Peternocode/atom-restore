@@ -104,7 +104,7 @@ class Reader(helpers.TestCase):
                 def install(ctx, src):
                     put(INSTALL_BIN, read(src), 0o755)
                 def cont(ctx):
-                    tool = running_tool()
+                    tool = built_file(argv0)
                     with open(tool, "rb") as fh:
                         write(copy, fh.read(), 0o700)
                 def other(ctx, data):

@@ -282,8 +282,7 @@ EXECUTABLE = 0o111
 DIRECTORY_CALLS = {"makedirs", "mkdir"}
 # What a write of an executable file can name as the file it carries: a path constant or the function that finds
 # the file, each the name of the carried file it means. A write that names none of them, or two, fails the test.
-CARRIED_BY = {"INSTALL_BIN": "smartsnap", "BTRBK_BIN": "btrbk", "running_tool": "smartsnap",
-              "zipapp_source": "smartsnap"}
+CARRIED_BY = {"INSTALL_BIN": "smartsnap", "BTRBK_BIN": "btrbk", "built_file": "smartsnap"}
 
 
 def _parents(tree):
@@ -309,7 +308,7 @@ def _names(node):
 
 def _carried_by(node, func):
     """The carried files a node names: directly, or through a local name assigned from a call of a function of
-    CARRIED_BY (`tool = running_tool()`)."""
+    CARRIED_BY (`tool = built_file(argv0)`)."""
     names = _names(node)
     direct = {CARRIED_BY[n] for n in names if n in CARRIED_BY}
     if direct:

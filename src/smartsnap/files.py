@@ -1,8 +1,18 @@
-"""Writing files so that a crash or a concurrent reader never sees a half-written one."""
+"""Writing files so that a crash or a concurrent reader never sees a half-written one, and the one file the program
+is delivered as."""
 from __future__ import annotations
 
 import os
+import zipfile
 from typing import Optional
+
+
+def built_file(argv0: str) -> Optional[str]:
+    """The built single file (a zipapp, E.10) this run was started from, named by `argv0`, or None when it runs from
+    the sources: the file `install` copies, `send` puts on the disk and a restore leaves to continue after the
+    reboot. The one answer to that question (ADR-0092 found two)."""
+    path = os.path.realpath(argv0) if argv0 else ""
+    return path if path and os.path.isfile(path) and zipfile.is_zipfile(path) else None
 
 
 def fsync_dir(path: str) -> None:

@@ -49,5 +49,29 @@ class WriteNewTests(helpers.World):
         self.assertEqual(self.read("/x"), "mine")
 
 
+class BuiltFileTests(helpers.TestCase):
+    """The one answer to "was this run started from the built single file, and where is it" (E.10, ADR-0092)."""
+
+    def test_a_zipapp_is_the_built_file_by_its_real_path_and_anything_else_is_not(self):
+        import tempfile
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            built = os.path.join(tmp, "smartsnap")
+            with open(built, "wb") as fh:
+                fh.write(b"#!/usr/bin/env python3\n")
+            with zipfile.ZipFile(built, "a") as z:
+                z.writestr("__main__.py", "")
+            link = os.path.join(tmp, "link")
+            os.symlink(built, link)
+            script = os.path.join(tmp, "script")
+            with open(script, "w") as fh:
+                fh.write("#!/usr/bin/env python3\n")
+            self.assertEqual(files.built_file(built), os.path.realpath(built))
+            self.assertEqual(files.built_file(link), os.path.realpath(built))
+            for other in (script, tmp, os.path.join(tmp, "absent"), ""):
+                with self.subTest(argv0=other):
+                    self.assertIsNone(files.built_file(other))
+
+
 if __name__ == "__main__":
     unittest.main()

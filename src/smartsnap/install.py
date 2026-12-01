@@ -11,14 +11,13 @@ import json
 import logging
 import os
 import sys
-import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import store
 from .config import Config, config_to_dict
 from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
-from .files import atomic_write
+from .files import atomic_write, built_file
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
 from .preflight import check_btrbk, untested_image_warning
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, OLD_UNIT_DIR, SEND_TIMER,
@@ -66,12 +65,6 @@ class InstallPlan:
     snapshot_dir: Optional[str]           # the snapshot directory on the pool when it does not exist yet
     warnings: List[str]
     notes: List[str]
-
-
-def zipapp_source(argv0: str) -> Optional[str]:
-    """The path of the running single-file tool, or None when running from sources (spec E.10)."""
-    path = os.path.realpath(argv0)
-    return path if os.path.isfile(path) and zipfile.is_zipfile(path) else None
 
 
 def _read(path: str) -> bytes:
@@ -238,7 +231,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     notes: List[str] = []
     binaries: List[FileAction] = []
 
-    src = zipapp_source(argv0)
+    src = built_file(argv0)
     if src is None:
         msg = ("smartsnap is not running from the built single file, so there is nothing to copy to %s. "
                "Build it and run that: python3 tools/build.py && sudo build/smartsnap install" % INSTALL_BIN)

@@ -10,7 +10,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `errors` | exit codes, exception classes | — |
   | `runner` | `Runner`, `CommandResult`, `tail` | errors |
   | `parsers` | parsers of command output and system files | errors |
-  | `files` | `atomic_write`, `fsync_dir` | — |
+  | `files` | `atomic_write`, `fsync_dir`, `built_file` (the single file this run was started from) | — |
   | `store` | the program's own files as JSON: the one serialization of 4.3 "Formats" (ADR-0079, ADR-0084) | — |
   | `config` | `Config` and its tables, loading, validation, writing through the model (ADR-0083) | errors, files, store |
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled`, the subvolume questions (`is_subvolume`, `subvolume_info`), `mv_has_exchange`, `selinux_enabled`, the system's device and the pool's fstab line (E.5) | errors, runner, config, parsers |
