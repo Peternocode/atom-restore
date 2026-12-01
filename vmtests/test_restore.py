@@ -29,8 +29,8 @@ class RestoreTest(unittest.TestCase):
 
     def test_phases_a_and_b(self):
         # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
-        self.assertEqual(sc.missing(self.whole, var=["lib/flatpak/repo", "lib/smartsnap-ids/state", "usrlocal/bin/hello.sh"],
-                                    flatpaks=["org.kde.kcalc", "org.smartsnap.Hello"]), [])
+        self.assertEqual(sc.missing(self.whole, var=["lib/flatpak/repo", "lib/vmtest-ids/state", "usrlocal/bin/hello.sh"],
+                                    flatpaks=["org.kde.kcalc", "org.example.Hello"]), [])
         t = sc.Timer()
         with vm.VM(name="restore-dst", backup=DISK) as v:
             t.lap("boot of the target")
@@ -41,7 +41,7 @@ class RestoreTest(unittest.TestCase):
             t.lap("prepare the target, its manifests, open the disk")
             out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
             t.lap("restore: pool and phase A")
-            self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
+            self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
             self.assertIn("Reboot now, then run the same command again", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
 
@@ -71,7 +71,7 @@ class RestoreTest(unittest.TestCase):
             state = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
             self.assertEqual(state["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
             self.assertEqual(state["steps"]["C2"]["skipped"], "nothing to do")
-            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/smartsnap-ids").stdout, "")
+            self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/vmtest-ids").stdout, "")
             self.assertIn("  sudo smartsnap disk adopt /dev/vdb\n", out.replace("\r", ""))
             self.check_tdiff(v, fresh, fresh_diff)
             t.lap("T-diff")
@@ -93,7 +93,7 @@ class RestoreTest(unittest.TestCase):
             t.lap("send")
             self.assertRegex(out, r">>> \S*/bazzite_home/home\.\d{8}T\d{4}")  # incremental: T-chain
             self.assertRegex(out, r">>> \S*/bazzite_var/var\.\d{8}T\d{4}")  # incremental too, as 7.5 says
-            self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
+            self.assertIn("vmtest.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             got = sc.manifest(v, sc.HOME)
             t.lap("manifest of the target")
             self.assertEqual(sc.compare(self.source, got, skip=(".cache", "VMs")), [])
@@ -164,14 +164,14 @@ class RestoreTest(unittest.TestCase):
         self.assertRegex(text, r"the backup's var, whole \([\d.]+ GiB\), except what this system keeps:")
         self.assertIn("the state of systemd: lib/systemd", text)
         self.assertNotIn("the pairings of this computer's hardware", text)  # the identity kept: the backup's
-        self.assertIn("3 entries of user smartsnap-ids: 701 here, was 700", text)  # the root-owned file is not one
-        self.assertIn("4 entries of group smartsnap-ids: 701 here, was 700", text)
+        self.assertIn("3 entries of user vmtest-ids: 701 here, was 700", text)  # the root-owned file is not one
+        self.assertIn("4 entries of group vmtest-ids: 701 here, was 700", text)
 
     def check_var(self, v):
         """T-var and T-ids after the reboot: the taken directories are in the running var, the shifted account's
         files have its number here, the rest of var is the fresh one, the old var is kept."""
         self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
-        owners = sc.sh(v, "cd /var/lib/smartsnap-ids && stat -c '%n %u:%g' . sub state sub/root-owned").stdout
+        owners = sc.sh(v, "cd /var/lib/vmtest-ids && stat -c '%n %u:%g' . sub state sub/root-owned").stdout
         self.assertEqual(owners.split("\n")[:4], [". 701:701", "sub 701:701", "state 701:701", "sub/root-owned 0:701"])
         self.assertEqual(sc.sh(v, "test -d /var/lib/flatpak/repo && echo ok").stdout.strip(), "ok")
         subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
@@ -182,11 +182,11 @@ class RestoreTest(unittest.TestCase):
         hidden (ADR-0065), the rules and D; the identity kept by default on the same hardware (ADR-0061)."""
         text = out.replace("\r", "")
         self.assertRegex(text, r"1 backup +the identity of this computer: keep the identity of the backed-up computer")
-        for path in ("sudoers.d/90-smartsnap-test", "sysctl.d/90-smartsnap-test.conf",
-                     "udev/rules.d/90-smartsnap-test.rules", "smartsnap-test.d/a.conf", "smartsnap-test.d/sub/b.conf"):
+        for path in ("sudoers.d/90-vmtest-test", "sysctl.d/90-vmtest-test.conf",
+                     "udev/rules.d/90-vmtest-test.rules", "vmtest-test.d/a.conf", "vmtest-test.d/sub/b.conf"):
             self.assertIn("take  %s: the old system changed it" % path, text)
         self.assertIn("keep  locale.conf: written by both systems; this system's is kept", text)
-        self.assertIn("keep  NetworkManager/system-connections/smartsnap-test.nmconnection: written by both systems", text)
+        self.assertIn("keep  NetworkManager/system-connections/vmtest-test.nmconnection: written by both systems", text)
         self.assertIn("ipv4.dns: 8.8.4.4; → (not set)", text)
         self.assertIn("wifi-security.psk: <hidden> → <hidden>", text)
         self.assertNotIn("secret-psk", text)
@@ -197,24 +197,24 @@ class RestoreTest(unittest.TestCase):
         """T-etc, the files on the target: content, mode, owner; the kept profile; the identity of the source;
         the rules untouched; the reference."""
         stat = lambda p: sc.sh(v, "stat -c '%%a %%U:%%G' %s" % p).stdout.strip()  # noqa: E731
-        self.assertEqual(stat("/etc/sudoers.d/90-smartsnap-test"), "440 root:root")
+        self.assertEqual(stat("/etc/sudoers.d/90-vmtest-test"), "440 root:root")
         self.assertEqual(sc.sh(v, "visudo -c -q; echo $?").stdout.strip(), "0")
-        self.assertEqual(stat("/etc/smartsnap-test.d"), "750 root:root")
-        self.assertEqual(stat("/etc/smartsnap-test.d/a.conf"), "640 root:root")
-        self.assertEqual(sc.sh(v, "cat /etc/smartsnap-test.d/sub/b.conf").stdout, "b = 2\n")
+        self.assertEqual(stat("/etc/vmtest-test.d"), "750 root:root")
+        self.assertEqual(stat("/etc/vmtest-test.d/a.conf"), "640 root:root")
+        self.assertEqual(sc.sh(v, "cat /etc/vmtest-test.d/sub/b.conf").stdout, "b = 2\n")
         self.assertNotIn("LANG=en_GB.UTF-8", sc.sh(v, "cat /etc/locale.conf").stdout)  # written by both: kept
-        profile = sc.sh(v, "cat '/etc/NetworkManager/system-connections/smartsnap-test.nmconnection'").stdout
+        profile = sc.sh(v, "cat '/etc/NetworkManager/system-connections/vmtest-test.nmconnection'").stdout
         self.assertIn("psk=target-secret-psk", profile)
         self.assertNotIn("8.8.4.4", profile)
-        self.assertEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "smartsnap-source")
+        self.assertEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "vmtest-source")
         # smartsnap's own generated files wait for C4 (7.6); its config.json is taken
         self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'smartsnap-*'").stdout, "")  # units and their links
         self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-smartsnap.rules", check=False).returncode == 0)
         self.assertTrue(json.loads(sc.sh(v, "cat /etc/smartsnap/config.json").stdout)["target"])
-        self.assertIn("'/srv/smartsnap-test(/.*)?'", sc.sh(v, "semanage export").stdout)  # B6.selinux (7.6)
+        self.assertIn("'/srv/vmtest-test(/.*)?'", sc.sh(v, "semanage export").stdout)  # B6.selinux (7.6)
         sums = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/fresh-etc/sums.json" % sc.POOL).stdout)
         self.assertIn("locale.conf", sums)  # in the old diff and on the fresh system: in the reference
-        self.assertNotIn("sudoers.d/90-smartsnap-test", sums)  # not on the fresh system: nothing to keep a copy of
+        self.assertNotIn("sudoers.d/90-vmtest-test", sums)  # not on the fresh system: nothing to keep a copy of
 
 
 if __name__ == "__main__":

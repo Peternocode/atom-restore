@@ -1,4 +1,4 @@
-"""`smartsnap restore path` (spec 6, E.17): bring one file or directory back from a snapshot.
+"""`restore path` (spec 6, E.17): bring one file or directory back from a snapshot.
 
 Runs on any Linux with Python 3.9 (D8), against this machine's snapshots or a backup disk opened by hand
 (`--backup-root`). Nothing is ever overwritten: what is in the way is first renamed (D7).

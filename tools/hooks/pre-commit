@@ -27,7 +27,7 @@ fi
 
 # The property tests (tests/prop, ADR-0014) need Hypothesis from the virtual environment; without it they are skipped
 # above and not run here. The profile of the hook is deterministic, so a commit is never refused by chance.
-venv_python="${SMARTSNAP_DEV_VENV:-$HOME/.venvs/smartsnap-dev}/bin/python"
+venv_python="${DEV_VENV:-$HOME/.venvs/smartsnap-dev}/bin/python"
 if [ -x "$venv_python" ] && "$venv_python" -c "import hypothesis" 2>/dev/null; then
     if ! out="$("${offline[@]}" "$venv_python" -m unittest discover -s tests/prop -t tests 2>&1)"; then
         printf '%s\n' "$out" | tail -n 40 >&2

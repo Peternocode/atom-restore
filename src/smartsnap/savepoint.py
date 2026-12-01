@@ -1,4 +1,4 @@
-"""`smartsnap savepoint create | list | remove` (spec 5.9, D9, E.18): the only history the mirror keeps.
+"""`savepoint create | list | remove` (spec 5.9, D9, E.18): the only history the mirror keeps.
 
 A savepoint is a btrbk snapshot of every subvolume with the `snapshot_name` `<subvolume>-savepoint`, taken on the
 user's request and kept by btrbk on both sides until the user removes it. Its name is its timestamp. `remove` is
@@ -16,7 +16,7 @@ from . import NAME
 from . import home_manifest as manifest, store
 from .blockdev import luks_devices
 from .context import Context
-from .errors import EXIT_OK, Declined, Failure, SmartsnapError, UsageError, VerificationError
+from .errors import EXIT_OK, Declined, Failure, ProgramError, UsageError, VerificationError
 from .files import atomic_write
 from .parsers import parse_btrfs_du
 from .render import BTRBK_CONF, SAVEPOINT_GROUP
@@ -167,7 +167,7 @@ def exclusive_bytes(ctx: Context, path: str) -> int:
 def _frees(ctx: Context, snaps: List[Snapshot]) -> str:
     try:
         return human_size(sum(exclusive_bytes(ctx, s.path) for s in snaps))
-    except SmartsnapError:
+    except ProgramError:
         return "an unknown amount"  # the size is information, not a reason to refuse
 
 

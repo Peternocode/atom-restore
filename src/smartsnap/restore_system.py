@@ -1,4 +1,4 @@
-"""`smartsnap restore system`: a full state onto a fresh installation (spec section 7, E.21).
+"""`restore system`: a full state onto a fresh installation (spec section 7, E.21).
 
 Run from the backup disk, opened and mounted by hand (7.1). The order: the old machine's configuration from the
 disk, the preflight, the pool (Q22), the backup and its bundle, then the phases A (operating system), B (data) and C

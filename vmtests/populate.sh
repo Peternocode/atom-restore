@@ -24,7 +24,7 @@ as_user ln -sfn Documents/note.txt "$H/note-link"
 as_user ln -sfn /nonexistent/target "$H/dangling-link"
 as_user ln -f "$H/Documents/note.txt" "$H/Documents/note-hardlink.txt"
 setfacl -m u:root:r "$H/Documents/note.txt"
-as_user setfattr -n user.smartsnap.test -v present "$H/Documents/blob.bin"
+as_user setfattr -n user.vmtest.test -v present "$H/Documents/blob.bin"
 
 # Proton saves next to the excluded game files
 as_user mkdir -p "$H/.local/share/Steam/steamapps/compatdata/570/pfx/drive_c/users/steamuser"
@@ -38,33 +38,33 @@ as_user sh -c "printf 'disk image\n' > '$H/VMs/disk.qcow2'"
 "$TOOL" exclude add "$H/VMs" --nocow --yes
 
 # A kernel argument the fresh system does not have (A5); staged, so capture records it from `rpm-ostree kargs`
-rpm-ostree kargs --append=smartsnap.test=1 >/dev/null
+rpm-ostree kargs --append=vmtest.test=1 >/dev/null
 
 # /etc (T-etc, E.20): one entry per row of 7.6. Only on this system, so taken: a sudoers drop-in, a sysctl drop-in, a
 # udev rule, and a directory with children (mode 0750). An installer setting changed: locale.conf (written by both
 # systems: the target's is kept, ADR-0065). An NM profile that the target has too, there without the DNS server (kept,
 # the plan shows the DNS and hides the psk). The identity: hostname, taken on the same machine only (ADR-0061). Never: fstab, which
 # prepare_source changed. The D entry is in the base image already (E.20).
-install -m 0440 /dev/stdin /etc/sudoers.d/90-smartsnap-test <<<'tester ALL=(root) NOPASSWD: /usr/bin/true'
-install -m 0644 /dev/stdin /etc/sysctl.d/90-smartsnap-test.conf <<<'vm.swappiness = 30'
-install -m 0644 /dev/stdin /etc/udev/rules.d/90-smartsnap-test.rules <<<'# smartsnap T-etc: a rule that matches nothing'
-install -d -m 0750 /etc/smartsnap-test.d /etc/smartsnap-test.d/sub
-install -m 0640 /dev/stdin /etc/smartsnap-test.d/a.conf <<<'a = 1'
-install -m 0644 /dev/stdin /etc/smartsnap-test.d/sub/b.conf <<<'b = 2'
+install -m 0440 /dev/stdin /etc/sudoers.d/90-vmtest-test <<<'tester ALL=(root) NOPASSWD: /usr/bin/true'
+install -m 0644 /dev/stdin /etc/sysctl.d/90-vmtest-test.conf <<<'vm.swappiness = 30'
+install -m 0644 /dev/stdin /etc/udev/rules.d/90-vmtest-test.rules <<<'# smartsnap T-etc: a rule that matches nothing'
+install -d -m 0750 /etc/vmtest-test.d /etc/vmtest-test.d/sub
+install -m 0640 /dev/stdin /etc/vmtest-test.d/a.conf <<<'a = 1'
+install -m 0644 /dev/stdin /etc/vmtest-test.d/sub/b.conf <<<'b = 2'
 sed -i 's/^LANG=.*/LANG=en_GB.UTF-8/' /etc/locale.conf
-nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet connection.autoconnect no \
+nmcli connection add type wifi con-name vmtest-test ifname '*' ssid VmTestNet connection.autoconnect no \
     wifi-sec.key-mgmt wpa-psk wifi-sec.psk source-secret-psk ipv4.dns 8.8.4.4 >/dev/null
-hostnamectl set-hostname smartsnap-source
+hostnamectl set-hostname vmtest-source
 # A local change of SELinux (7.6, B6.selinux): a file context of the person's own
-semanage fcontext -a -t httpd_sys_content_t '/srv/smartsnap-test(/.*)?'
+semanage fcontext -a -t httpd_sys_content_t '/srv/vmtest-test(/.*)?'
 
 # var (T-var, T-ids, E.20): a script in usrlocal and a directory of its own, owned by a system account that the
 # target has under another number (scenario.ID_*); both come with the backup's var (7.5).
 install -D -m 0755 /dev/stdin /var/usrlocal/bin/hello.sh <<<'echo hello from the backup'
-useradd --system --uid 700 --user-group --no-create-home smartsnap-ids
-install -d -m 0750 -o smartsnap-ids -g smartsnap-ids /var/lib/smartsnap-ids /var/lib/smartsnap-ids/sub
-install -m 0640 -o smartsnap-ids -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/state <<<'state'
-install -m 0644 -o root -g smartsnap-ids /dev/stdin /var/lib/smartsnap-ids/sub/root-owned <<<'root'
+useradd --system --uid 700 --user-group --no-create-home vmtest-ids
+install -d -m 0750 -o vmtest-ids -g vmtest-ids /var/lib/vmtest-ids /var/lib/vmtest-ids/sub
+install -m 0640 -o vmtest-ids -g vmtest-ids /dev/stdin /var/lib/vmtest-ids/state <<<'state'
+install -m 0644 -o root -g vmtest-ids /dev/stdin /var/lib/vmtest-ids/sub/root-owned <<<'root'
 
 # A directory that belongs to this machine's hardware (T-other-machine, 7.5): the backup's on the same machine,
 # this system's on another one (the rule of the same machine, E.23). The name is the address of a Bluetooth adapter that does not exist here.
@@ -73,14 +73,14 @@ install -D -m 0644 /dev/stdin /var/lib/bluetooth/AA:BB:CC:DD:EE:FF/settings <<<'
 # A system Flatpak that the base image lacks, on a runtime it has (T-full: C2 installs it when lib/flatpak is not taken),
 # from a repository on this machine: the VM has no network (E.15)
 REPO="$FLATPAK_REPO" bash "$LOCAL_FLATPAK" --system
-flatpak install --system -y --noninteractive smartsnap-test org.smartsnap.Hello >/dev/null
+flatpak install --system -y --noninteractive vmtest-test org.example.Hello >/dev/null
 
 # The containers (T-full): a busybox image and one created container each, as root (var/lib/containers, 7.5) and as the
 # user (in home, so it moves with it). Created, not running: the test starts them on the restored system.
 podman load -q <"$BUSYBOX" >/dev/null  # fetched once on the host (tools/vm.py fetch), not pulled: no network
-podman create --name smartsnap-root busybox sleep 3600 >/dev/null
+podman create --name vmtest-root busybox sleep 3600 >/dev/null
 loginctl enable-linger "$U"
 until [ -d "/run/user/$(id -u "$U")" ]; do sleep 1; done
 rootless() { (cd "$H" && runuser -u "$U" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" "$@"); }  # not from root's directory
 rootless podman load -q <"$BUSYBOX" >/dev/null
-rootless podman create --name smartsnap-user busybox sleep 3600 >/dev/null
+rootless podman create --name vmtest-user busybox sleep 3600 >/dev/null

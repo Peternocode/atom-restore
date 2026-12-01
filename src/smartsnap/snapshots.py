@@ -1,6 +1,6 @@
 """Snapshots, wherever they are kept: finding them, listing them, choosing one (spec 6, E.17).
 
-`smartsnap list` is here, and `restore_path` uses the rest. Both run on any Linux with Python 3.9 (D8), so this
+`list` is here, and `restore_path` uses the rest. Both run on any Linux with Python 3.9 (D8), so this
 module imports only what runs there, and reads the configuration only when it needs the pool of the local
 snapshots: with `--backup-root` it never does.
 """
@@ -24,7 +24,7 @@ TARGET = "target"
 MIRROR = "mirror"        # the snapshot `send` takes (D9)
 SAVEPOINT = "savepoint"  # one the user asked for (5.9)
 # The labels of the savepoints, {"format": 2, "savepoints": {"<timestamp>": "<label>"}}: on this machine, and its
-# copy in smartsnap/ on the disk (written by `send`), so that `list --backup-root` shows them anywhere (5.9).
+# copy in the tool's directory on the disk (written by `send`), so that `list --backup-root` shows them anywhere (5.9).
 SAVEPOINTS_PATH = f"/var/lib/{NAME}/savepoints.json"
 LABELS_FORMAT = 2  # written by `savepoint`; format 1 had the field `version` (E.2, ADR-0087)
 # A file of another format gives no labels rather than wrong ones (E.2).

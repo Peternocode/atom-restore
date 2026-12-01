@@ -27,7 +27,7 @@ CONFIG_FORMAT = 1  # the field `format` of the file (ADR-0079); another number i
 class Mirror:
     """D9, spec 5.3: what the disk keeps besides the newest snapshot, and how often the timer looks for it."""
     target_keep: str = "1d"     # a btrbk schedule: "1d" keeps the first of today and of yesterday; "latest" the newest only
-    send_every: str = "daily"   # systemd OnCalendar= of smartsnap-send.timer
+    send_every: str = "daily"   # systemd OnCalendar= of the send timer
 
 
 @dataclasses.dataclass

@@ -13,7 +13,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from . import NAME
 from .config import Exclude, update_config
 from .context import Context, is_subvolume, mv_has_exchange
-from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
+from .errors import EXIT_OK, Declined, Failure, ProgramError, VerificationError
 from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
@@ -292,7 +292,7 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
         r.run(steps["sync"], mutating=True)
         if record_exclude(ctx.config_path, plan.path, plan.nocow):
             log.info("recorded in %s", ctx.config_path)
-    except (SmartsnapError, OSError) as exc:
+    except (ProgramError, OSError) as exc:
         raise Failure("%s\n%s is now an excluded subvolume, but the exclusion is not recorded in %s. "
                       "The old directory, with the original data, is at %s. Fix the cause, then run "
                       f"`sudo {NAME} exclude add %s` again to record it, and remove the old directory yourself "

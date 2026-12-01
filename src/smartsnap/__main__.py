@@ -1,4 +1,4 @@
-"""`python3 -m smartsnap` and the entry point of the built zipapp (tools/build.py)."""
+"""`python3 -m <package>` and the entry point of the built zipapp (tools/build.py)."""
 import sys
 
 from smartsnap.cli import main

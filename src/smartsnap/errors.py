@@ -9,28 +9,28 @@ EXIT_DECLINED = 4
 EXIT_VERIFY = 5
 
 
-class SmartsnapError(Exception):
+class ProgramError(Exception):
     exit_code = EXIT_FAILED
 
 
-class Failure(SmartsnapError):
+class Failure(ProgramError):
     exit_code = EXIT_FAILED
 
 
-class UsageError(SmartsnapError):
+class UsageError(ProgramError):
     """What the person typed does not name what the command needs; the message says what to type (section 8)."""
     exit_code = EXIT_USAGE
 
 
-class PreconditionError(SmartsnapError):
+class PreconditionError(ProgramError):
     exit_code = EXIT_PRECONDITION
 
 
-class Declined(SmartsnapError):
+class Declined(ProgramError):
     exit_code = EXIT_DECLINED
 
 
-class VerificationError(SmartsnapError):
+class VerificationError(ProgramError):
     exit_code = EXIT_VERIFY
 
 

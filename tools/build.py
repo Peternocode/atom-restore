@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the single-file smartsnap: a zipapp of src/smartsnap (spec section 8, E.10).
+"""Build the single-file tool: a zipapp of the package in src/ (spec section 8, E.10).
 
-    python3 tools/build.py [OUTPUT]          default OUTPUT: build/smartsnap
+    python3 tools/build.py [OUTPUT]          default OUTPUT: build/<NAME>
 
 The archive is reproducible: entries are sorted and carry a fixed timestamp, so the same source gives
 the same bytes (and the same hash in the capture bundle and on the backup disk). Only .py files are

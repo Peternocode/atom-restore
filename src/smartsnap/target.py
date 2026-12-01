@@ -18,7 +18,7 @@ from . import NAME
 from . import store
 from .config import Config, Target
 from .context import Context
-from .errors import Failure, PreconditionError, SmartsnapError
+from .errors import Failure, PreconditionError, ProgramError
 from .parsers import TARGET_DIR_PREFIX
 from .render import CONFIG_DIR
 from .runner import tail
@@ -48,7 +48,7 @@ def _soft(ctx: Context, cmd: List[str], mutating: bool) -> bool:
     """Run a release command; a failure is logged, never raised."""
     try:
         res = ctx.runner.run(cmd, mutating=mutating, check=False)
-    except SmartsnapError as exc:
+    except ProgramError as exc:
         log.warning("`%s` failed: %s", " ".join(cmd), exc)
         return False
     if res.returncode != 0:
@@ -220,7 +220,7 @@ class Marker(NamedTuple):
 def parse_marker(text: Optional[str], where: str) -> Marker:
     """The one reading of the marker file (D6, E.14): `send` and `disk adopt` both act on what this returns, so a
     disk is recognised by the same rule wherever it is about to be written to. A file that is missing, is not a
-    smartsnap marker, has a format this version does not read (as restic and borg refuse an unknown repository
+    marker of the program, has a format this version does not read (as restic and borg refuse an unknown repository
     version), or contradicts itself is refused with a Failure; `where` names the disk in the message."""
     if text is None:
         raise Failure(f"%s has no %s: it is not a {NAME} backup disk" % (where, MARKER))

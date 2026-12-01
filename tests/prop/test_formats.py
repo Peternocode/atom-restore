@@ -104,7 +104,7 @@ class StructuredInputs(helpers.TestCase):
             try:
                 check.check_problems(ctx)
                 status.render_report(status.build_report(ctx))
-            except errors.SmartsnapError:
+            except errors.ProgramError:
                 pass
             finally:
                 logging.disable(logging.NOTSET)

@@ -292,7 +292,7 @@ def targets():
     }
     rows.update(_disk_readers())
     allowed = {"parsers": (ParseError,)}
-    return {name: (module, parse, seeds, allowed.get(module, (errors.SmartsnapError,)))
+    return {name: (module, parse, seeds, allowed.get(module, (errors.ProgramError,)))
             for name, (module, parse, seeds) in rows.items()}
 
 

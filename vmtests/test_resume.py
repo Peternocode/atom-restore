@@ -33,7 +33,7 @@ class ResumeTest(unittest.TestCase):
 
     def test_kill_in_the_copy_of_b7(self):
         # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
-        self.assertEqual(sc.missing(self.whole, var=["lib/flatpak/repo", "lib/systemd", "lib/smartsnap-ids/state",
+        self.assertEqual(sc.missing(self.whole, var=["lib/flatpak/repo", "lib/systemd", "lib/vmtest-ids/state",
                                                      "usrlocal/bin/hello.sh"]), [])
         with vm.VM(name="resume-dst", backup=DISK) as v:
             sc.prepare_target(v)
@@ -113,7 +113,7 @@ class ResumeTest(unittest.TestCase):
             # what C1 relabelled is as the policy says (E.21, C1); lib/flatpak is left out: C2 installed into it
             # after C1, and flatpak labels the objects it pulls itself (seen 2026-11-30: user_tmp_t on a .commit)
             self.assertEqual(sc.sh(v, "restorecon -n -v -R -x -e /var/lib/flatpak /var").stdout, "")
-            self.assertEqual(sc.sh(v, "cat /var/lib/smartsnap-ids/state").stdout, "state\n")  # the backup's var
+            self.assertEqual(sc.sh(v, "cat /var/lib/vmtest-ids/state").stdout, "state\n")  # the backup's var
 
 
 if __name__ == "__main__":

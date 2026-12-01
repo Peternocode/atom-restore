@@ -5,13 +5,13 @@ noise), what makes an installation unique, and what another image changes. Each 
     unique      `base` against `base2`: the same ISO, another installation on other hardware, minus the noise
     image       `base2` against `base3`: the same hardware, another ISO, minus what is unique and the noise
 
-Run by hand, one base at a time (the base of a VM is `$SMARTSNAP_VM_BASE`, E.19):
+Run by hand, one base at a time (the base of a VM is `$VMTEST_BASE`, E.19):
 
-    SMARTSNAP_VM_BASE=base  python3 vmtests/observe.py snap --reboot
-    SMARTSNAP_VM_BASE=base2 python3 vmtests/observe.py snap
-    SMARTSNAP_VM_BASE=base3 python3 vmtests/observe.py snap
+    VMTEST_BASE=base  python3 vmtests/observe.py snap --reboot
+    VMTEST_BASE=base2 python3 vmtests/observe.py snap
+    VMTEST_BASE=base3 python3 vmtests/observe.py snap
     python3 vmtests/observe.py analyze
-    SMARTSNAP_VM_BASE=base  python3 vmtests/observe.py deletions
+    VMTEST_BASE=base  python3 vmtests/observe.py deletions
 
 `deletions` asks which deletions of the image's defaults in `/etc` (the entries `D` of `config-diff`) last: defaults
 of each kind are deleted, then `config-diff` and the files are looked at after a reboot, after a second one, and after
@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import vm  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GUEST = "/run/smartsnap-observe"
+GUEST = "/run/vmtest-observe"
 TREES = {"etc": "/etc", "var": "/var"}
 FACTS = {
     "machine-id": "cat /etc/machine-id",
@@ -113,7 +113,7 @@ DELETED = (
     ("tmpfiles L, a link", ("os-release", "profile.d/70-systemd-shell-extra.sh")),
     ("tmpfiles f^, from a credential", ("hosts",)),
 )
-KARG = "smartsnap.deletions=1"
+KARG = "vmtest.deletions=1"
 
 
 def state_script(paths):

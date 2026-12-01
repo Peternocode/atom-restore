@@ -1,4 +1,4 @@
-"""`smartsnap send` (spec 5.5, D9, E.16, E.22): mirror the current state to every enrolled backup disk that is connected.
+"""`send` (spec 5.5, D9, E.16, E.22): mirror the current state to every enrolled backup disk that is connected.
 
 Started by udev when an enrolled disk appears and by its timer (`mirror.send_every`, E.8), or by hand. For each connected enrolled
 disk, in one process and with the cleanup in `finally`: open it with its key file, mount it read-only, check that
@@ -22,7 +22,7 @@ from .blockdev import luks_devices, open_mappings
 from .config import Target
 from .context import Context, fs_usage
 from .differences import lines, read_last
-from .errors import EXIT_OK, Failure, PreconditionError, SmartsnapError
+from .errors import EXIT_OK, Failure, PreconditionError, ProgramError
 from .files import atomic_write
 from .notify import notify_user
 from .parsers import SAVEPOINT_SUFFIX, parse_btrbk_summary, parse_snapshot_name
@@ -37,7 +37,7 @@ from .text import human_size, warn
 log = logging.getLogger(NAME)
 
 MAPPING = f"{NAME}-target"  # /dev/mapper/<this>: the opened backup disk (`disk enroll` uses its own name)
-GENERATED_DIR = "generated"   # under smartsnap/ on the disk: the btrbk configs, the units, the udev rule
+GENERATED_DIR = "generated"   # under the tool's directory on the disk: the btrbk configs, the units, the udev rule
 
 
 @dataclasses.dataclass
@@ -95,7 +95,7 @@ def _put(path: str, data: bytes, mode: int) -> None:
 
 
 def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[str]) -> List[str]:
-    """Copy the tool, btrbk, the configuration and the generated files to `smartsnap/` on the disk, so that a new
+    """Copy the tool, btrbk, the configuration and the generated files to the tool's directory on the disk, so that a new
     system can be restored from the disk alone (spec 4.2), and write README.txt anew (E.22). Returns what could not
     be copied, as warnings."""
     dest = os.path.join(mount_dir, TOOL_DIR)
@@ -180,7 +180,7 @@ def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:
     return sorted(found)
 
 
-# How a person keeps smartsnap away from a disk worked on by hand, and lets it back (T-hands-off, 9.2): systemd's words.
+# How a person keeps the program away from a disk worked on by hand, and lets it back (T-hands-off, 9.2): systemd's words.
 HANDS_OFF = f"systemctl stop {NAME}-send.timer && systemctl mask --runtime {NAME}-send.service {NAME}-send.timer"
 
 
@@ -314,11 +314,11 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
         print("%s: sending to %s" % (target.name, device))
         try:
             sent = send_one(ctx, target, device)
-        except (SmartsnapError, OSError) as exc:
+        except (ProgramError, OSError) as exc:
             failures.append("%s: %s" % (target.name, exc))
             try:
                 record_target(ctx, target, started, str(exc), None)
-            except (SmartsnapError, OSError) as record_exc:  # the original error is the one to report
+            except (ProgramError, OSError) as record_exc:  # the original error is the one to report
                 log.warning("could not record the failure in %s: %s", STATE_PATH, record_exc)
             continue
         record_target(ctx, target, started, None, sent)

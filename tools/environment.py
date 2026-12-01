@@ -52,7 +52,7 @@ class _Module:
                     self.imported[alias.asname or alias.name] = node.module
 
 
-FAILURES = {"Failure", "SmartsnapError", "OSError", "FileNotFoundError", "Exception"}
+FAILURES = {"Failure", "ProgramError", "OSError", "FileNotFoundError", "Exception"}
 
 
 def _tolerated(tree):
@@ -678,7 +678,7 @@ def record(name, image=None):
                              capture_output=True, text=True, check=True).stdout
         source = {"container": image}
     else:
-        os.environ["SMARTSNAP_VM_BASE"] = name
+        os.environ["VMTEST_BASE"] = name
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import vm
         vm.BASE, vm.BASE_VARS = vm.base_names()

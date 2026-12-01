@@ -240,7 +240,7 @@ def decide(old_diff: List[ConfigDiffEntry], old_files: Dict[str, EtcFile], fresh
 
 # --- the fresh reference, the plan and step B6 --------------------------------------------------------------
 
-FRESH_DIR = "fresh-etc"  # in <pool>/.smartsnap-restore/ (7.6): kept after the restore, never deleted by the tool
+FRESH_DIR = "fresh-etc"  # in the restore's directory in the pool (7.6): kept after the restore, never deleted by the tool
 FRESH_DIFF = "config-diff.txt"  # in FRESH_DIR: the `config-diff` of the fresh system, read again by the summary
 STEP = "B6"
 
@@ -274,7 +274,7 @@ def live_tree(ctx: Context) -> Dict[str, EtcFile]:
 
 class Reference:
     """The fresh system's `config-diff` and its files of the old diff, taken once, before the first write to /etc
-    and after the reboot of phase A (7.6): `<pool>/.smartsnap-restore/fresh-etc/` with `config-diff.txt`,
+    and after the reboot of phase A (7.6): `fresh-etc/` in the restore's directory in the pool, with `config-diff.txt`,
     `files.tar` (tar with the flags of etc.tar) and `sums.json`. A dry run takes it in memory only."""
 
     def __init__(self, ctx: Context, progress: Progress) -> None:

@@ -4,12 +4,12 @@
 #   tools/lint.sh            run the checks that must pass, then print the size and complexity report
 #   tools/lint.sh --report   only the report
 #
-# The tools live in a virtual environment (default ~/.venvs/smartsnap-dev; set SMARTSNAP_DEV_VENV to change it),
+# The tools live in a virtual environment (default ~/.venvs/smartsnap-dev; set DEV_VENV to change it),
 # declared in pyproject.toml ([dependency-groups], how to make it is there).
 set -u
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-venv="${SMARTSNAP_DEV_VENV:-$HOME/.venvs/smartsnap-dev}"
+venv="${DEV_VENV:-$HOME/.venvs/smartsnap-dev}"
 bin="$venv/bin"
 cd "$root" || exit 1
 

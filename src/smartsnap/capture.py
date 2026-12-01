@@ -16,7 +16,7 @@ from . import NAME, __version__
 from . import bundle as names
 from . import store
 from .context import Context, resolve_user, selinux_enabled
-from .differences import SMARTSNAP_KEYS, differences_json, measure
+from .differences import ETC_KEY_FILES, differences_json, measure
 from .errors import EXIT_OK, Failure
 from .files import fsync_dir, write_new
 from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoothctl_list, parse_config_diff,
@@ -30,7 +30,7 @@ BUNDLE_FORMAT = names.FORMAT
 
 # Excluded from etc.tar: the key files for backup disks are meant to be lost
 # together with the system disk (spec D5, appendix B) and have no use in a backup.
-ETC_TAR_EXCLUDES = ("etc/" + SMARTSNAP_KEYS,)
+ETC_TAR_EXCLUDES = ("etc/" + ETC_KEY_FILES,)
 # The attributes of an /etc entry that tar keeps: owner by number, SELinux label, ACLs, every xattr. Shared with the
 # restore of /etc (7.6), which takes its fresh reference and extracts files with the same flags.
 ETC_TAR_ATTRIBUTES = ("--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*")

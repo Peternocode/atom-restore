@@ -1,6 +1,6 @@
-"""`smartsnap notify --unit U` (hidden command, spec 5.6, E.13): tell the user that a unit failed.
+"""`notify --unit U` (hidden command, spec 5.6, E.13): tell the user that a unit failed.
 
-systemd starts it through `OnFailure=smartsnap-notify@%n.service`. It must not depend on anything that
+systemd starts it through `OnFailure=` of its units, with the notify unit (`render`). It must not depend on anything that
 may itself be what failed: no preflight, no lock, and a configuration that cannot be read costs only the
 desktop notification, not the message in the journal. `notify_user` is also what other commands use to
 tell the person something (`send`: "safe to unplug").
@@ -16,7 +16,7 @@ from typing import List, Optional
 from . import NAME
 from .config import Config, load_config
 from .context import Context
-from .errors import EXIT_OK, Failure, SmartsnapError
+from .errors import EXIT_OK, Failure, ProgramError
 from .parsers import parse_passwd
 from .render import INSTALL_BIN
 
@@ -61,7 +61,7 @@ def notify_user(ctx: Context, user_name: str, title: str, body: str, urgency: st
 def _config(ctx: Context) -> Optional[Config]:
     try:
         return ctx.cfg if ctx.cfg is not None else load_config(ctx.config_path)
-    except SmartsnapError as exc:
+    except ProgramError as exc:
         log.warning("the configuration cannot be read (%s): no desktop notification", exc)
         return None
 

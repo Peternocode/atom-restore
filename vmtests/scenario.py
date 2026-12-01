@@ -42,7 +42,7 @@ FLATPAK_REPO = DIST + "/flatpak-repo"  # under /var/tmp: not a directory that B7
 
 
 def local_flatpak(v):
-    """The Flatpak repository on the machine and its remote `smartsnap-test` (local-flatpak.sh): the source installs
+    """The Flatpak repository on the machine and its remote `vmtest-test` (local-flatpak.sh): the source installs
     from it, and T-full's target needs the remote for C2, as a real system has Flathub."""
     sh(v, "mkdir -p %s" % DIST)
     v.put(os.path.join(HERE, "local-flatpak.sh"), DIST + "/local-flatpak.sh")
@@ -78,7 +78,7 @@ def manifest(v, root):
 # The recipe the person runs (E.22, ADR-0088), as the disk carries it: the golden file equals `home_manifest.RECIPE`
 # byte for byte (test_disk_format), so T-diff runs the bytes the program puts on the disk without importing it.
 RECIPE = os.path.join(HERE, "..", "tests", "fixtures", "disk-format-2", "smartsnap", "manifest.sh")
-RECIPE_GUEST = "/run/smartsnap-tdiff/manifest.sh"  # under /run: in no tree the recipe lists
+RECIPE_GUEST = "/run/vmtest-tdiff/manifest.sh"  # under /run: in no tree the recipe lists
 
 
 def recipe(v, root):
@@ -94,7 +94,7 @@ def tdiff_trees(v, home, var, etc="/etc"):
     return {"home": recipe(v, home), "var": recipe(v, var), "etc": recipe(v, etc)}
 
 
-POOL_VIEW = "/run/smartsnap-tdiff/pool"
+POOL_VIEW = "/run/vmtest-tdiff/pool"
 
 
 def pool_trees(v):
@@ -130,10 +130,10 @@ def prepare_target(v, adapter=True):
     # restore (A5) needs rpm-ostree idle and the booted deployment the only one
     sh(v, "systemctl disable --now uupd.timer bootc-fetch-apply-updates.timer 2>/dev/null; "
           "for i in $(seq 120); do rpm-ostree status 2>/dev/null | grep -q 'State: idle' && break; sleep 1; done")
-    sh(v, "nmcli connection add type wifi con-name smartsnap-test ifname '*' ssid SmartsnapTestNet "
+    sh(v, "nmcli connection add type wifi con-name vmtest-test ifname '*' ssid VmTestNet "
           "connection.autoconnect no wifi-sec.key-mgmt wpa-psk wifi-sec.psk target-secret-psk >/dev/null")
     # T-ids: the system account of populate.sh, created here under another number (700 there)
-    sh(v, "useradd --system --uid 701 --user-group --no-create-home smartsnap-ids")
+    sh(v, "useradd --system --uid 701 --user-group --no-create-home vmtest-ids")
     if adapter:
         sh(v, "install -d -m 0755 /var/lib/bluetooth/AA:BB:CC:DD:EE:FF")
 
@@ -240,7 +240,7 @@ def missing(source, home=(), var=(), flatpaks=()):
 def cached_source(variant="full"):
     """The prepared source: built by a source VM on a cache miss (about 5 minutes), taken from the cache otherwise.
     Older cache entries of the variant are removed on a miss (`stale_entries`). `small` uninstalls the image's system
-    Flatpaks but `org.smartsnap.Hello` and its runtime before the savepoint (ADR-0090). The order is the data, a
+    Flatpaks but `org.example.Hello` and its runtime before the savepoint (ADR-0090). The order is the data, a
     savepoint, a pause so that the next `send` has another minute in its names, one more file, then the `send` (so
     `--date` has two moments to choose from)."""
     assert variant in VARIANTS, variant
@@ -255,12 +255,12 @@ def cached_source(variant="full"):
             prepare_source(src)
             populate(src)
             if variant == "small":
-                sh(src, "flatpak list --system --app --columns=application | grep -vx org.smartsnap.Hello "
+                sh(src, "flatpak list --system --app --columns=application | grep -vx org.example.Hello "
                         "| xargs -r flatpak uninstall --system -y --noninteractive >/dev/null && "
                         "flatpak uninstall --system -y --noninteractive --unused >/dev/null")
             flatpaks = sh(src, "flatpak list --system --app --columns=application").stdout.split()
             enroll(src)
-            sh(src, "%s savepoint create smartsnap-test" % TOOL)
+            sh(src, "%s savepoint create vmtest-test" % TOOL)
             at_savepoint = manifest(src, HOME)
             stamp = sh(src, "ls %s/_btrbk_snap | sed -n 's/^home-savepoint\\.//p'" % POOL).stdout.strip()
             time.sleep(70)

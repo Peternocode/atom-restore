@@ -1,6 +1,6 @@
-"""`/var/lib/smartsnap/state.json`: what the last runs did, per disk (spec 5.6, E.12).
+"""`state.json` (`STATE_PATH`): what the last runs did, per disk (spec 5.6, E.12).
 
-Written by the commands that change the system (they hold the smartsnap lock, so there is one writer)
+Written by the commands that change the system (they hold the lock of the program, so there is one writer)
 and read by `check` and `status`. A damaged file never stops a backup: it is set aside and a new one
 is started.
 """

@@ -1,4 +1,4 @@
-"""`smartsnap status` (spec 5.6, E.17): what the last runs did, and which backup disks are where.
+"""`status` (spec 5.6, E.17): what the last runs did, and which backup disks are where.
 
 Reads `state.json`, the savepoint labels, the configuration and what is connected; changes nothing.
 """

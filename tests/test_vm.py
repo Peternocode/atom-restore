@@ -20,7 +20,7 @@ class VMDirCase(helpers.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
-        patch = mock.patch.dict(os.environ, {"SMARTSNAP_VM_DIR": self.dir})
+        patch = mock.patch.dict(os.environ, {"VMTEST_DIR": self.dir})
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -101,9 +101,9 @@ class AssetTests(VMDirCase):
 
 class BaseTests(helpers.TestCase):
     def test_the_base_of_the_vm_tests_and_another_system_by_name(self):
-        with mock.patch.dict(os.environ, {"SMARTSNAP_VM_BASE": ""}):
+        with mock.patch.dict(os.environ, {"VMTEST_BASE": ""}):
             self.assertEqual(vm.base_names(), ("base.qcow2", "base-vars.qcow2"))
-        with mock.patch.dict(os.environ, {"SMARTSNAP_VM_BASE": "kinoite"}):
+        with mock.patch.dict(os.environ, {"VMTEST_BASE": "kinoite"}):
             self.assertEqual(vm.base_names(), ("kinoite.qcow2", "kinoite-vars.qcow2"))
         for bad in ("../x", "a b", "x/y"):
             with self.assertRaises(vm.HarnessError):

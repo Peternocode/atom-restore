@@ -10,7 +10,7 @@ from . import NAME
 from .context import Context
 from .errors import VerificationError
 
-BUNDLE_IN_HOME = f".{NAME}/capture"  # /var/home/.smartsnap/capture, relative to the `home` subvolume (4.1)
+BUNDLE_IN_HOME = f".{NAME}/capture"  # `render.BUNDLE_DIR`, relative to the `home` subvolume (4.1)
 FORMAT = 2  # written by capture; format 1, before M13, is still read (E.2, ADR-0087)
 READ_FORMATS = (1, 2)
 # The names of the files of a bundle (E.2), one constant each: `capture` writes them and the readers of `restore

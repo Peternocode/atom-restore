@@ -847,7 +847,7 @@ class SteamGuardCommandTests(Base):
                 contextlib.redirect_stderr(out):  # what the terminal shows, the warnings (stderr) with it
             try:
                 code = exclude.cmd_exclude_add(self.ctx(), args)
-            except errors.SmartsnapError as exc:
+            except errors.ProgramError as exc:
                 return exc.exit_code, out.getvalue()
         return code, out.getvalue()
 

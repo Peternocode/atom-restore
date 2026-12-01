@@ -1,4 +1,4 @@
-"""`smartsnap disk enroll` and `disk list` (spec 5.2, D5, D6, E.14).
+"""`disk enroll` and `disk list` (spec 5.2, D5, D6, E.14).
 
 `disk enroll` is the only command that formats anything. It works in two halves: a plan made without
 touching the disk (what is on it, why it may or may not be used, the commands), and, after the person has
@@ -17,7 +17,7 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 from . import NAME
 from .config import Config, Target, update_config
 from .context import Context
-from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapError
+from .errors import EXIT_OK, Declined, Failure, PreconditionError, ProgramError
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
 from .render import UDEV_RULE_PATH, render_udev_rules
@@ -152,7 +152,7 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
                 r.run(["udevadm", "control", "--reload"], mutating=True)
         stage = "done"
         return {"luks_uuid": luks_uuid, "btrfs_uuid": btrfs_uuid, "key_path": key, "name": name}
-    except (SmartsnapError, OSError) as exc:
+    except (ProgramError, OSError) as exc:
         if stage == "nothing was changed on the disk":
             raise
         raise Failure("%s\nState: %s." % (exc, stage))

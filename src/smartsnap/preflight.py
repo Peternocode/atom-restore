@@ -6,7 +6,7 @@ from typing import List, NamedTuple, Optional, Sequence
 
 from . import NAME
 from .context import Context
-from .errors import Failure, PreconditionError, SmartsnapError
+from .errors import Failure, PreconditionError, ProgramError
 from .parsers import (image_name, parse_btrbk_version, parse_findmnt, parse_fstab, parse_rpm_ostree_status,
                       parse_subvolume_list)
 from .runner import tail
@@ -40,7 +40,7 @@ def _check_image(ctx: Context) -> CheckResult:
         return CheckResult(name, False, str(exc))
 
 
-# The flagships (ADR-0037): the images smartsnap is tested on, a table of meaning (E.10) by image name
+# The flagships (ADR-0037): the images the program is tested on, a table of meaning (E.10) by image name
 # (`parsers.image_name`). {name for the person: image}; a variant of an image is `<image>-<variant>`
 # (`bazzite-nvidia-open`, `bazzite-deck-gnome`). Fedora's images of Silverblue and Kinoite join it when they exist
 # (M11 step 2, ADR-0038).
@@ -151,7 +151,7 @@ def run_preflight(ctx: Context, skip: Sequence[str] = ()) -> List[CheckResult]:
             continue
         try:
             results.append(fn(ctx))
-        except SmartsnapError as exc:
+        except ProgramError as exc:
             results.append(CheckResult(key, False, str(exc)))
     return results
 

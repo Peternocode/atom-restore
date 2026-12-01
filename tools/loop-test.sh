@@ -12,7 +12,7 @@
 # writes the rule again from your real configuration.
 set -u
 
-SMARTSNAP=${SMARTSNAP:-/usr/local/bin/smartsnap}
+TOOL=${TOOL:-/usr/local/bin/smartsnap}
 PASS_TEXT='correct horse battery staple'
 fails=0
 ok()   { printf '  ok    %s\n' "$1"; }
@@ -23,7 +23,7 @@ check() { # check "what" command...
 }
 
 if [ "$(id -u)" -ne 0 ]; then echo "run with sudo"; exit 2; fi
-[ -x "$SMARTSNAP" ] || { echo "$SMARTSNAP is not installed (python3 tools/build.py && sudo build/smartsnap install)"; exit 2; }
+[ -x "$TOOL" ] || { echo "$TOOL is not installed (python3 tools/build.py && sudo build/smartsnap install)"; exit 2; }
 
 work=$(mktemp -d /var/tmp/smartsnap-loop.XXXXXX)
 img=$work/disk.img
@@ -40,7 +40,7 @@ cleanup() {
     [ -n "$dev" ] && losetup -d "$dev"
     [ -n "$uuid" ] && rm -f "/etc/smartsnap/keys/$uuid.key"
     rm -rf "$work"
-    "$SMARTSNAP" install >/dev/null 2>&1 && echo "  the udev rule was written again from the real configuration"
+    "$TOOL" install >/dev/null 2>&1 && echo "  the udev rule was written again from the real configuration"
 }
 trap cleanup EXIT
 
@@ -53,18 +53,18 @@ mkdir -p "$mnt"
 echo "device: $dev (image $img)"
 
 echo "1. dry run changes nothing:"
-"$SMARTSNAP" --config "$cfg" disk enroll "$dev" --dry-run | sed 's/^/     /'
+"$TOOL" --config "$cfg" disk enroll "$dev" --dry-run | sed 's/^/     /'
 check "the device is still blank" test -z "$(blkid -o value -s TYPE "$dev")"
 
 echo "2. a wrong confirmation is refused:"
-out=$("$SMARTSNAP" --config "$cfg" disk enroll "$dev" --passphrase-file "$pass" </dev/null 2>&1); rc=$?
+out=$("$TOOL" --config "$cfg" disk enroll "$dev" --passphrase-file "$pass" </dev/null 2>&1); rc=$?
 check "exit code 4" test "$rc" -eq 4
 check "still blank" test -z "$(blkid -o value -s TYPE "$dev")"
 phrase=$(printf '%s\n' "$out" | sed -n 's/.*type exactly: //p')
 echo "   (the tool asks for: '$phrase')"
 
 echo "3. enroll:"
-printf '%s\n' "$phrase" | "$SMARTSNAP" --config "$cfg" disk enroll "$dev" --passphrase-file "$pass" --name looptest | sed 's/^/     /'
+printf '%s\n' "$phrase" | "$TOOL" --config "$cfg" disk enroll "$dev" --passphrase-file "$pass" --name looptest | sed 's/^/     /'
 uuid=$(cryptsetup luksUUID "$dev" 2>/dev/null)
 check "the device is LUKS" test "$(blkid -o value -s TYPE "$dev")" = crypto_LUKS
 dump=$(cryptsetup luksDump "$dev" 2>&1)
@@ -88,7 +88,7 @@ check "layout: bazzite_home bazzite_var smartsnap README.txt" test -d "$mnt/bazz
 umount "$mnt"; cryptsetup close smartsnap-looptest
 
 echo "5. enrolling it again is refused (it is in the configuration now):"
-printf '%s\n' "$phrase" | "$SMARTSNAP" --config "$cfg" disk enroll "$dev" --passphrase-file "$pass" >/dev/null 2>&1; rc=$?
+printf '%s\n' "$phrase" | "$TOOL" --config "$cfg" disk enroll "$dev" --passphrase-file "$pass" >/dev/null 2>&1; rc=$?
 check "exit code 3" test "$rc" -eq 3
 
 echo

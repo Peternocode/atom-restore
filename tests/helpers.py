@@ -202,7 +202,7 @@ def config_json(**keys):
 def call(fn, *args, stdin=None, **kwargs):
     """Call a command handler the way `main` does and return Outcome(code, out, err).
 
-    `code` is what the handler returned, or the SmartsnapError it raised (`main` turns that into an exit code).
+    `code` is what the handler returned, or the ProgramError it raised (`main` turns that into an exit code).
     Without `stdin` nobody is at the terminal.
     """
     out, err = io.StringIO(), io.StringIO()
@@ -210,7 +210,7 @@ def call(fn, *args, stdin=None, **kwargs):
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             code = fn(*args, **kwargs)
-        except errors.SmartsnapError as exc:
+        except errors.ProgramError as exc:
             code = exc
     return Outcome(code, out.getvalue(), err.getvalue())
 

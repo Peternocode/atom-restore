@@ -44,7 +44,7 @@ class ContinueTest(unittest.TestCase):
 
     def test_one_command_then_the_passphrase_and_the_plans(self):
         # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
-        self.assertEqual(sc.missing(self.source, home=["Documents/after-savepoint.txt"], flatpaks=["org.smartsnap.Hello"]), [])
+        self.assertEqual(sc.missing(self.source, home=["Documents/after-savepoint.txt"], flatpaks=["org.example.Hello"]), [])
         t = sc.Timer()
         with vm.VM(name="continue-dst", backup=DISK) as v:
             sc.prepare_target(v)
@@ -65,7 +65,7 @@ class ContinueTest(unittest.TestCase):
             before = v.boot_id()
             out = sc.on_terminal(v, ["/root/smartsnap", "restore", "system", "--device", "/dev/vdb",
                                      "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y"]).stdout  # pool, A
-            self.assertIn("A5  add kernel arguments: smartsnap.test=1", out)
+            self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
             self.assertNotIn("not tested on", out)  # a flagship has no warning (ADR-0038)
             self.assertIn("After the reboot and the login a terminal opens with: sudo %s restore system --device "
                           "/dev/disk/by-uuid/" % COPY, out)
@@ -98,7 +98,7 @@ class ContinueTest(unittest.TestCase):
             t.lap("phase C")
             self.assertEqual(sc.sh(v, "ls %s %s 2>/dev/null; true" % (AUTOSTART, COPY)).stdout, "")  # both removed
             self.closed(v)  # the run closed the disk it opened
-            self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
+            self.assertIn("vmtest.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             got = sc.manifest(v, sc.HOME)
             self.assertEqual(sc.compare(self.source.final, got, skip=(".cache", "VMs")), [])
             t.done()

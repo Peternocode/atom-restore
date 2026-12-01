@@ -1,10 +1,10 @@
 """The manifest of `home` made by standard tools only (spec 5.9, E.22, ADR-0088): the check of a restore that does
-not trust smartsnap (Q29).
+not trust the program (Q29).
 
 `RECIPE` is the whole of the recipe: `sh manifest.sh DIR > FILE` lists every entry of DIR, without entering another
 file system or subvolume, with `find`, `sha256sum` and `getfattr`, each part sorted with `LC_ALL=C`; two manifests
 are compared with `diff`. The program runs these same bytes at every savepoint, on the savepoint of `home`, and
-`send` puts them on the disk as `smartsnap/manifest.sh` beside the manifests, so a person checks a copy of `home`
+`send` puts them on the disk as `manifest.sh` beside the manifests, in the tool's directory, so a person checks a copy of `home`
 with the text the program used and nothing else of it. T-diff runs it too (E.20).
 """
 from __future__ import annotations

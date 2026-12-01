@@ -1,6 +1,6 @@
-"""`smartsnap check` (spec 5.6, E.13): what is wrong with the backups, in plain sentences.
+"""`check` (spec 5.6, E.13): what is wrong with the backups, in plain sentences.
 
-Run daily by `smartsnap-check.timer`. It exits 1 when it finds something, so that the unit fails and
+Run daily by the check timer (`render.CHECK_TIMER`). It exits 1 when it finds something, so that the unit fails and
 systemd's `OnFailure=` sends the notification: the sentences it printed are the last lines of the unit's
 log, which is what the notification shows. Each backup disk is judged by its own entry in `state.json`.
 """

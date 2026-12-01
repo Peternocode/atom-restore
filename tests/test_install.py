@@ -101,7 +101,7 @@ class World(helpers.World):
         ctx = ctx or self.ctx()
         result = helpers.call(install.apply_install, ctx, plan or install.plan_install(ctx, self.zip),
                               choices or install.Choices())
-        if isinstance(result.code, errors.SmartsnapError):
+        if isinstance(result.code, errors.ProgramError):
             raise result.code
         return result.out + result.err  # the warnings are on stderr (text.warn)
 

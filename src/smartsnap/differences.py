@@ -48,14 +48,14 @@ class Rule(NamedTuple):
 
 
 ACCOUNT_FILES = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")  # merged by B6 (restore_accounts)
-SMARTSNAP_KEYS = f"{NAME}/keys"  # the key files of the backup disks: not even in etc.tar (capture, 5.4)
+ETC_KEY_FILES = f"{NAME}/keys"  # the key files of the backup disks: not even in etc.tar (capture, 5.4)
 ETC_RULES: Tuple[Rule, ...] = (
     Rule(ETC, "accounts", ACCOUNT_FILES + tuple(a + "-" for a in ACCOUNT_FILES) + (".pwd.lock",),
          "merged by name, not copied: the image's accounts keep the numbers of this system"),
     Rule(ETC, "install- or machine-bound",
          ("fstab", "crypttab", "resolv.conf", "mtab", "adjtime", "nvme/hostid",
           "nvme/hostnqn", "sysconfig/anaconda", ".updated", ".rpm-ostree-shadow-mode-fixed*.stamp", ".fedora-kinoite-*",
-          SMARTSNAP_KEYS, SMARTSNAP_KEYS + "/*"),
+          ETC_KEY_FILES, ETC_KEY_FILES + "/*"),
          "they name this installation or its hardware, or the system generates them"),
     Rule(ETC, "image bookkeeping", ("bazzite", "bazzite/*"), "restored, they would misreport the installed image"),
     Rule(ETC, "policy store", ("selinux/targeted", "selinux/targeted/*"), "the compiled SELinux policy of the image"),
@@ -200,7 +200,7 @@ def differences_json(cfg: Config, subvolumes: List[Dict[str, Any]], sizes: Optio
     return store.dumps({"rules": rows(cfg, subvolumes, sizes)})
 
 
-# --- shown where only the backup exists (10.5 step 4): the README of the disk, `install`, `smartsnap differences` ---
+# --- shown where only the backup exists (10.5 step 4): the README of the disk, `install`, `differences` ---
 
 GROUPS = (  # the headings of the list as people read it, in this order (ADR-0070)
     ("excluded by you (exclude add)", lambda r: r["what"] == SUBVOLUME and r["by"] == USER),
@@ -226,7 +226,7 @@ def _what(row: Dict[str, Any]) -> str:
 
 def lines(found: List[Dict[str, Any]], reasons: bool = False) -> List[str]:
     """The list as people read it (ADR-0070): a heading per group, a row per line with its size where measured,
-    aligned as a table; `reasons` adds the reason of each row under it (`smartsnap differences`)."""
+    aligned as a table; `reasons` adds the reason of each row under it (the command `differences`)."""
     out: List[str] = []
     for heading, member in GROUPS:
         # the largest first, as dust and `du | sort -h` show them; the rows without a size keep the order of E.23
@@ -266,7 +266,7 @@ def read_last(ctx: Context) -> Optional[List[Dict[str, Any]]]:
 
 
 def cmd_differences(ctx: Context, args: argparse.Namespace) -> int:
-    """`smartsnap differences`: what a restore from the last backup does not bring back, and why (E.23)."""
+    """The command `differences`: what a restore from the last backup does not bring back, and why (E.23)."""
     found = read_last(ctx)
     if found is None:
         raise PreconditionError(f"%s is missing or unreadable: the list is written by `{NAME} send` (or `savepoint "

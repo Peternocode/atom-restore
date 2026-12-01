@@ -27,7 +27,7 @@ class OtherMachineTest(unittest.TestCase):
     def test_hardware_directories_are_not_offered(self):
         # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
         self.assertEqual(sc.missing(self.source, var=["lib/bluetooth/AA:BB:CC:DD:EE:FF/settings", "usrlocal/bin/hello.sh"],
-                                    flatpaks=["org.smartsnap.Hello"]), [])
+                                    flatpaks=["org.example.Hello"]), [])
         with vm.VM(name="other-dst", backup=DISK, smbios=OTHER) as v:
             self.assertIn("OtherMaker", sc.sh(v, "cat /sys/class/dmi/id/sys_vendor").stdout)
             sc.prepare_target(v, adapter=False)  # another machine has no adapter of the source's address

@@ -35,11 +35,11 @@ class Missing(helpers.TestCase):
     def source(self):
         var = "## smartsnap manifest 1\n## entries: path type mode owner group\n. d 0755 root root\n" \
               "./usrlocal d 0755 root root\n"
-        return scenario.Source("d", {"Documents/a": {}}, {}, "", {"var": var}, "", {}, ["org.smartsnap.Hello"])
+        return scenario.Source("d", {"Documents/a": {}}, {}, "", {"var": var}, "", {}, ["org.example.Hello"])
 
     def test_what_the_source_has_is_not_missing(self):
         self.assertEqual(scenario.missing(self.source(), home=["Documents/a"], var=["usrlocal"],
-                                          flatpaks=["org.smartsnap.Hello"]), [])
+                                          flatpaks=["org.example.Hello"]), [])
 
     def test_what_it_lacks_is_named(self):
         self.assertEqual(scenario.missing(self.source(), home=["Documents/b"], var=["lib/flatpak"],

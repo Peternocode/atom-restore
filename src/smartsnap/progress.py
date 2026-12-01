@@ -25,7 +25,7 @@ FORMAT = 1
 
 
 class Progress:
-    """`<pool>/.smartsnap-restore/state.json`: the chosen backup and one record per finished step."""
+    """`state.json` in the restore's directory in the pool: the chosen backup and one record per finished step."""
 
     def __init__(self, ctx: Context, pool: str) -> None:
         self.ctx = ctx

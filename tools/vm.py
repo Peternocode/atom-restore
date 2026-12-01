@@ -2,14 +2,14 @@
 """VM harness for the tests of level 2 (spec 9.1, note E.19). Standard library only, no root.
 
 QEMU runs in a rootless podman container (tools/vm/Containerfile); the host needs podman, ssh and
-/dev/kvm. Disk images live in the VM directory ($SMARTSNAP_VM_DIR, default ~/VMs/smartsnap), which is
+/dev/kvm. Disk images live in the VM directory ($VMTEST_DIR, default ~/VMs/smartsnap), which is
 an excluded no-CoW subvolume (5.7).
 
     python3 tools/vm.py build                 # the QEMU container image
     python3 tools/vm.py fetch                 # what the tests take from outside, once (E.19): the only step but
                                               # `build` that uses the network; the VMs have none (E.15)
     python3 tools/vm.py install --iso PATH    # once: the real installer, by hand over VNC -> base.qcow2
-                                              # (SMARTSNAP_VM_BASE=NAME: another system -> NAME.qcow2, E.19)
+                                              # (VMTEST_BASE=NAME: another system -> NAME.qcow2, E.19)
     python3 tools/vm.py seal                  # once, after the first boot: base.qcow2 becomes read-only
     python3 tools/vm.py noop                  # boot an overlay, run a command over ssh, power off, discard
     python3 tools/vm.py boot [--name N]       # boot an overlay and leave it running
@@ -56,10 +56,10 @@ LUKS_PASSPHRASE = "smartsnap-vm"
 
 def base_names(name=None):
     """The disk and the UEFI variables of a base image: `base` is the Bazzite of the VM tests; another name, from
-    $SMARTSNAP_VM_BASE, is another system installed the same way (M9: `kinoite`), for recording it (E.19)."""
-    name = name or os.environ.get("SMARTSNAP_VM_BASE") or "base"
+    $VMTEST_BASE, is another system installed the same way (M9: `kinoite`), for recording it (E.19)."""
+    name = name or os.environ.get("VMTEST_BASE") or "base"
     if not name.replace("-", "").isalnum():
-        raise HarnessError("SMARTSNAP_VM_BASE must be a plain name: %r" % name)
+        raise HarnessError("VMTEST_BASE must be a plain name: %r" % name)
     return name + ".qcow2", name + "-vars.qcow2"
 
 
@@ -94,7 +94,7 @@ MEMORY_MIB = 4096
 INSTALL_MEMORY_MIB = 8192  # the live system keeps its changes in RAM; with 4 GiB the installer stalled
 CPUS = 4
 BOOT_TIMEOUT = 600
-GUEST_DIST = "/var/tmp/smartsnap-dist"  # where the build and the scripts of a test go in the guest (E.19)
+GUEST_DIST = "/var/tmp/vmtest-dist"  # where the build and the scripts of a test go in the guest (E.19)
 HOST_BTRBK = "/var/usrlocal/bin/btrbk"
 
 # What the tests take from outside, fetched once by `fetch` into the VM directory (E.19): the busybox image of the
@@ -106,7 +106,7 @@ BUSYBOX_ARCHIVE = "busybox.tar"
 
 
 def vm_dir():
-    return os.environ.get("SMARTSNAP_VM_DIR") or os.path.expanduser("~/VMs/smartsnap")
+    return os.environ.get("VMTEST_DIR") or os.path.expanduser("~/VMs/smartsnap")
 
 
 def _run(argv, check=True, capture=False, timeout=None):

@@ -27,7 +27,7 @@ class FullTest(unittest.TestCase):
     def test_full(self):
         # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
         self.assertEqual(sc.missing(self.source, home=["Documents/after-savepoint.txt"],
-                                    var=["lib/containers/storage", "usrlocal/bin/hello.sh"], flatpaks=["org.smartsnap.Hello"]), [])
+                                    var=["lib/containers/storage", "usrlocal/bin/hello.sh"], flatpaks=["org.example.Hello"]), [])
         t = sc.Timer()
         with vm.VM(name="full-dst", backup=DISK) as v:
             sc.prepare_target(v)
@@ -62,7 +62,7 @@ class FullTest(unittest.TestCase):
 
             # the system Flatpak that C2 installed, from the list of the backup
             apps = sc.sh(v, "flatpak list --system --app --columns=application").stdout.split()
-            self.assertIn("org.smartsnap.Hello", apps)
+            self.assertIn("org.example.Hello", apps)
             self.assertIn("org.kde.kcalc", apps)  # the fresh system's own
             t.lap("flatpak")
 
@@ -70,17 +70,17 @@ class FullTest(unittest.TestCase):
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/lib/containers /var/lib/bluetooth /var/usrlocal").stdout, "")
 
             # the containers: both exist and start (the rootful one came with var/lib/containers, the other with home)
-            sc.sh(v, "podman start smartsnap-root")
-            self.assertEqual(sc.sh(v, "podman exec smartsnap-root echo up").stdout.strip(), "up")
+            sc.sh(v, "podman start vmtest-root")
+            self.assertEqual(sc.sh(v, "podman exec vmtest-root echo up").stdout.strip(), "up")
             sc.sh(v, "loginctl enable-linger tester; until [ -d /run/user/1000 ]; do sleep 1; done")
             user = "cd %s && runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/1000 podman" % sc.HOME
-            self.assertIn("smartsnap-user", sc.sh(v, "%s ps -a --format '{{.Names}}'" % user).stdout)
-            sc.sh(v, "%s start smartsnap-user" % user)
-            self.assertEqual(sc.sh(v, "%s exec smartsnap-user echo up" % user).stdout.strip(), "up")
+            self.assertIn("vmtest-user", sc.sh(v, "%s ps -a --format '{{.Names}}'" % user).stdout)
+            sc.sh(v, "%s start vmtest-user" % user)
+            self.assertEqual(sc.sh(v, "%s exec vmtest-user echo up" % user).stdout.strip(), "up")
             t.lap("containers")
 
             self.assertEqual(sc.sh(v, "cat /var/lib/bluetooth/AA:BB:CC:DD:EE:FF/settings").stdout.strip(), "[General]")
-            self.assertIn("smartsnap.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
+            self.assertIn("vmtest.test=1", sc.sh(v, "cat /proc/cmdline").stdout.split())
             failed = sc.sh(v, "systemctl --failed --no-legend --plain").stdout
             self.assertEqual(sorted(line.split()[0] for line in failed.splitlines() if line.strip()), FRESH_FAILED)
             t.lap("the remaining checks")

@@ -19,7 +19,7 @@ from .config import DEFAULT_CONFIG_PATH, load_config
 from .context import Context, Host
 from .differences import cmd_differences
 from .disk import cmd_disk_adopt, cmd_disk_enroll, cmd_disk_list, cmd_disk_remove
-from .errors import EXIT_FAILED, EXIT_USAGE, SmartsnapError
+from .errors import EXIT_FAILED, EXIT_USAGE, ProgramError
 from .exclude import cmd_exclude_add, cmd_exclude_list
 from .install import cmd_install
 from .notify import cmd_notify
@@ -40,7 +40,7 @@ log = logging.getLogger(NAME)
 # needs a different combination later gets its own dict, not a new mechanism.
 #   preflight: the checks of spec 2.3 (Bazzite layout, root, btrbk)
 #   config:    load and validate config.json; without it ctx.cfg is None
-#   lock:      hold the smartsnap lock (lock.py), skipped in --dry-run
+#   lock:      hold the lock of the program (lock.py), skipped in --dry-run
 #   skip_checks: names of preflight checks (preflight.CHECKS) this profile does not need
 #   lock_wait: seconds to wait for the lock instead of refusing at once (the scheduled send)
 READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
@@ -66,7 +66,7 @@ RESTORE = {"preflight": False, "config": False, "lock": True}
 # `help` prints text and changes nothing: like PORTABLE it needs neither the checks nor the configuration.
 HELP = {"preflight": False, "config": False, "lock": False}
 
-# The overview that `smartsnap`, `smartsnap help` and `smartsnap --help` print (section 8): the commands by task.
+# The overview that the bare command, `help` and `--help` print (section 8): the commands by task.
 # A command declared with one of these sections is listed there, in the order declared; one without (`capture`,
 # which `send` runs, the hidden `notify`, and `help` itself) is not. The names say the task, never a period that
 # the configuration can change.
@@ -110,7 +110,7 @@ class OverviewParser(argparse.ArgumentParser):
 
 class CommandParser(argparse.ArgumentParser):
     """The parser of a command or a group. `help` in the place of an action is answered with the form of help that
-    exists, `smartsnap help GROUP` (section 8), instead of argparse's list of choices."""
+    exists, `help GROUP` (section 8), instead of argparse's list of choices."""
 
     def error(self, message: str) -> Any:  # -> NoReturn
         if "invalid choice: 'help'" in message or "invalid choice: help " in message:
@@ -410,7 +410,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     logging.basicConfig(format=f"{NAME}: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
     try:
         return run_command(args)
-    except SmartsnapError as exc:
+    except ProgramError as exc:
         print(f"{NAME}: error: %s" % exc, file=sys.stderr)
         return exc.exit_code
     except OSError as exc:
