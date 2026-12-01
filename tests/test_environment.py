@@ -4,6 +4,7 @@ small modules of this test; those of the systems from their records, made in the
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -149,6 +150,68 @@ class Reader(helpers.TestCase):
         self.assertEqual(info["machine"], os.uname().machine)
         self.assertTrue(info["loader"].startswith("/"), info)
 
+    def test_the_modules_of_a_python_file_and_which_it_goes_on_without(self):
+        directory = tempfile.mkdtemp()
+        try:
+            path = os.path.join(directory, "app.zip")
+            import zipfile
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("__main__.py", "import own.cli\n")
+                z.writestr("own/cli.py", textwrap.dedent('''
+                    import os.path, json
+                    from typing import List
+                    from . import other
+                    try:
+                        import tomllib
+                    except ImportError:
+                        tomllib = None
+                    '''))
+            self.assertEqual(environment.python_modules(path),
+                             {"os": True, "json": True, "typing": True, "tomllib": False})
+        finally:
+            shutil.rmtree(directory)
+
+    def test_the_modules_of_a_perl_script_and_which_it_goes_on_without(self):
+        directory = tempfile.mkdtemp()
+        try:
+            path = os.path.join(directory, "s")
+            with open(path, "w") as fh:
+                fh.write(textwrap.dedent('''\
+                    #!/usr/bin/perl
+                    use strict;
+                    use warnings FATAL => qw( all );
+                    use 5.010;
+                    use Time::Local qw( timelocal );
+                    # use Not::This;
+                    if(eval_quiet { require IO::AIO; }) { }
+                    my $x = "use Not::Code either";
+                    '''))
+            self.assertEqual(environment.perl_modules(path),
+                             {"strict": True, "warnings": True, "Time::Local": True, "IO::AIO": False})
+        finally:
+            shutil.rmtree(directory)
+
+    def test_a_module_is_asked_of_the_system_through_its_language(self):
+        wanted = ["sh", "/no/such/path", "python3(json)", "python3(no_such_module_here)"]
+        if shutil.which("perl"):
+            wanted += ["perl(strict)", "perl(No::Such::Module)"]
+        out = subprocess.run(["sh", "-c", environment.probe_script(wanted)], capture_output=True, text=True).stdout
+        got = environment.parse_probe(out)
+        self.assertEqual(sorted(got), sorted(wanted))
+        self.assertEqual(sorted(k for k, v in got.items() if v), sorted(k for k in wanted if "no" not in k.lower()))
+
+    def test_a_version_is_asked_of_each_language_that_has_a_way(self):
+        out = subprocess.run(["sh", "-c", environment.versions_script()], capture_output=True, text=True).stdout
+        got = environment.parse_probe(out)
+        self.assertEqual(sorted(got), sorted(n for n, r in environment.load_languages().items() if r["version"]))
+        self.assertEqual(environment.version_tuple(got["python3"]), sys.version_info[:3])
+
+    def test_a_version_is_read_as_numbers(self):
+        self.assertEqual(environment.version_tuple("v5.42.3"), (5, 42, 3))
+        self.assertEqual(environment.version_tuple("3.9"), (3, 9))
+        self.assertIsNone(environment.version_tuple(None))
+        self.assertLess(environment.version_tuple("3.9"), environment.version_tuple("3.14.2"))
+
     def test_the_probe_reads_what_is_there_and_what_is_not(self):
         self.assertEqual(environment.parse_probe("btrfs\t/usr/bin/btrfs\n/usr/bin/perl\t\n"),
                          {"btrfs": "/usr/bin/btrfs", "/usr/bin/perl": None})
@@ -197,15 +260,43 @@ class Systems(helpers.TestCase):
     def test_every_system_has_what_is_required_or_a_known_reason(self):
         for name, record in self.records.items():
             for need in environment.required(self.wanted):
+                module = environment.split_module_need(need)
+                if module and not record.get("versions", {}).get(module[0]):
+                    continue  # the language itself is not there: that is the need of its interpreter
                 with self.subTest(system=name, need=need):
                     if not record["present"].get(need):
                         self.assertIn((name, need), self.known, "%s lacks %s, needed by %s (%s)"
                                       % (name, need, ", ".join(self.wanted[need]), record["system"]))
+
+    def test_every_record_has_asked_the_version_of_every_language(self):
+        asked = sorted(n for n, r in environment.load_languages().items() if r["version"])
+        for name, record in self.records.items():
+            with self.subTest(system=name):
+                self.assertEqual(sorted(record.get("versions", {})), asked,
+                                 "record it again: python3 tools/environment.py record %s" % name)
+
+    def test_every_language_on_a_system_is_of_the_stated_minimum_or_a_known_reason(self):
+        for name, record in self.records.items():
+            for language, row in environment.load_languages().items():
+                version = environment.version_tuple(record.get("versions", {}).get(language))
+                if version is None or row["minimum"] is None:
+                    continue  # no version to ask, or the language is not there (a need of its own)
+                with self.subTest(system=name, language=language):
+                    need = "%s >= %s" % (language, row["minimum"])
+                    if version < environment.version_tuple(row["minimum"]):
+                        self.assertIn((name, need), self.known, "%s has %s %s, the program states %s (%s)"
+                                      % (name, language, record["versions"][language], need, row["minimum_from"]))
 
     def test_every_known_row_is_still_so(self):
         for (name, need), row in self.known.items():
             with self.subTest(system=name, need=need):
                 self.assertTrue(row["reason"] and row["decided_by"])
                 self.assertIn(name, self.records)
+                language, is_version, minimum = need.partition(" >= ")
+                if is_version:
+                    has = environment.version_tuple(self.records[name].get("versions", {}).get(language))
+                    self.assertTrue(has and has < environment.version_tuple(minimum),
+                                    "the system has the version now, or not the language: remove the row")
+                    continue
                 self.assertIn(need, environment.required(self.wanted), "the program no longer needs it: remove the row")
                 self.assertFalse(self.records[name]["present"].get(need), "the system has it now: remove the row")

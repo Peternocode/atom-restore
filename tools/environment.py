@@ -3,6 +3,7 @@
 
     python3 tools/environment.py needs            # the commands the code runs, the interpreters of the carried files
     python3 tools/environment.py record NAME      # boot the VM base NAME (E.19) and record what it has
+    python3 tools/environment.py record NAME --image REF   # the same from an image run as a container
 
 The needs are not written by hand: the commands are read from the code (the argv given to `Runner.run` and
 `Runner.pipe`, followed through names, loops, helpers and the functions that build them), and the interpreters
@@ -450,14 +451,97 @@ def load_languages():
         return {row["name"]: row for row in json.load(fh)["languages"]}
 
 
+_BUILT = []
+
+
+def built():
+    """The single file of the program, built now from the sources (tools/build.py, reproducible), so that what is
+    read of it is the code as it is, not a build/ left from before."""
+    if not _BUILT:
+        import tempfile
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import build
+        path = os.path.join(tempfile.mkdtemp(prefix="smartsnap-environment-"), "smartsnap")
+        build.build(path)
+        _BUILT.append(path)
+    return _BUILT[0]
+
+
 def carried():
     """{name: source} of the files the program puts on a system and runs (E.11), from the writes of executable files
-    in the code (`executable_writes`). The source of `smartsnap` is the built file; that of btrbk the host's
-    (vm.HOST_BTRBK), absent in a clone without it, and then left out (the test says so)."""
+    in the code (`executable_writes`). The source of `smartsnap` is the single file built now; that of btrbk the
+    host's (vm.HOST_BTRBK), absent in a clone without it, and then left out (the test says so)."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import vm
-    sources = {"smartsnap": os.path.join(ROOT, "build", "smartsnap"), "btrbk": vm.HOST_BTRBK}
-    return {kind: sources[kind] for _, kind in executable_writes() if kind}
+    sources = {"smartsnap": built, "btrbk": lambda: vm.HOST_BTRBK}
+    return {kind: sources[kind]() for _, kind in executable_writes() if kind}
+
+
+PYTHON_IMPORT_FAILURES = {"ImportError", "ModuleNotFoundError", "Exception"}
+
+
+def python_modules(path):
+    """{module: required} of a Python file or a zipapp: the top-level names of its absolute imports, without its own
+    packages; an import inside a `try` that catches its failure is not required (the code goes on without it)."""
+    import zipfile
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            texts = [z.read(n).decode("utf-8") for n in z.namelist() if n.endswith(".py")]
+            own = {n.split("/")[0].removesuffix(".py") for n in z.namelist()}
+    else:
+        with open(path, encoding="utf-8") as fh:
+            texts, own = [fh.read()], set()
+    out = {}
+    for text in texts:
+        tree = ast.parse(text)
+        optional = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Try) and any(
+                    _names(h.type) & PYTHON_IMPORT_FAILURES for h in node.handlers if h.type is not None):
+                optional.update(id(n) for stmt in node.body for n in ast.walk(stmt))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [a.name.split(".")[0] for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module.split(".")[0]]
+            else:
+                continue
+            for name in names:
+                if name not in own:
+                    out[name] = out.get(name, False) or id(node) not in optional
+    return out
+
+
+def perl_modules(path):
+    """{module: required} of a Perl script: `use Module` is required, a `require Module` inside an `eval` is not (the
+    script goes on without it, as btrbk does for Data::Dumper or IO::AIO); a version (`use 5.010`) is no module."""
+    import re
+    out = {}
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            code = line.split("#", 1)[0]
+            for word, name in re.findall(r"\b(use|require)\s+([A-Za-z][\w:]*)\s*[;( qw]", code + " "):
+                if word == "use" and code.strip().startswith("use"):
+                    out[name] = True
+                elif word == "require":
+                    out[name] = out.get(name, False) or "eval" not in code
+    return out
+
+
+MODULE_READERS = {"python": python_modules, "perl": perl_modules}
+
+
+def module_need(language, module):
+    """The name of a module as a need, as rpm writes it: `perl(Time::Local)`, `python3(json)`."""
+    return "%s(%s)" % (language, module)
+
+
+def split_module_need(name):
+    """(language, module) of a module need, or None for a command or a path."""
+    if name.endswith(")") and "(" in name and not name.startswith("/"):
+        language, _, module = name[:-1].partition("(")
+        return language, module
+    return None
 
 
 def carried_commands():
@@ -479,6 +563,7 @@ def needs():
     resolver = Resolver().run()
     files = carried()
     commands = carried_commands()
+    rows = load_languages()
     out, missing = {}, []
     for head, modules in resolver.needs.items():
         if head in commands:
@@ -497,6 +582,10 @@ def needs():
                     out.setdefault(word, set()).add("the first line of %s" % path)
         elif kind == "elf" and info["loader"]:
             out.setdefault(info["loader"], set()).add("the loader of %s" % path)
+        row = rows.get(language_of(kind, info))
+        if row and row["modules"]:
+            for module, needed in MODULE_READERS[row["modules"]](source).items():
+                out.setdefault(module_need(row["name"], module), set()).add(path if needed else OPTIONAL)
     unplaced = ["%s a write of an executable file that names no carried file (CARRIED_BY)" % site
                 for site, kind in executable_writes() if kind is None]
     return {k: sorted(v) for k, v in sorted(out.items())}, resolver.unresolved + unplaced, sorted(set(missing))
@@ -526,6 +615,29 @@ def load_records():
 
 PROBE = 'for c in %s; do if command -v "$c" >/dev/null 2>&1; then printf "%%s\\t%%s\\n" "$c" "$(command -v "$c")"; ' \
         'else printf "%%s\\t\\n" "$c"; fi; done'
+# How a system is asked for a module, by the `modules` of a language's row: the argv prints where the module is.
+MODULE_PROBES = {
+    "python": ["-c", "import importlib, sys; m = importlib.import_module(sys.argv[1]); "
+                     "print(getattr(m, '__file__', None) or 'built-in')"],
+    "perl": ["-e", 'my $m = shift; (my $f = "$m.pm") =~ s{::}{/}g; require $f; print $INC{$f}'],
+}
+
+
+def probe_script(wanted):
+    """The shell script that asks a system for every need: `command -v` for a command or a path, the language's
+    interpreter for a module; one line `need<TAB>where` each, `where` empty when the system lacks it."""
+    rows = load_languages()
+    commands = [w for w in wanted if split_module_need(w) is None]
+    lines = [PROBE % " ".join(shlex.quote(w) for w in commands)] if commands else []
+    for need in wanted:
+        split = split_module_need(need)
+        if split is None:
+            continue
+        language, module = split
+        argv = [language] + MODULE_PROBES[rows[language]["modules"]] + [module]
+        lines.append('if w=$(%s 2>/dev/null); then printf "%%s\\t%%s\\n" %s "$w"; else printf "%%s\\t\\n" %s; fi'
+                     % (shlex.join(argv), shlex.quote(need), shlex.quote(need)))
+    return "\n".join(lines) + "\n"
 
 
 def parse_probe(text):
@@ -538,26 +650,62 @@ def parse_probe(text):
     return out
 
 
-def record(name):
-    """Boot an overlay of the base `name` (E.19) and record what it has of the needs, with its os-release."""
-    os.environ["SMARTSNAP_VM_BASE"] = name
-    sys.path.insert(0, os.path.join(ROOT, "tools"))
-    import vm
-    vm.BASE, vm.BASE_VARS = vm.base_names()
+def versions_script():
+    """The shell script that asks a system the version of each language of spec/data/languages.json that has a way
+    to ask it: one line `language<TAB>version` each, the version empty when the system lacks the language."""
+    lines = []
+    for name, row in sorted(load_languages().items()):
+        if row["version"]:
+            lines.append('if v=$(%s 2>/dev/null); then printf "%%s\\t%%s\\n" %s "$v"; else printf "%%s\\t\\n" %s; fi'
+                         % (shlex.join(row["version"]), shlex.quote(name), shlex.quote(name)))
+    return "\n".join(lines) + "\n"
+
+
+def _release(text):
+    release = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+    return {k: release[k].strip('"').strip("'") for k in ("NAME", "VERSION_ID", "OSTREE_VERSION", "IMAGE_ID")
+            if k in release}
+
+
+def record(name, image=None):
+    """Record what the system `name` has of the needs, the versions of its languages and its os-release: from an
+    overlay of the VM base `name` (E.19), or with `image` from that image run as a container, without installing it
+    (`podman run --rm`, Fedora bootc), for a system with no VM base."""
+    import subprocess
     wanted, _, _ = needs()
-    with vm.VM(name="environment-" + name) as v:
-        present = parse_probe(v.ssh(PROBE % " ".join(shlex.quote(w) for w in wanted)).stdout)
-        release = dict(line.split("=", 1) for line in v.ssh("cat /etc/os-release").stdout.splitlines() if "=" in line)
-    data = {"about": "What the system of the VM base `%s` has of the needs of tools/environment.py (E.5, ADR-0091); "
-                     "written by `tools/environment.py record %s`, never by hand." % (name, name),
-            "format": 1, "recorded": datetime.date.today().isoformat(),
-            "system": {k: release[k].strip('"') for k in ("NAME", "VERSION_ID", "OSTREE_VERSION", "IMAGE_ID")
-                       if k in release},
-            "present": present}
+    script = probe_script(wanted) + "echo '## versions'\n" + versions_script() + "echo '## release'\ncat /etc/os-release\n"
+    if image:
+        out = subprocess.run(["podman", "run", "--rm", "--network=none", "--entrypoint", "sh", image, "-c", script],
+                             capture_output=True, text=True, check=True).stdout
+        source = {"container": image}
+    else:
+        os.environ["SMARTSNAP_VM_BASE"] = name
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import vm
+        vm.BASE, vm.BASE_VARS = vm.base_names()
+        with vm.VM(name="environment-" + name) as v:
+            out = v.ssh(script).stdout
+        source = {"vm": name}
+    probe, _, rest = out.partition("## versions\n")
+    versions, _, release = rest.partition("## release\n")
+    present = parse_probe(probe)
+    data = {"about": "What the system `%s` has of the needs of tools/environment.py and the versions of its languages "
+                     "(E.5, ADR-0091, ADR-0092); written by `tools/environment.py record %s`, never by hand."
+                     % (name, name),
+            "format": 2, "recorded": datetime.date.today().isoformat(), "source": source,
+            "system": _release(release), "present": present, "versions": parse_probe(versions)}
     with open(fixture(name), "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=1, sort_keys=True)
         fh.write("\n")
-    print("recorded %s: %d of %d present" % (fixture(name), sum(1 for p in present.values() if p), len(present)))
+    print("recorded %s: %d of %d present; %s" % (fixture(name), sum(1 for p in present.values() if p), len(present),
+                                                 data["versions"]))
+
+
+def version_tuple(text):
+    """(3, 14, 2) of "3.14.2" or "v5.42.3"; None for no version."""
+    import re
+    found = re.match(r"v?(\d+(?:\.\d+)*)", text or "")
+    return tuple(int(p) for p in found.group(1).split(".")) if found else None
 
 
 def main(argv):
@@ -572,6 +720,9 @@ def main(argv):
         return 1 if unresolved else 0
     if len(argv) == 2 and argv[0] == "record":
         record(argv[1])
+        return 0
+    if len(argv) == 4 and argv[0] == "record" and argv[2] == "--image":
+        record(argv[1], image=argv[3])
         return 0
     print(__doc__.strip().splitlines()[2:4] and __doc__, file=sys.stderr)
     return 2
