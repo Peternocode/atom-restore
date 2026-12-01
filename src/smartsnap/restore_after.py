@@ -6,6 +6,7 @@ import dataclasses
 import os
 from typing import Callable, Dict, List, NamedTuple, Optional, Set
 
+from . import NAME
 from .blockdev import holder_of
 from .bundle import Bundle
 from . import bundle as names
@@ -160,9 +161,9 @@ def c4_lines(ctx: Context, backup_root: str, device: Optional[str] = None) -> Li
         real = os.path.realpath(device)
         return (["Step C4 (7.7), by hand: back up from this system to the same disk (install from it, then adopt it "
                  "closed):",
-                 "  sudo mkdir -p %s && sudo cryptsetup open %s smartsnap-backup && sudo mount /dev/mapper/smartsnap-backup "
+                 f"  sudo mkdir -p %s && sudo cryptsetup open %s {NAME}-backup && sudo mount /dev/mapper/{NAME}-backup "
                  "%s" % (HAND_MOUNT, real, HAND_MOUNT)]
-                + _c4_rest(HAND_MOUNT, "smartsnap-backup", real))
+                + _c4_rest(HAND_MOUNT, f"{NAME}-backup", real))
     holder = holder_of(ctx, backup_root)
     mapping = holder.source.rsplit("/", 1)[-1] if holder else "<mapping>"
     device = holder.luks.path if holder and holder.luks else "<device>"
@@ -172,10 +173,10 @@ def c4_lines(ctx: Context, backup_root: str, device: Optional[str] = None) -> Li
 
 
 def _c4_rest(backup_root: str, mapping: str, device: str) -> List[str]:
-    return ["  sudo %s/smartsnap/smartsnap install --enable-timers" % backup_root,
+    return [f"  sudo %s/{NAME}/{NAME} install --enable-timers" % backup_root,
             "  sudo umount %s && sudo cryptsetup close %s" % (backup_root, mapping),
-            "  sudo smartsnap disk adopt %s" % device,
-            "  sudo smartsnap send      (its first transfer of home is incremental)"]
+            f"  sudo {NAME} disk adopt %s" % device,
+            f"  sudo {NAME} send      (its first transfer of home is incremental)"]
 
 
 TITLE = "Phase C, after the reboot"

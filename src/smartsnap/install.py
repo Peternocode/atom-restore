@@ -13,6 +13,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import NAME
 from . import store
 from .config import Config, config_to_dict
 from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
@@ -28,7 +29,7 @@ from .capture import collect_subvolumes
 from .text import columns, human_size, warn
 from .ui import choose, terminal_line
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 OLD_TIMER = "btrbk.timer"           # the schedule of the first instruction; smartsnap replaces it
 LARGE_FILE_BYTES = 1 << 30
@@ -206,13 +207,13 @@ def choice_lines(plan: InstallPlan, choices: Choices) -> List[str]:
     out = ["choices:"]
     for n, item in enumerate(choice_items(plan), 1):
         if item == OLD_ITEM:
-            out.append("  %d %-4s disable %s (%s; it would run next to smartsnap's; its files and "
+            out.append(f"  %d %-4s disable %s (%s; it would run next to {NAME}'s; its files and "
                        "/etc/btrbk/btrbk.conf stay)" % (n, "yes" if choices.disable_old else "no", OLD_TIMER,
                                                          plan.old_timer))
         else:
             out.append("  %d %-4s enable %s" % (n, "yes" if choices.enable else "no", ", ".join(timers_to_enable(plan))))
             if plan.large_files:
-                out.append("         %d file(s) of 1 GiB or more enter every snapshot (above); `sudo smartsnap exclude add` "
+                out.append(f"         %d file(s) of 1 GiB or more enter every snapshot (above); `sudo {NAME} exclude add` "
                            "keeps them out" % len(plan.large_files))
     out.append("  switch an item by its number at the question, or with --enable-timers and --keep-btrbk-timer")
     return out
@@ -233,8 +234,8 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
 
     src = built_file(argv0)
     if src is None:
-        msg = ("smartsnap is not running from the built single file, so there is nothing to copy to %s. "
-               "Build it and run that: python3 tools/build.py && sudo build/smartsnap install" % INSTALL_BIN)
+        msg = (f"{NAME} is not running from the built single file, so there is nothing to copy to %s. "
+               f"Build it and run that: python3 tools/build.py && sudo build/{NAME} install" % INSTALL_BIN)
         if not ctx.runner.dry_run:
             raise PreconditionError(msg)
         warnings.append(msg)
@@ -247,7 +248,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
         found = check_btrbk(ctx)
         if not found.ok:
             raise PreconditionError(
-                "btrbk is needed (%s) and there is none next to the smartsnap file to copy. Put the btrbk script "
+                f"btrbk is needed (%s) and there is none next to the {NAME} file to copy. Put the btrbk script "
                 "next to it (it is there on the backup disk) or install btrbk first" % found.detail)
         notes.append("btrbk: %s, kept as it is" % found.detail)
 
@@ -284,7 +285,7 @@ def plan_config(ctx: Context, cfg: Config) -> Tuple[Optional[str], List[str], st
     return new, sorted(set(json.loads(new)) - old_keys - {"format"}), "new" if old is None else "changed"
 
 
-OLD_CONFIG = "/etc/smartsnap/config.toml"  # before ADR-0083; never read
+OLD_CONFIG = f"/etc/{NAME}/config.toml"  # before ADR-0083; never read
 
 
 def old_config_problem(ctx: Context) -> Optional[str]:
@@ -292,8 +293,8 @@ def old_config_problem(ctx: Context) -> Optional[str]:
     until a command records them."""
     if not ctx.host.exists(OLD_CONFIG):
         return None
-    return ("%s is of an earlier version and is not read: record its disks with `sudo smartsnap disk adopt DEVICE` "
-            "and its exclusions with `sudo smartsnap exclude add PATH`, then remove it" % OLD_CONFIG)
+    return (f"%s is of an earlier version and is not read: record its disks with `sudo {NAME} disk adopt DEVICE` "
+            f"and its exclusions with `sudo {NAME} exclude add PATH`, then remove it" % OLD_CONFIG)
 
 
 def format_plan(plan: InstallPlan) -> str:
@@ -324,14 +325,14 @@ def format_plan(plan: InstallPlan) -> str:
         out += ["  %s" % p for p in plan.moved]
     if plan.large_files:
         out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
-                   "`sudo smartsnap exclude add` on the directory that holds them):")
+                   f"`sudo {NAME} exclude add` on the directory that holds them):")
         out += columns([(human_size(size), path) for path, size in plan.large_files[:LARGE_FILES_SHOWN]], "  ",
                        right=(0,))
         if len(plan.large_files) > LARGE_FILES_SHOWN:
             out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
     shown = [r for r in plan.not_restored if r["what"] in (differences.SUBVOLUME, differences.VAR)]
     if shown:
-        out.append("not in the backups, so a restore does not bring them back (`sudo smartsnap differences` after the "
+        out.append(f"not in the backups, so a restore does not bring them back (`sudo {NAME} differences` after the "
                    "first send says why):")
         out += ["  " + text for text in differences.lines(shown)]
         rest = len(plan.not_restored) - len(shown)
@@ -407,7 +408,7 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
             disabled_old = True
             print("  disabled %s (its files and /etc/btrbk/btrbk.conf are untouched)" % OLD_TIMER)
         else:
-            warn("%s stays enabled; do not enable the smartsnap timers while it runs" % OLD_TIMER)
+            warn(f"%s stays enabled; do not enable the {NAME} timers while it runs" % OLD_TIMER)
 
     rest = timers_to_enable(plan)
     if rest and choices.enable:
@@ -415,8 +416,8 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
         print("  enabled %s" % ", ".join(rest))
     if disabled_old and rest and not choices.enable:
         # Not "done" without saying it: from here on nothing takes snapshots by itself.
-        warn("the old schedule is off and no smartsnap timer is enabled, so only plugging in the backup disk "
-              "backs up now. Enable the timers with `sudo smartsnap install --enable-timers`, or run `sudo smartsnap send` "
+        warn(f"the old schedule is off and no {NAME} timer is enabled, so only plugging in the backup disk "
+              f"backs up now. Enable the timers with `sudo {NAME} install --enable-timers`, or run `sudo {NAME} send` "
               "yourself.")
 
     # What was installed has to run.

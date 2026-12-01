@@ -6,6 +6,8 @@ import os
 import zipfile
 from typing import Optional
 
+from . import NAME
+
 
 def built_file(argv0: str) -> Optional[str]:
     """The built single file (a zipapp, E.10) this run was started from, named by `argv0`, or None when it runs from
@@ -50,7 +52,7 @@ def atomic_write(path: str, data: bytes, mode: Optional[int] = None) -> None:
         except FileNotFoundError:
             mode = 0o644
     directory = os.path.dirname(os.path.abspath(path))
-    tmp = os.path.join(directory, ".%s.smartsnap-tmp" % os.path.basename(path))
+    tmp = os.path.join(directory, f".%s.{NAME}-tmp" % os.path.basename(path))
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
     try:
         _write_and_sync(fd, data)

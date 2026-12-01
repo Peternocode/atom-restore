@@ -18,6 +18,7 @@ import os
 import stat as statmod
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
+from . import NAME
 from .bundle import Bundle
 from . import bundle as names
 from . import store
@@ -329,7 +330,7 @@ def home_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]
     nested = {r["paths"][0] for r in subvolume_rows if r.get("subvolume") == "home"}
     out = [_subvolume_line("home", r) for r in subvolume_rows if r.get("subvolume") == "home"]
     for rel, st in sorted(_entries(here).items()):
-        if _under(rel, nested) or rel == ".smartsnap" or rel.startswith(".smartsnap/"):
+        if _under(rel, nested) or rel == f".{NAME}" or rel.startswith(f".{NAME}/"):
             continue  # the capture bundle is written by every send (5.4)
         if not os.path.lexists(os.path.join(backup, rel)):
             parent = os.path.dirname(rel)

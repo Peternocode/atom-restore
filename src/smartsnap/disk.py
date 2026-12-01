@@ -14,6 +14,7 @@ import re
 import sys
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
+from . import NAME
 from .config import Config, Target, update_config
 from .context import Context
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, SmartsnapError
@@ -26,12 +27,12 @@ from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, direct
 from .text import columns, human_size
 from .ui import terminal_line
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-ENROLL_MOUNT = "/run/smartsnap/enroll"
-ENROLL_MAPPING = "smartsnap-enroll"
-ADOPT_MOUNT = "/run/smartsnap/adopt"
-ADOPT_MAPPING = "smartsnap-adopt"
+ENROLL_MOUNT = f"/run/{NAME}/enroll"
+ENROLL_MAPPING = f"{NAME}-enroll"
+ADOPT_MOUNT = f"/run/{NAME}/adopt"
+ADOPT_MAPPING = f"{NAME}-adopt"
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 class EnrollPlan(NamedTuple):
@@ -86,7 +87,7 @@ def planned_commands(plan: EnrollPlan, subvolumes: List[str]) -> List[str]:
         "cryptsetup open --key-file %s/<luks-uuid>.key %s %s" % (KEYS_DIR, plan.device, ENROLL_MAPPING),
         "mkfs.btrfs -q -L %s %s" % (LABEL, mapper),
         "mount -o %s %s %s" % (MOUNT_OPTIONS, mapper, ENROLL_MOUNT),
-        "write %s, README.txt and the directories %s on it" % (MARKER, ", ".join(d + "/" for d in ["smartsnap"] + directories(subvolumes))),
+        "write %s, README.txt and the directories %s on it" % (MARKER, ", ".join(d + "/" for d in [NAME] + directories(subvolumes))),
         "record the disk as %s in config.json and the rule for it in %s; udevadm control --reload"
         % (repr(plan.name) if plan.name else "disk-<first 8 of the LUKS UUID>", UDEV_RULE_PATH),
         "umount %s; cryptsetup close %s" % (ENROLL_MOUNT, ENROLL_MAPPING),
@@ -142,10 +143,10 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
                 atomic_write(os.path.join(mount_dir, MARKER), marker_text(ctx, luks_uuid, btrfs_uuid, name).encode(), 0o644)
                 atomic_write(os.path.join(mount_dir, README_NAME), readme_text(ctx.cfg, luks_uuid, name).encode(), 0o644)
                 stage = ("the disk is encrypted and formatted and has its layout, but is not recorded in %s: run "
-                         "`sudo smartsnap disk adopt %s` to record it" % (ctx.config_path, plan.device))
+                         f"`sudo {NAME} disk adopt %s` to record it" % (ctx.config_path, plan.device))
                 cfg = add_target(ctx.config_path, Target(luks_uuid, btrfs_uuid, name))
                 stage = ("the disk is encrypted, formatted and recorded in %s, but the udev rule that starts a backup when it "
-                         "is plugged in was not written: run `sudo smartsnap install` to write it" % ctx.config_path)
+                         f"is plugged in was not written: run `sudo {NAME} install` to write it" % ctx.config_path)
                 os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
                 atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
                 r.run(["udevadm", "control", "--reload"], mutating=True)
@@ -175,7 +176,7 @@ def cmd_disk_enroll(ctx: Context, args: argparse.Namespace) -> int:
     print("  cryptsetup luksHeaderBackup %s --header-backup-file <somewhere safe>" % plan.device)
     print("The key file lives on this machine's encrypted disk and is lost with it; the passphrase is what "
           "opens the backup disk on a new system.")
-    print("Unplug and plug the disk in again, or run `sudo smartsnap send`, to make the first backup.")
+    print(f"Unplug and plug the disk in again, or run `sudo {NAME} send`, to make the first backup.")
     return EXIT_OK
 
 
@@ -213,7 +214,7 @@ def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
     top = tree[0]
     reasons: List[str] = []
     if top.fstype != "crypto_LUKS" or top.label != LABEL:
-        reasons.append("it is not a smartsnap backup disk (a LUKS container labelled %s); `disk enroll` makes one" % LABEL)
+        reasons.append(f"it is not a {NAME} backup disk (a LUKS container labelled %s); `disk enroll` makes one" % LABEL)
     mounted = [(e.path, m) for e in tree for m in e.mountpoints]
     if mounted:
         reasons.append("it is mounted (%s); unmount it first" % ", ".join("%s on %s" % pm for pm in mounted))
@@ -225,7 +226,7 @@ def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
     luks_uuid = (top.uuid or "").lower()
     target = next((t for t in ctx.cfg.targets if t.luks_uuid.lower() == luks_uuid), None)
     if target and ctx.host.exists(key_path(luks_uuid)) and key_opens(ctx, real, 1, key=key_path(luks_uuid)):
-        reasons.append("it is already this machine's backup disk %s: its key file opens it; `smartsnap send` uses it"
+        reasons.append(f"it is already this machine's backup disk %s: its key file opens it; `{NAME} send` uses it"
                        % target.name)
     if reasons:
         raise PreconditionError("will not adopt %s:\n  %s" % (real, "\n  ".join(reasons)))
@@ -248,7 +249,7 @@ def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, s
                           % (plan.device, marker.luks_uuid or "none", marker.btrfs_uuid or "none", plan.luks_uuid, fs_uuid))
         if plan.target and plan.target.btrfs_uuid.lower() != fs_uuid:
             raise Failure("this machine has %s with btrfs %s, but the disk holds btrfs %s; remove it first (`sudo "
-                          "smartsnap disk remove %s`)" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid, plan.target.name))
+                          f"{NAME} disk remove %s`)" % (plan.target.name, plan.target.btrfs_uuid, fs_uuid, plan.target.name))
         snaps = sorted(n for d in directories(ctx.cfg.subvolumes) for n in (ctx.host.listdir(os.path.join(ADOPT_MOUNT, d)) or []))
         return name, fs_uuid, snaps
 
@@ -263,7 +264,7 @@ def slot_in_use(ctx: Context, device: str, slot: int) -> bool:
 
 def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
     plan = plan_adopt(ctx, args.device)
-    print("%s holds the LUKS container %s of a smartsnap backup disk%s." % (
+    print(f"%s holds the LUKS container %s of a {NAME} backup disk%s." % (
         plan.device, plan.luks_uuid, " enrolled here as %s" % plan.target.name if plan.target else ""))
     print("This adds a new key file for this machine in slot 1 of its LUKS header, in place of the key that was lost "
           "with the old system; the passphrase in slot 0 and every backup on the disk stay.")
@@ -274,7 +275,7 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
     name, btrfs_uuid, snaps = read_adopted(ctx, plan, passphrase)
     name = plan.target.name if plan.target else name
     if not plan.target and name in {t.name for t in ctx.cfg.targets}:
-        raise Failure("a backup disk named %r is already enrolled here; remove it first (`sudo smartsnap disk remove %s`)"
+        raise Failure(f"a backup disk named %r is already enrolled here; remove it first (`sudo {NAME} disk remove %s`)"
                       % (name, name))
     print("the disk %s: %d snapshot(s), the newest %s" % (name, len(snaps), snaps[-1] if snaps else "none"))
     typed = terminal_line("To go on, type the name of the disk (%s):" % name)
@@ -291,12 +292,12 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
           input=passphrase)
     if not key_opens(ctx, plan.device, 1, key=key):
         raise Failure("the new key file %s does not open slot 1 of %s; the disk still opens with its passphrase. "
-                      "Run `sudo smartsnap disk adopt %s` again" % (key, plan.device, plan.device))
+                      f"Run `sudo {NAME} disk adopt %s` again" % (key, plan.device, plan.device))
     cfg = add_target(ctx.config_path, Target(plan.luks_uuid, btrfs_uuid, name)) if not plan.target else ctx.cfg
     os.makedirs(os.path.dirname(host.path(UDEV_RULE_PATH)), exist_ok=True)
     atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
     r.run(["udevadm", "control", "--reload"], mutating=True)
-    print("adopted %s (LUKS %s, key file %s). `smartsnap send` backs up to it now." % (name, plan.luks_uuid, key))
+    print(f"adopted %s (LUKS %s, key file %s). `{NAME} send` backs up to it now." % (name, plan.luks_uuid, key))
     return EXIT_OK
 
 
@@ -336,5 +337,5 @@ def cmd_disk_remove(ctx: Context, args: argparse.Namespace) -> int:
         update_state(ctx.host.path(STATE_PATH), lambda state: state["targets"].pop(target.luks_uuid, None))
     print("removed %s." % target.name)
     if not cfg.targets:
-        print("No backup disk is enrolled now: nothing is backed up until `smartsnap disk enroll` adds one.")
+        print(f"No backup disk is enrolled now: nothing is backed up until `{NAME} disk enroll` adds one.")
     return EXIT_OK

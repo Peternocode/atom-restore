@@ -27,7 +27,9 @@ def package_imports(name):
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level == 1:
-                found.update([node.module] if node.module else ["__init__" if a.name.startswith("__") else a.name for a in node.names])
+                # a name that is not a module (`NAME`, `__version__`) is of the package itself
+                found.update([node.module] if node.module else [a.name if a.name in modules() and not a.name.startswith("__")
+                                                                else "__init__" for a in node.names])
             elif node.module and node.module.split(".")[0] == "smartsnap":
                 found.add(node.module.split(".", 1)[1] if "." in node.module else "__init__")
     return found
@@ -168,7 +170,7 @@ class LayoutTests(helpers.TestCase):
 
     def test_portable_modules_import_only_portable_modules(self):
         for name in sorted(PORTABLE):
-            self.assertLessEqual(package_imports(name), PORTABLE, name)
+            self.assertLessEqual(package_imports(name) - {"__init__"}, PORTABLE, name)
 
     def test_only_the_runner_starts_processes(self):
         """Spec E.10: `runner` is the one module that imports `subprocess`."""

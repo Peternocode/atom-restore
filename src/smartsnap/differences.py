@@ -14,6 +14,7 @@ import json
 import os
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
+from . import NAME
 from . import bundle as names
 from . import store
 from .config import Config
@@ -47,7 +48,7 @@ class Rule(NamedTuple):
 
 
 ACCOUNT_FILES = ("passwd", "group", "shadow", "gshadow", "subuid", "subgid")  # merged by B6 (restore_accounts)
-SMARTSNAP_KEYS = "smartsnap/keys"  # the key files of the backup disks: not even in etc.tar (capture, 5.4)
+SMARTSNAP_KEYS = f"{NAME}/keys"  # the key files of the backup disks: not even in etc.tar (capture, 5.4)
 ETC_RULES: Tuple[Rule, ...] = (
     Rule(ETC, "accounts", ACCOUNT_FILES + tuple(a + "-" for a in ACCOUNT_FILES) + (".pwd.lock",),
          "merged by name, not copied: the image's accounts keep the numbers of this system"),
@@ -61,9 +62,9 @@ ETC_RULES: Tuple[Rule, ...] = (
     Rule(ETC, "runtime state tied to numeric ids", ("systemd/system.control", "systemd/system.control/*"),
          "runtime state of systemd that names numeric ids"),
     # written by `install` in step C4 with the binary they start and the new key; config.json comes from the backup (7.6)
-    Rule(ETC, "smartsnap's own generated files",
-         ("smartsnap/*.conf", "systemd/system/smartsnap-*", "systemd/system/*/smartsnap-*",
-          UDEV_RULE_PATH[len("/etc/"):], "xdg/autostart/smartsnap-restore.desktop"),
+    Rule(ETC, f"{NAME}'s own generated files",
+         (f"{NAME}/*.conf", f"systemd/system/{NAME}-*", f"systemd/system/*/{NAME}-*",
+          UDEV_RULE_PATH[len("/etc/"):], f"xdg/autostart/{NAME}-restore.desktop"),
          "step C4 writes them again, with the binary they start and the new key"),
     Rule(ETC, "compiled from the image", ("udev/hwdb.bin", "dconf/db/distro"),
          "compiled from files of the image; the new image's own is the current one"),
@@ -268,7 +269,7 @@ def cmd_differences(ctx: Context, args: argparse.Namespace) -> int:
     """`smartsnap differences`: what a restore from the last backup does not bring back, and why (E.23)."""
     found = read_last(ctx)
     if found is None:
-        raise PreconditionError("%s is missing or unreadable: the list is written by `smartsnap send` (or `savepoint "
+        raise PreconditionError(f"%s is missing or unreadable: the list is written by `{NAME} send` (or `savepoint "
                                 "create`) before each snapshot" % LAST)
     if args.json:
         print(json.dumps({"rules": found}, indent=2, sort_keys=True))

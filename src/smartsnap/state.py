@@ -11,12 +11,13 @@ import logging
 import os
 from typing import Any, Callable, Dict
 
+from . import NAME
 from . import store
 from .files import atomic_write
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-STATE_PATH = "/var/lib/smartsnap/state.json"
+STATE_PATH = f"/var/lib/{NAME}/state.json"
 STATE_FORMAT = 2  # format 1 had the field `version` (E.2, E.12, ADR-0087); it is read and written again as 2
 
 

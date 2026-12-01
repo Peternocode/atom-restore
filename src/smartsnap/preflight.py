@@ -4,13 +4,14 @@ from __future__ import annotations
 import logging
 from typing import List, NamedTuple, Optional, Sequence
 
+from . import NAME
 from .context import Context
 from .errors import Failure, PreconditionError, SmartsnapError
 from .parsers import (image_name, parse_btrbk_version, parse_findmnt, parse_fstab, parse_rpm_ostree_status,
                       parse_subvolume_list)
 from .runner import tail
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 MIN_BTRBK = (0, 32)
 
@@ -68,7 +69,7 @@ def untested_image_warning(ctx: Context) -> Optional[str]:
     image = booted_image(ctx)
     if image is None or is_flagship(image):
         return None
-    return ("this system runs the image %s, which smartsnap is not tested on (it is tested on %s). It is used as it "
+    return (f"this system runs the image %s, which {NAME} is not tested on (it is tested on %s). It is used as it "
             "is: every plan is still shown before anything changes, so read each one before you confirm it"
             % (image, ", ".join(sorted(FLAGSHIPS))))
 

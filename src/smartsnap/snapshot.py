@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional, Tuple
 
+from . import NAME
 from .text import warn
 from .capture import capture_bundle
 from .context import Context, pool_usage
@@ -16,7 +17,7 @@ from .render import BTRBK_CONF, BUNDLE_DIR
 from .runner import tail
 from .state import STATE_PATH, update_state
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 
 def stamp(ctx: Context) -> str:
@@ -25,7 +26,7 @@ def stamp(ctx: Context) -> str:
 
 def require_btrbk_conf(ctx: Context) -> None:
     if not ctx.host.exists(BTRBK_CONF):
-        raise PreconditionError("%s does not exist; run `sudo smartsnap install` first" % BTRBK_CONF)
+        raise PreconditionError(f"%s does not exist; run `sudo {NAME} install` first" % BTRBK_CONF)
 
 
 def capture_now(ctx: Context) -> Tuple[str, int, Optional[str]]:

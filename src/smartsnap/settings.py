@@ -11,6 +11,7 @@ import argparse
 import dataclasses
 from typing import Any, List
 
+from . import NAME
 from .config import CheckCfg, Config, Mirror, save_config, validate_config
 from .context import Context, unit_enabled
 from .errors import EXIT_OK, PreconditionError
@@ -40,7 +41,7 @@ def list_lines(cfg: Config) -> List[str]:
     default = Config()
     rows = [(key, _shown(_value(cfg, key)), "(default)" if _value(cfg, key) == _value(default, key) else "")
             for key in settable()]
-    out = ["Settings (`sudo smartsnap config set KEY VALUE`):"] + columns(rows, "  ")
+    out = [f"Settings (`sudo {NAME} config set KEY VALUE`):"] + columns(rows, "  ")
     out.append("Recorded by other commands:")
     out += columns([("pool", cfg.pool, "install"), ("snapshot_dir", cfg.snapshot_dir, "install"),
                     ("subvolumes", ", ".join(cfg.subvolumes), "install"), ("user", cfg.user or "none", "install"),
@@ -98,7 +99,7 @@ def cmd_config_set(ctx: Context, args: argparse.Namespace) -> int:
     if any(a.path.startswith(UNIT_DIR) for a in actions):
         print("then reloads systemd%s" % ("" if not timers else " and restarts %s" % ", ".join(timers)))
     if not ctx.host.exists(BTRBK_CONF):
-        print("the generated files are not written yet: `sudo smartsnap install` writes them")
+        print(f"the generated files are not written yet: `sudo {NAME} install` writes them")
     if ctx.runner.dry_run:
         validate_config(new)  # what the real run would refuse, refused here too
         print("dry run: nothing was changed")

@@ -9,9 +9,10 @@ import subprocess
 import tempfile
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+from . import NAME
 from .errors import Failure
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 
 class CommandResult(NamedTuple):

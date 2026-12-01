@@ -12,15 +12,16 @@ import logging
 import os
 from typing import Iterator, Optional
 
+from . import NAME
 from .blockdev import holder_of, lsblk
 from .context import Context
 from .errors import PreconditionError
 from .target import LABEL, MOUNT_OPTIONS, luks_opened, mounted, read_passphrase
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-MAPPING = "smartsnap-restore"
-MOUNT = "/run/smartsnap/restore"
+MAPPING = f"{NAME}-restore"
+MOUNT = f"/run/{NAME}/restore"
 
 
 @contextlib.contextmanager
@@ -32,7 +33,7 @@ def opened(ctx: Context, device: str, passphrase_file: Optional[str]) -> Iterato
     tree = lsblk(ctx, real)
     top = tree[0]
     if top.fstype != "crypto_LUKS" or top.label != LABEL:
-        raise PreconditionError("%s is not a smartsnap backup disk (a LUKS container labelled %s)" % (real, LABEL))
+        raise PreconditionError(f"%s is not a {NAME} backup disk (a LUKS container labelled %s)" % (real, LABEL))
     crypt = next((e for e in tree if e.type == "crypt"), None)
     if crypt is not None and crypt.mountpoints:
         yield crypt.mountpoints[0]

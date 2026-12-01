@@ -14,9 +14,10 @@ import os
 import time
 from typing import Callable, Iterator
 
+from . import NAME
 from .errors import PreconditionError
 
-LOCK_PATH = "/run/lock/smartsnap.lock"
+LOCK_PATH = f"/run/lock/{NAME}.lock"
 
 
 @contextlib.contextmanager
@@ -35,7 +36,7 @@ def exclusive(path: str, what: str, wait: float = 0.0, _sleep: Callable[[float],
             except BlockingIOError:
                 if _clock() >= deadline:
                     holder = os.pread(fd, 200, 0).decode("utf-8", "replace").strip() or "unknown"
-                    raise PreconditionError("another smartsnap command is running (%s)%s; try again when it has "
+                    raise PreconditionError(f"another {NAME} command is running (%s)%s; try again when it has "
                                             "finished" % (holder, " and did not finish within %d s" % wait if wait else ""))
                 _sleep(min(2.0, max(0.0, deadline - _clock())))
         os.ftruncate(fd, 0)

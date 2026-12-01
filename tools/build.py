@@ -14,10 +14,13 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKAGE = os.path.join(ROOT, "src", "smartsnap")
+sys.path.insert(0, os.path.join(ROOT, "src"))
+import smartsnap  # noqa: E402
+
+PACKAGE = os.path.dirname(os.path.abspath(smartsnap.__file__))
 SHEBANG = b"#!/usr/bin/env python3\n"
 FIXED_TIME = (2020, 1, 1, 0, 0, 0)
-MAIN = b"import sys\n\nfrom smartsnap.cli import main\n\nsys.exit(main())\n"
+MAIN = ("import sys\n\nfrom %s.cli import main\n\nsys.exit(main())\n" % smartsnap.__name__).encode()
 
 
 def sources(package: str):
@@ -52,6 +55,6 @@ def build(output: str) -> int:
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "smartsnap")
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", smartsnap.NAME)
     size = build(out)
     print("built %s (%d bytes)" % (out, size))

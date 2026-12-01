@@ -12,17 +12,18 @@ from __future__ import annotations
 import os
 from typing import List
 
+from . import NAME
 from .context import Context
 from .errors import Failure
 from .parsers import SAVEPOINT_SUFFIX
 
 RECIPE_NAME = "manifest.sh"
-LOCAL_DIR = "/var/lib/smartsnap/manifests"   # one per savepoint of `home`, until `savepoint remove`
-ON_DISK = "smartsnap/manifests"              # the same files on the disk, for the savepoints the disk has
+LOCAL_DIR = f"/var/lib/{NAME}/manifests"   # one per savepoint of `home`, until `savepoint remove`
+ON_DISK = f"{NAME}/manifests"              # the same files on the disk, for the savepoints the disk has
 SUBVOLUME = "home"                           # `var` and `/etc` are merges by design (7.5, 7.6); not checked so
 
-RECIPE = r"""#!/bin/sh
-# The manifest of a directory tree, by standard tools only (smartsnap, ADR-0088), format 1.
+RECIPE = rf"""#!/bin/sh
+# The manifest of a directory tree, by standard tools only ({NAME}, ADR-0088), format 1.
 #   sh manifest.sh DIR > FILE      every entry of DIR, not entering another file system or subvolume
 #   diff FILE1 FILE2               no output: the two trees are the same
 # Each part is sorted by path: entries (path type mode owner group), the targets of links, the sha256 of each
@@ -30,7 +31,7 @@ RECIPE = r"""#!/bin/sh
 set -eu
 cd "$1"
 export LC_ALL=C
-echo "## smartsnap manifest 1"
+echo "## {NAME} manifest 1"
 echo "## entries: path type mode owner group"
 find . -xdev -printf '%p %y %#m %u %g\n' | sort
 echo "## links: path -> target"

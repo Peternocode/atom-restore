@@ -12,6 +12,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
+from . import NAME
 from . import home_manifest as manifest, store
 from .blockdev import luks_devices
 from .context import Context
@@ -48,7 +49,7 @@ def cmd_savepoint_create(ctx: Context, args: argparse.Namespace) -> int:
     label = args.label or ""
     _check_label(label)
     if ctx.runner.dry_run:
-        print("this would run: smartsnap capture; btrbk -c %s --preserve snapshot %s" % (BTRBK_CONF, SAVEPOINT_GROUP))
+        print(f"this would run: {NAME} capture; btrbk -c %s --preserve snapshot %s" % (BTRBK_CONF, SAVEPOINT_GROUP))
         print("dry run: nothing was changed")
         return EXIT_OK
     before = {s.stamp for s in local_savepoints(ctx)}
@@ -62,7 +63,7 @@ def cmd_savepoint_create(ctx: Context, args: argparse.Namespace) -> int:
     name = new[-1]
     if manifest.SUBVOLUME in ctx.cfg.subvolumes:  # the check of a restore without the tool (ADR-0088, E.22)
         snapshot = os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir, manifest.snapshot_name(name))
-        print("listing every file of %s with standard tools, for a check without smartsnap (this reads all of it)"
+        print(f"listing every file of %s with standard tools, for a check without {NAME} (this reads all of it)"
               % snapshot)
         manifest.make(ctx, snapshot, os.path.join(manifest.LOCAL_DIR, manifest.file_name(name)))
     if label:
@@ -70,7 +71,7 @@ def cmd_savepoint_create(ctx: Context, args: argparse.Namespace) -> int:
         labels[name] = label
         write_labels(ctx, labels)
     print("savepoint %s%s taken; it goes to the backup disk with the next send, and stays until "
-          "`sudo smartsnap savepoint remove %s`" % (name, ' "%s"' % label if label else "", name))
+          f"`sudo {NAME} savepoint remove %s`" % (name, ' "%s"' % label if label else "", name))
     return EXIT_OK
 
 
@@ -112,14 +113,14 @@ def table(rows: List[Dict[str, Any]]) -> List[str]:
 def cmd_savepoint_list(ctx: Context, args: argparse.Namespace) -> int:
     rows = savepoint_rows(ctx)
     if not rows:
-        print("no savepoints; take one with `sudo smartsnap savepoint create \"why\"`")
+        print(f"no savepoints; take one with `sudo {NAME} savepoint create \"why\"`")
         return EXIT_OK
     print("\n".join(table(rows)))
     return EXIT_OK
 
 
 def _remove_command(name: str) -> str:
-    return "sudo smartsnap savepoint remove %s" % name
+    return f"sudo {NAME} savepoint remove %s" % name
 
 
 def _pick(problem: str, rows: List[Dict[str, Any]], name: Optional[str] = None) -> UsageError:
@@ -147,7 +148,7 @@ def resolve_remove(ctx: Context, args: argparse.Namespace) -> str:
     word = words[0]
     found = [r for r in rows if r["name"] == word] or [r for r in rows if r["label"] == word]
     if not found:
-        raise Failure("there is no savepoint %s; `smartsnap savepoint list` shows them" % word)
+        raise Failure(f"there is no savepoint %s; `{NAME} savepoint list` shows them" % word)
     if len(found) > 1:
         raise _pick("%d savepoints have the label %s; name one by its NAME" % (len(found), word), found)
     row = found[0]
@@ -206,5 +207,5 @@ def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
     present = luks_devices(ctx)
     for t in ctx.cfg.targets:
         if t.luks_uuid.lower() in present:
-            print("%s is connected: run `sudo smartsnap send` to remove its copy now" % t.name)
+            print(f"%s is connected: run `sudo {NAME} send` to remove its copy now" % t.name)
     return EXIT_OK

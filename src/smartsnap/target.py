@@ -14,6 +14,7 @@ import stat as statmod
 import sys
 from typing import Any, Iterator, List, NamedTuple, Optional
 
+from . import NAME
 from . import store
 from .config import Config, Target
 from .context import Context
@@ -22,13 +23,13 @@ from .parsers import TARGET_DIR_PREFIX
 from .render import CONFIG_DIR
 from .runner import tail
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-LABEL = "smartsnap-backup"  # of the LUKS container and of the btrfs inside it
-MARKER = ".smartsnap-target"
+LABEL = f"{NAME}-backup"  # of the LUKS container and of the btrfs inside it
+MARKER = f".{NAME}-target"
 KEYS_DIR = os.path.join(CONFIG_DIR, "keys")
 MOUNT_OPTIONS = "compress=zstd:3,noatime"
-TOOL_DIR = "smartsnap"  # the tool, btrbk and the configuration, refreshed by every `send`
+TOOL_DIR = NAME  # the tool, btrbk and the configuration, refreshed by every `send`
 MARKER_FORMAT = 1
 MIN_PASSPHRASE = 8
 
@@ -125,30 +126,30 @@ def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = 
     `not_restored`: the lines of the list of differences of that capture (`differences.lines`, E.23), or None."""
     user = cfg.user or "<user>"
     device = "/dev/disk/by-uuid/%s" % luks_uuid.lower()
-    tool = "/run/media/$USER/%s/%s/smartsnap" % (LABEL, TOOL_DIR)
+    tool = f"/run/media/$USER/%s/%s/{NAME}" % (LABEL, TOOL_DIR)
     home, var = subvolume_dir("home"), subvolume_dir("var")
     keep = cfg.mirror.target_keep
     layout = [(home + "/home.<time>", "/var/home: " + ("only the newest" if keep == "latest" else
                                                        "the newest, and the earlier ones target_keep = \"%s\" keeps" % keep)),
-              (home + "/home-savepoint.<time>", "savepoints: kept until `smartsnap savepoint remove`"),
+              (home + "/home-savepoint.<time>", f"savepoints: kept until `{NAME} savepoint remove`"),
               (var + "/var.<time>", "/var, the same way"),
               (var + "/var-savepoint.<time>", ""),
               (TOOL_DIR + "/", "the tool, btrbk, the configuration of the machine, the list of differences"),
               (TOOL_DIR + "/manifests/", "the list of the files of each savepoint of home (above)"),
               (MARKER, "which disk this is (JSON)"),
               (README_NAME, "this text")]
-    return """\
-This is the smartsnap backup disk "{name}" of user {user} on {system}.
+    return f"""\
+This is the {NAME} backup disk "{{name}}" of user {{user}} on {{system}}.
 It is encrypted (LUKS2): its passphrase opens it. Keep a copy of its LUKS header somewhere else:
-    sudo cryptsetup luksHeaderBackup {device} --header-backup-file <file>
+    sudo cryptsetup luksHeaderBackup {{device}} --header-backup-file <file>
 
 RESTORE THE WHOLE SYSTEM ONTO A FRESH INSTALLATION
 
-1. Install the same system, with disk encryption, and a user named {user}. It has to boot
-   {same}: the restore refuses another one.
+1. Install the same system, with disk encryption, and a user named {{user}}. It has to boot
+   {{same}}: the restore refuses another one.
 2. Open this disk in the file manager (it asks for the passphrase), then run in a terminal:
 
-    sudo python3 {tool} restore system --device {device} --reboot
+    sudo python3 {{tool}} restore system --device {{device}} --reboot
 
    (If the file manager shows the disk under another name, put that name in the path.) It shows each
    plan and asks before it changes anything; it reboots by itself when it needs to (once or twice), and
@@ -159,38 +160,38 @@ RESTORE THE WHOLE SYSTEM ONTO A FRESH INSTALLATION
 READ A FILE WITHOUT THE TOOL
 
 The snapshots are plain read-only directory trees, one per backup; list them, then copy out what you need
-{which}:
-    ls /run/media/$USER/{label}/{home}/
-    cp -a /run/media/$USER/{label}/{home}/{example}/{user}/Documents/file .
+{{which}}:
+    ls /run/media/$USER/{{label}}/{{home}}/
+    cp -a /run/media/$USER/{{label}}/{{home}}/{{example}}/{{user}}/Documents/file .
 On another Linux, open the disk by hand (read-only, so the backup stays as it is):
-    sudo cryptsetup open --readonly {device} smartsnap-backup
-    sudo mount -o ro /dev/mapper/smartsnap-backup /mnt
+    sudo cryptsetup open --readonly {{device}} {NAME}-backup
+    sudo mount -o ro /dev/mapper/{NAME}-backup /mnt
 With the tool, which needs only Python 3.9 or newer and btrfs:
-    python3 /mnt/{tooldir}/smartsnap list --backup-root /mnt
-    python3 /mnt/{tooldir}/smartsnap restore path <path> --date <date> --backup-root /mnt --to <dir>
+    python3 /mnt/{{tooldir}}/{NAME} list --backup-root /mnt
+    python3 /mnt/{{tooldir}}/{NAME} restore path <path> --date <date> --backup-root /mnt --to <dir>
 
 CHECK A COPY OF home WITHOUT THE TOOL
 
 Each savepoint has a list of every file of its home, made on the old system from the snapshot by standard
-tools only: {tooldir}/manifests/, made by {tooldir}/manifest.sh, which says how. Make the same list of a copy
+tools only: {{tooldir}}/manifests/, made by {{tooldir}}/manifest.sh, which says how. Make the same list of a copy
 and compare; no output means the copy is the same in every byte, owner, mode, attribute and label:
-    cd /run/media/$USER/{label}
-    sudo sh {tooldir}/manifest.sh {home}/home-savepoint.<time> > /tmp/copy.txt
-    diff {tooldir}/manifests/home-savepoint.<time>.txt /tmp/copy.txt
-After a restore from a savepoint, the copy that came back is {snapshots}/home-savepoint.<time>
+    cd /run/media/$USER/{{label}}
+    sudo sh {{tooldir}}/manifest.sh {{home}}/home-savepoint.<time> > /tmp/copy.txt
+    diff {{tooldir}}/manifests/home-savepoint.<time>.txt /tmp/copy.txt
+After a restore from a savepoint, the copy that came back is {{snapshots}}/home-savepoint.<time>
 on the new system: put that path in the second line. The lists cover home only: /var and /etc are joined
 with the new system's own by design (below).
 
 WHAT IS ON THIS DISK
 
-{layout}
+{{layout}}
 
 <time> is the local time of the snapshot: 20261123T0845 is 23 November 2026, 08:45. The tool, its
 configuration and this text are refreshed by every backup.
 
 WHAT A RESTORE DOES NOT BRING BACK
 
-{not_restored}
+{{not_restored}}
 """.format(name=name, user=user, device=device, tool=tool, label=LABEL, home=home, tooldir=TOOL_DIR,
            snapshots="%s/%s" % (cfg.pool, cfg.snapshot_dir),
            system="a system with the image " + image if image else "a system booted from a container image",
@@ -205,7 +206,7 @@ WHAT A RESTORE DOES NOT BRING BACK
 
 
 def marker_text(ctx: Context, luks_uuid: str, btrfs_uuid: str, name: str) -> str:
-    return store.dumps({"format": MARKER_FORMAT, "tool": "smartsnap", "target_id": luks_uuid.lower(),
+    return store.dumps({"format": MARKER_FORMAT, "tool": NAME, "target_id": luks_uuid.lower(),
                         "luks_uuid": luks_uuid.lower(), "btrfs_uuid": btrfs_uuid.lower(), "name": name,
                         "hostname": ctx.hostname, "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}).decode()
 
@@ -222,15 +223,15 @@ def parse_marker(text: Optional[str], where: str) -> Marker:
     smartsnap marker, has a format this version does not read (as restic and borg refuse an unknown repository
     version), or contradicts itself is refused with a Failure; `where` names the disk in the message."""
     if text is None:
-        raise Failure("%s has no %s: it is not a smartsnap backup disk" % (where, MARKER))
+        raise Failure(f"%s has no %s: it is not a {NAME} backup disk" % (where, MARKER))
     try:
         marker: Any = json.loads(text)
     except ValueError:
         marker = None
-    if not isinstance(marker, dict) or marker.get("tool") != "smartsnap":
-        raise Failure("%s of %s is not a smartsnap marker" % (MARKER, where))
+    if not isinstance(marker, dict) or marker.get("tool") != NAME:
+        raise Failure(f"%s of %s is not a {NAME} marker" % (MARKER, where))
     if marker.get("format") != MARKER_FORMAT:
-        raise Failure("%s of %s has format %r, which this version of smartsnap does not read (it reads %d); use the "
+        raise Failure(f"%s of %s has format %r, which this version of {NAME} does not read (it reads %d); use the "
                       "tool on that disk" % (MARKER, where, marker.get("format"), MARKER_FORMAT))
     luks = str(marker.get("target_id") or "").lower()
     if "luks_uuid" in marker and str(marker["luks_uuid"]).lower() != luks:

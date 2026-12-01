@@ -11,11 +11,12 @@ import logging
 import os
 from typing import List, Optional
 
+from . import NAME
 from .context import Context, selinux_enabled
 from .errors import EXIT_OK, Failure, VerificationError
 from .snapshots import Snapshot, choose_snapshot, find_snapshots, parse_date, resolve_path
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 CONTAINERS_DIR = "/var/lib/containers"
 
@@ -47,7 +48,7 @@ def plan_restore(ctx: Context, path: str, date: Optional[str], source: Optional[
     snap = choose_snapshot(snapshots, subvolume, parse_date(date) if date else None)
     src = os.path.join(snap.path, rel) if rel else snap.path
     if not os.path.lexists(host.path(src)):
-        raise Failure("%s does not exist in the snapshot %s (%s, %s); try an earlier --date, `smartsnap list` shows them"
+        raise Failure(f"%s does not exist in the snapshot %s (%s, %s); try an earlier --date, `{NAME} list` shows them"
                       % (full, snap.name, snap.taken.strftime("%Y-%m-%d %H:%M"), snap.location))
     make_dir: Optional[str] = None
     if to:

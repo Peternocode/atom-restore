@@ -12,6 +12,7 @@ import json
 import os
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
+from . import NAME
 from .config import load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
@@ -24,11 +25,11 @@ MIRROR = "mirror"        # the snapshot `send` takes (D9)
 SAVEPOINT = "savepoint"  # one the user asked for (5.9)
 # The labels of the savepoints, {"format": 2, "savepoints": {"<timestamp>": "<label>"}}: on this machine, and its
 # copy in smartsnap/ on the disk (written by `send`), so that `list --backup-root` shows them anywhere (5.9).
-SAVEPOINTS_PATH = "/var/lib/smartsnap/savepoints.json"
+SAVEPOINTS_PATH = f"/var/lib/{NAME}/savepoints.json"
 LABELS_FORMAT = 2  # written by `savepoint`; format 1 had the field `version` (E.2, ADR-0087)
 # A file of another format gives no labels rather than wrong ones (E.2).
-SAVEPOINTS_ON_DISK = "smartsnap/savepoints.json"
-BUNDLE_IMAGE = ".smartsnap/capture/image.json"  # in a `home` snapshot: the capture bundle of that moment (5.4)
+SAVEPOINTS_ON_DISK = f"{NAME}/savepoints.json"
+BUNDLE_IMAGE = f".{NAME}/capture/image.json"  # in a `home` snapshot: the capture bundle of that moment (5.4)
 # Where the subvolumes of the Fedora Atomic layout are mounted (3.1). `/home` is a symlink to `/var/home`.
 SUBVOLUME_MOUNTS = (("home", "/var/home"), ("var", "/var"))
 

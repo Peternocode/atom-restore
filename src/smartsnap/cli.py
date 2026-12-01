@@ -11,7 +11,7 @@ import sys
 import textwrap
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from . import __version__
+from . import NAME, __version__
 from . import lock as lockmod
 from .capture import cmd_capture
 from .check import cmd_check
@@ -34,7 +34,7 @@ from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_r
 from .snapshots import cmd_list
 from .status import cmd_status
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 # What `main` does before a command runs. Every command takes one of these profiles; a command that
 # needs a different combination later gets its own dict, not a new mechanism.
@@ -72,9 +72,9 @@ HELP = {"preflight": False, "config": False, "lock": False}
 # the configuration can change.
 SECTIONS = ("set up", "back up", "inspect", "restore")
 OVERVIEW_EXAMPLES = (
-    "sudo smartsnap send",
-    "sudo smartsnap savepoint create before-driver-update",
-    "sudo smartsnap restore path ~/Documents/report.odt --date 2026-11-20",
+    f"sudo {NAME} send",
+    f"sudo {NAME} savepoint create before-driver-update",
+    f"sudo {NAME} restore path ~/Documents/report.odt --date 2026-11-20",
 )
 WIDTH = 79
 
@@ -104,7 +104,7 @@ class OverviewParser(argparse.ArgumentParser):
         formatter.add_arguments(self._optionals._group_actions)
         formatter.end_section()
         out += ["", formatter.format_help().rstrip("\n"), "", _examples(OVERVIEW_EXAMPLES).rstrip("\n"), "",
-                "Run 'smartsnap help COMMAND' for the options and examples of a command."]
+                f"Run '{NAME} help COMMAND' for the options and examples of a command."]
         return "\n".join(out) + "\n"
 
 
@@ -116,8 +116,8 @@ class CommandParser(argparse.ArgumentParser):
         if "invalid choice: 'help'" in message or "invalid choice: help " in message:
             words = self.prog.split(" ", 1)[1]
             self.print_usage(sys.stderr)
-            self.exit(EXIT_USAGE, "%s: error: 'help' is not an action; run 'smartsnap help %s' or "
-                                  "'smartsnap help %s ACTION'\n" % (self.prog, words, words))
+            self.exit(EXIT_USAGE, f"%s: error: 'help' is not an action; run '{NAME} help %s' or "
+                                  f"'{NAME} help %s ACTION'\n" % (self.prog, words, words))
         super().error(message)
 
 
@@ -128,12 +128,12 @@ def cmd_help(ctx: Context, args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = OverviewParser(prog="smartsnap", description="Back up and restore the working state of a Bazzite system "
+    p = OverviewParser(prog=NAME, description="Back up and restore the working state of a Bazzite system "
                                                      "(data, /etc, applications), on top of btrbk.")
     p.overview = []
     p.groups = {}    # name: (parser, dest of its action), for `main` to print the help of a group without one
     p.commands = {}  # full name: parser, for `main` to report left-over words with the usage of their command
-    p.add_argument("--version", action="version", version="smartsnap " + __version__)
+    p.add_argument("--version", action="version", version=f"{NAME} " + __version__)
     p.add_argument("-v", "--verbose", action="store_true", help="log every external command")
     p.add_argument("--dry-run", action="store_true", help="show what would be done, change nothing")
     p.add_argument("--config", metavar="FILE", default=DEFAULT_CONFIG_PATH,
@@ -163,7 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
               section: Optional[str] = None) -> Any:
         """A command that only holds subcommands (`disk`, `exclude`, `savepoint`, `restore`)."""
         g = parser(subparsers, name, help, description, (), section, name,
-                   epilog="Run 'smartsnap help %s %s' for the options and examples of an action." % (name, metavar))
+                   epilog=f"Run '{NAME} help %s %s' for the options and examples of an action." % (name, metavar))
         gsub = g.add_subparsers(dest=dest, metavar=metavar, title="actions")
         p.groups[name] = (g, dest)  # not required: without an action, `main` prints this help (section 8)
         return gsub
@@ -187,7 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
                    "udev rule. The plan is shown before anything is written, with two choices: disable an enabled "
                    "btrbk.timer, and enable the send and check timers. Run it again after an update: files that "
                    "are already right are left alone.\n\nRun it from the built file, not from the sources.",
-                   examples=("sudo ./smartsnap install", "sudo ./smartsnap install --enable-timers --yes"))
+                   examples=(f"sudo ./{NAME} install", f"sudo ./{NAME} install --enable-timers --yes"))
     inst.add_argument("--enable-timers", action="store_true", help="also enable the send and check timers")
     inst.add_argument("--keep-btrbk-timer", action="store_true", help="leave an enabled btrbk.timer enabled")
     inst.add_argument("--yes", action="store_true", help="take the choices as they are (defaults and flags) "
@@ -202,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
                      "on it is erased. It becomes LUKS2 with your passphrase (typed twice) and a key file of this "
                      "machine, then btrfs with the layout of the backups and a README. Keep the passphrase: it is "
                      "what opens the disk on a new installation.",
-                     examples=("sudo smartsnap disk enroll /dev/sdb --name usb-red",))
+                     examples=(f"sudo {NAME} disk enroll /dev/sdb --name usb-red",))
     enroll.add_argument("device", help="the disk or partition to format, such as /dev/sdb")
     enroll.add_argument("--name", help="the name it is recorded by (default: disk- and the start of the LUKS UUID)")
     enroll.add_argument("--passphrase-file", metavar="FILE",
@@ -212,7 +212,7 @@ def build_parser() -> argparse.ArgumentParser:
                     description="For a new installation: the disk's passphrase opens it, its backups stay, and "
                     "this machine gets a new key file in place of the lost one. You are asked to type the disk's "
                     "name to confirm, because a machine with the old key file can no longer open it.",
-                    examples=("sudo smartsnap disk adopt /dev/sdb",))
+                    examples=(f"sudo {NAME} disk adopt /dev/sdb",))
     adopt.add_argument("device", help="the backup disk, as it was enrolled (such as /dev/sdb)")
     adopt.add_argument("--passphrase-file", metavar="FILE", help="read the disk's passphrase from this private file")
     command(disk, "remove", cmd_disk_remove, CHANGES, "stop using an enrolled backup disk (the disk is not touched)",
@@ -220,7 +220,7 @@ def build_parser() -> argparse.ArgumentParser:
             description="This machine forgets the disk: its entry in config.json, its udev rule and its key file. "
                         "The disk and its backups stay and open with the passphrase; `disk adopt` takes it back. "
                         "You are asked to type the name to confirm.",
-            examples=("sudo smartsnap disk remove usb-red",)).add_argument(
+            examples=(f"sudo {NAME} disk remove usb-red",)).add_argument(
         "name", help="the name that `disk list` shows, or the LUKS UUID")
     command(disk, "list", cmd_disk_list, READS, "list enrolled disks", "disk list",
             description="The enrolled disks: whether each is connected, its last backup and its free space.")
@@ -234,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
                 description="Copy the directory into a new nested subvolume, verify the copy, exchange the two and "
                 "record the exclusion in config.json; the old directory is removed after a second comparison. "
                 "Nothing is exchanged while a program uses the directory.",
-                examples=("sudo smartsnap exclude add ~/.cache", "sudo smartsnap exclude add ~/VMs --nocow"))
+                examples=(f"sudo {NAME} exclude add ~/.cache", f"sudo {NAME} exclude add ~/VMs --nocow"))
     e.add_argument("path", help="the directory to exclude")
     e.add_argument("--nocow", action="store_true", help="files created later in it are not copy-on-write (VM disks)")
     e.add_argument("--keep-old", action="store_true",
@@ -253,8 +253,8 @@ def build_parser() -> argparse.ArgumentParser:
                  description="Check the value, record it, then write again the btrbk configuration and the timers "
                  "it changes and reload systemd. A value that is not valid is refused and nothing is changed. "
                  "Settings: " + ", ".join(settable()) + ".",
-                 examples=('sudo smartsnap config set mirror.target_keep "7d 4w"',
-                           "sudo smartsnap config set check.max_backup_age_days 14"))
+                 examples=(f'sudo {NAME} config set mirror.target_keep "7d 4w"',
+                           f"sudo {NAME} config set check.max_backup_age_days 14"))
     cs.add_argument("key", help="the setting, as `config list` names it")
     cs.add_argument("value", help="its new value")
 
@@ -267,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
                   description="Take a snapshot and mirror it to every enrolled backup disk that is connected, "
                   "together with the savepoints the disk lacks; then the disk is safe to unplug. It also runs by "
                   "itself when an enrolled disk is plugged in, and by its timer.",
-                  examples=("sudo smartsnap send", "sudo smartsnap send --dry-run"))
+                  examples=(f"sudo {NAME} send", f"sudo {NAME} send --dry-run"))
     snd.add_argument("--if-connected", action="store_true", help="no enrolled disk connected is not an error (the timer)")
     sp = group(sub, "savepoint", "savepoint_command", "ACTION", "snapshots kept until you remove them",
                section="back up",
@@ -276,18 +276,18 @@ def build_parser() -> argparse.ArgumentParser:
                "send.")
     spc = command(sp, "create", cmd_savepoint_create, SAVEPOINT, "take a savepoint now", "savepoint create",
                   description="Take a savepoint of every configured subvolume now.",
-                  examples=("sudo smartsnap savepoint create before-driver-update",))
+                  examples=(f"sudo {NAME} savepoint create before-driver-update",))
     spc.add_argument("label", nargs="?", help="why, shown by `savepoint list`")
     command(sp, "list", cmd_savepoint_list, VIEWS, "list savepoints", "savepoint list",
             description="The savepoints here and on the backup disks, with their labels.")
     spr = command(sp, "remove", cmd_savepoint_remove, CHANGES,
                   "remove a savepoint here and, at its next send, on the disk", "savepoint remove",
-                  resolve=resolve_remove, usage="smartsnap savepoint remove [-h] [--confirm NAME] [NAME]",
+                  resolve=resolve_remove, usage=f"{NAME} savepoint remove [-h] [--confirm NAME] [NAME]",
                   description="Delete the savepoint here at once and from each backup disk at its next send. It "
                   "shows what the removal frees and asks before it deletes. Without a name it lists the savepoints.",
-                  examples=("sudo smartsnap savepoint remove 20261120T1200",
-                            "sudo smartsnap savepoint remove before-driver-update",
-                            "sudo smartsnap savepoint remove 20261120T1200 --confirm 20261120T1200"))
+                  examples=(f"sudo {NAME} savepoint remove 20261120T1200",
+                            f"sudo {NAME} savepoint remove before-driver-update",
+                            f"sudo {NAME} savepoint remove 20261120T1200 --confirm 20261120T1200"))
     spr.add_argument("name", metavar="NAME", nargs="*",
                      help="the savepoint: its NAME in `savepoint list`, or its label if no other savepoint has it")
     spr.add_argument("--confirm", metavar="NAME",
@@ -306,14 +306,14 @@ def build_parser() -> argparse.ArgumentParser:
             description="What a restore from the last backup does not bring back, and why: the rules of the program, "
             "your exclusions (`exclude add`) and the subvolumes of other programs, with their sizes as the last send "
             "measured them (spec E.23). The same list is in README.txt on the backup disk.",
-            examples=("sudo smartsnap differences", "sudo smartsnap differences --json")).add_argument(
+            examples=(f"sudo {NAME} differences", f"sudo {NAME} differences --json")).add_argument(
         "--json", action="store_true", help="print the list as JSON, as the backup holds it (differences.json)")
 
     ls = command(sub, "list", cmd_list, PORTABLE, "list snapshots", section="inspect",
                  description="The snapshots with their date, subvolume, image version and kind (mirror or "
                  "savepoint), either in the local pool or, with --backup-root, on a backup disk. Runs on any Linux "
                  "with Python 3.9.",
-                 examples=("sudo smartsnap list", "sudo smartsnap list --backup-root /run/media/$USER/backup"))
+                 examples=(f"sudo {NAME} list", f"sudo {NAME} list --backup-root /run/media/$USER/backup"))
     ls.add_argument("--backup-root", metavar="DIR", help="a backup disk opened and mounted by hand at DIR")
     ls.add_argument("--json", action="store_true", help="print it as JSON")
 
@@ -324,8 +324,8 @@ def build_parser() -> argparse.ArgumentParser:
                  description="Copy the path back from the newest snapshot, or the newest at or before --date. What "
                  "is there now is renamed to <name>.before-restore.<time>, never overwritten. Runs on any Linux "
                  "with Python 3.9 when the snapshot is on a disk opened by hand (--backup-root).",
-                 examples=("sudo smartsnap restore path ~/Documents/report.odt --date 2026-11-20",
-                           "sudo smartsnap restore path ~/Photos --backup-root /mnt --to /tmp/photos"))
+                 examples=(f"sudo {NAME} restore path ~/Documents/report.odt --date 2026-11-20",
+                           f"sudo {NAME} restore path ~/Photos --backup-root /mnt --to /tmp/photos"))
     rp.add_argument("path", help="the file or directory, as it is named on this system")
     rp.add_argument("--date", help="the newest snapshot at or before this time: 2026-11-14 (the end of that day), "
                                    "'2026-11-14 15:30' or 2026-11-14T15:30, local time")
@@ -341,9 +341,9 @@ def build_parser() -> argparse.ArgumentParser:
                  "printed. Each phase shows its plan and asks before it changes anything; the run continues by "
                  "itself after each reboot it needs, and a run that was stopped continues where it "
                  "ended. --dry-run shows every phase.",
-                 examples=("sudo /run/media/$USER/backup/smartsnap/smartsnap restore system "
+                 examples=(f"sudo /run/media/$USER/backup/{NAME}/{NAME} restore system "
                            "--backup-root /run/media/$USER/backup",
-                           "sudo ./smartsnap restore system --device /dev/sdb --reboot"))
+                           f"sudo ./{NAME} restore system --device /dev/sdb --reboot"))
     where = rs.add_mutually_exclusive_group(required=True)
     where.add_argument("--backup-root", metavar="DIR", help="the backup disk, opened and mounted by hand at DIR")
     where.add_argument("--device", metavar="DEV", help="the backup disk (such as /dev/sdb): the tool opens and mounts it")
@@ -361,7 +361,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     hlp = command(sub, "help", cmd_help, HELP, "show this overview, or the help of a command",
                   description="Without a command, the overview of all commands; with one, the same text as "
-                  "`smartsnap COMMAND --help`.", examples=("smartsnap help restore system",))
+                  f"`{NAME} COMMAND --help`.", examples=(f"{NAME} help restore system",))
     hlp.add_argument("topic", metavar="COMMAND", nargs="*", help="a command and its subcommand, such as `disk enroll`")
     hlp.set_defaults(parser=p)
     return p
@@ -407,18 +407,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if getattr(args, dest) is None:  # a group without an action: its help, as a usage error (section 8)
             sys.stderr.write(group.format_help())
             return EXIT_USAGE
-    logging.basicConfig(format="smartsnap: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
+    logging.basicConfig(format=f"{NAME}: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
     try:
         return run_command(args)
     except SmartsnapError as exc:
-        print("smartsnap: error: %s" % exc, file=sys.stderr)
+        print(f"{NAME}: error: %s" % exc, file=sys.stderr)
         return exc.exit_code
     except OSError as exc:
         # A file operation that no command anticipated. Commands that leave the system between two
         # states catch errors at those points themselves and say what state it is in (spec E.10).
         log.debug("unexpected error", exc_info=True)
-        print("smartsnap: error: %s" % exc, file=sys.stderr)
+        print(f"{NAME}: error: %s" % exc, file=sys.stderr)
         return EXIT_FAILED
     except KeyboardInterrupt:
-        print("smartsnap: interrupted", file=sys.stderr)
+        print(f"{NAME}: interrupted", file=sys.stderr)
         return EXIT_FAILED

@@ -12,13 +12,14 @@ import os
 import re
 from typing import Any, Callable, Dict, List, Optional
 
+from . import NAME
 from . import store
 from .errors import Failure
 from .files import atomic_write
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-DEFAULT_CONFIG_PATH = "/etc/smartsnap/config.json"
+DEFAULT_CONFIG_PATH = f"/etc/{NAME}/config.json"
 CONFIG_FORMAT = 1  # the field `format` of the file (ADR-0079); another number is refused, with no migration
 
 

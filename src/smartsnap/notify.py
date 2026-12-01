@@ -13,20 +13,21 @@ import os
 import re
 from typing import List, Optional
 
+from . import NAME
 from .config import Config, load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, SmartsnapError
 from .parsers import parse_passwd
 from .render import INSTALL_BIN
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 _UNIT_RE = re.compile(r"^[A-Za-z0-9_.@:-]+$")
 BODY_LINES = 6
 BODY_CHARS = 600
 # What failed, for a person who does not know the units (M16, ADR-0094); another unit is named as it is.
-TITLES = {"smartsnap-send.service": "smartsnap: the backup failed",
-          "smartsnap-check.service": "smartsnap: the backups need attention"}
+TITLES = {f"{NAME}-send.service": f"{NAME}: the backup failed",
+          f"{NAME}-check.service": f"{NAME}: the backups need attention"}
 IDENTIFIER = os.path.basename(INSTALL_BIN)  # systemd tags the program's lines with the name it was started by
 
 
@@ -45,7 +46,7 @@ def notify_user(ctx: Context, user_name: str, title: str, body: str, urgency: st
         log.info("no desktop session for %s (%s is missing): no notification", user_name, bus)
         return False
     cmd = ["runuser", "-u", user_name, "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + bus,
-           "notify-send", "--app-name=smartsnap", "--urgency=" + urgency, "--", title, body]
+           "notify-send", f"--app-name={NAME}", "--urgency=" + urgency, "--", title, body]
     try:
         res = ctx.runner.run(cmd, check=False)
     except Failure as exc:  # runuser or notify-send is not installed
@@ -84,7 +85,7 @@ def cmd_notify(ctx: Context, args: argparse.Namespace) -> int:
     details = "Details: journalctl -u %s" % unit
     body = ("\n".join(lines)[-(BODY_CHARS - len(details) - 1):] + "\n" + details) if lines else \
         "(no log lines found; see: journalctl -u %s)" % unit
-    title = TITLES.get(unit, "smartsnap: %s failed" % unit)
+    title = TITLES.get(unit, f"{NAME}: %s failed" % unit)
     print(title)
     print(body)  # into the journal of the notify unit as well
     cfg = _config(ctx)

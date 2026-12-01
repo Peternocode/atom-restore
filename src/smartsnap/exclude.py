@@ -10,6 +10,7 @@ import shlex
 import stat as statmod
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
+from . import NAME
 from .config import Exclude, update_config
 from .context import Context, is_subvolume, mv_has_exchange
 from .errors import EXIT_OK, Declined, Failure, SmartsnapError, VerificationError
@@ -20,9 +21,9 @@ from .runner import tail
 from .text import columns, human_size, warn
 from .ui import confirm
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-NEW_SUFFIX = ".smartsnap-new"
+NEW_SUFFIX = f".{NAME}-new"
 
 
 @dataclasses.dataclass
@@ -206,7 +207,7 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
         if not os.path.islink(new_path) and is_subvolume(ctx.runner, new_path):
             raise Failure("%s exists and is a subvolume: the unfinished copy of an interrupted run. The original "
                           "is untouched; remove the copy with: btrfs subvolume delete %s" % (new_path, new_path))
-        raise Failure("%s exists and is not a subvolume, so it is not a copy made by smartsnap; rename or remove "
+        raise Failure(f"%s exists and is not a subvolume, so it is not a copy made by {NAME}; rename or remove "
                       "it, then run again. Nothing was changed." % new_path)
     copy_bytes = 0
     if nocow:
@@ -294,7 +295,7 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
     except (SmartsnapError, OSError) as exc:
         raise Failure("%s\n%s is now an excluded subvolume, but the exclusion is not recorded in %s. "
                       "The old directory, with the original data, is at %s. Fix the cause, then run "
-                      "`sudo smartsnap exclude add %s` again to record it, and remove the old directory yourself "
+                      f"`sudo {NAME} exclude add %s` again to record it, and remove the old directory yourself "
                       "(rm -rf --one-file-system %s) once you are sure the new one is complete."
                       % (exc, plan.path, ctx.config_path, old, plan.path, old))
     if os.path.islink(old) or not os.path.isdir(old):
@@ -364,7 +365,7 @@ def check_exclusions(ctx: Context) -> List[str]:
             problems.append("exclusion %s: the directory is missing; a restore will recreate it empty" % e.path)
         elif not is_subvolume(ctx.runner, e.path):
             problems.append("exclusion %s is a plain directory again, so its content is back in the snapshots; "
-                            "run: smartsnap exclude add %s" % (e.path, e.path))
+                            f"run: {NAME} exclude add %s" % (e.path, e.path))
     return problems
 
 

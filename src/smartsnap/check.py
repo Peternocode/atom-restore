@@ -10,6 +10,7 @@ import argparse
 import datetime
 from typing import List, Optional
 
+from . import NAME
 from .context import Context, pool_usage, unit_enabled
 from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
@@ -38,7 +39,7 @@ def timer_problem(ctx: Context) -> Optional[str]:
     """The send timer is not enabled: a backup disk that stays plugged in is never backed up (Q17)."""
     state = unit_enabled(ctx, SEND_TIMER)
     if state == "":  # None: no systemctl, cannot tell
-        return "%s is not enabled, so a backup disk that stays plugged in is not backed up (smartsnap install " \
+        return f"%s is not enabled, so a backup disk that stays plugged in is not backed up ({NAME} install " \
             "--enable-timers)" % SEND_TIMER
     return None
 

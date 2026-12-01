@@ -12,13 +12,14 @@ import shlex
 import sys
 from typing import Any, Callable, Dict, List, NamedTuple, Optional
 
+from . import NAME
 from . import store
 from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, VerificationError
 from .files import atomic_write, built_file
 from .ui import LineReader, choose
 
-STATE_DIR = ".smartsnap-restore"
+STATE_DIR = f".{NAME}-restore"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FORMAT = 1
 
@@ -201,7 +202,7 @@ def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str
 
 # --- the continuation over a reboot (E.21) ----------------------------------------------------------------------------
 
-AUTOSTART = "/etc/xdg/autostart/smartsnap-restore.desktop"
+AUTOSTART = f"/etc/xdg/autostart/{NAME}-restore.desktop"
 # The first one present opens the continuation, with how it is told to run a command: the launcher of the desktop's
 # default terminal when the system has it (it asks the system, E.10), else the terminals of the image flavours
 TERMINALS = (("/usr/bin/xdg-terminal-exec", ["--"]), ("/usr/bin/konsole", ["-e"]), ("/usr/bin/ptyxis", ["--"]),
@@ -212,7 +213,7 @@ def continuation_command(progress: Progress) -> Optional[List[str]]:
     device = progress.state.get("continue_device")
     if not device:
         return None
-    return (["sudo", os.path.join(progress.directory, "smartsnap"), "restore", "system", "--device", device]
+    return (["sudo", os.path.join(progress.directory, NAME), "restore", "system", "--device", device]
             + (["--reboot"] if progress.state.get("auto_reboot") else []))
 
 
@@ -224,7 +225,7 @@ def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:
     if command is None:
         return ["The backup disk is not a LUKS disk, so the restore does not continue by itself after the reboot."]
     if tool is None:
-        return ["This run is not from the built smartsnap file, so the restore does not continue by itself after the "
+        return [f"This run is not from the built {NAME} file, so the restore does not continue by itself after the "
                 "reboot."]
     terminal = next(((path, flag) for path, flag in TERMINALS if ctx.host.exists(path)), None)
     if ctx.runner.dry_run:
@@ -235,7 +236,7 @@ def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:
             atomic_write(copy, fh.read(), 0o700)
     if terminal is None:
         return ["No terminal program was found to open after the reboot; then run: %s" % shlex.join(command)]
-    entry = ("[Desktop Entry]\nType=Application\nName=Continue the smartsnap restore\nNoDisplay=true\n"
+    entry = (f"[Desktop Entry]\nType=Application\nName=Continue the {NAME} restore\nNoDisplay=true\n"
              "Exec=%s\n" % shlex.join([os.path.basename(terminal[0])] + terminal[1] + command))
     os.makedirs(ctx.host.path(os.path.dirname(AUTOSTART)), exist_ok=True)
     atomic_write(ctx.host.path(AUTOSTART), entry.encode(), 0o644)
@@ -246,7 +247,7 @@ def remove_continuation(ctx: Context, progress: Progress) -> None:
     """The restore is finished: the autostart entry and the copy of the tool go (E.21)."""
     if ctx.runner.dry_run:
         return
-    for path in (AUTOSTART, os.path.join(progress.directory, "smartsnap")):
+    for path in (AUTOSTART, os.path.join(progress.directory, NAME)):
         if ctx.host.exists(path):
             os.remove(ctx.host.path(path))
 

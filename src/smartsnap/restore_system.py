@@ -11,6 +11,7 @@ import os
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import NAME
 from .text import warn
 from . import transfer
 from . import bundle as names
@@ -30,7 +31,7 @@ from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
 from .ui import LineReader, terminal_line, yes_no
 
-DISK_CONFIG = "smartsnap/config.json"  # copied to the disk by every send (E.16)
+DISK_CONFIG = f"{NAME}/config.json"  # copied to the disk by every send (E.16)
 
 
 # --- the configuration, the preflight and the pool ------------------------------------------------------------
@@ -38,7 +39,7 @@ DISK_CONFIG = "smartsnap/config.json"  # copied to the disk by every send (E.16)
 def disk_config(ctx: Context, backup_root: str) -> Config:
     path = os.path.join(backup_root, DISK_CONFIG)
     if not os.path.isfile(ctx.host.path(path)):
-        raise PreconditionError("%s not found: %s is not a backup disk written by `smartsnap send`, or not mounted "
+        raise PreconditionError(f"%s not found: %s is not a backup disk written by `{NAME} send`, or not mounted "
                                 "there" % (path, backup_root))
     return load_config(ctx.host.path(path))
 
@@ -99,8 +100,8 @@ def describe_backup(home: Snapshot, var: Snapshot, bundle: Bundle) -> Dict[str, 
 
 NOT_BACKED_UP = "NOT-BACKED-UP.txt"
 HOME_MOUNT = dict(SUBVOLUME_MOUNTS)["home"]  # where `home` is mounted (3.1, snapshots.SUBVOLUME_MOUNTS)
-NOT_BACKED_UP_TEXT = """This directory was excluded from the backups (smartsnap, spec 5.7): it is a subvolume of its own,
-which snapshots do not contain. `smartsnap restore system` recreated it empty on %s.
+NOT_BACKED_UP_TEXT = f"""This directory was excluded from the backups ({NAME}, spec 5.7): it is a subvolume of its own,
+which snapshots do not contain. `{NAME} restore system` recreated it empty on %s.
 Its earlier content was not in the backup and was not restored.
 """
 
@@ -231,7 +232,7 @@ def check_fstab(ctx: Context) -> List[str]:
 
 def _command_line(args: argparse.Namespace) -> str:
     device = getattr(args, "device", None)
-    parts = ["smartsnap", "restore", "system"] + (["--device", device] if device else ["--backup-root", args.backup_root])
+    parts = [NAME, "restore", "system"] + (["--device", device] if device else ["--backup-root", args.backup_root])
     if args.date:
         parts += ["--date", args.date]
     if getattr(args, "reboot", False):

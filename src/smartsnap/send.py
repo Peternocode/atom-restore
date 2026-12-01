@@ -15,6 +15,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import NAME
 from . import transfer
 from . import home_manifest as manifest, store
 from .blockdev import luks_devices, open_mappings
@@ -33,9 +34,9 @@ from .target import (DIFFERENCES_NAME, MARKER, MOUNT_OPTIONS, README_NAME, TOOL_
                      luks_opened, mounted, readme_text, unmount)
 from .text import human_size, warn
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
-MAPPING = "smartsnap-target"  # /dev/mapper/<this>: the opened backup disk (`disk enroll` uses its own name)
+MAPPING = f"{NAME}-target"  # /dev/mapper/<this>: the opened backup disk (`disk enroll` uses its own name)
 GENERATED_DIR = "generated"   # under smartsnap/ on the disk: the btrbk configs, the units, the udev rule
 
 
@@ -106,7 +107,7 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
         _put(os.path.join(dest, DIFFERENCES_NAME), store.dumps({"rules": found}),
              0o644)
     warnings: List[str] = []
-    for src, name, mode in ((INSTALL_BIN, "smartsnap", 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.json", 0o644)):
+    for src, name, mode in ((INSTALL_BIN, NAME, 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.json", 0o644)):
         try:
             with open(ctx.host.path(src), "rb") as fh:
                 data = fh.read()
@@ -180,7 +181,7 @@ def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:
 
 
 # How a person keeps smartsnap away from a disk worked on by hand, and lets it back (T-hands-off, 9.2): systemd's words.
-HANDS_OFF = "systemctl stop smartsnap-send.timer && systemctl mask --runtime smartsnap-send.service smartsnap-send.timer"
+HANDS_OFF = f"systemctl stop {NAME}-send.timer && systemctl mask --runtime {NAME}-send.service {NAME}-send.timer"
 
 
 def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
@@ -192,8 +193,8 @@ def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
     first = held[0]
     where = " and mounted at %s" % ", ".join(first.mountpoints) if first.mountpoints else ""
     finish = "".join("umount %s; " % m for m in first.mountpoints) + "cryptsetup close %s" % first.name
-    raise Failure("%s (%s) is open by hand as %s%s; smartsnap does not touch a disk that is in use. When the work is "
-                  "done: %s. To keep smartsnap away during such work: %s" % (target.name, device, first.path, where,
+    raise Failure(f"%s (%s) is open by hand as %s%s; {NAME} does not touch a disk that is in use. When the work is "
+                  f"done: %s. To keep {NAME} away during such work: %s" % (target.name, device, first.path, where,
                                                                             finish, HANDS_OFF))
 
 
@@ -270,7 +271,7 @@ def planned_commands(target: Target, device: str) -> List[str]:
         "mount -o remount,rw %s" % TARGET_MOUNT,
         "btrfs subvolume delete: the savepoints removed since the last send to this disk, if any",
         "btrbk -c %s clean" % BTRBK_CONF,
-        "smartsnap capture",
+        f"{NAME} capture",
         "btrbk -c %s run %s     (the mirror snapshot, its transfer, the retention on both sides)" % (BTRBK_CONF, MIRROR_GROUP),
         "btrbk -c %s resume %s  (the savepoints the disk lacks)" % (BTRBK_CONF, SAVEPOINT_GROUP),
         "copy the tool, btrbk, the configuration and the generated files to %s/%s/" % (TARGET_MOUNT, TOOL_DIR),
@@ -292,7 +293,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
     if not cfg.targets:
         if args.if_connected:
             return EXIT_OK
-        raise PreconditionError("no backup disk is enrolled; run `sudo smartsnap disk enroll <device>` first")
+        raise PreconditionError(f"no backup disk is enrolled; run `sudo {NAME} disk enroll <device>` first")
     require_btrbk_conf(ctx)
     connected = _connected(ctx)
     if not connected:
@@ -327,7 +328,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
         print("%s: %s" % (target.name, _summary_line(sent)))
         print("%s: done, safe to unplug" % target.name)
         if cfg.user:
-            notify_user(ctx, cfg.user, "smartsnap: %s is backed up" % target.name,
+            notify_user(ctx, cfg.user, f"{NAME}: %s is backed up" % target.name,
                         "%s. Safe to unplug the disk." % _summary_line(sent))
     if failures:
         # A failed send fails its unit, and `OnFailure=` tells the person (E.16); no second notification here.

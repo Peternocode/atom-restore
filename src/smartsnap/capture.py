@@ -12,7 +12,7 @@ import shutil
 from typing import Any, Dict, List, Optional, Tuple
 
 from .text import warn
-from . import __version__
+from . import NAME, __version__
 from . import bundle as names
 from . import store
 from .context import Context, resolve_user, selinux_enabled
@@ -24,7 +24,7 @@ from .parsers import (PasswdEntry, image_name, nested_subvolumes, parse_bluetoot
                       parse_subvolume_list)
 from .runner import tail
 
-log = logging.getLogger("smartsnap")
+log = logging.getLogger(NAME)
 
 BUNDLE_FORMAT = names.FORMAT
 
@@ -229,7 +229,7 @@ def collect_bundle(ctx: Context) -> Bundle:
 
     manifest = {
         "format": BUNDLE_FORMAT,
-        "smartsnap_version": __version__,
+        f"{NAME}_version": __version__,
         "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "hostname": ctx.hostname,
         "warnings": warnings,
