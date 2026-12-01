@@ -72,11 +72,13 @@ class Progress:
 
 class Step(NamedTuple):
     """One step of a phase. `plan` returns the lines to show, empty when there is nothing to do; `verify` looks at
-    the system (not at the state) and says whether the result is there; `apply` returns what to record with it."""
+    the system (not at the state) and says whether the result is there; `apply` returns what to record with it;
+    `why` says what the last `verify` found missing, for the error when the result is not there after `apply`."""
     name: str
     plan: Callable[[], List[str]]
     apply: Callable[[], Optional[Dict[str, Any]]]
     verify: Callable[[], bool]
+    why: Callable[[], str] = lambda: ""
 
 
 def confirm_choices(progress: Progress, key: str, line: LineReader, count: int, show: Callable[[], List[str]],
@@ -119,8 +121,9 @@ def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
             continue
         recorded = s.apply() or {}
         if not s.verify():
-            raise VerificationError("step %s did not have its effect; the steps before it are recorded in %s"
-                                    % (s.name, progress.path))
+            found = s.why()
+            raise VerificationError("step %s did not have its effect%s; the steps before it are recorded in %s"
+                                    % (s.name, " (%s)" % found if found else "", progress.path))
         progress.record(s.name, **recorded)
     sys.stdout.flush()
     return True

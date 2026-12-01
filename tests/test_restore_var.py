@@ -242,6 +242,7 @@ class VarTests(VarWorld):
         out, _ = self.restore(runner, answers=("y",))
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertNotIn("exchange_var", self.state())
+        self.assertIn("lib/systemd differs from this system's: only in the original:", str(out.code))  # what and where
 
     def test_too_little_room_stops_before_anything_is_received(self):
         with mock.patch.object(restore_var, "fs_usage", return_value={"free_bytes": 10}):

@@ -302,6 +302,7 @@ def copy_step(ctx: Context, plan: VarPlan) -> Step:
     pool = ctx.cfg.pool
     live, restored, received = os.path.join(pool, "var"), os.path.join(pool, "var.restored"), _received(ctx, plan.source)
     back = [p for p, _ in plan.rows] + plan.kept
+    found: List[str] = []  # what the last verify found not as it should be
 
     def lines() -> List[str]:
         return ["a writable copy of it as %s, with this system's version of what it keeps" % restored]
@@ -321,19 +322,24 @@ def copy_step(ctx: Context, plan: VarPlan) -> Step:
         return {"kept": back, "remapped": remapped, "flatpak_from_backup": flatpak}
 
     def verify() -> bool:
+        found[:] = []
         info, src = subvolume_info(ctx.runner, restored), subvolume_info(ctx.runner, received)
         if not (info and src) or info.get("Parent UUID") != src.get("UUID") or "readonly" in info.get("Flags", ""):
             return False
         for path in back:
             a, b = ctx.host.path(os.path.join(live, path)), ctx.host.path(os.path.join(restored, path))
             if os.path.lexists(a) != os.path.lexists(b):
+                found[:] = ["%s is %s on this system and %s in the copy" % (
+                    path, *("there" if os.path.lexists(x) else "missing" for x in (a, b)))]
                 return False
-            if os.path.isdir(a) and not os.path.islink(a) and compare_trees(a, b):
+            differs = compare_trees(a, b, limit=5) if os.path.isdir(a) and not os.path.islink(a) else []
+            if differs:
+                found[:] = ["%s differs from this system's: %s" % (path, "; ".join(differs))]
                 return False
         return not any(plan.ids.target("uid", u) != u or plan.ids.target("gid", g) != g
                        for u, g, rel in owners(ctx, restored) if not _under(rel, back))
 
-    return Step(COPY_STEP, lines, apply, verify)
+    return Step(COPY_STEP, lines, apply, verify, lambda: "; ".join(found))
 
 
 def _under(rel: str, paths: Set[str] | List[str]) -> bool:
