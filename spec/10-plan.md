@@ -15,7 +15,7 @@
 | M9 | Checks on the Fedora Atomic family: Kinoite recorded in the VM | done 2026-11-26 (E.6, E.19); found Q26 |
 | M10 | Discipline by zones and a decision log | done 2026-11-26 (10.2); open for the user: ADR-0019, the golden files of format 1 once (ADR-0034), the `proposed` records |
 | M11 | **The flagships** (ADR-0037): Bazzite, Silverblue and Kinoite supported, other images used with a warning. Steps in 10.3 | steps 1 and 3 (what does not wait) done 2026-11-26; step 4 decided (ADR-0039); steps 2 and 5 wait for Fedora's container images |
-| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-11-29:** planned; waits for M13 (user) and M16 (user, ADR-0068) |
+| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-12-01:** planned; waits for M20 (user, ADR-0096) |
 | M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, of the rules by which the restored system differs from this one, with their reasons; `send` writes it, the backup side shows it; the restore shows the whole difference as the system gives it, each line under its rule or as not explained (ADR-0057); an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Done 2026-11-30** (ADR-0042, ADR-0057 to ADR-0065, ADR-0087 to ADR-0090; 7.4–7.8, E.20, E.23): the list in the bundle and shown where the person decides, `/etc`, `var` and the accounts restored by it, T-diff and every VM test passed; the bundle is in format 2; the folder is `history/changes/m13-list-of-differences/` |
 | M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Before M13. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
 | M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066; after M13): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, rolls back by itself, and writes the result in a machine-readable report. **Status:** not started |
@@ -23,6 +23,7 @@
 | M17 | **The inventory of prior art** (asked 2026-11-29, user; before the next review of the architecture, ADR-0073): every module and every machine-readable part of the spec says where it comes from, so that the few decisions of the project stand apart from what is taken or follows a model, and what is written without one is visible. Only reading and recording; what to rewrite is decided after the review. Steps in 10.9 | every module has its source and no source is empty; each machine-readable part of the spec has its writer, its reader, its prior art and the chosen form. **Done 2026-11-29** (ADR-0073 to ADR-0079, ADR-0083 to ADR-0085; E.10): every module and every D of section 1 has its source (`spec/data/sources.json`); the review is in `history/changes/m17-inventory-of-prior-art/review.md`; its rewrites are placed in M13 (step 6a), M15 and M18 |
 | M18 | **The owners of the policies** (decided 2026-11-29, user, ADR-0084; from the review of M17): each decision that holds for the whole program and is not a module has one owner, written as data and checked by one test. Steps in 10.10 | the file of the owners in `spec/data/` and its one test replace the three tests of today; the deletes of the standard library are rows of it (F1); the mutated modules follow from it (F2); `commit-msg` reads `spec/data/`. **Status:** not started |
 | M19 | **The languages the program runs on** (decided 2026-12-01, user, ADR-0092; before M16): every file the program puts on a system says what runs it, every language of the program has its row, and every recorded system has the interpreters, their versions and the modules the code uses, or a reason. Steps in 10.11 | a file the program carries, a language, a module or a version that a recorded system lacks without a written reason fails a test; the portable part is checked against Python 3.9 with what it calls; a deprecation fails a unit test. **Done 2026-12-01** (ADR-0092, E.5, E.15): the carried files, their kinds, a row per language (python3, perl, sh), the modules and the versions recorded for Bazzite 44 and 45 and Kinoite 44; vermin derives 3.8 against the stated 3.9 |
+| M20 | **The name of the program in one place** (decided 2026-12-01, user, ADR-0096; before M12, whose real backup disk would carry the old name): the name is one constant from which every name shown to a person or written on a system or a disk is built; the internal names are neutral; a test finds the name written anywhere else. Steps in 10.12 | a literal of the name outside the constant fails a test; every value is unchanged (the unit tests untouched, every VM test passes); the spec says how the rename is done. **Status:** planned |
 
 ### 10.1 Where to start
 
@@ -168,6 +169,23 @@ Done 2026-12-01 (user, ADR-0092), with automatic commits; each step extends the 
 5. **The minimum from the code and the deprecations**: vermin on the portable part (Python 3.9, D8) and on the whole
    program; a deprecation warning of the code fails a unit test.
 6. **The spec**: E.5 and E.15 say it as it is.
+
+### 10.12 M20: steps
+
+The name stays `smartsnap` in this milestone; the new one is the user's, chosen later, and the rename is a clean
+break (ADR-0096). Each step keeps every value as it is.
+
+1. **The record and the rule**: ADR-0096; E.10 says where the name lives and what may hold it.
+2. **The constant**: `NAME` in `src/smartsnap/__init__.py`; the paths, units, labels, mappings, the help
+   (`%(prog)s`, `prog` from the constant) and the messages built from it; `notify` and `tools/build.py` too.
+3. **The internal names neutral**: the class of the program's errors, the variables of the tools (such as
+   `SMARTSNAP_VM_BASE`), the data of the VM tests (the Flatpak `org.smartsnap.Hello`, the remote, user and group
+   `smartsnap-*`), the docstrings and comments ("the program").
+4. **The test**: the name in a string, docstring or comment of the code outside the constant fails it, and a planted
+   one is found.
+5. **The way to rename** in the spec: change the constant, replace the name in the tests and the spec but not in the
+   history, record again the disk formats and the systems, run every VM test.
+6. **Every VM test** (E.20).
 
 ## 11. Open questions
 
