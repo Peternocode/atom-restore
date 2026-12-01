@@ -217,6 +217,13 @@ class Reader(helpers.TestCase):
                          {"btrfs": "/usr/bin/btrfs", "/usr/bin/perl": None})
 
 
+class Deprecations(helpers.TestCase):
+    def test_a_deprecation_the_program_runs_into_fails_the_test(self):
+        program = {"__name__": "smartsnap.example"}
+        with self.assertRaises(DeprecationWarning):
+            exec("import warnings\nwarnings.warn('removed in a later Python', DeprecationWarning)", program)
+
+
 class Systems(helpers.TestCase):
     """Every recorded system has what the program needs, or a row of spec/data/environment.json says why not."""
 

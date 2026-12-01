@@ -13,7 +13,7 @@ venv="${SMARTSNAP_DEV_VENV:-$HOME/.venvs/smartsnap-dev}"
 bin="$venv/bin"
 cd "$root" || exit 1
 
-for tool in ruff pylint radon shellcheck; do
+for tool in ruff pylint radon shellcheck vermin; do
     if [ ! -x "$bin/$tool" ]; then
         echo "lint: $tool is not installed in $venv (see the header of this script)" >&2
         exit 3
@@ -30,6 +30,10 @@ if [ "${1:-}" != "--report" ]; then
     step "pylint: duplicated code, 5 lines or more (imports and signatures ignored)"
     "$bin/pylint" --disable=all --enable=duplicate-code --min-similarity-lines=5 \
         --ignore-imports=y --ignore-signatures=y --score=n src/smartsnap tests || failed=1
+
+    step "vermin: the program against the minimum Python of spec/data/languages.json, standard library included (ADR-0092)"
+    minimum="$(python3 -c 'import json; print({r["name"]: r for r in json.load(open("spec/data/languages.json"))["languages"]}["python3"]["minimum"])')"
+    "$bin/vermin" -q --no-tips --violations -t="$minimum-" src/smartsnap || failed=1
 
     step "shellcheck: shell scripts, the git hooks and the scripts of the VM tests"
     "$bin/shellcheck" tools/*.sh tools/hooks/* vmtests/*.sh tests/fixtures/disk-format-*/smartsnap/*.sh || failed=1

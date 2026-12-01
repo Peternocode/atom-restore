@@ -8,6 +8,7 @@
 [dependency-groups]
 dev = [
     "ruff", "pylint", "radon", "shellcheck-py",   # tools/lint.sh
+    "vermin",                                     # tools/lint.sh: the minimum Python (ADR-0092)
     "coverage", "mutmut", "pytest",               # tools/measure.py
     "hypothesis",                                 # tests/prop (ADR-0014)
 ]

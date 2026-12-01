@@ -16,6 +16,7 @@ import logging
 import os
 import subprocess
 import sys
+import warnings
 import tarfile
 import tempfile
 import unittest
@@ -216,15 +217,23 @@ def call(fn, *args, stdin=None, **kwargs):
 
 # --- test cases --------------------------------------------------------------------------------------
 
+PROGRAM_MODULES = r"smartsnap(\.|$)"
+
+
 class TestCase(unittest.TestCase):
-    """A test must be silent: what the code prints is either captured and checked, or the test fails."""
+    """A test must be silent: what the code prints is either captured and checked, or the test fails. What the
+    program calls that the running Python marks as deprecated fails the test too (ADR-0092): the early sign of what a
+    later Python removes."""
 
     def run(self, result=None):
         self._leak_out, self._leak_err = io.StringIO(), io.StringIO()
         handlers = logging.root.handlers[:]
         self.addCleanup(self._nothing_leaked)  # registered first, so it runs after every other cleanup
         try:
-            with contextlib.redirect_stdout(self._leak_out), contextlib.redirect_stderr(self._leak_err):
+            with contextlib.redirect_stdout(self._leak_out), contextlib.redirect_stderr(self._leak_err), \
+                    warnings.catch_warnings():
+                for category in (DeprecationWarning, PendingDeprecationWarning):
+                    warnings.filterwarnings("error", category=category, module=PROGRAM_MODULES)
                 return super().run(result)
         finally:
             logging.root.handlers[:] = handlers  # `main` installs a handler bound to the redirected stderr
