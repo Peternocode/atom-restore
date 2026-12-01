@@ -209,6 +209,13 @@
    "status": "open",
    "title": "**btrbk on the Fedora Atomic Desktops, which have no Perl**",
    "text": "**btrbk on the Fedora Atomic Desktops, which have no Perl** (found 2026-11-30, M16 planning). btrbk is a Perl script, carried beside the program (E.11) and run by the image's `perl`. Bazzite has `perl` (5.42.3); a fresh Fedora Kinoite 44 (`kinoite.qcow2`, E.19) has none, and no package of it needs Perl: the common manifest of the Fedora Atomic Desktops keeps Perl out on purpose (it installs `git-core`, \"Do not include full Git as it brings in Perl\", `fedora-common-ostree.yaml` of workstation-ostree-config). On Silverblue and Kinoite `send`, and so every backup, cannot run; the restore does not use btrbk. `python3` is there, needed by `flatpak`, `firewalld`, `tuned`, `policycoreutils-python-utils` (`semanage`) and some 30 others. Ways seen, none chosen: `perl` layered with `rpm-ostree` (against nothing layered on the image); btrbk as one file with its Perl (PAR::Packer, as borg ships a PyInstaller file: a floor of glibc, a `/tmp` without `noexec`); btrbk in a container (`podman` is in the image); the part of btrbk that smartsnap uses (snapshots, `send`/`receive`, retention) written in Python. Before step 2 of M11 (the flagships, 10.3), which cannot pass without it."
+  },
+  {
+   "id": "Q34",
+   "status": "open",
+   "title": "**B7.copy compared with a var that the running system writes**",
+   "closed_by": "the user",
+   "text": "**B7.copy compared with a var that the running system writes** (found 2026-12-01, the full VM run after M19). `test_other_machine` stopped once at \"step B7.copy did not have its effect\"; the rerun on the same code passed. The check of the copy (7.5) compares each row and kept path of `var.restored` with the live `var`, names, sizes, times and owners included (`fstree.compare_trees`), and the running system can write there between the copy and the check (the state of systemd, the lease of NetworkManager, the drift of the clock, `lib/flatpak` kept by `--var-keep`). Which path differed is not known: the error did not say; it does since `76b23da`. Looked for in 7.5, E.21 and the records of B7 (ADR-0042, ADR-0063): the copy is described as \"copied from the live `var`\", the race is not. Options: (a) copy from a read-only snapshot of the live `var` taken for the copy and check against that snapshot, removed once the copy is recorded (what tools that back up a running system do: snapshot, then copy); (b) keep the method and compare only what does not move (presence, type, owner), not times and sizes; (c) leave it: a rerun repairs it (the step is resumable). Recommended: (a)."
   }
  ]
 }
