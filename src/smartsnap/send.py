@@ -31,7 +31,7 @@ from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
 from .target import (DIFFERENCES_NAME, MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
                      luks_opened, mounted, readme_text, unmount)
-from .text import human_size
+from .text import human_size, warn
 
 log = logging.getLogger("smartsnap")
 
@@ -323,7 +323,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
         record_target(ctx, target, started, None, sent)
         record_local(ctx, started, sent.bundle, sent.capture_warnings)
         for w in sent.warnings:
-            print("warning: %s" % w)
+            warn(w)
         print("%s: %s" % (target.name, _summary_line(sent)))
         print("%s: done, safe to unplug" % target.name)
         if cfg.user:

@@ -11,6 +11,7 @@ import os
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .text import warn
 from . import transfer
 from . import bundle as names
 from .bundle import Bundle, open_bundle
@@ -247,7 +248,7 @@ def prepare(ctx: Context, args: argparse.Namespace,
     require_preflight(ctx, skip=("layout", "pool", "btrbk"))
     untested = untested_image_warning(ctx)  # the system restored onto, not the one backed up (ADR-0038)
     if untested:
-        print("warning: " + untested)
+        warn(untested)
     plan, apply_pool = plan_pool(ctx)
     if plan:
         print("The pool (spec 7.2):")

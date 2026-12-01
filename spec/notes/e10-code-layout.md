@@ -16,7 +16,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled`, the subvolume questions (`is_subvolume`, `subvolume_info`), `mv_has_exchange`, `selinux_enabled`, the system's device and the pool's fstab line (E.5) | errors, runner, config, parsers |
   | `lock` | the smartsnap lock | errors |
   | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose` | — |
-  | `text` | text for people: `human_size`, the one format of sizes, and `columns`, the one way of aligning a table (ADR-0069) | — |
+  | `text` | text for people: `human_size`, the one format of sizes, `columns`, the one way of aligning a table (ADR-0069), and `warn`, the one way of a warning, on stderr (ADR-0095) | — |
   | `fstree` | comparing two directory trees (E.9; B7 uses it too), and the size of a tree as `du -sx` counts it (`allocated`, E.23) | — |
   | `transfer` | the progress of a long transfer of `btrfs receive`, read beside the stream from `/proc` (ADR-0093) | text |
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |

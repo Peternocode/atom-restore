@@ -6,9 +6,9 @@ There is no `snapshot` command any more. `send` takes the mirror snapshot this w
 from __future__ import annotations
 
 import logging
-import sys
 from typing import Any, Dict, Optional, Tuple
 
+from .text import warn
 from .capture import capture_bundle
 from .context import Context, pool_usage
 from .errors import Failure, PreconditionError
@@ -34,7 +34,7 @@ def capture_now(ctx: Context) -> Tuple[str, int, Optional[str]]:
     image (the README of the disk names it, E.22)."""
     bundle, written = capture_bundle(ctx, ctx.host.path(BUNDLE_DIR))
     for w in bundle.warnings:
-        print("warning: %s" % w, file=sys.stderr)
+        warn(w)
     return ("written" if written else "unchanged"), len(bundle.warnings), bundle.image
 
 

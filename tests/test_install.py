@@ -103,7 +103,7 @@ class World(helpers.World):
                               choices or install.Choices())
         if isinstance(result.code, errors.SmartsnapError):
             raise result.code
-        return result.out
+        return result.out + result.err  # the warnings are on stderr (text.warn)
 
     def mutating(self):
         return self.runner.mutating_calls()

@@ -25,7 +25,7 @@ from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLE
 from .runner import tail
 from . import differences
 from .capture import collect_subvolumes
-from .text import columns, human_size
+from .text import columns, human_size, warn
 from .ui import choose, terminal_line
 
 log = logging.getLogger("smartsnap")
@@ -407,7 +407,7 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
             disabled_old = True
             print("  disabled %s (its files and /etc/btrbk/btrbk.conf are untouched)" % OLD_TIMER)
         else:
-            print("warning: %s stays enabled; do not enable the smartsnap timers while it runs" % OLD_TIMER)
+            warn("%s stays enabled; do not enable the smartsnap timers while it runs" % OLD_TIMER)
 
     rest = timers_to_enable(plan)
     if rest and choices.enable:
@@ -415,7 +415,7 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
         print("  enabled %s" % ", ".join(rest))
     if disabled_old and rest and not choices.enable:
         # Not "done" without saying it: from here on nothing takes snapshots by itself.
-        print("warning: the old schedule is off and no smartsnap timer is enabled, so only plugging in the backup disk "
+        warn("the old schedule is off and no smartsnap timer is enabled, so only plugging in the backup disk "
               "backs up now. Enable the timers with `sudo smartsnap install --enable-timers`, or run `sudo smartsnap send` "
               "yourself.")
 

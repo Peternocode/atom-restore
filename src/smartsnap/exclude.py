@@ -17,7 +17,7 @@ from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
 from .runner import tail
-from .text import columns, human_size
+from .text import columns, human_size, warn
 from .ui import confirm
 
 log = logging.getLogger("smartsnap")
@@ -374,7 +374,7 @@ def _already_a_subvolume(ctx: Context, real: str, nocow: bool) -> int:
     assert ctx.cfg is not None
     leftover = real + NEW_SUFFIX
     if os.path.isdir(leftover) and not os.path.islink(leftover) and not is_subvolume(ctx.runner, leftover):
-        print("warning: %s is probably the old directory of an exclusion that stopped after the exchange; it holds "
+        warn("%s is probably the old directory of an exclusion that stopped after the exchange; it holds "
               "the original data and is still in the snapshots. Compare it with %s, then remove it yourself "
               "(rm -rf --one-file-system %s)." % (leftover, real, leftover))
     if any(e.path == real for e in ctx.cfg.excludes):
@@ -393,7 +393,7 @@ def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
         return _already_a_subvolume(ctx, os.path.realpath(args.path), args.nocow)
     steam = steam_directory_reason(plan.path)
     if steam:
-        print("warning: %s; excluding it would take saves and settings out of the backup. "
+        warn("%s; excluding it would take saves and settings out of the backup. "
               "The directories meant for exclusion are steamapps/common and steamapps/shadercache." % steam)
         if not ctx.runner.dry_run and not confirm("Exclude %s anyway?" % plan.path, args.yes):
             raise Declined("not confirmed (use --yes to confirm without a terminal)")
@@ -402,7 +402,7 @@ def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
     if plan.nocow and plan.copy_bytes:
         print("note: --nocow copies %s for real (no shared extents), this takes time and space" % human_size(plan.copy_bytes))
     if plan.external_links:
-        print("warning: %d file(s) have a hard link outside this directory; hard links cannot cross subvolumes, so "
+        warn("%d file(s) have a hard link outside this directory; hard links cannot cross subvolumes, so "
               "they become independent copies: %s" % (len(plan.external_links), ", ".join(plan.external_links[:5])))
     for cmd in exclude_steps(plan, args.keep_old, stamp).values():
         print("  " + shlex.join(cmd))

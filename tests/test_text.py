@@ -1,9 +1,28 @@
 """Text for people (ADR-0069): the expected values are those of the prior art named there, `du -h` for the scale and
 the precision, the IEC names, and `column -t` for the alignment."""
+import os
+import re
+
 import helpers
 from smartsnap import text
 
 KIB, MIB, GIB = 1 << 10, 1 << 20, 1 << 30
+
+
+class WarnTests(helpers.TestCase):
+    def test_a_warning_goes_to_stderr_with_its_prefix(self):
+        result = helpers.call(text.warn, "the disk is nearly full")
+        self.assertEqual((result.out, result.err), ("", "warning: the disk is nearly full\n"))
+
+    def test_no_module_prints_a_warning_of_its_own(self):
+        # one place for the policy (M16, ADR-0095): five modules printed theirs to stdout, two to stderr
+        found = []
+        package = os.path.join(helpers.ROOT, "src", "smartsnap")
+        for name in sorted(os.listdir(package)):
+            if name.endswith(".py") and name != "text.py":
+                with open(os.path.join(package, name), encoding="utf-8") as fh:
+                    found += ["%s: %s" % (name, line.strip()) for line in fh if re.search(r"""print\(\s*["']warning""", line)]
+        self.assertEqual(found, [], "use text.warn")
 
 
 class SizeTests(helpers.TestCase):

@@ -69,7 +69,7 @@ class DiskAndPoolTests(RestoreWorld):
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0)
         self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on",
-                      out.out)
+                      out.err)  # a warning is on stderr (text.warn)
         self.assertIn(POOL_LINE, out.out)
 
     def test_a_flagship_gets_no_warning(self):

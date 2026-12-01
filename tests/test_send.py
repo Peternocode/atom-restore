@@ -228,9 +228,9 @@ class RefreshTests(SendWorld):
 
     def test_a_missing_source_is_a_warning_not_a_failure(self):
         os.remove(self.path("/usr/local/bin/btrbk"))
-        code, out, _, _ = self.send()
+        code, _, err, _ = self.send()
         self.assertEqual(code, 0)
-        self.assertIn("warning: /usr/local/bin/btrbk is not there", out)
+        self.assertIn("warning: /usr/local/bin/btrbk is not there", err)  # a warning is on stderr (text.warn)
         self.assertEqual(self.state()[LUKS]["warnings"], 1)
 
 

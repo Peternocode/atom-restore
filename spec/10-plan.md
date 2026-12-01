@@ -131,7 +131,7 @@ record (ADR-0067):
 
 1. **The progress of long operations**: `btrfs send` and `receive` of tens of GB in `send` and `restore system`,
    which show nothing while they run (to be checked against what they print now).
-2. **`--quiet` and `--verbose`**: there are none.
+2. **`--quiet` and `--verbose`**: `-v/--verbose` exists (every external command); `--quiet` does not.
 3. **The text of the notifications** (`notify`, E.13).
 
 ### 10.9 M17: steps

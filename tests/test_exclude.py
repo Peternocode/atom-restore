@@ -650,8 +650,8 @@ class CommandTests(Base):
     def run_cmd(self, argv, runner=None):
         ctx = self.ctx(runner)
         args = cli.build_parser().parse_args(argv)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        out = io.StringIO()  # what the terminal shows: the output and the warnings (stderr), in order
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = args.handler(ctx, args)
         return code, out.getvalue()
 
@@ -844,7 +844,7 @@ class SteamGuardCommandTests(Base):
         args = cli.build_parser().parse_args(["exclude", "add", path] + list(extra))
         out = io.StringIO()
         with mock.patch.object(sys, "stdin", stdin or FakeStdin(False)), contextlib.redirect_stdout(out), \
-                contextlib.redirect_stderr(io.StringIO()):
+                contextlib.redirect_stderr(out):  # what the terminal shows, the warnings (stderr) with it
             try:
                 code = exclude.cmd_exclude_add(self.ctx(), args)
             except errors.SmartsnapError as exc:

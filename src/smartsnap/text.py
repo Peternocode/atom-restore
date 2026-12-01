@@ -4,9 +4,17 @@ Standard library only and part of the portable group (D8, E.10), since `list` pr
 """
 from __future__ import annotations
 
+import sys
+
 from typing import List, Sequence
 
 UNITS = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+
+
+def warn(message: str) -> None:
+    """A warning for the person: on stderr, as every message that is not the output asked for (clig.dev "Send
+    messaging to stderr"; M16, ADR-0095), prefixed `warning: `; one place, so that every command says it alike."""
+    print("warning: " + message, file=sys.stderr)
 
 
 def human_size(n: int) -> str:

@@ -9,9 +9,9 @@ import logging
 import os
 import re
 import shutil
-import sys
 from typing import Any, Dict, List, Optional, Tuple
 
+from .text import warn
 from . import __version__
 from . import bundle as names
 from . import store
@@ -317,7 +317,7 @@ def cmd_capture(ctx: Context, args: argparse.Namespace) -> int:
     for name, data in sorted(bundle.files.items()):
         print("%-18s %10d bytes" % (name, len(data)))
     for w in bundle.warnings:
-        print("warning: %s" % w, file=sys.stderr)
+        warn(w)
     if ctx.runner.dry_run:
         verb = "would write"
     else:
