@@ -95,6 +95,31 @@ class Reader(helpers.TestCase):
         self.assertEqual(sorted(r.needs), ["mkfs.btrfs", "snapper"])
         self.assertEqual(r.required, {"mkfs.btrfs"})
 
+    def test_a_write_of_an_executable_file_names_the_file_it_carries(self):
+        package = tempfile.mkdtemp()
+        with open(os.path.join(package, "m.py"), "w", encoding="utf-8") as fh:
+            fh.write(textwrap.dedent('''
+                import os
+                def install(ctx, src):
+                    put(INSTALL_BIN, read(src), 0o755)
+                def cont(ctx):
+                    tool = running_tool()
+                    with open(tool, "rb") as fh:
+                        write(copy, fh.read(), 0o700)
+                def other(ctx, data):
+                    write("/usr/local/bin/new", data, 0o755)
+                def not_files(ctx, d):
+                    os.makedirs(d, mode=0o700, exist_ok=True)
+                    os.chmod(d, 0o700)
+                    os.mkdir(d, 0o755)
+                    return os.stat(d).st_mode & 0o7777, 511
+                '''))
+        try:
+            self.assertEqual(sorted(environment.executable_writes(package), key=str),
+                             sorted([("m:4", "smartsnap"), ("m:8", "smartsnap"), ("m:10", None)], key=str))
+        finally:
+            shutil.rmtree(package)
+
     def test_the_first_line_names_the_interpreter(self):
         path = os.path.join(tempfile.mkdtemp(), "s")
         for line, words in (("#!/usr/bin/perl\n", ["/usr/bin/perl"]), ("#!/usr/bin/env python3\n", ["/usr/bin/env", "python3"]),
@@ -120,6 +145,9 @@ class Systems(helpers.TestCase):
         cls.records = environment.load_records()
         with open(KNOWN, encoding="utf-8") as fh:
             cls.known = {(k["system"], k["lacks"]): k for k in json.load(fh)["known"]}
+
+    def test_the_program_carries_itself_and_btrbk(self):
+        self.assertEqual(sorted(environment.carried()), ["btrbk", "smartsnap"])
 
     def test_every_command_of_the_program_can_be_read_from_the_code(self):
         self.assertEqual(self.unresolved, [], "write the argv where the reader can follow it (E.5)")

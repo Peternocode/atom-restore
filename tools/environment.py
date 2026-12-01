@@ -6,7 +6,8 @@
 
 The needs are not written by hand: the commands are read from the code (the argv given to `Runner.run` and
 `Runner.pipe`, followed through names, loops, helpers and the functions that build them), and the interpreters
-from the first line of each file the program puts beside itself (itself and btrbk). A command the reading cannot
+from the first line of each file the program puts on a system, found as the writes of an executable file in the
+code (itself and btrbk, ADR-0092). A command the reading cannot
 follow is a site of its own in `unresolved`, and the test of the environment fails on it: a command must be
 readable from the code. The record of a system is `tests/fixtures/environment-<name>.json`.
 """
@@ -35,7 +36,8 @@ class _Module:
     def __init__(self, package, name):
         self.name = name
         with open(os.path.join(package, name + ".py"), encoding="utf-8") as fh:
-            self.tree = ast.parse(fh.read())
+            self.source = fh.read()
+        self.tree = ast.parse(self.source)
         self.functions = {n.name: n for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)}
         self.constants = {}
         for node in self.tree.body:
@@ -274,16 +276,120 @@ def interpreter(path):
     return shlex.split(line[2:]) if line.startswith("#!") else []
 
 
+EXECUTABLE = 0o111
+DIRECTORY_CALLS = {"makedirs", "mkdir"}
+# What a write of an executable file can name as the file it carries: a path constant or the function that finds
+# the file, each the name of the carried file it means. A write that names none of them, or two, fails the test.
+CARRIED_BY = {"INSTALL_BIN": "smartsnap", "BTRBK_BIN": "btrbk", "running_tool": "smartsnap",
+              "zipapp_source": "smartsnap"}
+
+
+def _parents(tree):
+    out = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            out[child] = node
+    return out
+
+
+def _directory_modes(func):
+    """The ids of the mode literals of `os.chmod(p, m)` where the same function made `p` a directory: the mode of a
+    directory, not of a file."""
+    made = {ast.dump(c.args[0]) for c in ast.walk(func) if isinstance(c, ast.Call) and c.args
+            and getattr(c.func, "attr", getattr(c.func, "id", None)) in DIRECTORY_CALLS}
+    return {id(c.args[1]) for c in ast.walk(func) if isinstance(c, ast.Call) and len(c.args) > 1
+            and getattr(c.func, "attr", None) == "chmod" and ast.dump(c.args[0]) in made}
+
+
+def _names(node):
+    return {n.id if isinstance(n, ast.Name) else n.attr for n in ast.walk(node) if isinstance(n, (ast.Name, ast.Attribute))}
+
+
+def _carried_by(node, func):
+    """The carried files a node names: directly, or through a local name assigned from a call of a function of
+    CARRIED_BY (`tool = running_tool()`)."""
+    names = _names(node)
+    direct = {CARRIED_BY[n] for n in names if n in CARRIED_BY}
+    if direct:
+        return direct
+    out = set()
+    for stmt in ast.walk(func):
+        if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in stmt.targets):
+            out |= {CARRIED_BY[n] for n in _names(stmt.value) if n in CARRIED_BY}
+    return out
+
+
+def executable_writes(package=PACKAGE):
+    """[(site, carried file or None)] for every mode literal with an execute bit in the code that is not a mask
+    (`st_mode & 0o7777`) or the mode of a directory: the writes of an executable file. The carried file is the one
+    the nearest enclosing expression or statement names (CARRIED_BY)."""
+    out = []
+    for name in _modules(package):
+        mod = _Module(package, name)
+        parents = _parents(mod.tree)
+        funcs = [n for n in ast.walk(mod.tree) if isinstance(n, (ast.FunctionDef, ast.Module))]
+        for func in funcs:
+            directory = _directory_modes(func)
+            for node in ast.walk(func):
+                if not (isinstance(node, ast.Constant) and type(node.value) is int and node.value & EXECUTABLE
+                        and node.value <= 0o7777):
+                    continue
+                if not _is_mode_literal(mod, node) or id(node) in directory:
+                    continue
+                parent = parents.get(node)
+                if isinstance(parent, ast.BinOp) and isinstance(parent.op, ast.BitAnd):
+                    continue  # a mask
+                if isinstance(parent, ast.Call) and getattr(parent.func, "attr", getattr(parent.func, "id", None)) \
+                        in DIRECTORY_CALLS:
+                    continue
+                if isinstance(parent, ast.keyword) and parent.arg == "mode" and \
+                        getattr(parents[parent].func, "attr", None) in DIRECTORY_CALLS:
+                    continue
+                if _nearest_function(node, parents) is not func:
+                    continue
+                kinds, up = set(), node
+                while up is not func and not kinds:
+                    up = parents[up]
+                    kinds = _carried_by(up, func)
+                site = "%s:%d" % (name, node.lineno)
+                out.append((site, kinds.pop() if len(kinds) == 1 else None))
+    return sorted(out)
+
+
+def _is_mode_literal(mod, node):
+    """A number written in octal in the source (`0o755`): a mode, not a count."""
+    segment = ast.get_source_segment(mod.source, node) or ""
+    return segment.lower().startswith("0o")
+
+
+def _nearest_function(node, parents):
+    while node in parents:
+        node = parents[node]
+        if isinstance(node, ast.FunctionDef):
+            return node
+    return node
+
+
 def carried():
-    """The files the program puts on a system and runs, by the path the code runs them at: itself and btrbk (E.11).
-    The source of each is the file a restore or an install copies; btrbk's is the host's (vm.HOST_BTRBK), absent
-    in a clone without it, and then left out (the test says so)."""
-    sys.path.insert(0, os.path.join(ROOT, "src"))
+    """{name: source} of the files the program puts on a system and runs (E.11), from the writes of executable files
+    in the code (`executable_writes`). The source of `smartsnap` is the built file; that of btrbk the host's
+    (vm.HOST_BTRBK), absent in a clone without it, and then left out (the test says so)."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
-    from smartsnap import render
     import vm
-    return {render.INSTALL_BIN: os.path.join(ROOT, "build", "smartsnap"), render.BTRBK_BIN: vm.HOST_BTRBK,
-            "btrbk": vm.HOST_BTRBK}
+    sources = {"smartsnap": os.path.join(ROOT, "build", "smartsnap"), "btrbk": vm.HOST_BTRBK}
+    return {kind: sources[kind] for _, kind in executable_writes() if kind}
+
+
+def carried_commands():
+    """The words a command of the code names a carried file by: its name and the paths of CARRIED_BY."""
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    from smartsnap import render
+    out = set(CARRIED_BY.values())
+    for constant in CARRIED_BY:
+        value = getattr(render, constant, None)
+        if isinstance(value, str):
+            out.add(value)
+    return out
 
 
 def needs():
@@ -292,9 +398,10 @@ def needs():
     files that are not here to read."""
     resolver = Resolver().run()
     files = carried()
+    commands = carried_commands()
     out, missing = {}, []
     for head, modules in resolver.needs.items():
-        if head in files:
+        if head in commands:
             continue
         out.setdefault(head, set()).update(sorted(modules))
         if head not in resolver.required:
@@ -305,8 +412,10 @@ def needs():
             continue
         for word in interpreter(source)[:2]:
             if not word.startswith("-"):
-                out.setdefault(word, set()).add("the first line of %s" % os.path.basename(path))
-    return {k: sorted(v) for k, v in sorted(out.items())}, resolver.unresolved, sorted(set(missing))
+                out.setdefault(word, set()).add("the first line of %s" % path)
+    unplaced = ["%s a write of an executable file that names no carried file (CARRIED_BY)" % site
+                for site, kind in executable_writes() if kind is None]
+    return {k: sorted(v) for k, v in sorted(out.items())}, resolver.unresolved + unplaced, sorted(set(missing))
 
 
 OPTIONAL = "(optional: the program goes on without it)"
