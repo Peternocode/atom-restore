@@ -51,7 +51,9 @@ class ResumeTest(unittest.TestCase):
             # is recorded: a crash at the same point on every run, after the change and before its record (the other
             # points, before and after every change, are tried on the doubles: tests/prop/test_restore_rerun.py).
             shim = ('#!/bin/sh\ncase "$*" in *var.restored/lib/systemd*)\n'
-                    '  /usr/bin/cp "$@"; kill -KILL "$PPID"; touch /root/killed; exit 137;;\nesac\nexec /usr/bin/cp "$@"\n')
+                    '  /usr/bin/cp "$@"; touch /root/killed; kill -KILL "$PPID"; exit 137;;\nesac\nexec /usr/bin/cp "$@"\n')
+            # the mark comes before the kill: the run is the leader of its terminal's session (pty.spawn), and its death
+            # hangs up the foreground group, this shim too, before a `touch` after the kill (2026-12-01: two runs)
             sc.sh(v, "rm -f /root/killed && mkdir -p /root/shim && printf %%s %s > /root/shim/cp && chmod 0755 /root/shim/cp"
                   % shlex.quote(shim))
             # phase B in the background on a terminal. The outer shell's output is redirected too: otherwise ssh waits
@@ -67,7 +69,8 @@ class ResumeTest(unittest.TestCase):
             # outgrew 600 s (2026-11-30: every question answered, still receiving)
             deadline = time.time() + 1800
             while sc.sh(v, "test -e /root/killed", check=False).returncode != 0:
-                self.assertLess(time.time(), deadline, sc.sh(v, "cat /root/first.log").stdout)  # every question asked
+                if time.time() >= deadline:  # what the run was doing when it timed out, with the questions asked
+                    self.fail(sc.sh(v, "cat /root/first.log; ps -eo pid,ppid,etime,stat,wchan:24,args --forest").stdout)
                 time.sleep(1)
             sc.sh(v, "sleep 2; rm -rf /root/shim")  # the terminal of the first run ends with its child
             self.assertEqual(sc.sh(v, "grep -l -e '[r]estore.system' /proc/[0-9]*/cmdline 2>/dev/null | wc -l").stdout.strip(), "0")
