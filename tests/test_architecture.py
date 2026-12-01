@@ -1,11 +1,13 @@
 """Rules of the code layout that spec E.10 states and that nothing else would notice being broken."""
 import ast
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import tokenize
 import unittest
 
 import helpers
@@ -91,7 +93,46 @@ def command_literals(name):
                 yield node.lineno, tuple(words)
 
 
+def name_written(source, name):
+    """The lines of `source` where `name` is written, in any case, in a string, a docstring or a comment, also as a
+    string joined from parts. An identifier (the import of the package) is not writing it, and neither is the one
+    line that defines it, `NAME = "..."` at the top level."""
+    tree = ast.parse(source)
+    allowed = {n.value.lineno for n in tree.body if isinstance(n, ast.Assign)
+               and [getattr(t, "id", None) for t in n.targets] == ["NAME"] and isinstance(n.value, ast.Constant)}
+    found = {t.start[0] for t in tokenize.generate_tokens(io.StringIO(source).readline)
+             if t.type != tokenize.NAME and name in t.string.lower()}
+    found |= {n.lineno for n in ast.walk(tree)
+              if isinstance(n, ast.Constant) and isinstance(n.value, (str, bytes)) and name in str(n.value).lower()}
+    return sorted(found - allowed)
+
+
 class LayoutTests(helpers.TestCase):
+    def test_the_name_of_the_program_is_written_in_one_place(self):
+        """E.10, ADR-0096: the program and `tools/build.py` write the name only where `NAME` is defined."""
+        paths = [os.path.join(PACKAGE, m + ".py") for m in modules()] + [os.path.join(helpers.ROOT, "tools", "build.py")]
+        for path in paths:
+            with open(path, encoding="utf-8") as fh:
+                source = fh.read()
+            if path.endswith(os.sep + "__init__.py"):
+                self.assertIn('\nNAME = "smartsnap"\n', source)
+            else:
+                self.assertNotRegex(source, r"(?m)^NAME\s*=", path)  # no second definition
+            self.assertEqual(name_written(source, "smartsnap"), [], path)
+
+    def test_the_name_check_finds_a_planted_name(self):
+        planted = ('"""About SmartSnap."""\n'
+                   'A = "/var/lib/smartsnap/x"\n'
+                   'B = 1  # run smartsnap send\n'
+                   'C = f"{B} smartsnap"\n'
+                   'D = ("smart"\n'
+                   '     "snap")\n'
+                   'E = b"smartsnap"\n'
+                   'def f():\n'
+                   '    NAME = "smartsnap"\n')
+        self.assertEqual(name_written(planted, "smartsnap"), [1, 2, 3, 4, 5, 7, 9])
+        self.assertEqual(name_written('from smartsnap.cli import main\nNAME = "smartsnap"\n', "smartsnap"), [])
+
     def test_every_module_is_python_3_9(self):
         for name in modules():
             with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
