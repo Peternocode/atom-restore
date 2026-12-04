@@ -1,8 +1,8 @@
 """T-diff (spec 9.2, E.20, ADR-0043, ADR-0088): the independent check of the list of differences.
 
 Three manifests of each tree (`home`, `var`, `/etc`), all made by the recipe the person runs
-(`smartsnap/manifest.sh`, standard tools only): S of the source as it was sent, F of the fresh target before the
-restore, R of the target after it. Nothing here imports smartsnap: the list is read as data, the claim under test.
+(`atom-restore/manifest.sh`, standard tools only): S of the source as it was sent, F of the fresh target before the
+restore, R of the target after it. Nothing here imports atom-restore: the list is read as data, the claim under test.
 
 Every attribute in which R differs from S is explained, or it is a line of the result (7.8 names the same three
 kinds of explanation for the restore's own report):

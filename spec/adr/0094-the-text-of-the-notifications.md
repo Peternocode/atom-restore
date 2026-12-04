@@ -11,25 +11,25 @@ revisit-when: the user reads M16 step 3, or a notification is seen on a desktop 
 
 ## Context and Problem Statement
 
-M16 step 3 (10.8, E.13). A failed unit started `notify`, which sent the title "smartsnap: smartsnap-send.service
+M16 step 3 (10.8, E.13). A failed unit started `notify`, which sent the title "atom-restore: atom-restore-send.service
 failed" and the last 6 of 12 lines of `journalctl -u <unit> -o cat`. Seen in the VM on 2026-12-01 (a failed run of
-`smartsnap check` under `systemd-run`): the last three lines of the unit are systemd's own ("Main process exited,
+`atom-restore check` under `systemd-run`): the last three lines of the unit are systemd's own ("Main process exited,
 code=exited, status=3/NOTIMPLEMENTED", "Failed with result 'exit-code'", "Failed to start …"), so half of the body
 was about systemd, and the person is told a unit name instead of what failed. The lines of the program carry the
-identifier `smartsnap`, and `systemctl show -p InvocationID` still gives the id of the failed run after the
+identifier `atom-restore`, and `systemctl show -p InvocationID` still gives the id of the failed run after the
 failure.
 
 ## Decision Outcome
 
 Proposed (2026-12-01, the assistant, M16 step 3).
 
-- **The title says what failed, in words**: `smartsnap-send.service` "smartsnap: the backup failed",
-  `smartsnap-check.service` "smartsnap: the backups need attention" (`check` fails when it finds a problem, E.13);
-  another unit "smartsnap: <unit> failed". The prefix `smartsnap:` stays: the program has no desktop entry or icon,
+- **The title says what failed, in words**: `atom-restore-send.service` "atom-restore: the backup failed",
+  `atom-restore-check.service` "atom-restore: the backups need attention" (`check` fails when it finds a problem, E.13);
+  another unit "atom-restore: <unit> failed". The prefix `atom-restore:` stays: the program has no desktop entry or icon,
   and whether a desktop shows the `--app-name` varies.
-- **The body is the program's own lines of the failed run**: `journalctl _SYSTEMD_INVOCATION_ID=<id> -t smartsnap`,
+- **The body is the program's own lines of the failed run**: `journalctl _SYSTEMD_INVOCATION_ID=<id> -t atom-restore`,
   the last 6, then "Details: journalctl -u <unit>", at most 600 characters in all; without an id, the program's last
-  lines of the unit (`-u <unit> -n 12 -t smartsnap`). The lines of `check` already say what to do (E.13).
+  lines of the unit (`-u <unit> -n 12 -t atom-restore`). The lines of `check` already say what to do (E.13).
 - Unchanged: urgency `critical` for a failure; the notification of a success (E.16); the same text in the journal.
 
 ### Consequences

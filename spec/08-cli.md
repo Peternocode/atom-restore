@@ -1,34 +1,34 @@
 ## 8. Command-line contract
 
 ```
-smartsnap install [--enable-timers] [--keep-btrbk-timer] [--yes]
-smartsnap disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> [--passphrase-file FILE] | disk remove <name> | disk list
-smartsnap exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
-smartsnap config list | config set <key> <value>
-smartsnap capture
-smartsnap savepoint create [<label>] | savepoint list | savepoint remove [<name>] [--confirm NAME]
-smartsnap send [--if-connected]
-smartsnap check
-smartsnap status [--json]
-smartsnap differences [--json]
-smartsnap list [--backup-root DIR] [--json]
-smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
-smartsnap restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--identity backup|new] [--etc-take PATH]... [--etc-keep PATH]... [--var-keep PATH]... [--flatpak-skip APP]... [--dry-run]
-smartsnap help [<command>...]
+atom-restore install [--enable-timers] [--keep-btrbk-timer] [--yes]
+atom-restore disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> [--passphrase-file FILE] | disk remove <name> | disk list
+atom-restore exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
+atom-restore config list | config set <key> <value>
+atom-restore capture
+atom-restore savepoint create [<label>] | savepoint list | savepoint remove [<name>] [--confirm NAME]
+atom-restore send [--if-connected]
+atom-restore check
+atom-restore status [--json]
+atom-restore differences [--json]
+atom-restore list [--backup-root DIR] [--json]
+atom-restore restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]
+atom-restore restore system [--backup-root DIR] [--device DEV] [--passphrase-file FILE] [--reboot] [--date D] [--identity backup|new] [--etc-take PATH]... [--etc-keep PATH]... [--var-keep PATH]... [--flatpak-skip APP]... [--dry-run]
+atom-restore help [<command>...]
 ```
 
-`disk adopt` registers an already formatted smartsnap disk on a new installation (step C4).
+`disk adopt` registers an already formatted atom-restore disk on a new installation (step C4).
 
 `config set` changes one setting of `mirror` or `check` (5.1) and applies it at once: the value is checked with the whole configuration, `config.json` written, the generated files whose text changes written again (`btrbk.conf`, the send timer), systemd reloaded and an enabled timer restarted, as the `*ctl` tools of systemd do (ADR-0083). `config list` shows every setting with its value, marked where it is the default, and what the other commands record; it reads only a file anyone may read (profile views, E.4). It is `config list` and not a bare `config`, which ADR-0083 named, so that `config` is a group like `disk` and `exclude` (above).
 
 `differences` prints what a restore from the last backup does not bring back, and why: the list of differences that the last capture wrote (`differences.json`, E.23), grouped, with the sizes `send` measured; `--json` prints the file itself. The same list, without the reasons, is in README.txt on the disk (E.22) and in the plan of `install` (E.11).
 
-**Help** (decided 2026-11-24, user; checked against clig.dev, the GNU standards, git, gh and cargo). `smartsnap help`, `smartsnap --help` and `-h` print the same overview; `smartsnap` without a command prints it to stderr and exits 2. The overview lists the commands by task, each with its one line: **set up** (`install`, `disk`, `exclude`, `config`), **back up** (`send`, `savepoint`), **inspect** (`check`, `status`, `differences`, `list`), **restore** (`restore path`, `restore system`); then the global options, examples and "Run 'smartsnap help COMMAND'". `capture` is not listed (`send` and `savepoint create` run it), nor the hidden `notify`. `smartsnap help <command>...` is `smartsnap <command>... --help`: a description, every argument and option explained, and examples.
+**Help** (decided 2026-11-24, user; checked against clig.dev, the GNU standards, git, gh and cargo). `atom-restore help`, `atom-restore --help` and `-h` print the same overview; `atom-restore` without a command prints it to stderr and exits 2. The overview lists the commands by task, each with its one line: **set up** (`install`, `disk`, `exclude`, `config`), **back up** (`send`, `savepoint`), **inspect** (`check`, `status`, `differences`, `list`), **restore** (`restore path`, `restore system`); then the global options, examples and "Run 'atom-restore help COMMAND'". `capture` is not listed (`send` and `savepoint create` run it), nor the hidden `notify`. `atom-restore help <command>...` is `atom-restore <command>... --help`: a description, every argument and option explained, and examples.
 
 - The text of the help lives in one place, the parser in `cli.py`; this section is the contract (the commands, arguments and options above, checked by `test_spec`), and the help is not copied here or into the notes.
-- A group without an action (`smartsnap savepoint`, `disk`, `exclude`, `config`, `restore`) prints its help, the same text as `smartsnap help savepoint` (its actions, each with its one line, and "Run 'smartsnap help savepoint ACTION'"), to stderr and exits 2, as `smartsnap` without a command does (clig.dev: concise help when a command that needs arguments gets none). `help` in the place of an action (`smartsnap savepoint help`) is not a third form of help: it is a usage error that names `smartsnap help savepoint` (clig.dev lists `app help sub` and `app sub --help`, not `app sub help`; decided 2026-11-24, user).
-- A usage error is shown with the usage of the command it is in (`smartsnap savepoint remove: error: …`), not of `smartsnap`.
-- Where the person named something that does not fit, the message says what to type, with the command at the end, and runs nothing it guessed (clig.dev: suggest, do not assume, above all for a change). `savepoint remove` is the case worked out (5.9). A command that the person is told to run is written as they must type it: with `sudo` where it needs root (every command but `list`, `restore path`, `savepoint list` and `help`; decided 2026-11-24, user, after `run \`smartsnap send\`` was refused without it). `test_cli` checks the messages that say "run", "with" or "consider".
+- A group without an action (`atom-restore savepoint`, `disk`, `exclude`, `config`, `restore`) prints its help, the same text as `atom-restore help savepoint` (its actions, each with its one line, and "Run 'atom-restore help savepoint ACTION'"), to stderr and exits 2, as `atom-restore` without a command does (clig.dev: concise help when a command that needs arguments gets none). `help` in the place of an action (`atom-restore savepoint help`) is not a third form of help: it is a usage error that names `atom-restore help savepoint` (clig.dev lists `app help sub` and `app sub --help`, not `app sub help`; decided 2026-11-24, user).
+- A usage error is shown with the usage of the command it is in (`atom-restore savepoint remove: error: …`), not of `atom-restore`.
+- Where the person named something that does not fit, the message says what to type, with the command at the end, and runs nothing it guessed (clig.dev: suggest, do not assume, above all for a change). `savepoint remove` is the case worked out (5.9). A command that the person is told to run is written as they must type it: with `sudo` where it needs root (every command but `list`, `restore path`, `savepoint list` and `help`; decided 2026-11-24, user, after `run \`atom-restore send\`` was refused without it). `test_cli` checks the messages that say "run", "with" or "consider".
 - It is written for the person, who has no spec: no section numbers ("(7.6)", "(E.21)", step names such as "B9").
 - Names and text say the task, never a period or value that the configuration can change ("daily", "hourly"); where a value matters the text names the setting (`max_backup_age_days`), or the program prints the value it uses. The same holds for messages and unit descriptions (decided 2026-11-24, user). `test_cli` checks the three.
 

@@ -11,15 +11,15 @@ BTRFS = "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101"
 OTHER_LUKS = "aaaaaaaa-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 OTHER_BTRFS = "bbbbbbbb-5b6a-7988-97a6-b5c4d3e2f101"
 DEVICE = "/dev/sdb2"
-MOUNT = "/run/smartsnap/target"
-CONF = "/etc/smartsnap/btrbk.conf"
-KEY = "/etc/smartsnap/keys/%s.key" % LUKS
+MOUNT = "/run/atom-restore/target"
+CONF = "/etc/atom-restore/btrbk.conf"
+KEY = "/etc/atom-restore/keys/%s.key" % LUKS
 DISK_A = config.Target(LUKS, BTRFS, "disk-a")
 DISK_B = config.Target(OTHER_LUKS, OTHER_BTRFS, "disk-b")
 
 
 def marker(luks=LUKS, btrfs=BTRFS, **over):
-    m = {"format": 1, "tool": "smartsnap", "target_id": luks, "luks_uuid": luks, "btrfs_uuid": btrfs, "name": "x"}
+    m = {"format": 1, "tool": "atom-restore", "target_id": luks, "luks_uuid": luks, "btrfs_uuid": btrfs, "name": "x"}
     m.update(over)
     return json.dumps(m)
 
@@ -78,21 +78,21 @@ class SendWorld(helpers.Machine):
         super().setUp()
         put_recorded_machine(self)  # `send` runs `capture` before the mirror snapshot
         self.put(CONF, "# generated\n")
-        self.put("/etc/smartsnap/config.json", helpers.config_json(user="pedro"))
+        self.put("/etc/atom-restore/config.json", helpers.config_json(user="pedro"))
         self.put(KEY, "key", 0o400)
-        self.put("/usr/local/bin/smartsnap", "TOOL", 0o755)
+        self.put("/usr/local/bin/atom-restore", "TOOL", 0o755)
         self.put("/usr/local/bin/btrbk", "BTRBK", 0o755)
         self.put("/run/user/1000/bus")  # a desktop session for the notification
         self.disk(marker())
 
-    def disk(self, marker_text, directories=("smartsnap", "bazzite_home", "bazzite_var")):
+    def disk(self, marker_text, directories=("atom-restore", "bazzite_home", "bazzite_var")):
         """What the mounted disk shows at the mount point (the fake runner mounts nothing)."""
         import shutil
         shutil.rmtree(self.path(MOUNT), ignore_errors=True)
         for d in directories:
             self.mkdir(MOUNT + "/" + d)
         if marker_text is not None:
-            self.put(MOUNT + "/.smartsnap-target", marker_text)
+            self.put(MOUNT + "/.atom-restore-target", marker_text)
 
     def cfg(self, *targets):
         return config.Config(user="pedro", targets=list(targets or [DISK_A]))
@@ -100,7 +100,7 @@ class SendWorld(helpers.Machine):
     def send(self, runner=None, cfg=None, *argv):
         runner = runner or FakeRunner(rules())
         args = cli.build_parser().parse_args(["send"] + list(argv))
-        result = helpers.call(send.cmd_send, self.ctx(runner, cfg or self.cfg(), config_path="/etc/smartsnap/config.json"), args)
+        result = helpers.call(send.cmd_send, self.ctx(runner, cfg or self.cfg(), config_path="/etc/atom-restore/config.json"), args)
         return result.code, result.out, result.err, runner
 
     def state(self):
@@ -113,14 +113,14 @@ class HappyPathTests(SendWorld):
         code, out, _, runner = self.send()
         self.assertEqual(code, 0)
         self.assertEqual(runner.mutating_calls(), [
-            ["cryptsetup", "open", "--key-file", KEY, DEVICE, "smartsnap-target"],
-            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-target", MOUNT],
+            ["cryptsetup", "open", "--key-file", KEY, DEVICE, "atom-restore-target"],
+            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/atom-restore-target", MOUNT],
             ["mount", "-o", "remount,rw", MOUNT],
             ["btrbk", "-c", CONF, "clean"],
             ["btrbk", "-c", CONF, "run", "mirror"],
             ["btrbk", "-c", CONF, "resume", "savepoint"],
             ["umount", MOUNT],
-            ["cryptsetup", "close", "smartsnap-target"],
+            ["cryptsetup", "close", "atom-restore-target"],
         ])
         self.assertIn("disk-a: done, safe to unplug", out)
         self.assertIn("sent 3 snapshot(s) (1 full, 2 incremental), 1 removed by the retention", out)
@@ -138,7 +138,7 @@ class HappyPathTests(SendWorld):
         _, _, _, runner = self.send()
         sent = [c for c, _ in runner.calls if c[0] == "runuser" and "notify-send" in c]
         self.assertEqual(len(sent), 1)
-        self.assertEqual(sent[0][-2], "smartsnap: disk-a is backed up")
+        self.assertEqual(sent[0][-2], "atom-restore: disk-a is backed up")
         self.assertIn("Safe to unplug", sent[0][-1])
         self.assertIn("--urgency=normal", sent[0])
 
@@ -152,7 +152,7 @@ class HappyPathTests(SendWorld):
         names = [" ".join(c[:4]) if c[0] == "btrbk" else c[0] for c, _ in runner.calls]
         self.assertLess(names.index("btrbk -c %s clean" % CONF), names.index("tar"))
         self.assertLess(names.index("tar"), names.index("btrbk -c %s run" % CONF))
-        self.assertTrue(self.exists("/var/home/.smartsnap/capture/manifest.json"))
+        self.assertTrue(self.exists("/var/home/.atom-restore/capture/manifest.json"))
 
     def test_the_mirror_snapshot_is_recorded_for_this_machine(self):
         self.send()
@@ -169,14 +169,14 @@ class HappyPathTests(SendWorld):
 
 class RefreshTests(SendWorld):
     def read(self, rel):
-        with open(self.path(MOUNT + "/smartsnap/" + rel), "rb") as fh:
+        with open(self.path(MOUNT + "/atom-restore/" + rel), "rb") as fh:
             return fh.read()
 
     def test_the_tool_btrbk_and_the_configuration_are_copied_to_the_disk(self):
         self.send()
-        self.assertEqual((self.read("smartsnap"), self.read("btrbk"), self.read("config.json")),
+        self.assertEqual((self.read("atom-restore"), self.read("btrbk"), self.read("config.json")),
                          (b"TOOL", b"BTRBK", helpers.config_json(user="pedro").encode()))
-        self.assertEqual(os.stat(self.path(MOUNT + "/smartsnap/smartsnap")).st_mode & 0o7777, 0o755)
+        self.assertEqual(os.stat(self.path(MOUNT + "/atom-restore/atom-restore")).st_mode & 0o7777, 0o755)
 
     def test_the_readme_is_written_for_this_disk(self):
         """E.22: every send writes README.txt anew, naming this disk, its LUKS UUID, the user and the booted image
@@ -190,7 +190,7 @@ class RefreshTests(SendWorld):
                                                   image="ghcr.io/ublue-os/bazzite-nvidia-open",
                                                   not_restored=differences.lines(found, reasons=True)))
         self.assertIn("WHAT A RESTORE DOES NOT BRING BACK", text)
-        with open(self.path(MOUNT + "/smartsnap/differences.json")) as fh:
+        with open(self.path(MOUNT + "/atom-restore/differences.json")) as fh:
             self.assertEqual(json.load(fh), {"rules": found})
         self.assertIn("boot\n   the same image, ghcr.io/ublue-os/bazzite-nvidia-open: the restore refuses another one", text)
         self.assertIn("--device /dev/disk/by-uuid/%s --reboot" % DISK_A.luks_uuid.lower(), text)
@@ -211,20 +211,20 @@ class RefreshTests(SendWorld):
 
     def test_the_generated_files_are_copied_too(self):
         self.send()
-        names = sorted(os.listdir(self.path(MOUNT + "/smartsnap/generated")))
+        names = sorted(os.listdir(self.path(MOUNT + "/atom-restore/generated")))
         self.assertIn("btrbk.conf", names)
-        self.assertIn("90-smartsnap.rules", names)
-        self.assertIn("smartsnap-send.service", names)
+        self.assertIn("90-atom-restore.rules", names)
+        self.assertIn("atom-restore-send.service", names)
 
     def test_files_that_did_not_change_are_not_rewritten(self):
         self.send()
-        p = self.path(MOUNT + "/smartsnap/smartsnap")
+        p = self.path(MOUNT + "/atom-restore/atom-restore")
         before = os.stat(p).st_ino
         self.send()
         self.assertEqual(os.stat(p).st_ino, before)
-        self.put("/usr/local/bin/smartsnap", "NEW TOOL", 0o755)
+        self.put("/usr/local/bin/atom-restore", "NEW TOOL", 0o755)
         self.send()
-        self.assertEqual(self.read("smartsnap"), b"NEW TOOL")
+        self.assertEqual(self.read("atom-restore"), b"NEW TOOL")
 
     def test_a_missing_source_is_a_warning_not_a_failure(self):
         os.remove(self.path("/usr/local/bin/btrbk"))
@@ -242,14 +242,14 @@ class ForeignDiskTests(SendWorld):
         calls = [c for c in runner.mutating_calls()]
         self.assertNotIn(["mount", "-o", "remount,rw", MOUNT], calls)
         self.assertFalse([c for c in calls if c[0] == "btrbk"])
-        self.assertEqual(calls[-2:], [["umount", MOUNT], ["cryptsetup", "close", "smartsnap-target"]])  # and left as found
-        self.assertFalse(os.path.exists(self.path(MOUNT + "/smartsnap/smartsnap")))
+        self.assertEqual(calls[-2:], [["umount", MOUNT], ["cryptsetup", "close", "atom-restore-target"]])  # and left as found
+        self.assertFalse(os.path.exists(self.path(MOUNT + "/atom-restore/atom-restore")))
 
     def test_a_disk_without_a_marker(self):
         self.disk(None)
         code, _, _, runner = self.send()
         self.assert_untouched(runner, code)
-        self.assertIn("is not a smartsnap backup disk", str(code))
+        self.assertIn("is not a atom-restore backup disk", str(code))
 
     def test_a_marker_that_names_another_disk(self):
         self.disk(marker(luks=OTHER_LUKS))
@@ -264,7 +264,7 @@ class ForeignDiskTests(SendWorld):
         self.assertIn("not the one enrolled", str(code))
 
     def test_a_disk_that_lacks_the_directories(self):
-        self.disk(marker(), directories=("smartsnap", "bazzite_home"))
+        self.disk(marker(), directories=("atom-restore", "bazzite_home"))
         code, _, _, runner = self.send()
         self.assert_untouched(runner, code)
         self.assertIn("lacks bazzite_var", str(code))
@@ -282,7 +282,7 @@ class ForeignDiskTests(SendWorld):
         self.send()
         entry = self.state()[LUKS]
         self.assertEqual((entry["last_ok"], entry["last_success"]), (False, first))
-        self.assertIn("not a smartsnap backup disk", entry["last_error"])
+        self.assertIn("not a atom-restore backup disk", entry["last_error"])
 
 
 class FailureTests(SendWorld):
@@ -293,15 +293,15 @@ class FailureTests(SendWorld):
         self.assertIsInstance(code, errors.Failure)
         self.assertIn("disk-a (%s) is open by hand as /dev/mapper/backup-hand and mounted at /mnt/hand" % DEVICE, str(code))
         self.assertIn("When the work is done: umount /mnt/hand; cryptsetup close backup-hand.", str(code))
-        self.assertIn("To keep smartsnap away during such work: systemctl stop smartsnap-send.timer && "
-                      "systemctl mask --runtime smartsnap-send.service smartsnap-send.timer", str(code))  # 9.2
+        self.assertIn("To keep atom-restore away during such work: systemctl stop atom-restore-send.timer && "
+                      "systemctl mask --runtime atom-restore-send.service atom-restore-send.timer", str(code))  # 9.2
         self.assertEqual(runner.mutating_calls(), [])
         self.assertIn("open by hand", self.state()[LUKS]["last_error"])
 
     def test_a_disk_opened_by_hand_and_not_mounted(self):
         runner = FakeRunner(rules(holders=(0, lsblk_tree(DEVICE, ("backup-hand", [])), "")))
         code, _, _, runner = self.send(runner)
-        self.assertIn("is open by hand as /dev/mapper/backup-hand; smartsnap does not touch", str(code))
+        self.assertIn("is open by hand as /dev/mapper/backup-hand; atom-restore does not touch", str(code))
         self.assertIn("When the work is done: cryptsetup close backup-hand.", str(code))
         self.assertEqual(runner.mutating_calls(), [])
 
@@ -312,7 +312,7 @@ class FailureTests(SendWorld):
         self.assertIn("btrbk clean failed (exit 1)", str(code))
         self.assertIn("cannot read the target", str(code))
         self.assertFalse([c for c in runner.mutating_calls() if c[0] == "btrbk" and c[3] != "clean"])
-        self.assertEqual(runner.mutating_calls()[-2:], [["umount", MOUNT], ["cryptsetup", "close", "smartsnap-target"]])
+        self.assertEqual(runner.mutating_calls()[-2:], [["umount", MOUNT], ["cryptsetup", "close", "atom-restore-target"]])
 
     def test_a_partial_btrbk_run_is_a_failure(self):
         # btrbk exits with 10 when a task aborted, and prints what it did
@@ -337,7 +337,7 @@ class FailureTests(SendWorld):
     def test_a_cleanup_that_fails_does_not_hide_the_real_error(self):
         runner = FakeRunner(rules(run=(1, "", "the real error"), umount=(32, "", "target is busy"),
                                   close=(5, "", "device is in use")))
-        with self.assertLogs("smartsnap", "WARNING") as logs:
+        with self.assertLogs("atom-restore", "WARNING") as logs:
             code, _, _, runner = self.send(runner)
         self.assertIn("the real error", str(code))
         self.assertIn(["umount", "-l", MOUNT], runner.mutating_calls())  # a mount that will not go is detached
@@ -360,7 +360,7 @@ class FailureTests(SendWorld):
             return super()._spawn(argv, input=input, text=text, timeout=timeout)
 
     def test_one_disk_failing_does_not_stop_the_other(self):
-        self.put("/etc/smartsnap/keys/%s.key" % OTHER_LUKS, "key", 0o400)
+        self.put("/etc/atom-restore/keys/%s.key" % OTHER_LUKS, "key", 0o400)
         both = lsblk_luks((DEVICE, LUKS), ("/dev/sdc2", OTHER_LUKS))
         # the first disk shows the marker of the second; the second is right
         runner = self.TwoDisks(self, {DEVICE: marker(luks=OTHER_LUKS), "/dev/sdc2": marker(OTHER_LUKS, OTHER_BTRFS)},
@@ -386,7 +386,7 @@ class PreconditionTests(SendWorld):
         os.remove(self.path(CONF))
         code, _, _, runner = self.send()
         self.assertIsInstance(code, errors.PreconditionError)
-        self.assertIn("smartsnap install", str(code))
+        self.assertIn("atom-restore install", str(code))
         self.assertFalse(runner.calls)
 
     def test_no_enrolled_disk_connected(self):
@@ -429,7 +429,7 @@ class SavepointTests(SendWorld):
 
     def test_savepoints_removed_here_are_removed_from_the_disk_first(self):
         self.disk_savepoint("20261101T1000")
-        self.put("/var/lib/smartsnap/state.json", json.dumps({"version": 1, "local": {}, "targets": {
+        self.put("/var/lib/atom-restore/state.json", json.dumps({"format": 2, "local": {}, "targets": {
             LUKS: {"savepoints_to_remove": ["20261101T1000", "20261105T0900"]}}}))  # the second is already gone
         _, out, _, runner = self.send()
         self.assertIn("removed %s/bazzite_home/home-savepoint.20261101T1000 from the disk" % MOUNT, out)  # in the journal
@@ -442,7 +442,7 @@ class SavepointTests(SendWorld):
         self.assertEqual(self.state()[LUKS]["savepoints_to_remove"], [])
 
     def test_a_failed_send_keeps_the_removals_for_the_next(self):
-        self.put("/var/lib/smartsnap/state.json", json.dumps({"version": 1, "local": {}, "targets": {
+        self.put("/var/lib/atom-restore/state.json", json.dumps({"format": 2, "local": {}, "targets": {
             LUKS: {"savepoints_to_remove": ["20261101T1000"]}}}))
         self.send(FakeRunner(rules(run=(1, "", "boom"))))
         self.assertEqual(self.state()[LUKS]["savepoints_to_remove"], ["20261101T1000"])
@@ -455,21 +455,21 @@ class SavepointTests(SendWorld):
 
     def test_the_recipe_and_the_manifests_of_the_savepoints_on_the_disk_go_to_it(self):
         self.disk_savepoint("20261118T0800")
-        local = "/var/lib/smartsnap/manifests/home-savepoint.%s.txt"
-        self.put(local % "20261118T0800", "## smartsnap manifest 1\nkept\n")
+        local = "/var/lib/atom-restore/manifests/home-savepoint.%s.txt"
+        self.put(local % "20261118T0800", "## atom-restore manifest 1\nkept\n")
         self.put(local % "20261120T1200", "not on the disk yet\n")  # its savepoint goes with the next send
-        self.put(MOUNT + "/smartsnap/manifests/home-savepoint.20261001T0800.txt", "removed savepoint\n")
+        self.put(MOUNT + "/atom-restore/manifests/home-savepoint.20261001T0800.txt", "removed savepoint\n")
         self.send()
-        there = MOUNT + "/smartsnap/manifests/"
+        there = MOUNT + "/atom-restore/manifests/"
         self.assertEqual(os.listdir(self.path(there)), ["home-savepoint.20261118T0800.txt"])
-        self.assertEqual(self.read(there + "home-savepoint.20261118T0800.txt"), "## smartsnap manifest 1\nkept\n")
-        recipe = self.read(MOUNT + "/smartsnap/manifest.sh")
+        self.assertEqual(self.read(there + "home-savepoint.20261118T0800.txt"), "## atom-restore manifest 1\nkept\n")
+        recipe = self.read(MOUNT + "/atom-restore/manifest.sh")
         self.assertTrue(recipe.startswith("#!/bin/sh\n") and "sha256sum" in recipe and "getfattr" in recipe, recipe)
 
     def test_the_labels_go_to_the_disk(self):
-        self.put("/var/lib/smartsnap/savepoints.json", '{"version": 1, "savepoints": {"20261118T0800": "x"}}')
+        self.put("/var/lib/atom-restore/savepoints.json", '{"format": 2, "savepoints": {"20261118T0800": "x"}}')
         self.send()
-        self.assertEqual(self.read(MOUNT + "/smartsnap/savepoints.json"), '{"version": 1, "savepoints": {"20261118T0800": "x"}}')
+        self.assertEqual(self.read(MOUNT + "/atom-restore/savepoints.json"), '{"format": 2, "savepoints": {"20261118T0800": "x"}}')
 
 
 class DryRunTests(SendWorld):
@@ -478,7 +478,7 @@ class DryRunTests(SendWorld):
         code, out, _, runner = self.send(runner)
         self.assertEqual(code, 0)
         self.assertIn("disk-a (LUKS %s) is connected as %s" % (LUKS, DEVICE), out)
-        self.assertIn("cryptsetup open --key-file %s %s smartsnap-target" % (KEY, DEVICE), out)
+        self.assertIn("cryptsetup open --key-file %s %s atom-restore-target" % (KEY, DEVICE), out)
         self.assertIn("btrbk -c %s run mirror" % CONF, out)
         self.assertIn("btrbk -c %s resume savepoint" % CONF, out)
         self.assertIn("dry run: nothing was changed", out)
@@ -498,34 +498,34 @@ class StaleTests(SendWorld):
             return super()._spawn(argv, input=input, text=text, timeout=timeout)
 
     def leftovers(self, mounted=True):
-        mapper = self.put("/dev/mapper/smartsnap-target")
+        mapper = self.put("/dev/mapper/atom-restore-target")
         runner = self.Closing(rules(mounted=(0 if mounted else 1, "", "")))
         runner.mapper_file = mapper
         return runner
 
     def test_a_mount_and_a_mapping_of_an_earlier_run_are_released_first(self):
         runner = self.leftovers()
-        with self.assertLogs("smartsnap", "WARNING") as logs:
+        with self.assertLogs("atom-restore", "WARNING") as logs:
             code, _, _, runner = self.send(runner)
         self.assertEqual(code, 0)
         self.assertIn("an earlier send left", logs.output[0])
-        self.assertEqual(runner.mutating_calls()[:2], [["umount", MOUNT], ["cryptsetup", "close", "smartsnap-target"]])
+        self.assertEqual(runner.mutating_calls()[:2], [["umount", MOUNT], ["cryptsetup", "close", "atom-restore-target"]])
         self.assertEqual(runner.mutating_calls()[2][:2], ["cryptsetup", "open"])  # then the normal run
 
     def test_only_a_mapping_is_enough(self):
         runner = self.leftovers(mounted=False)
-        with self.assertLogs("smartsnap", "WARNING"):
+        with self.assertLogs("atom-restore", "WARNING"):
             code, _, _, runner = self.send(runner)
         self.assertEqual(code, 0)
-        self.assertEqual(runner.mutating_calls()[0], ["cryptsetup", "close", "smartsnap-target"])
+        self.assertEqual(runner.mutating_calls()[0], ["cryptsetup", "close", "atom-restore-target"])
 
     def test_a_mapping_that_will_not_close_is_said_with_the_commands_to_run(self):
-        self.put("/dev/mapper/smartsnap-target")
+        self.put("/dev/mapper/atom-restore-target")
         runner = FakeRunner(rules(mounted=(1, "", ""), close=(5, "", "in use")))
-        with self.assertLogs("smartsnap", "WARNING"):
+        with self.assertLogs("atom-restore", "WARNING"):
             code, _, _, runner = self.send(runner)
         self.assertIsInstance(code, errors.Failure)
-        self.assertIn("cryptsetup close smartsnap-target", str(code))
+        self.assertIn("cryptsetup close atom-restore-target", str(code))
         self.assertFalse([c for c in runner.mutating_calls() if c[:2] == ["cryptsetup", "open"]])
 
     def test_nothing_is_released_when_nothing_was_left(self):

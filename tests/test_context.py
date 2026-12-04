@@ -26,8 +26,8 @@ class HostTests(TestCase):
 
 class FsUsageTests(helpers.World):
     def test_used_and_free_bytes_of_the_file_system_at_a_path_of_the_system(self):
-        self.mkdir("/run/smartsnap/target")
-        usage = context.fs_usage(self.make_ctx(FakeRunner([])), "/run/smartsnap/target")
+        self.mkdir("/run/atom-restore/target")
+        usage = context.fs_usage(self.make_ctx(FakeRunner([])), "/run/atom-restore/target")
         self.assertEqual(sorted(usage), ["free_bytes", "used_bytes"])
         self.assertGreater(usage["free_bytes"], 0)
         self.assertGreaterEqual(usage["used_bytes"], 0)

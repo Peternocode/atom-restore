@@ -1,9 +1,9 @@
 """The formats on the backup disk (spec 4.3, E.2): golden files, as this version writes them, and the readers
 reading every format recorded. A change of what is written fails here; E.2 says what such a change may be.
 
-`tests/fixtures/disk-format-1/` is a recording of `produce` made when the files were introduced (2026-11-26), and
-`disk-format-2/` one made at the end of M13 (ADR-0087): the capture bundle (`capture/`), the marker of the disk, the
-savepoint labels and `state.json`. Neither is ever written again to make this test pass: a writer that changes one is
+`tests/fixtures/disk-format-2/` is a recording of `produce` (format 1 is no longer read, ADR-0097): the capture bundle
+(`capture/`), the marker of the disk, the savepoint labels and `state.json`. It is never written again to make this test
+pass, only by a rename of the program (E.10, ADR-0098): a writer that changes it is
 a change of the format (E.2), decided as such, and then a new directory is recorded beside them. The inputs of
 `produce` are frozen too, in `disk-format-inputs/` (E.15): the recordings of the host stay free to be updated.
 """
@@ -17,9 +17,8 @@ from unittest import mock
 
 import helpers
 from helpers import FakeRunner
-from smartsnap import bundle, capture, config, context, savepoint, send, snapshot, snapshots, state, target
+from smartsnap import NAME, bundle, capture, config, context, savepoint, send, snapshot, snapshots, state, target
 
-GOLDEN_1 = os.path.join(helpers.FIXTURES, "disk-format-1")
 GOLDEN = os.path.join(helpers.FIXTURES, "disk-format-2")  # what this version writes
 INPUTS = os.path.join(helpers.FIXTURES, "disk-format-inputs")
 LUKS = "52f41072-4363-4d8e-a64a-02baeebc0c94"
@@ -56,8 +55,8 @@ def frozen_machine(world):
     world.mkdir("/var/lib/bluetooth/mesh")
     for sub in ("home/pedro/.local/share/Steam/steamapps/common", "home/pedro/.cache", "var/lib/machines"):
         world.mkdir(helpers.POOL + "/" + sub)
-    with open(os.path.join(GOLDEN_1, "capture", "etc.tar"), "rb") as fh:
-        etc_tar = fh.read()  # a real tar of a small /etc (made with capture.etc_tar_command); tar is not smartsnap's
+    with open(os.path.join(INPUTS, "etc.tar"), "rb") as fh:
+        etc_tar = fh.read()  # a real tar of a small /etc (made with capture.etc_tar_command); tar is not atom-restore's
     rules = [
         (["tar"], 0, etc_tar, ""),
         (["ostree", "admin", "config-diff"], 0, given("ostree-config-diff.txt"), ""),
@@ -114,7 +113,7 @@ class Writers(helpers.World):
         self.assertEqual(json.loads(files["state.json"])["format"], state.STATE_FORMAT)
         self.assertEqual(json.loads(files["savepoints.json"])["format"], snapshots.LABELS_FORMAT)
         self.assertEqual(json.loads(files[target.MARKER])["format"], target.MARKER_FORMAT)
-        self.assertEqual(sorted(bundle.READ_FORMATS), [1, 2])
+        self.assertEqual(sorted(bundle.READ_FORMATS), [2])
 
 
 class Frozen(helpers.TestCase):
@@ -129,24 +128,26 @@ class Frozen(helpers.TestCase):
             self.skipTest("no git history to check: %s" % exc)
 
     def test_every_golden_file_is_as_it_was_added(self):
-        fixtures = os.path.relpath(helpers.FIXTURES, helpers.ROOT)
-        tracked = [p for p in self.git("ls-files", "--", fixtures).splitlines()
-                   if os.path.relpath(p, fixtures).startswith("disk-format-")]
-        self.assertTrue(tracked)
-        changed = [p for p in tracked if len(self.git("log", "--format=%h", "--", p).split()) > 1]
-        self.assertEqual(changed, [], "golden files changed after the commit that added them (ADR-0034)")
+        """ADR-0098: counted from the last commit that set `NAME`, since a rename records the files again (E.10)."""
+        golden = os.path.join(os.path.relpath(helpers.FIXTURES, helpers.ROOT), "disk-format-*")
+        init = os.path.relpath(os.path.join(helpers.SRC, "smartsnap", "__init__.py"), helpers.ROOT)
+        line = 'NAME = "%s"' % NAME
+        if line not in self.git("show", "HEAD:" + init).splitlines():
+            return  # the commit of a rename is being made: the new recording is not in the history yet
+        renamed = self.git("log", "-n1", "--format=%H", "-G", "^NAME = ", "--", init).strip()
+        self.assertTrue(renamed)
+        self.assertTrue(self.git("ls-files", "--", golden))
         # a new directory of a new format may be added; what exists may not change
-        self.assertEqual(self.git("diff", "HEAD", "--name-only", "--diff-filter=MDRT", "--", os.path.join(fixtures, "disk-format-*")),
+        self.assertEqual(self.git("diff", "HEAD", "--name-only", "--diff-filter=MDRT", "--", golden),
                          "", "golden files changed or removed in the working tree (ADR-0034)")
-        removed = [line[2:].strip() for line in self.git("log", "--diff-filter=D", "--name-status", "--format=",
-                                                         "--", os.path.join(fixtures, "disk-format-*")).splitlines()]
-        self.assertEqual(removed, [])
+        self.assertEqual(self.git("log", "--diff-filter=MDRT", "--name-status", "--format=", renamed + "..HEAD", "--", golden),
+                         "", "golden files changed or removed after the commit that added them (ADR-0034)")
 
 
 class Readers(helpers.World):
     """What reads the disk after years reads the golden files of every format recorded."""
 
-    FORMATS = (GOLDEN_1, GOLDEN)
+    FORMATS = (GOLDEN,)
 
     def put_bundle(self, golden):
         home = "/snap/home.20261115T1000"
@@ -188,8 +189,8 @@ class Readers(helpers.World):
     def test_the_labels_are_read(self):
         for golden in self.FORMATS:
             with self.subTest(golden=os.path.basename(golden)):
-                self.put("/disk/smartsnap/savepoints.json", golden_files(golden)["savepoints.json"])
-                self.assertEqual(snapshots.read_labels(self.make_ctx(FakeRunner([])), "/disk/smartsnap/savepoints.json"),
+                self.put("/disk/atom-restore/savepoints.json", golden_files(golden)["savepoints.json"])
+                self.assertEqual(snapshots.read_labels(self.make_ctx(FakeRunner([])), "/disk/atom-restore/savepoints.json"),
                                  LABELS)
 
     def test_labels_of_another_format_are_not_shown(self):

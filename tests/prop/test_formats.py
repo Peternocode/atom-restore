@@ -1,4 +1,4 @@
-"""Round trips of what smartsnap writes and reads back, and structured inputs for the readers of JSON and tar
+"""Round trips of what atom-restore writes and reads back, and structured inputs for the readers of JSON and tar
 (ADR-0014; the fuzzer of E.15 breaks real output, these generate whole documents of the right shape and any values).
 """
 import datetime

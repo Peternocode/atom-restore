@@ -294,7 +294,7 @@ class Machine(World):
     def setUp(self):
         super().setUp()
         self.put("/etc/passwd", PASSWD)
-        self.state_path = self.path("/var/lib/smartsnap/state.json")
+        self.state_path = self.path("/var/lib/atom-restore/state.json")
         self.mkdir(POOL)
 
     def ctx(self, runner, cfg=None, **kw):
@@ -483,11 +483,13 @@ def etc_tar(entries):
 
 
 def write_bundle(world, home_snapshot, files, manifest_override=None):
-    """`files` ({name: text or bytes}) into `<home_snapshot>/.smartsnap/capture/` with a manifest listing them (E.2)."""
-    directory = home_snapshot + "/.smartsnap/capture"
+    """`files` ({name: text or bytes}) into `<home_snapshot>/.atom-restore/capture/` with a manifest listing them (E.2)."""
+    directory = home_snapshot + "/.atom-restore/capture"
+    # format 2 always holds these two (E.2): empty unless the test gives its own
+    files = dict({"differences.json": '{"rules": []}', "usr-etc-sums.json": "{}"}, **files)
     for name, data in files.items():
         world.put(directory + "/" + name, data)
-    manifest = {"format": 1, "smartsnap_version": "test", "created": "2026-11-20T12:00:00Z", "hostname": "h",
+    manifest = {"format": 2, "atom-restore_version": "test", "created": "2026-11-20T12:00:00Z", "hostname": "h",
                 "warnings": [],
                 "files": {n: {"size": len(_bytes(d)), "sha256": hashlib.sha256(_bytes(d)).hexdigest()}
                           for n, d in files.items()}}

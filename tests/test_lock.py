@@ -12,7 +12,7 @@ from smartsnap import cli, errors, lock
 class LockWaitTests(TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self._tmp.name, "smartsnap.lock")
+        self.path = os.path.join(self._tmp.name, "atom-restore.lock")
 
     def tearDown(self):
         self._tmp.cleanup()

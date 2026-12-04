@@ -115,23 +115,23 @@ class LayoutTests(helpers.TestCase):
             with open(path, encoding="utf-8") as fh:
                 source = fh.read()
             if path.endswith(os.sep + "__init__.py"):
-                self.assertIn('\nNAME = "smartsnap"\n', source)
+                self.assertIn('\nNAME = "atom-restore"\n', source)
             else:
                 self.assertNotRegex(source, r"(?m)^NAME\s*=", path)  # no second definition
-            self.assertEqual(name_written(source, "smartsnap"), [], path)
+            self.assertEqual(name_written(source, "atom-restore"), [], path)
 
     def test_the_name_check_finds_a_planted_name(self):
-        planted = ('"""About SmartSnap."""\n'
-                   'A = "/var/lib/smartsnap/x"\n'
-                   'B = 1  # run smartsnap send\n'
-                   'C = f"{B} smartsnap"\n'
-                   'D = ("smart"\n'
-                   '     "snap")\n'
-                   'E = b"smartsnap"\n'
+        planted = ('"""About Atom-Restore."""\n'
+                   'A = "/var/lib/atom-restore/x"\n'
+                   'B = 1  # run atom-restore send\n'
+                   'C = f"{B} atom-restore"\n'
+                   'D = ("atom-"\n'
+                   '     "restore")\n'
+                   'E = b"atom-restore"\n'
                    'def f():\n'
-                   '    NAME = "smartsnap"\n')
-        self.assertEqual(name_written(planted, "smartsnap"), [1, 2, 3, 4, 5, 7, 9])
-        self.assertEqual(name_written('from smartsnap.cli import main\nNAME = "smartsnap"\n', "smartsnap"), [])
+                   '    NAME = "atom-restore"\n')
+        self.assertEqual(name_written(planted, "atom-restore"), [1, 2, 3, 4, 5, 7, 9])
+        self.assertEqual(name_written('from smartsnap.cli import main\nNAME = "atom-restore"\n', "atom-restore"), [])
 
     def test_every_module_is_python_3_9(self):
         for name in modules():
@@ -446,7 +446,7 @@ BAZZITE_ALLOWED = {
     ("parsers", "bazzite_"): "the prefix of the directories on the backup disk, part of its format (E.2, ADR-0003)",
     ("differences", "bazzite"): "a table of meaning: the image's own bookkeeping in /etc (E.23)",
     ("differences", "bazzite/*"): "the same row",
-    ("preflight", "Bazzite"): "a table of meaning: the flagships, the images smartsnap is tested on (ADR-0037)",
+    ("preflight", "Bazzite"): "a table of meaning: the flagships, the images atom-restore is tested on (ADR-0037)",
     ("preflight", "ghcr.io/ublue-os/bazzite"): "the same row",
     ("cli", "Back up and restore the working state of a Bazzite system (data, /etc, applications), "
             "on top of btrbk."):
@@ -495,7 +495,7 @@ class BuildTests(helpers.TestCase):
                 self.assertEqual(fa.read(), fb.read())
             self.assertTrue(os.access(a, os.X_OK))
             out = subprocess.run([sys.executable, a, "--version"], capture_output=True, text=True, check=True)
-            self.assertEqual(out.stdout.strip(), "smartsnap " + __version__)
+            self.assertEqual(out.stdout.strip(), "atom-restore " + __version__)
 
 
 if __name__ == "__main__":

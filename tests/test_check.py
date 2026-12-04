@@ -38,7 +38,7 @@ class CheckBase(helpers.Machine):
         self.addCleanup(patcher.stop)
 
     def runner(self, enabled=True):
-        return FakeRunner([(["systemctl", "is-enabled", "smartsnap-send.timer"],
+        return FakeRunner([(["systemctl", "is-enabled", "atom-restore-send.timer"],
                             0 if enabled else 1, "enabled\n" if enabled else "disabled\n", "")])
 
     def set_state(self, local=None, targets=None):
@@ -143,7 +143,7 @@ class CheckTests(CheckBase):
         plain = os.path.join(self.root, "excluded")
         os.makedirs(plain)
 
-        runner = FakeRunner([(["systemctl", "is-enabled", "smartsnap-send.timer"], 0, "enabled\n", ""),
+        runner = FakeRunner([(["systemctl", "is-enabled", "atom-restore-send.timer"], 0, "enabled\n", ""),
                              (["btrfs", "subvolume", "show"], 1, "", "not a subvolume")])
         cfg = config.Config(targets=[DISK], excludes=[config.Exclude(plain)])
         p = check.check_problems(self.ctx(runner, cfg))

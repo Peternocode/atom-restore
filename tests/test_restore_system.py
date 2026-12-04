@@ -21,10 +21,10 @@ POOL = helpers.POOL
 class DiskAndPoolTests(RestoreWorld):
     def test_without_the_configuration_on_the_disk_nothing_happens(self):
         runner = Fresh(self)
-        os.remove(self.path(DISK + "/smartsnap/config.json"))
+        os.remove(self.path(DISK + "/atom-restore/config.json"))
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.PreconditionError)
-        self.assertIn("not a backup disk written by `smartsnap send`", str(out.code))
+        self.assertIn("not a backup disk written by `atom-restore send`", str(out.code))
         self.assertEqual(runner.mutating_calls(), [])
 
     def test_the_pool_is_mounted_and_its_fstab_line_added_keeping_the_old_file(self):
@@ -68,7 +68,7 @@ class DiskAndPoolTests(RestoreWorld):
         runner.booted_reference = aurora
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0)
-        self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on",
+        self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which atom-restore is not tested on",
                       out.err)  # a warning is on stderr (text.warn)
         self.assertIn(POOL_LINE, out.out)
 
@@ -78,12 +78,12 @@ class DiskAndPoolTests(RestoreWorld):
 
     def test_a_damaged_bundle_stops_before_anything_else(self):
         self.put("/etc/fstab", helpers.fixture("fresh-fstab") + POOL_LINE + "\n")
-        self.put(HOME + "/.smartsnap/capture/kargs.txt", "changed\n")
+        self.put(HOME + "/.atom-restore/capture/kargs.txt", "changed\n")
         runner = Fresh(self, pool_mounted=True)
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertEqual(runner.mutating_calls(), [])
-        self.assertFalse(self.exists(POOL + "/.smartsnap-restore"))
+        self.assertFalse(self.exists(POOL + "/.atom-restore-restore"))
 
 
 class ChoiceTests(RestoreWorld):

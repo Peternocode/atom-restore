@@ -79,7 +79,7 @@ are the user's.
    --test-passphrase`: after the wipe it is the only key, D5); the current build installed and sent, `status`
    clean (the first build of ADR-0083 does not read `config.toml`: its disk is recorded again by `disk adopt` and
    its exclusions by `exclude add`, as `install` says); `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
-   `~/NoBackup`, which is excluded; what the backup does not hold, by `smartsnap differences` (on
+   `~/NoBackup`, which is excluded; what the backup does not hold, by `atom-restore differences` (on
    2026-11-26: `steamapps/common` 91 GB, `steamapps/downloading` 16 GB, `~/VMs` 28 GB, `~/NoBackup` 8.5 GB); a full
    image of the whole disk (Windows and the EFI partition with it) taken from a live system onto a third disk and
    read back. The installer keeps the EFI partition and Windows (dual boot, 2.2).

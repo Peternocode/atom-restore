@@ -30,11 +30,11 @@ by allocated blocks as `du` counts them. The rest of the form was chosen by the 
   measured, the largest first, three paths of a rule and the count of the rest, the condition of `unless`; the reasons
   under the rows when asked.
 - **The README** ends with the list, with the reasons: it is read when the machine is lost, and the reason is what the
-  person cannot look up then. `send` copies `differences.json` to `smartsnap/` on the disk (no secret in it).
+  person cannot look up then. `send` copies `differences.json` to `atom-restore/` on the disk (no secret in it).
 - **`install`** shows the subvolumes and the rules of `var` with their sizes, and the rules of `/etc` and of the
   kernel arguments as one line with their count: there the person decides what to exclude.
-- **`smartsnap differences [--json]`** (section 8, "inspect"): the list of the last capture, with the reasons; `--json`
-  prints the file. It reads `/var/home/.smartsnap/capture/differences.json`, so it runs as root on the backed-up
+- **`atom-restore differences [--json]`** (section 8, "inspect"): the list of the last capture, with the reasons; `--json`
+  prints the file. It reads `/var/home/.atom-restore/capture/differences.json`, so it runs as root on the backed-up
   system; on a lost machine the README holds the same list. No `--backup-root` for now.
 - The path of the bundle moved to `render.BUNDLE_DIR`, so that `differences` can name it without importing `capture`.
 

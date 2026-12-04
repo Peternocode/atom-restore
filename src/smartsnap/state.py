@@ -18,7 +18,7 @@ from .files import atomic_write
 log = logging.getLogger(NAME)
 
 STATE_PATH = f"/var/lib/{NAME}/state.json"
-STATE_FORMAT = 2  # format 1 had the field `version` (E.2, E.12, ADR-0087); it is read and written again as 2
+STATE_FORMAT = 2  # (E.2, E.12)
 
 
 def empty_state() -> Dict[str, Any]:
@@ -48,14 +48,6 @@ def _fits(entry: Any, keys: Dict[str, Any]) -> bool:
     return True
 
 
-def upgraded(state: Any) -> Any:
-    """A state of format 1 as format 2: the same keys, the field `format` in place of `version`."""
-    if isinstance(state, dict) and "format" not in state and state.get("version") == 1:
-        state = {k: v for k, v in state.items() if k != "version"}
-        state["format"] = STATE_FORMAT
-    return state
-
-
 def check_shape(state: Any) -> bool:
     """True when the state has the shape the commands read: the version, `local` and one entry per disk, each key of
     the type it is written with (found by the property tests, M10: `check` and `status` trusted it)."""
@@ -71,7 +63,7 @@ def load_state(path: str) -> Dict[str, Any]:
     except FileNotFoundError:
         return empty_state()
     try:
-        state = upgraded(json.loads(raw.decode("utf-8")))
+        state = json.loads(raw.decode("utf-8"))
         if not check_shape(state):
             raise ValueError("unexpected content")
         return state

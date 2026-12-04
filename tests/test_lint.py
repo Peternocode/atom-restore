@@ -67,7 +67,7 @@ class EveryScriptIsLinted(helpers.TestCase):
         with open(os.path.join(helpers.ROOT, "pyproject.toml"), "rb") as fh:
             include = [glob_regex(p) for p in tomllib.load(fh)["tool"]["ruff"]["include"]]
         python = [p for p in self.files if interpreter(p) == "python"]
-        self.assertIn("smartsnap", python)
+        self.assertIn("atom-restore", python)
         self.assertEqual([p for p in python if not any(r.match(p) for r in include)], [])
 
     def test_every_shell_script_is_given_to_shellcheck(self):

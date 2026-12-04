@@ -47,7 +47,7 @@ class PhaseATests(RestoreWorld):
         out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True,), date="2026-11-20", reboot=True)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.state()["command"],
-                         "smartsnap restore system --backup-root %s --date 2026-11-20 --reboot" % RESTORE_DISK)
+                         "atom-restore restore system --backup-root %s --date 2026-11-20 --reboot" % RESTORE_DISK)
 
     def test_a_missing_argument_is_added_then_a_reboot_is_asked_for_and_checked(self):
         self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
@@ -96,7 +96,7 @@ class PhaseATests(RestoreWorld):
         self.assertIn("B5  exchange", out.out)
         self.assertIn("phase C is planned after the reboot of phase B", out.out)
         self.assertEqual(runner.mutating_calls(), [])
-        self.assertFalse(self.exists(POOL + "/.smartsnap-restore"))
+        self.assertFalse(self.exists(POOL + "/.atom-restore-restore"))
 
     def test_a_dry_run_stops_after_phase_a_when_it_has_work(self):
         self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")

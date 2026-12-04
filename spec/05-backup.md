@@ -2,7 +2,7 @@
 
 ### 5.1 Configuration
 
-`/etc/smartsnap/config.json` (ADR-0083): the program's file, not edited by hand. Commands write it through the model
+`/etc/atom-restore/config.json` (ADR-0083): the program's file, not edited by hand. Commands write it through the model
 of `config`, each after validating the whole (E.3): `install` (the user, from `SUDO_USER`, when the file names none),
 `disk enroll` and `disk adopt` (a disk), `disk remove` (its entry), `exclude add` (an exclusion), `config set` (a value
 of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with every key and its value or default:
@@ -25,15 +25,15 @@ of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with e
 - `mirror` (D9, 5.3): `target_keep`, what the disk keeps besides the newest snapshot (`"1d"`: the first backup of
   today and of yesterday; `"latest"`: the newest only); `send_every`, the systemd `OnCalendar` value of the timer that
   finds a connected disk (5.5).
-- `check` (5.6): the limits of `smartsnap check`.
+- `check` (5.6): the limits of `atom-restore check`.
 - `target`: the enrolled disks (5.2); `exclude`: the nested subvolumes, recreated empty on a restore (5.7).
 
-### 5.2 One-time preparation (`smartsnap install`, `smartsnap disk enroll`)
+### 5.2 One-time preparation (`atom-restore install`, `atom-restore disk enroll`)
 
 `install`:
 
 1. Run the checks of section 2.3, except the one for btrbk (the command that puts btrbk on a system cannot require it first; it checks btrbk itself, see 2). Report, but do not silently fix, a missing or wrong fstab line for the pool (E.5).
-2. Copy `smartsnap` and `btrbk` to `/usr/local/bin`: the running single file (the command must be started from the built file, not from the sources), and the `btrbk` script found next to it (on the backup disk); without one next to it, an installed btrbk of at least 0.32 is kept. Details: Appendix E.11.
+2. Copy `atom-restore` and `btrbk` to `/usr/local/bin`: the running single file (the command must be started from the built file, not from the sources), and the `btrbk` script found next to it (on the backup disk); without one next to it, an installed btrbk of at least 0.32 is kept. Details: Appendix E.11.
 3. Write `config.json` (5.1): every key with its value or its default, and `user` from `SUDO_USER` when the file names none; a value the file has is never changed (`exclude add` may have created it with a single entry). Generate the btrbk config, install and enable the units.
 4. Warn if snapper has a config for `/var/home`, and if compression is not active.
 5. If the earlier `btrbk.timer` is enabled, offer `systemctl disable --now btrbk.timer` as a choice of the template (section 8), taken by default; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
@@ -43,7 +43,7 @@ of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with e
 
 1. Print what is on the device: partitions, filesystems, labels, used space. Refuse if anything on it is mounted.
 2. Require the user to type the device's size and model to confirm. There is no `--yes` for this step.
-3. Create LUKS2; slot 0 is a passphrase entered twice; slot 1 is a generated key file stored under `/etc/smartsnap/keys/`.
+3. Create LUKS2; slot 0 is a passphrase entered twice; slot 1 is a generated key file stored under `/etc/atom-restore/keys/`.
 4. Create btrfs, the directory layout of section 4.2, the marker and README.
 5. Record the disk in `config.json`, install the udev rule, reload udev.
 6. Print a reminder to store a LUKS header backup of both disks off-machine.
@@ -52,15 +52,15 @@ A disk that was never enrolled is ignored, whatever it contains.
 
 `disk adopt <device> [--passphrase-file FILE]` (step C4; decided 2026-11-22, user: the lost key's slot is replaced): a disk enrolled by an earlier installation becomes this machine's, without formatting. Its key file was lost with the old system disk; the passphrase opens it.
 
-1. Refuse unless the device is a LUKS container labelled `smartsnap-backup`, neither open nor mounted, and not part of the running system. Print what it holds: the marker's name and the snapshots on it, after step 3.
+1. Refuse unless the device is a LUKS container labelled `atom-restore-backup`, neither open nor mounted, and not part of the running system. Print what it holds: the marker's name and the snapshots on it, after step 3.
 2. The passphrase is typed once on a terminal or read from `--passphrase-file`. It must open slot 0, where `disk enroll` put it (`cryptsetup open --test-passphrase --key-slot 0`); otherwise stop, nothing changed.
 3. Open it with the passphrase, mount it read-only and read the marker by the same rule as `send` (E.14): its LUKS UUID is the device's, its btrfs UUID the mounted one's. A disk of that LUKS UUID in `config.json` (restored by B6) must have the same btrfs UUID; without one, the disk is recorded with the marker's name (another disk of that name stops the run). Unmount and close.
 4. Require the user to type the disk's name to confirm: the next step changes the LUKS header, and a machine that still had the old key file can no longer open the disk with it.
-5. A new key file `/etc/smartsnap/keys/<luks-uuid>.key`; `cryptsetup luksKillSlot` of slot 1 (the lost key) when it is in use, then `luksAddKey --key-slot 1` of the new key file, both with the passphrase; check that the key file opens slot 1. Write the udev rule again and reload udev.
+5. A new key file `/etc/atom-restore/keys/<luks-uuid>.key`; `cryptsetup luksKillSlot` of slot 1 (the lost key) when it is in use, then `luksAddKey --key-slot 1` of the new key file, both with the passphrase; check that the key file opens slot 1. Write the udev rule again and reload udev.
 
 `disk remove <name>` (decided 2026-11-22, user; found when a backup disk had to move to a larger partition): this machine stops using an enrolled disk. `<name>` is the name `disk list` shows, or the LUKS UUID.
 
-1. Print what goes and what stays. Goes: its entry in `config.json`, the disk's line of the udev rule, the key file `/etc/smartsnap/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
+1. Print what goes and what stays. Goes: its entry in `config.json`, the disk's line of the udev rule, the key file `/etc/atom-restore/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
 2. Require the user to type the disk's name to confirm (an irreversible step, section 8: the key file is gone). There is no `--yes`.
 3. Remove the entry (validated, atomic), write the udev rule again and reload udev, delete the key file, remove the state entry. The disk need not be connected and is not touched when it is.
 4. With no enrolled disk left, `send` from the timer finds nothing to do (5.5); say so, and that `disk enroll` adds one.
@@ -85,19 +85,19 @@ volume /var/mnt/btr_pool
   target_preserve_min     latest
   target_preserve         1d
   subvolume home
-    target /run/smartsnap/target/bazzite_home
+    target /run/atom-restore/target/bazzite_home
   subvolume var
-    target /run/smartsnap/target/bazzite_var
+    target /run/atom-restore/target/bazzite_var
 
   group savepoint
   snapshot_preserve_min   all
   target_preserve_min     all
   subvolume home
     snapshot_name home-savepoint
-    target /run/smartsnap/target/bazzite_home
+    target /run/atom-restore/target/bazzite_home
   subvolume var
     snapshot_name var-savepoint
-    target /run/smartsnap/target/bazzite_var
+    target /run/atom-restore/target/bazzite_var
 ```
 
 The exact placement of the options (global, volume or subvolume context, and whether `group` belongs on each subvolume) is fixed when the file is generated and checked with `btrbk -c … config print`; the text above states what each part must do (E.8).
@@ -114,12 +114,12 @@ Open detail: btrbk 0.32.7 has `send_compressed_data`; whether to enable it inste
 
 ### 5.4 Capture bundle
 
-`smartsnap capture` runs immediately before each snapshot (the mirror snapshot of `send` and every savepoint) and rewrites `/var/home/.smartsnap/capture/`:
+`atom-restore capture` runs immediately before each snapshot (the mirror snapshot of `send` and every savepoint) and rewrites `/var/home/.atom-restore/capture/`:
 
 | File | Content |
 |---|---|
-| `manifest.json` | bundle format version, smartsnap version, timestamp, hostname |
-| `etc.tar` | `tar --numeric-owner --selinux --acls --xattrs --xattrs-include='*' --format=posix --sort=name --pax-option=delete=atime,delete=ctime --exclude=etc/smartsnap/keys -C / -c -f - etc` (why: Appendix E.1) |
+| `manifest.json` | bundle format version, atom-restore version, timestamp, hostname |
+| `etc.tar` | `tar --numeric-owner --selinux --acls --xattrs --xattrs-include='*' --format=posix --sort=name --pax-option=delete=atime,delete=ctime --exclude=etc/atom-restore/keys -C / -c -f - etc` (why: Appendix E.1) |
 | `etc-diff.txt` | `ostree admin config-diff` |
 | `image.json` | `rpm-ostree status --json`: image reference, digest, version, layered packages |
 | `kargs.txt` | `rpm-ostree kargs` |
@@ -140,18 +140,18 @@ Container recipes (`distrobox assemble` ini files) are user-maintained files in 
 
 | Unit | Trigger | Action |
 |---|---|---|
-| `smartsnap-send.service` | udev: `ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="<uuid>"` sets `SYSTEMD_WANTS`; and the timer below | `smartsnap send --if-connected` |
-| `smartsnap-send.timer` | `send_every` (default daily), `Persistent=true` | starts `smartsnap-send.service`; `--if-connected` exits 0 without a word when no enrolled disk is connected; a disk that stays plugged in and has spun down is woken by the first read |
-| `smartsnap-check.timer` | daily | `smartsnap check` |
-| `smartsnap-notify@.service` | `OnFailure=` of `smartsnap-send.service` and `smartsnap-check.service` | notification with the failed unit's last log lines |
+| `atom-restore-send.service` | udev: `ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="<uuid>"` sets `SYSTEMD_WANTS`; and the timer below | `atom-restore send --if-connected` |
+| `atom-restore-send.timer` | `send_every` (default daily), `Persistent=true` | starts `atom-restore-send.service`; `--if-connected` exits 0 without a word when no enrolled disk is connected; a disk that stays plugged in and has spun down is woken by the first read |
+| `atom-restore-check.timer` | daily | `atom-restore check` |
+| `atom-restore-notify@.service` | `OnFailure=` of `atom-restore-send.service` and `atom-restore-check.service` | notification with the failed unit's last log lines |
 
-`smartsnap send`, in one process with cleanup in `finally`:
+`atom-restore send`, in one process with cleanup in `finally`:
 
 1. Take the lock; find the enrolled device by UUID.
-2. `cryptsetup open --key-file`; mount at `/run/smartsnap/target` with `compress=zstd:3,noatime`.
+2. `cryptsetup open --key-file`; mount at `/run/atom-restore/target` with `compress=zstd:3,noatime`.
 3. Verify the marker file matches the enrolled target; abort if not.
 4. `btrbk clean` (remove incomplete backups from an interrupted run); `capture`; `btrbk run mirror` (snapshot, transfer, cleanup on both sides); `btrbk resume savepoint` (send the savepoints the disk lacks, create nothing).
-5. Refresh `smartsnap/` on the disk; write the result to `state.json`.
+5. Refresh `atom-restore/` on the disk; write the result to `state.json`.
 6. Unmount, `cryptsetup close`, notify ("safe to unplug" or the error).
 
 Unlocking and mounting inside the tool, rather than through crypttab and mount units, keeps the whole sequence in one testable place. **[test T-plug]**
@@ -160,15 +160,15 @@ Two details differ from the list above, for reasons in E.16: the disk is mounted
 
 ### 5.6 Notifications and monitoring
 
-- Every result is logged to the journal and recorded in `state.json`; `smartsnap status` shows it. Desktop notifications are best effort on top of that.
+- Every result is logged to the journal and recorded in `state.json`; `atom-restore status` shows it. Desktop notifications are best effort on top of that.
 - Delivery from a root service: `runuser -u <user> -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus notify-send …`; skipped silently when the user has no session. **[test T-notify]** (SELinux may interfere.)
-- `smartsnap check` warns when: the newest backup **on any enrolled disk** is older than `max_backup_age_days` (each disk is judged by its own last success and named in the message); free space on the pool or, from the last recorded value, on a disk is below the threshold. (The warning about the hourly timer went with that timer, D9.)
+- `atom-restore check` warns when: the newest backup **on any enrolled disk** is older than `max_backup_age_days` (each disk is judged by its own last success and named in the message); free space on the pool or, from the last recorded value, on a disk is below the threshold. (The warning about the hourly timer went with that timer, D9.)
 - **State is kept per disk.** `state.json` has a `local` entry (last snapshot, pool usage) and `targets.<luks-uuid>` entries (name, last attempt, last success, snapshots sent, used and free bytes after the last send, the savepoints on the disk and those to remove from it); the savepoint labels are in their own file (5.9). `check` and `status` read a disk's figures only from its own entry. With two disks used in turn, the one in the cabinet is judged by its own last success, not by the other's; an enrolled disk without an entry is reported as "never backed up", not skipped.
 - btrbk prunes by age, not by size, and btrfs quotas are deliberately not used. The free-space warning is the only guard against a full disk.
 
 ### 5.7 Exclusions
 
-`smartsnap exclude add <path> [--nocow]` turns a directory into a nested subvolume: create a new subvolume beside it, move the content with `cp -a --reflink=always`, swap, remove the old directory after verification. The entry is stored in `config.json` and appears in `subvolumes.json`, so a restore can recreate it empty. Details, checks and measurements: Appendix E.9.
+`atom-restore exclude add <path> [--nocow]` turns a directory into a nested subvolume: create a new subvolume beside it, move the content with `cp -a --reflink=always`, swap, remove the old directory after verification. The entry is stored in `config.json` and appears in `subvolumes.json`, so a restore can recreate it empty. Details, checks and measurements: Appendix E.9.
 
 **What is excluded in version 1.** Exclusions are added by hand; there is no built-in catalog of known heavy locations (decision of 2026-11-15, see Q15). The expected set is small:
 
@@ -209,10 +209,10 @@ Not done, as before: quota-based pruning (it would delete history on its own, ag
 
 A savepoint is a snapshot the user asks for, kept until the user removes it: the only history under D9.
 
-- `smartsnap savepoint create [<label>]`: `capture`, then `btrbk --preserve snapshot savepoint` (both `home` and `var`, one timestamp; `--preserve` keeps btrbk from reading the targets, which are not mounted, E.18). Then the manifest of the savepoint of `home`, by the recipe of standard tools (`home_manifest`, E.22, ADR-0088), into `/var/lib/smartsnap/manifests/`; it reads all of `home`. Works with the disk absent; the next `send` copies it, with its manifest, to every enrolled disk it is connected to. `remove` removes the manifest with the savepoint. The label goes into `/var/lib/smartsnap/savepoints.json` and, with each `send`, into `smartsnap/savepoints.json` on the disk, never into the name (btrbk names are `<snapshot_name>.<timestamp>`; E.18).
-- `smartsnap savepoint list`: the savepoints on the SSD and, from the last send, on each disk, with label. The space one holds is shown by `remove` (measuring it walks every file, E.18). It reads only files that anyone may read, so it runs without root, like `list` (decided 2026-11-24, user).
-- `smartsnap list` and `restore path` see savepoints like any snapshot and mark them (6); `--date` chooses among mirror snapshots and savepoints alike.
-- `smartsnap savepoint remove <name>` (decided 2026-11-20, Q19), the one command that deletes a subvolume (section 8). `<name>` is the timestamp shown by `savepoint list`; it covers the `home` and `var` savepoint of that moment. **Naming it** (decided 2026-11-24, user, after a session on the host; clig.dev): the label is accepted too when exactly one savepoint has it, and a label that several have is refused with their names. Without a name, or with several words (a line pasted from `list`), the command lists the savepoints and ends with the command to type (`sudo smartsnap savepoint remove 20261123T0942`); it removes nothing it guessed. These answers need no root: the name is resolved before the checks that do. The command shows the label, the date and the space the removal frees on the SSD (`btrfs filesystem du -s`, exclusive part; no quotas), then asks `[y/N]` (no `--yes`). `--confirm NAME` answers yes in advance, for scripts, when NAME is the same savepoint again (its name or its label); another NAME is a usage error and nothing is changed. Without a terminal and without `--confirm` the answer is no, and the message names `--confirm`. It deletes the SSD copies with `btrfs subvolume delete` and records the name in `state.json` for every enrolled disk; the next `send` to a disk deletes its copies there, after the marker check. When a disk is connected, the command says so and gives `smartsnap send` to do that at once (decided in M3.5, E.18). A savepoint that is the only common parent of a transfer is still removable: the next mirror send takes the mirror snapshot as parent.
+- `atom-restore savepoint create [<label>]`: `capture`, then `btrbk --preserve snapshot savepoint` (both `home` and `var`, one timestamp; `--preserve` keeps btrbk from reading the targets, which are not mounted, E.18). Then the manifest of the savepoint of `home`, by the recipe of standard tools (`home_manifest`, E.22, ADR-0088), into `/var/lib/atom-restore/manifests/`; it reads all of `home`. Works with the disk absent; the next `send` copies it, with its manifest, to every enrolled disk it is connected to. `remove` removes the manifest with the savepoint. The label goes into `/var/lib/atom-restore/savepoints.json` and, with each `send`, into `atom-restore/savepoints.json` on the disk, never into the name (btrbk names are `<snapshot_name>.<timestamp>`; E.18).
+- `atom-restore savepoint list`: the savepoints on the SSD and, from the last send, on each disk, with label. The space one holds is shown by `remove` (measuring it walks every file, E.18). It reads only files that anyone may read, so it runs without root, like `list` (decided 2026-11-24, user).
+- `atom-restore list` and `restore path` see savepoints like any snapshot and mark them (6); `--date` chooses among mirror snapshots and savepoints alike.
+- `atom-restore savepoint remove <name>` (decided 2026-11-20, Q19), the one command that deletes a subvolume (section 8). `<name>` is the timestamp shown by `savepoint list`; it covers the `home` and `var` savepoint of that moment. **Naming it** (decided 2026-11-24, user, after a session on the host; clig.dev): the label is accepted too when exactly one savepoint has it, and a label that several have is refused with their names. Without a name, or with several words (a line pasted from `list`), the command lists the savepoints and ends with the command to type (`sudo atom-restore savepoint remove 20261123T0942`); it removes nothing it guessed. These answers need no root: the name is resolved before the checks that do. The command shows the label, the date and the space the removal frees on the SSD (`btrfs filesystem du -s`, exclusive part; no quotas), then asks `[y/N]` (no `--yes`). `--confirm NAME` answers yes in advance, for scripts, when NAME is the same savepoint again (its name or its label); another NAME is a usage error and nothing is changed. Without a terminal and without `--confirm` the answer is no, and the message names `--confirm`. It deletes the SSD copies with `btrfs subvolume delete` and records the name in `state.json` for every enrolled disk; the next `send` to a disk deletes its copies there, after the marker check. When a disk is connected, the command says so and gives `atom-restore send` to do that at once (decided in M3.5, E.18). A savepoint that is the only common parent of a transfer is still removable: the next mirror send takes the mirror snapshot as parent.
 
 The mirror's own retention never touches a savepoint, because each section prunes only its own `snapshot_name` (3.4). **[test T-savepoint]**
 

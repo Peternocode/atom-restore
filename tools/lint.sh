@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static checks of the sources (spec E.15). Development only: nothing here is needed to build or run smartsnap.
+# Static checks of the sources (spec E.15). Development only: nothing here is needed to build or run atom-restore.
 #
 #   tools/lint.sh            run the checks that must pass, then print the size and complexity report
 #   tools/lint.sh --report   only the report
@@ -36,7 +36,7 @@ if [ "${1:-}" != "--report" ]; then
     "$bin/vermin" -q --no-tips --violations -t="$minimum-" src/smartsnap || failed=1
 
     step "shellcheck: shell scripts, the git hooks and the scripts of the VM tests"
-    "$bin/shellcheck" tools/*.sh tools/hooks/* vmtests/*.sh tests/fixtures/disk-format-*/smartsnap/*.sh || failed=1
+    "$bin/shellcheck" tools/*.sh tools/hooks/* vmtests/*.sh tests/fixtures/disk-format-*/atom-restore/*.sh || failed=1
 fi
 
 step "report: size (source lines of code per module)"

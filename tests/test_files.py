@@ -56,7 +56,7 @@ class BuiltFileTests(helpers.TestCase):
         import tempfile
         import zipfile
         with tempfile.TemporaryDirectory() as tmp:
-            built = os.path.join(tmp, "smartsnap")
+            built = os.path.join(tmp, "atom-restore")
             with open(built, "wb") as fh:
                 fh.write(b"#!/usr/bin/env python3\n")
             with zipfile.ZipFile(built, "a") as z:

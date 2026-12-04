@@ -26,7 +26,7 @@ SAVEPOINT = "savepoint"  # one the user asked for (5.9)
 # The labels of the savepoints, {"format": 2, "savepoints": {"<timestamp>": "<label>"}}: on this machine, and its
 # copy in the tool's directory on the disk (written by `send`), so that `list --backup-root` shows them anywhere (5.9).
 SAVEPOINTS_PATH = f"/var/lib/{NAME}/savepoints.json"
-LABELS_FORMAT = 2  # written by `savepoint`; format 1 had the field `version` (E.2, ADR-0087)
+LABELS_FORMAT = 2  # written by `savepoint` (E.2)
 # A file of another format gives no labels rather than wrong ones (E.2).
 SAVEPOINTS_ON_DISK = f"{NAME}/savepoints.json"
 BUNDLE_IMAGE = f".{NAME}/capture/image.json"  # in a `home` snapshot: the capture bundle of that moment (5.4)
@@ -101,7 +101,7 @@ def read_labels(ctx: Context, path: str) -> Dict[str, str]:
     text = ctx.host.read_text(path, soft=True)
     try:
         data = json.loads(text) if text else {}
-        known = data and (data.get("format") == LABELS_FORMAT or ("format" not in data and data.get("version") == 1))
+        known = data and data.get("format") == LABELS_FORMAT
         labels = data["savepoints"] if known else {}
     except (ValueError, KeyError, TypeError, AttributeError):
         return {}

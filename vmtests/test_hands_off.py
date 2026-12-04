@@ -1,4 +1,4 @@
-"""T-hands-off (spec 9.2): work on the backup disk by hand while smartsnap is installed and its disk enrolled.
+"""T-hands-off (spec 9.2): work on the backup disk by hand while atom-restore is installed and its disk enrolled.
 
 The backup disk has a partition here (on the development machine the LUKS container is a partition too), so that
 `parted resizepart` has something to resize. One VM, three cases, in order:
@@ -18,12 +18,12 @@ import scenario as sc
 import vm
 
 PART = "/dev/vdb1"
-UNIT = "smartsnap-send.service"
+UNIT = "atom-restore-send.service"
 EVENTS = "/run/hands-off-udev.txt"
-TIMER_NOW = "/run/systemd/system/smartsnap-send.timer.d/hands-off.conf"
+TIMER_NOW = "/run/systemd/system/atom-restore-send.timer.d/hands-off.conf"
 # 9.2 T-hands-off: before and after the work on the disk
-HANDS_OFF = "systemctl stop smartsnap-send.timer && systemctl mask --runtime smartsnap-send.service smartsnap-send.timer"
-HANDS_ON = "systemctl unmask --runtime smartsnap-send.service smartsnap-send.timer && systemctl start smartsnap-send.timer"
+HANDS_OFF = "systemctl stop atom-restore-send.timer && systemctl mask --runtime atom-restore-send.service atom-restore-send.timer"
+HANDS_ON = "systemctl unmask --runtime atom-restore-send.service atom-restore-send.timer && systemctl start atom-restore-send.timer"
 
 
 def invocation(v):
@@ -77,26 +77,26 @@ class HandsOffTest(unittest.TestCase):
             # (1a) only the service masked: udev leaves it alone, but the timer, which runs all the time, comes due
             # while the mask is on and fails, and stays failed after the unmask: no daily send until the next boot
             sc.sh(v, "mkdir -p $(dirname %s) && printf '[Timer]\\nOnActiveSec=20s\\n' > %s && systemctl daemon-reload && "
-                     "systemctl restart smartsnap-send.timer" % (TIMER_NOW, TIMER_NOW))
+                     "systemctl restart atom-restore-send.timer" % (TIMER_NOW, TIMER_NOW))
             before = invocation(v)
             sc.sh(v, "systemctl mask --runtime %s" % UNIT)
             sc.sh(v, "udevadm trigger --action=add --settle %s && sleep 25" % PART)
             self.assertEqual(invocation(v), before, "send started although masked")
-            self.assertEqual(sc.sh(v, "systemctl show -P Result smartsnap-send.timer").stdout.strip(), "resources")
-            self.assertIn("smartsnap-send.timer", failed_units(v))
-            sc.sh(v, "systemctl unmask --runtime %s && systemctl reset-failed smartsnap-send.timer" % UNIT)
+            self.assertEqual(sc.sh(v, "systemctl show -P Result atom-restore-send.timer").stdout.strip(), "resources")
+            self.assertIn("atom-restore-send.timer", failed_units(v))
+            sc.sh(v, "systemctl unmask --runtime %s && systemctl reset-failed atom-restore-send.timer" % UNIT)
 
             # (1b) the recipe of 9.2: both masked and the timer stopped; then unmasked and the timer started again
-            sc.sh(v, "systemctl restart smartsnap-send.timer")
+            sc.sh(v, "systemctl restart atom-restore-send.timer")
             sc.sh(v, HANDS_OFF)
             sc.sh(v, "udevadm trigger --action=add --settle %s && sleep 25" % PART)
             self.assertEqual(invocation(v), before, "send started although masked")
-            self.assertFalse(sc.sh(v, "test -e /dev/mapper/smartsnap-target", check=False).returncode == 0)
+            self.assertFalse(sc.sh(v, "test -e /dev/mapper/atom-restore-target", check=False).returncode == 0)
             self.assertEqual(failed_units(v), fresh_failed)
-            self.assertEqual(sc.sh(v, "systemctl show -P ActiveState smartsnap-send.timer").stdout.strip(), "inactive")
+            self.assertEqual(sc.sh(v, "systemctl show -P ActiveState atom-restore-send.timer").stdout.strip(), "inactive")
             sc.sh(v, HANDS_ON)
-            self.assertEqual(sc.sh(v, "systemctl show -P ActiveState smartsnap-send.timer").stdout.strip(), "active")
-            sc.sh(v, "rm %s && systemctl daemon-reload && systemctl restart smartsnap-send.timer && sleep 25" % TIMER_NOW)
+            self.assertEqual(sc.sh(v, "systemctl show -P ActiveState atom-restore-send.timer").stdout.strip(), "active")
+            sc.sh(v, "rm %s && systemctl daemon-reload && systemctl restart atom-restore-send.timer && sleep 25" % TIMER_NOW)
             self.assertEqual(failed_units(v), fresh_failed)
 
             # (2) not masked: resizing the partition of the attached (closed) disk
@@ -116,7 +116,7 @@ class HandsOffTest(unittest.TestCase):
             self.assertFalse(started, "send started on the resize")
 
             # (3) opened by hand under another name, mounted, then send
-            sc.sh(v, "cryptsetup open --key-file /etc/smartsnap/keys/%s.key %s backup-hand && mkdir -p /mnt/hand && "
+            sc.sh(v, "cryptsetup open --key-file /etc/atom-restore/keys/%s.key %s backup-hand && mkdir -p /mnt/hand && "
                      "mount /dev/mapper/backup-hand /mnt/hand" % (luks, PART))
             listing = sc.sh(v, "find /mnt/hand -maxdepth 2 | sort").stdout
             res = sc.sh(v, "%s send" % sc.TOOL, check=False)
@@ -126,7 +126,7 @@ class HandsOffTest(unittest.TestCase):
             # /mnt is a link to /var/mnt on Bazzite; lsblk names the real directory
             self.assertIn("is open by hand as /dev/mapper/backup-hand and mounted at /var/mnt/hand", said)
             self.assertIn("umount /var/mnt/hand; cryptsetup close backup-hand", said)
-            self.assertFalse(sc.sh(v, "test -e /dev/mapper/smartsnap-target", check=False).returncode == 0)
+            self.assertFalse(sc.sh(v, "test -e /dev/mapper/atom-restore-target", check=False).returncode == 0)
             self.assertEqual(sc.sh(v, "find /mnt/hand -maxdepth 2 | sort").stdout, listing)
             sc.sh(v, "umount /mnt/hand && cryptsetup close backup-hand")
             print("\nT-hands-off facts: %s" % json.dumps(facts, indent=1), file=sys.stderr)

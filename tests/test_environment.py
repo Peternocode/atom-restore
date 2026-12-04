@@ -117,7 +117,7 @@ class Reader(helpers.TestCase):
                 '''))
         try:
             self.assertEqual(sorted(environment.executable_writes(package), key=str),
-                             sorted([("m:4", "smartsnap"), ("m:8", "smartsnap"), ("m:10", None)], key=str))
+                             sorted([("m:4", "atom-restore"), ("m:8", "atom-restore"), ("m:10", None)], key=str))
         finally:
             shutil.rmtree(package)
 
@@ -217,6 +217,13 @@ class Reader(helpers.TestCase):
                          {"btrfs": "/usr/bin/btrfs", "/usr/bin/perl": None})
 
 
+class ScriptsInFStrings(helpers.TestCase):
+    def test_the_commands_of_the_recipe_of_the_manifest_are_needs(self):
+        """E.5, ADR-0088: the recipe is an f-string (it names the program); its commands are needed all the same."""
+        needed = environment.needs()[0]
+        self.assertEqual([n for n in ("find", "getfattr", "sha256sum", "sort", "xargs") if n not in needed], [])
+
+
 class Deprecations(helpers.TestCase):
     def test_a_deprecation_the_program_runs_into_fails_the_test(self):
         program = {"__name__": "smartsnap.example"}
@@ -237,7 +244,7 @@ class Systems(helpers.TestCase):
             cls.known = {(k["system"], k["lacks"]): k for k in json.load(fh)["known"]}
 
     def test_the_program_carries_itself_and_btrbk(self):
-        self.assertEqual(sorted(environment.carried()), ["btrbk", "smartsnap"])
+        self.assertEqual(sorted(environment.carried()), ["atom-restore", "btrbk"])
 
     def test_every_language_of_the_program_has_its_row_and_every_row_is_one(self):
         derived = environment.languages()

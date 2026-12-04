@@ -16,12 +16,12 @@ import tdiff  # noqa: E402  (beside this module)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = vm.GUEST_DIST
-TOOL = DIST + "/smartsnap"
+TOOL = DIST + "/atom-restore"
 POOL = "/var/mnt/btr_pool"
 HOME = "/var/home/tester"
 PASSPHRASE = "vm-backup-disk-passphrase"  # a test VM only
 MOUNT = "/run/media/backup"               # where the target opens the disk by hand (7.1)
-MAPPER = "smartsnap-backup"
+MAPPER = "atom-restore-backup"
 
 
 def sh(v, command, check=True, timeout=1800):
@@ -77,7 +77,7 @@ def manifest(v, root):
 
 # The recipe the person runs (E.22, ADR-0088), as the disk carries it: the golden file equals `home_manifest.RECIPE`
 # byte for byte (test_disk_format), so T-diff runs the bytes the program puts on the disk without importing it.
-RECIPE = os.path.join(HERE, "..", "tests", "fixtures", "disk-format-2", "smartsnap", "manifest.sh")
+RECIPE = os.path.join(HERE, "..", "tests", "fixtures", "disk-format-2", "atom-restore", "manifest.sh")
 RECIPE_GUEST = "/run/vmtest-tdiff/manifest.sh"  # under /run: in no tree the recipe lists
 
 
@@ -158,8 +158,8 @@ def on_terminal(v, command, answers, check=False):
 
 
 def restore(v, answers, check=False, extra=()):
-    """`<disk>/smartsnap/smartsnap restore system`, answering the questions in order (`y`/`n`) on a terminal."""
-    command = ["%s/smartsnap/smartsnap" % MOUNT, "restore", "system", "--backup-root", MOUNT] + list(extra)
+    """`<disk>/atom-restore/atom-restore restore system`, answering the questions in order (`y`/`n`) on a terminal."""
+    command = ["%s/atom-restore/atom-restore" % MOUNT, "restore", "system", "--backup-root", MOUNT] + list(extra)
     return on_terminal(v, command, answers, check=check)
 
 
@@ -199,7 +199,7 @@ def cache_key():
     of the functions that build the source (not the target's: a change there must not cost a rebuild) and the base
     image (its size and time: hashing 14 GB would cost more than it saves)."""
     h = hashlib.sha256()
-    tool = os.path.join(HERE, "..", "build", "smartsnap")
+    tool = os.path.join(HERE, "..", "build", "atom-restore")
     for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
                  os.path.join(HERE, "local-flatpak.sh"), vm.asset(vm.BUSYBOX_ARCHIVE), RECIPE):
         with open(path, "rb") as fh:
@@ -270,7 +270,7 @@ def cached_source(variant="full"):
             newest = {sv: sh(src, "ls %s/_btrbk_snap | grep -E '^%s\\.[0-9]' | sort | tail -n 1" % (POOL, sv)).stdout.strip()
                       for sv in ("home", "var")}
             trees = tdiff_trees(src, "%s/_btrbk_snap/%s" % (POOL, newest["home"]), "%s/_btrbk_snap/%s" % (POOL, newest["var"]))
-            etc_diff = sh(src, "cat /var/home/.smartsnap/capture/etc-diff.txt").stdout
+            etc_diff = sh(src, "cat /var/home/.atom-restore/capture/etc-diff.txt").stdout
             source_facts = facts(src)
         with gzip.open(listing + ".tdiff.gz", "wt", encoding="utf-8") as fh:  # some hundred MB of text, a tenth packed
             json.dump(trees, fh)

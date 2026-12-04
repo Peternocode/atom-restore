@@ -1,4 +1,4 @@
-# smartsnap specification: index
+# atom-restore specification: index
 
 The specification is the only source of decisions (CLAUDE.md). It is split into files by **when you need to read
 it**; the section numbers (`7.6`, `E.10`, `Q13`) are the same as before the split and stay stable, so every

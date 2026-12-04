@@ -23,7 +23,6 @@ from .bundle import Bundle
 from . import bundle as names
 from . import store
 from .context import Context
-from . import differences
 from .differences import (ACCOUNT_FILES, BOTH_DIFFS, ETC_RULES, FRESH_ONLY, INSTALL_BOUND_KARGS, KARG_RULES,
                           OLD_UNCHANGED, VAR_RULES, holds)
 from .files import atomic_write
@@ -349,10 +348,7 @@ def compute(ctx: Context, inputs: Inputs) -> List[Line]:
     bundle = inputs.bundle
     with open(ctx.host.path(bundle.path(names.ETC_TAR)), "rb") as fh:
         accounts = read_tar(fh, set(COMPARED))
-    if bundle.has(names.DIFFERENCES):
-        rows = bundle.read_json(names.DIFFERENCES)["rules"]
-    else:  # a bundle of format 1: the rows of its nested subvolumes as `send` would write them now
-        rows = differences.rows(ctx.cfg, bundle.read_json(names.SUBVOLUMES))
+    rows = bundle.read_json(names.DIFFERENCES)["rules"]
     subvolumes = [r for r in rows if r.get("what") == "subvolume"]
     return (image_lines(ctx, bundle, inputs.when) + karg_lines(ctx, bundle, inputs.when)
             + account_lines(ctx, accounts, inputs.when) + etc_lines(ctx, inputs)

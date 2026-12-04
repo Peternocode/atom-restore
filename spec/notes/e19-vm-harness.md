@@ -2,9 +2,9 @@
 
 `tools/vm.py` (standard library only, no root) with the QEMU image of `tools/vm/Containerfile`; level 2 of 9.1. The host needs podman, ssh and `/dev/kvm`, and `skopeo` for `fetch` (it is part of the image of the development machine), nothing else.
 
-**Where things are.** Disk images live in the VM directory, `$VMTEST_DIR`, default `~/VMs/smartsnap`. `~/VMs` is an excluded no-CoW subvolume (5.7, `smartsnap exclude add ~/VMs --nocow`), separate from `~/NoBackup`. The ISO stays where it is (`~/NoBackup`) and is mounted read-only into the container.
+**Where things are.** Disk images live in the VM directory, `$VMTEST_DIR`, default `~/VMs/smartsnap`. `~/VMs` is an excluded no-CoW subvolume (5.7, `atom-restore exclude add ~/VMs --nocow`), separate from `~/NoBackup`. The ISO stays where it is (`~/NoBackup`) and is mounted read-only into the container.
 
-**Container.** Fedora 43 with `qemu-system-x86-core`, `qemu-img`, `edk2-ovmf` and `qemu-device-display-virtio-vga` (without it `-vga virtio` fails: "Virtio VGA not available"). Run rootless with `--userns=keep-id` (images belong to the user), `--security-opt label=disable` (the images are in the home directory), `--device /dev/kvm`, `--network host` (the ssh and VNC ports bind to 127.0.0.1 on the host). Machine `q35`, KVM, 4 CPUs, 4 GiB, UEFI without Secure Boot (`OVMF_CODE_4M.qcow2`; Secure Boot is not covered, 9.2), virtio disks with serials `smartsnap-system` and `smartsnap-backup`, virtio VGA on VNC, a QMP socket per VM.
+**Container.** Fedora 43 with `qemu-system-x86-core`, `qemu-img`, `edk2-ovmf` and `qemu-device-display-virtio-vga` (without it `-vga virtio` fails: "Virtio VGA not available"). Run rootless with `--userns=keep-id` (images belong to the user), `--security-opt label=disable` (the images are in the home directory), `--device /dev/kvm`, `--network host` (the ssh and VNC ports bind to 127.0.0.1 on the host). Machine `q35`, KVM, 4 CPUs, 4 GiB, UEFI without Secure Boot (`OVMF_CODE_4M.qcow2`; Secure Boot is not covered, 9.2), virtio disks with serials `atom-restore-system` and `atom-restore-backup`, virtio VGA on VNC, a QMP socket per VM.
 
 **Image flavour.** The base image is installed from the same ISO the development machine came from, `bazzite-nvidia-open-stable-live-amd64.iso` (44.20261012.0): its live system reaches the KDE desktop on virtio VGA in under a minute (checked 2026-11-21), so a separate non-nvidia ISO is not needed, and 7.1 ("the same image flavour") holds for backups made on the host as well as in the VM.
 
@@ -19,9 +19,9 @@
 **Other hardware (M13 step 2, 2026-11-28).** `install --disk-serial S --nic-model M --mac A --smbios FIELD=VALUE`
 installs a base on another machine: the serial of the system disk, the network card and its MAC, the SMBIOS type 1
 fields. They are kept beside the base as `<name>-hardware.json` (`vm.hardware`), so every boot of its overlays sees
-the machine it was installed on; a base without the file has the defaults (`smartsnap-system`, `virtio-net-pci`,
+the machine it was installed on; a base without the file has the defaults (`atom-restore-system`, `virtio-net-pci`,
 QEMU's MAC, no SMBIOS type 1). `base2` (the ISO of `base`) and `base3` (the ISO of 2026-11-25, Bazzite
-45.20261125) were installed on the same other machine (`smartsnap-second`, `e1000e`, `52:54:00:5e:00:02`,
+45.20261125) were installed on the same other machine (`atom-restore-second`, `e1000e`, `52:54:00:5e:00:02`,
 `SmartsnapLab Second`), the same way as `base`; they serve the observation of `vmtests/observe.py` (E.20). The
 interface is `enp0s2` with either card, since the slot is the same.
 

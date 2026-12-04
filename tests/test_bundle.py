@@ -69,14 +69,17 @@ class OpenBundleTests(helpers.World):
         self.assertIn("etc.tar is not in the manifest", str(cm.exception))
 
     def test_another_format_is_refused(self):
-        write_bundle(self, complete_files(), {"format": 3})
+        write_bundle(self, complete_files(), {"format": 1})
         with self.assertRaises(errors.VerificationError) as cm:
             bundle.open_bundle(self.ctx(), SNAP)
-        self.assertIn("not of a format this version reads (1, 2)", str(cm.exception))
+        self.assertIn("not of a format this version reads (2)", str(cm.exception))
 
-    def test_a_bundle_of_format_2_without_the_files_of_m13_is_damaged_not_older(self):
+    def test_a_bundle_without_the_files_of_m13_is_damaged(self):
         """F3 of the review of M17: format 2 always has the list of differences and the sums of /usr/etc."""
-        write_bundle(self, complete_files(), {"format": 2})
+        directory = write_bundle(self, complete_files())
+        manifest = json.loads(self.read(directory + "/manifest.json"))
+        del manifest["files"]["differences.json"]
+        self.put(directory + "/manifest.json", json.dumps(manifest))
         with self.assertRaises(errors.VerificationError) as cm:
             bundle.open_bundle(self.ctx(), SNAP)
         self.assertIn("differences.json is not in the manifest", str(cm.exception))

@@ -16,7 +16,7 @@ Findings to fix:
 |---|---|---|
 | 1 | fstab line for `/var/mnt/btr_pool` uses the LUKS UUID; the mount fails at boot, hidden by `nofail` | use the btrfs UUID |
 | 2 | compression inactive on all mounts | Q9 |
-| 3 | existing `btrbk.timer` (daily, `home` only, target under `/run/media`) | replaced by smartsnap units in M2 |
+| 3 | existing `btrbk.timer` (daily, `home` only, target under `/run/media`) | replaced by atom-restore units in M2 |
 | 4 | the previous backup disk is unencrypted and is not used further; a different disk will be enrolled | `disk enroll` |
 | 5 | an 8.6 GiB ISO sits in the project directory inside `home` and is in every snapshot | move to an excluded subvolume with the VM disks |
 
@@ -34,9 +34,9 @@ The history before the decision log (ADR-0001, index `spec/DECISIONS.md`); new d
 | `lib/selinux` | ask the user | not a `var` matter | symlink to `/etc/selinux` |
 | Image on restore | digest first, tag as fallback | tag of the build, checked against the recorded digest (2026-11-26) | the tag is readable and lives as long as the digest (3.5, measured); the digest proves the content. The first reason, "~90-day registry retention", did not hold for tagged builds |
 | btrbk config | one file | local and send files | cleanup is skipped while a target is absent |
-| Disk unlock | crypttab + mount unit | inside `smartsnap send` | one testable sequence; pattern could not be confirmed from documentation |
+| Disk unlock | crypttab + mount unit | inside `atom-restore send` | one testable sequence; pattern could not be confirmed from documentation |
 | Key for backup disk | key file on the system disk | key file plus passphrase slot | key file is lost together with the system disk |
-| Capture location | `~/.system-backup` | `/var/home/.smartsnap/capture`, root-only | contains secrets; not tied to one user |
+| Capture location | `~/.system-backup` | `/var/home/.atom-restore/capture`, root-only | contains secrets; not tied to one user |
 | Compression fault | caused by the fstab UUID error | `rootflags` | observed mount options |
 | Choosing exclusions | catalog of known heavy locations proposed at installation | added by hand; one guard for Steam, `check` for reverted exclusions, measurement for the rest | the catalog solves a problem this machine does not have (Q15) |
 | Bulky user files | one excluded "scratch" subvolume, also for VM disks | `~/NoBackup` without no-CoW; VM disks get their own no-CoW directory | no-CoW disables checksums and compression, which ISO images and downloads do not need |
@@ -44,7 +44,7 @@ The history before the decision log (ADR-0001, index `spec/DECISIONS.md`); new d
 | What a backup is | an archive: hourly snapshots, `24h 14d 4w` on the SSD, `14d 8w 6m` on the disk, a change-rate budget (5.8) | a mirror (D9): one snapshot on the SSD, the newest plus `target_keep` days on the disk, history only as savepoints (5.9) | the user's model is "a copy of the folder": deleted data must not hang in history, least of all on the system disk; booting and login need only the latest state; the old spec is in `archive/` (2026-11-20) |
 | Target retention minimum | `target_preserve_min no` | `target_preserve_min latest` | the daily schedule keeps the first snapshot of a day, so the newest data was not sent on plug-in; found on the first real `send` (E.16) |
 | Choosing `/etc` files | the never-list of 7.6 only | never-list for always-wrong groups, plus a default per file from a comparison with the fresh system's own `config-diff` | the recorded diff has 79 non-decision files besides about a dozen decisions; a confirmation of 79 lines gets "yes" without reading |
-| Where restore state lives | `/var/lib/smartsnap/state.json` | `<pool>/.smartsnap-restore/` | B7 exchanges `var`; state written to it after the snapshot would be lost; the pool top level is outside both exchanged subvolumes |
+| Where restore state lives | `/var/lib/atom-restore/state.json` | `<pool>/.atom-restore-restore/` | B7 exchanges `var`; state written to it after the snapshot would be lost; the pool top level is outside both exchanged subvolumes |
 | Automatic comparison with a fresh install | rejected for `var` | accepted for `/etc` only | `/etc` has a ready reference (`config-diff`) and holds about a hundred small files; `var` holds gigabytes of state with no reference |
 
 ## Appendix C. Related tools and why none fits
@@ -58,7 +58,7 @@ The history before the decision log (ADR-0001, index `spec/DECISIONS.md`); new d
 | secureblue backup guide | layer model, `/etc` tar, selective `/var`, restore order | btrfs; automation |
 | atomic-rollback | subvolume swap with verification | explicitly excludes atomic variants |
 
-The ecosystem treats the OS as reproducible from the image and `/var` as opaque user data, and recommends file-level backup. What to carry over from `/var` to a new installation is specified nowhere; a general tool would have to answer that for arbitrary systems. smartsnap avoids the question by restoring from lists and taking named directories only.
+The ecosystem treats the OS as reproducible from the image and `/var` as opaque user data, and recommends file-level backup. What to carry over from `/var` to a new installation is specified nowhere; a general tool would have to answer that for arbitrary systems. atom-restore avoids the question by restoring from lists and taking named directories only.
 
 ## Appendix D. Sources
 

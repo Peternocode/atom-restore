@@ -1,8 +1,8 @@
 ## 6. Restoring a path
 
-`smartsnap list [--backup-root DIR]` prints snapshots with date, subvolume, image version from the bundle, kind (mirror, or savepoint with its label, 5.9), and location (local or target). Details and decisions of M3 (where snapshots are looked for, the date forms, what is renamed and how): E.17.
+`atom-restore list [--backup-root DIR]` prints snapshots with date, subvolume, image version from the bundle, kind (mirror, or savepoint with its label, 5.9), and location (local or target). Details and decisions of M3 (where snapshots are looked for, the date forms, what is renamed and how): E.17.
 
-`smartsnap restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]`:
+`atom-restore restore path <path> [--date D] [--from local|target] [--to DIR] [--backup-root DIR]`:
 
 - Resolves `<path>` to its subvolume and the nearest snapshot at or before `--date` (default: newest).
 - Copies with `cp -a --reflink=auto`. Without `--to`, the destination is the original location; an existing destination is first renamed to `<name>.before-restore.<timestamp>`, never overwritten.
@@ -19,13 +19,13 @@
 1. Install Bazzite of the same image flavour, with LUKS, creating a user with the same name.
 2. Boot it and open the backup disk with the passphrase: in the file manager (KDE opens a LUKS disk on a click and
    mounts it under `/run/media/<user>/`) or by hand.
-3. Run `<mount>/smartsnap/smartsnap restore system --backup-root <mount>` once; or, with the disk closed,
+3. Run `<mount>/atom-restore/atom-restore restore system --backup-root <mount>` once; or, with the disk closed,
    `--device <partition>`, and the tool opens and mounts the disk itself. With `--reboot` the person then only
    types the passphrase and answers the plans: the reboots and the runs after them follow by themselves (7.2).
 
 ### 7.2 Properties of the procedure
 
-- **Resumable.** Progress is stored in `<pool>/.smartsnap-restore/state.json`, never under `/var`: B7 exchanges `var`, and anything written to `var` after its snapshot would stay in the old version and show stale progress after the reboot. Before an exchange the state records the ids of both subvolumes; after a crash the next run decides whether the exchange happened by looking at which id the name now has, not by trusting a marker, then writes the marker. Rerunning the same command continues after a reboot. **The restore continues by itself** (decided 2026-11-23, user): where a phase needs a reboot (A6, B9) the tool asks whether to reboot now (`[y/N]`; `--reboot` answers yes in advance) and reboots on yes; after the next login a terminal opens with the same command, which opens the disk again (`--device`, passphrase) and goes on. The details are in E.21; nothing of it answers a plan for the person. The restore needs the pool mounted. A fresh installation has no fstab line for the pool top level (E.19), so when the pool is not mounted, the first plan of the run includes mounting it at the configured path (the device is that of `/sysroot`; `/` is composefs, E.21) and adding its fstab line, by the btrfs UUID (appendix A, finding 1), with the options of the existing lines; confirmed with that plan like any other change (Q22, user, 2026-11-21). This also makes the checks of 2.3 pass for step C4. A pool line that exists but names another device stops the run.
+- **Resumable.** Progress is stored in `<pool>/.atom-restore-restore/state.json`, never under `/var`: B7 exchanges `var`, and anything written to `var` after its snapshot would stay in the old version and show stale progress after the reboot. Before an exchange the state records the ids of both subvolumes; after a crash the next run decides whether the exchange happened by looking at which id the name now has, not by trusting a marker, then writes the marker. Rerunning the same command continues after a reboot. **The restore continues by itself** (decided 2026-11-23, user): where a phase needs a reboot (A6, B9) the tool asks whether to reboot now (`[y/N]`; `--reboot` answers yes in advance) and reboots on yes; after the next login a terminal opens with the same command, which opens the disk again (`--device`, passphrase) and goes on. The details are in E.21; nothing of it answers a plan for the person. The restore needs the pool mounted. A fresh installation has no fstab line for the pool top level (E.19), so when the pool is not mounted, the first plan of the run includes mounting it at the configured path (the device is that of `/sysroot`; `/` is composefs, E.21) and adding its fstab line, by the btrfs UUID (appendix A, finding 1), with the options of the existing lines; confirmed with that plan like any other change (Q22, user, 2026-11-21). This also makes the checks of 2.3 pass for step C4. A pool line that exists but names another device stops the run.
 - **Plan first.** Each phase prints what it will do and waits for confirmation; the steps with a list of choices (B6, B7) ask with the template of section 8. `--dry-run` prints all phases and changes nothing.
 - **Verify each step.** A step whose result cannot be verified stops the run, stating what was done and where the previous state is.
 - **Nothing deleted.** Replaced subvolumes remain as `home.before-restore.<ts>` and `var.before-restore.<ts>`.
@@ -138,8 +138,7 @@ systems and the rule keeps the new one, without the DNS setting. The plan makes 
 **Newer image.** An entry marked `M` whose default in the running image (`/usr/etc/<path>`) differs from the one
 the old file was changed from (`usr-etc-sums.json`, recorded by `send`) is flagged "overrides the default of the
 newer image": the person's file replaces a default that changed. This is what ostree itself does at an update, so the
-behaviour is consistent; the flag only makes it visible. A bundle without the sums (before M13) flags every `M`
-entry over a default when the image versions differ. A file the user takes over an existing one is first copied beside itself as `<name>.before-restore.<ts>`.
+behaviour is consistent; the flag only makes it visible. A file the user takes over an existing one is first copied beside itself as `<name>.before-restore.<ts>`.
 
 **Directories.** A directory entry and the entries below it form one item of the plan. The decision is made per file; the directory itself is created when needed with the mode and owner recorded in `etc.tar`, and is never extracted recursively on its own. Entries marked `D` (the person deleted a file of the image on the old system) are kept by default and shown as
 items of the template, `keep`; switched to `delete`, the file moves beside itself as `<name>.before-restore.<time>`
@@ -147,7 +146,7 @@ items of the template, `keep`; switched to `delete`, the file moves beside itsel
 starting, E.20, so the plan says to delete only what one knows). A `D` entry that this system does not have either,
 or that a rule holds, is listed only.
 
-**The fresh reference is taken once.** Before the first write to `/etc`, and after the reboot of Phase A (so it reflects the image the data will run on), the tool saves to `<pool>/.smartsnap-restore/fresh-etc/`:
+**The fresh reference is taken once.** Before the first write to `/etc`, and after the reboot of Phase A (so it reflects the image the data will run on), the tool saves to `<pool>/.atom-restore-restore/fresh-etc/`:
 
 - `config-diff.txt`: the fresh `ostree admin config-diff`;
 - `files.tar`: every file of `/etc` whose path is in the old diff and exists on the fresh system, taken with the flags of `etc.tar` (a few small files, so the copies are kept, not only checksums);
@@ -190,7 +189,7 @@ Followed by `restorecon -R /etc` when SELinux is enabled (`context.selinux_enabl
 | C1 | `restorecon -R -x /var` (the backup's `var`, without the subvolumes mounted below it), when SELinux is enabled |
 | C2 | Install system Flatpaks from `flatpak-system.txt` that are missing, unless B7 brought the backup's `lib/flatpak` (it does unless `--var-keep lib/flatpak`); asked with the template of section 8, each installed by default (`--flatpak-skip APP`). The system overrides (`/var/lib/flatpak/overrides`) come with the backup's `lib/flatpak` (7.5); with `--var-keep lib/flatpak` only the applications are installed and the system overrides are not brought back, not covered by decision (Q24); the user's overrides come back with `home` |
 | C3 | Deferred (decided 2026-11-22, user): recipes are not recorded yet (5.4), and the containers come back with `home` (the user's) and with `lib/containers` (in the backup's `var`, B7) |
-| C4 | Printed, not run (the restore runs from the disk, which `disk adopt` needs closed): `<disk>/smartsnap/smartsnap install --enable-timers`, close the disk, `smartsnap disk adopt <device>` (5.2), `smartsnap send` |
+| C4 | Printed, not run (the restore runs from the disk, which `disk adopt` needs closed): `<disk>/atom-restore/atom-restore install --enable-timers`, close the disk, `atom-restore disk adopt <device>` (5.2), `atom-restore send` |
 | C5 | Report: `systemctl --failed`, `rpm-ostree status`, `flatpak list`, `podman ps -a`, and whether the first `home` transfer was incremental |
 
 ### 7.8 The whole difference

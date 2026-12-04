@@ -92,7 +92,7 @@
   "umount": "/usr/bin/umount",
   "xargs": "/usr/bin/xargs"
  },
- "recorded": "2026-12-01",
+ "recorded": "2026-12-04",
  "source": {
   "vm": "base"
  },

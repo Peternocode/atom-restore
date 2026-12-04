@@ -67,7 +67,7 @@ class PreflightTests(helpers.World):
         ctx = self.ctx(FakeRunner(good_rules()[:3] + [(["rpm-ostree", "status", "--json"], 0, aurora, "")]))
         self.assertEqual(self.failures(ctx), [])
         warning = preflight.untested_image_warning(ctx)
-        self.assertIn("the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on (it is tested on Bazzite)",
+        self.assertIn("the image ghcr.io/ublue-os/aurora, which atom-restore is not tested on (it is tested on Bazzite)",
                       warning)
 
     def test_a_system_from_an_ostree_branch_keeps_the_refusal_and_gets_no_warning(self):

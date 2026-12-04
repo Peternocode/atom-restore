@@ -11,7 +11,7 @@ import subprocess
 from helpers import (BUNDLE_REQUIRED, POOL, SubvolumeRunner, World, call, config_json, etc_tar, fixture, lsblk_out, node,
                      write_bundle)
 
-from smartsnap import fstree, restore_system
+from smartsnap import config, differences, fstree, restore_system
 
 
 RESTORE_DISK = "/run/media/backup"
@@ -80,7 +80,7 @@ class Fresh(SubvolumeRunner):
             return (0, self.disk_source + "\n", "") if self.disk_source else (1, "", "")  # a directory of the test
         if argv[:3] == ["lsblk", "-J", "-b"] and self.disk_source and argv[-1] == self.disk_source:
             return 0, lsblk_out(node(self.disk_source, type_="crypt", fstype="btrfs", children=[
-                node("/dev/vdz2", fstype="crypto_LUKS", label="smartsnap-backup", uuid=DISK_LUKS)])), ""
+                node("/dev/vdz2", fstype="crypto_LUKS", label="atom-restore-backup", uuid=DISK_LUKS)])), ""
         if argv == ["systemctl", "reboot"]:
             self.rebooted = True
             return 0, "", ""
@@ -171,9 +171,9 @@ class Fresh(SubvolumeRunner):
         if argv[:3] == ["btrfs", "inspect-internal", "rootid"]:  # the subvolume mounted there: at boot, the pool's name
             return 0, "%d\n" % self.subvols[POOL + {"/var/home": "/home", "/var": "/var"}[argv[3]]]["id"], ""
         if argv == ["findmnt", "-n", "-o", "SOURCE", "--target", RESTORE_DISK]:  # the disk as the person opened it (7.1)
-            return 0, "/dev/mapper/smartsnap-backup\n", ""
-        if argv[:2] == ["lsblk", "-J"] and argv[-1] == "/dev/mapper/smartsnap-backup":
-            return 0, lsblk_out(node("/dev/mapper/smartsnap-backup", "crypt", fstype="btrfs", children=[
+            return 0, "/dev/mapper/atom-restore-backup\n", ""
+        if argv[:2] == ["lsblk", "-J"] and argv[-1] == "/dev/mapper/atom-restore-backup":
+            return 0, lsblk_out(node("/dev/mapper/atom-restore-backup", "crypt", fstype="btrfs", children=[
                 node("/dev/sda2", "part", fstype="crypto_LUKS")])), ""
         if argv[:2] == ["flatpak", "remotes"]:
             return 0, "flathub\nfedora\n", ""
@@ -248,7 +248,7 @@ class RestoreWorld(World):
         self.put("/etc/group", TESTER_GROUP)
         self.put("/proc/sys/kernel/random/boot_id", "boot-1\n")
         self.put("/proc/cmdline", "BOOT_IMAGE=x " + fixture("fresh-kargs.txt"))
-        self.put(RESTORE_DISK + "/smartsnap/config.json", config_json(pool="/var/mnt/btr_pool", user="tester"))
+        self.put(RESTORE_DISK + "/atom-restore/config.json", config_json(pool="/var/mnt/btr_pool", user="tester"))
         self.mkdir(RESTORE_DISK + "/bazzite_var/var." + RESTORE_STAMP)
         self.backup()
 
@@ -268,6 +268,9 @@ class RestoreWorld(World):
             {"subvolume": "home", "path": "tester/.cache", "id": 271, "nocow": False, "uid": TESTER_UID, "gid": TESTER_GID, "mode": 0o700},
             {"subvolume": "home", "path": "tester/VMs", "id": 272, "nocow": True, "uid": TESTER_UID, "gid": TESTER_GID, "mode": 0o755},
             {"subvolume": "var", "path": "lib/machines", "id": 273, "nocow": False, "uid": 0, "gid": 0, "mode": 0o700}])
+        # the list as `capture` writes it for these subvolumes (E.23): an input of the readers under test
+        files["differences.json"] = differences.differences_json(config.Config(user="tester"),
+                                                                 json.loads(files["subvolumes.json"])).decode()
         files["etc-diff.txt"] = etc_diff
         files["etc.tar"] = etc_tar(etc_files or {})
         files.update(extra or {})  # files of the bundle a test adds, by name
@@ -299,4 +302,4 @@ class RestoreWorld(World):
         return out, asked
 
     def state(self):
-        return json.loads(self.read(POOL + "/.smartsnap-restore/state.json"))
+        return json.loads(self.read(POOL + "/.atom-restore-restore/state.json"))

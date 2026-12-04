@@ -1,4 +1,4 @@
-# smartsnap: rules for every session
+# atom-restore: rules for every session
 
 - The spec is the directory `spec/`; it is the only source of decisions. Read `spec/README.md`, `spec/00-core.md` and `spec/10-plan.md`
   first, then the files the current step touches (the index says which). Do not read all of it.
@@ -59,7 +59,7 @@ What the program needs of a system is derived and checked against each recorded 
 command, module or language in the code or a new supported system, `python3 tools/environment.py record NAME`
 for each VM base (`--image REF` for a system with no VM base, ADR-0092).
 
-Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./smartsnap` runs it in place.
+Code layout and its rules: spec appendix E.10. Source in `src/smartsnap/`; `./atom-restore` runs it in place.
 Build the single-file tool that gets installed (zipapp, reproducible):
 
-    python3 tools/build.py        # -> build/smartsnap
+    python3 tools/build.py        # -> build/atom-restore

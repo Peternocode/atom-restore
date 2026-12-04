@@ -1,4 +1,4 @@
-# smartsnap: design specification
+# atom-restore: design specification
 
 **Status:** draft 1, 2026-11-15. Supersedes the design sections of `smart-snap-report.en.md`, which remains as the discussion journal.
 **Target system:** Bazzite (Fedora Atomic, ostree/bootc) on btrfs inside LUKS; the other Fedora Atomic Desktops are a secondary goal (2.1).
@@ -13,7 +13,7 @@ Every factual claim below carries one of three marks:
 
 ## 1. Summary
 
-smartsnap is a tool that backs up and restores the working state of a system (the user's data, `/etc`, the applications) for Bazzite; the other Fedora Atomic Desktops are a secondary goal (2.1). Snapshots, transfer and retention are done by btrbk (D1). The image is managed by the system's own tools: smartsnap only records which image it was and asks them to bring it back (it neither builds nor rolls back an image, 2.2; the tools today are `rpm-ostree` and `ostree admin` on the ostree backend, E.10; another backend is Q25). smartsnap itself does what neither they nor btrbk do (ADR-0036):
+atom-restore is a tool that backs up and restores the working state of a system (the user's data, `/etc`, the applications) for Bazzite; the other Fedora Atomic Desktops are a secondary goal (2.1). Snapshots, transfer and retention are done by btrbk (D1). The image is managed by the system's own tools: atom-restore only records which image it was and asks them to bring it back (it neither builds nor rolls back an image, 2.2; the tools today are `rpm-ostree` and `ostree admin` on the ostree backend, E.10; another backend is Q25). atom-restore itself does what neither they nor btrbk do (ADR-0036):
 
 1. capture system state that lives outside the snapshotted subvolumes (`/etc`, image reference, kernel arguments, package and Flatpak lists);
 2. run backups on events (the backup disk plugged in, its timer (`send_every`, 5.5) that finds it connected) and report results and problems;
@@ -24,12 +24,12 @@ Decisions that shape everything else:
 
 | # | Decision |
 |---|---|
-| D1 | btrbk is the engine of the backup; smartsnap never reimplements its snapshots, transfer or retention. Where btrbk has no function, smartsnap calls btrfs directly: the restore receives a snapshot with `btrfs send \| btrfs receive` (B1, 3.4: btrbk has no restore). |
+| D1 | btrbk is the engine of the backup; atom-restore never reimplements its snapshots, transfer or retention. Where btrbk has no function, atom-restore calls btrfs directly: the restore receives a snapshot with `btrfs send \| btrfs receive` (B1, 3.4: btrbk has no restore). |
 | D2 | `home` and `var` are both snapshotted and sent. Snapshotting `var` is nearly free; it is insurance for state nobody wrote a recipe for. |
 | D3 | A system is restored **from lists and recipes** (image, `/etc` diff, Flatpak list, container recipes) plus the `home` snapshot. From the `var` snapshot only explicitly named directories are taken. There is no automatic classification of `var` in version 1. |
 | D4 | What goes into snapshots is decided per category by value, weight and recoverability (section 2.4). Heavy, re-downloadable data is excluded by placing it in nested subvolumes. |
 | D5 | The backup disk is LUKS2 with two key slots: a passphrase the user knows and a key file on the encrypted system disk. |
-| D6 | Disks are identified only by UUID after an explicit enrollment step. smartsnap never formats or writes to a disk it was not told to enroll. |
+| D6 | Disks are identified only by UUID after an explicit enrollment step. atom-restore never formats or writes to a disk it was not told to enroll. |
 | D7 | Nothing is ever deleted automatically during a restore. Every destructive step is planned, shown, confirmed, verified, and leaves the previous state in place under a new name. |
 | D8 | `list` and `restore path` run on any Linux with Python 3 and btrfs; the other commands refuse to run outside a supported Bazzite layout. |
 | D9 | **The backup is a mirror, not an archive** (user, 2026-11-20). A snapshot is taken only when a backup disk is connected, just before it is sent. The SSD keeps only the last sent snapshot (the parent of the next incremental transfer) and the disk keeps the current state plus the first send of today and of yesterday (`target_keep`, default `1d`, 5.3). What is deleted is gone from everywhere within days: there is no long tail of deleted data. History beyond that exists only as **savepoints** that the user takes and removes by hand (5.9). Booting and logging in do not depend on old states of `home` or `var` (the image is rolled back by `rpm-ostree`), so a system restore needs only the latest state (section 7). |
@@ -65,7 +65,7 @@ Decisions that shape everything else:
 
 ### 2.3 Supported configuration
 
-smartsnap checks these before any command other than `list` and `restore path`, and refuses to continue if one fails:
+atom-restore checks these before any command other than `list` and `restore path`, and refuses to continue if one fails:
 
 | Check | How |
 |---|---|
@@ -121,7 +121,7 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 | System Flatpak apps and runtimes | `/var/lib/flatpak` | `var` |
 | Rootful containers | `/var/lib/containers` | `var` |
 | Bluetooth, fingerprints, misc. service state | `/var/lib/*` | `var` |
-| Locally installed tools (btrbk, smartsnap) | `/var/usrlocal` | `var` |
+| Locally installed tools (btrbk, atom-restore) | `/var/usrlocal` | `var` |
 
 ### 3.4 btrbk behaviour (0.32.7) [doc, source read]
 
@@ -144,44 +144,44 @@ This layout has been the Fedora Atomic default for new btrfs installs since Fedo
 ```
    udev: enrolled LUKS UUID appears, or its timer (`send_every`) finds it connected
                                    |
-                            smartsnap send
+                            atom-restore send
           |                |                 |                        |
     unlock+mount        capture       btrbk run (mirror)          notify
                            |           + resume (savepoints)
                            |                 |
-              /var/home/.smartsnap   <pool>/_btrbk_snap/ -> <disk>/bazzite_home, bazzite_var
+              /var/home/.atom-restore   <pool>/_btrbk_snap/ -> <disk>/bazzite_home, bazzite_var
 
-   smartsnap savepoint create  ->  btrbk snapshot (savepoint)  ->  sent by the next send
+   atom-restore savepoint create  ->  btrbk snapshot (savepoint)  ->  sent by the next send
 ```
 
 ### 4.1 Paths on the host
 
 | Path | Content |
 |---|---|
-| `/usr/local/bin/smartsnap`, `/usr/local/bin/btrbk` | executables |
-| `/etc/smartsnap/config.json` | settings, written by commands (section 5.1) |
-| `/etc/smartsnap/btrbk.conf` | generated, never edited by hand (5.3) |
-| `/etc/smartsnap/keys/<luks-uuid>.key` | key file, root 0400 |
-| `/var/lib/smartsnap/state.json` | last results of `send`, `savepoint` and `check`, the savepoint labels |
-| `<pool>/.smartsnap-restore/` | restore progress, the fresh-system reference of 7.6, markers of the subvolume exchanges; on the pool top level, so it is inside neither `home` nor `var` and stays visible from every version of them; root 0700 |
-| `/var/home/.smartsnap/capture/` | capture bundle, root 0700, inside the `home` subvolume so it travels with every `home` snapshot |
+| `/usr/local/bin/atom-restore`, `/usr/local/bin/btrbk` | executables |
+| `/etc/atom-restore/config.json` | settings, written by commands (section 5.1) |
+| `/etc/atom-restore/btrbk.conf` | generated, never edited by hand (5.3) |
+| `/etc/atom-restore/keys/<luks-uuid>.key` | key file, root 0400 |
+| `/var/lib/atom-restore/state.json` | last results of `send`, `savepoint` and `check`, the savepoint labels |
+| `<pool>/.atom-restore-restore/` | restore progress, the fresh-system reference of 7.6, markers of the subvolume exchanges; on the pool top level, so it is inside neither `home` nor `var` and stays visible from every version of them; root 0700 |
+| `/var/home/.atom-restore/capture/` | capture bundle, root 0700, inside the `home` subvolume so it travels with every `home` snapshot |
 | `/var/mnt/btr_pool` | pool top level, from fstab |
-| `/run/smartsnap/target` | backup disk mount point, exists only during `send` |
+| `/run/atom-restore/target` | backup disk mount point, exists only during `send` |
 
 ### 4.2 Layout of the backup disk
 
 ```
-LUKS2 (label smartsnap-backup)
-└─ btrfs (label smartsnap-backup, mounted with compress=zstd:3,noatime)
-   ├─ .smartsnap-target        marker: target id, creation date
+LUKS2 (label atom-restore-backup)
+└─ btrfs (label atom-restore-backup, mounted with compress=zstd:3,noatime)
+   ├─ .atom-restore-target        marker: target id, creation date
    ├─ README.txt               restoring from this disk, reading it without the tool, what a restore does not bring back (E.22)
-   ├─ smartsnap/               smartsnap, btrbk, config.json, unit templates, savepoints.json, differences.json (E.16),
+   ├─ atom-restore/               atom-restore, btrbk, config.json, unit templates, savepoints.json, differences.json (E.16),
    │                           manifest.sh and manifests/ (the check of home without the tool, E.22)
    ├─ bazzite_home/            home.<timestamp> (mirror), home-savepoint.<timestamp> ...
    └─ bazzite_var/             var.<timestamp>, var-savepoint.<timestamp> ...
 ```
 
-`smartsnap/` and `README.txt` are refreshed at the end of every successful `send`.
+`atom-restore/` and `README.txt` are refreshed at the end of every successful `send`.
 
 ### 4.3 Zones
 
@@ -191,14 +191,14 @@ is where they are told apart.
 
 | Zone | What it is | Aim | Constraints | Checks |
 |---|---|---|---|---|
-| The program | `src/smartsnap/`, delivered as the one file `build/smartsnap` (E.10) | runs from the backup disk on a fresh system, with no network and nothing layered on the image | standard library only; a dependency only when it is pure Python, packed into the file by `tools/build.py`, supports Python 3.9, and its gain is named in a record of its own (ADR-0015; none is taken); a behaviour written instead of a dependency has its prior art: the record names the tools or libraries that do the same and what is taken from each, in a section `## Prior art` (none found is written as such), and the tests check that behaviour (ADR-0067; every decision record has the section, ADR-0077); Python 3.9 for the portable part (D8); no layered packages (2.1); the rules of section 8 and E.10 | the unit tests, `test_spec`, `test_architecture` (imports, Python 3.9, owners of commands), the VM tests, the drill |
+| The program | `src/smartsnap/`, delivered as the one file `build/atom-restore` (E.10) | runs from the backup disk on a fresh system, with no network and nothing layered on the image | standard library only; a dependency only when it is pure Python, packed into the file by `tools/build.py`, supports Python 3.9, and its gain is named in a record of its own (ADR-0015; none is taken); a behaviour written instead of a dependency has its prior art: the record names the tools or libraries that do the same and what is taken from each, in a section `## Prior art` (none found is written as such), and the tests check that behaviour (ADR-0067; every decision record has the section, ADR-0077); Python 3.9 for the portable part (D8); no layered packages (2.1); the rules of section 8 and E.10 | the unit tests, `test_spec`, `test_architecture` (imports, Python 3.9, owners of commands), the VM tests, the drill |
 | Development | `tests/`, `vmtests/`, `tools/`, the virtual environment `~/.venvs/smartsnap-dev` | find defects early, at a low cost in time and in writes to the host's SSD | the best tool for the task, in the virtual environment; not taking one needs a reason other than that it is a dependency, and the reason is written (ADR-0013); the unit tests and the hook run without the environment; no network in a run (E.15); no root on the host (CLAUDE.md) | the hook, the lint, `tools/measure.py`, the map of the layers and the tests of their completeness (E.15) |
 | The formats on the backup disk | what is written to the disk and read later, by a newer version of the tool or by hand: the layout of 4.2, the marker, the capture bundle (E.2), the savepoint labels and `state.json` inside the snapshots | stays readable by every later version, and by a person without the tool (E.22) | a format number; a change only adds fields or takes a new number (E.2) | golden files read and written by the tests, the fuzzed readers and the inputs that once crashed them (E.15) |
 
 **Formats** (ADR-0079): the project's own data is JSON, indented, keys sorted; text for a person only where one
 reads (section 8, E.13, E.22). The program writes its files through one module, `store` (E.10, ADR-0084). A format
 frozen on the backup disk keeps its bytes until its next number; every file names its number in the field `format`
-(format 1 of `state.json` and `savepoints.json` named it `version`, E.2, ADR-0087).
+(E.2, ADR-0087).
 
 ---
 

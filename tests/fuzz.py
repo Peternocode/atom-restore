@@ -127,21 +127,20 @@ def _fixture(name):
         return fh.read()
 
 
-# Seeds that are not recorded output: a configuration and a marker as smartsnap writes them (E.3, E.14).
+# Seeds that are not recorded output: a configuration and a marker as atom-restore writes them (E.3, E.14).
 CONFIG = json.dumps({"format": 1, "pool": "/var/mnt/btr_pool", "snapshot_dir": "_btrbk_snap", "subvolumes": ["home", "var"],
                      "user": "pedro", "mirror": {"target_keep": "1d", "send_every": "daily"},
                      "check": {"max_backup_age_days": 7, "min_free_local_gib": 30},
                      "target": [{"luks_uuid": "52f41072-4363-4d8e-a64a-02baeebc0c94",
                                  "btrfs_uuid": "fb6940c7-716a-4e33-8975-a1384c9c7ae1", "name": "usb-red"}],
                      "exclude": [{"path": "/var/home/pedro/.cache", "nocow": False}]}, indent=2, sort_keys=True)
-MARKER = json.dumps({"format": 1, "tool": "smartsnap", "target_id": "52f41072-4363-4d8e-a64a-02baeebc0c94",
+MARKER = json.dumps({"format": 1, "tool": "atom-restore", "target_id": "52f41072-4363-4d8e-a64a-02baeebc0c94",
                      "luks_uuid": "52f41072-4363-4d8e-a64a-02baeebc0c94",
                      "btrfs_uuid": "fb6940c7-716a-4e33-8975-a1384c9c7ae1", "name": "usb-red", "hostname": "h",
                      "created": "2026-11-16T00:00:00Z"}, indent=2, sort_keys=True)
 
 
-GOLDEN = "disk-format-1"  # the golden files of the formats on the backup disk (tests/test_disk_format.py)
-GOLDEN_2 = "disk-format-2"
+GOLDEN = "disk-format-2"  # the golden files of the formats on the backup disk (tests/test_disk_format.py)
 PROGRESS = json.dumps({"format": 1, "started": "2026-11-15T10:00:00Z", "backup": {"home": "home.20261115T1000",
                        "var": "var.20261115T1000", "disk": "52f41072-4363-4d8e-a64a-02baeebc0c94"},
                        "steps": {"B1": {"done": "2026-11-15T10:01:00Z"}, "B2": {"received": "home.20261115T1000",
@@ -150,9 +149,9 @@ PROGRESS = json.dumps({"format": 1, "started": "2026-11-15T10:00:00Z", "backup":
 NMCONNECTION = "[connection]\nid=home\ntype=wifi\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=x\n"
 
 
-def _golden(name, binary=False, golden=GOLDEN):
+def _golden(name, binary=False):
     import os
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", golden, name)
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", GOLDEN, name)
     with open(path, "rb") as fh:
         data = fh.read()
     return data.decode("latin-1") if binary else data.decode("utf-8")
@@ -169,7 +168,7 @@ class _Scratch:
         import tempfile
         from smartsnap import config, context, runner as runner_mod
         if self.root is None:
-            self.root = tempfile.mkdtemp(prefix="smartsnap-fuzz-")
+            self.root = tempfile.mkdtemp(prefix="atom-restore-fuzz-")
             import atexit
             import shutil
             atexit.register(shutil.rmtree, self.root, True)
@@ -238,10 +237,10 @@ def _disk_readers():
         "_ini": ("restore_etc", lambda t: restore_etc._ini(t.encode("utf-8", "surrogatepass")), [NMCONNECTION]),
         "open_bundle": ("bundle", read_bundle, [_golden("capture/manifest.json")]),
         "read_labels": ("snapshots", on_file("/disk/savepoints.json", lambda ctx, p: snapshots.read_labels(ctx, "/disk/savepoints.json")),
-                        [_golden("savepoints.json"), _golden("savepoints.json", golden=GOLDEN_2)]),
+                        [_golden("savepoints.json")]),
         "load_state": ("state", _quiet(on_file("/state.json", lambda ctx, p: state.load_state(p))),
-                       [_golden("state.json"), _golden("state.json", golden=GOLDEN_2)]),
-        "Progress.load": ("progress", on_file("/pool/.smartsnap-restore/state.json",
+                       [_golden("state.json")]),
+        "Progress.load": ("progress", on_file("/pool/.atom-restore-restore/state.json",
                                               lambda ctx, p: progress.Progress(ctx, "/pool").load()), [PROGRESS]),
         "load_config": ("config", on_file("/config.json", lambda ctx, p: config.load_config(p)), [CONFIG]),
     }

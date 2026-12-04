@@ -29,7 +29,7 @@ class ResumeTest(unittest.TestCase):
         vm.VM(name="resume-dst", backup=DISK).discard_backup()
 
     def state(self, v):
-        return json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
+        return json.loads(sc.sh(v, "cat %s/.atom-restore-restore/state.json" % sc.POOL).stdout)
 
     def test_kill_in_the_copy_of_b7(self):
         # what the checks below restore is in the source, so that none passes for want of it (ADR-0090)
@@ -59,7 +59,7 @@ class ResumeTest(unittest.TestCase):
             # phase B in the background on a terminal. The outer shell's output is redirected too: otherwise ssh waits
             # for it and the command returns only when the restore has ended (found by three runs that never saw the cp)
             command = " ".join(shlex.quote(c) for c in
-                               ["%s/smartsnap/smartsnap" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
+                               ["%s/atom-restore/atom-restore" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
                                 # the copy of a row of this system's (lib/systemd) is killed (7.5)
                                 "--var-keep", "lib/flatpak"])
             sc.sh(v, "printf 'y\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"

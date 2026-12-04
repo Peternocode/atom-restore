@@ -34,7 +34,7 @@ class ThroughTheCommandTests(RestoreWorld):
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
         self.assertIn("the local changes of SELinux of the backup (semanage import, 7.6):\n          " + ADDED, out.out)
-        imported = self.read(POOL + "/.smartsnap-restore/" + sel.IMPORT)
+        imported = self.read(POOL + "/.atom-restore-restore/" + sel.IMPORT)
         self.assertEqual(imported, ADDED + "\n")  # neither the -D lines nor what is here already
         self.assertEqual(self.state()["steps"][sel.STEP]["imported"], [ADDED])
         self.assertIn(ADDED, runner.semanage)

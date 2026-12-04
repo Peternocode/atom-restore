@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measure the unit tests (spec E.15). Development only, report only: nothing here fails a build or is needed to
-build or run smartsnap (`fuzz` exits 1 when it finds a crash, so that a long run can be scripted).
+build or run atom-restore (`fuzz` exits 1 when it finds a crash, so that a long run can be scripted).
 
     tools/measure.py coverage              branch coverage of src/smartsnap by the unit tests
     tools/measure.py mutants [NAME...]     mutation testing of the modules in [tool.mutmut] of pyproject.toml,

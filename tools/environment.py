@@ -47,9 +47,9 @@ class _Module:
                 self.constants[node.targets[0].id] = node.value
         self.imported = {}
         for node in self.tree.body:
-            if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module:
-                for alias in node.names:
-                    self.imported[alias.asname or alias.name] = node.module
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                for alias in node.names:  # `from . import NAME`: a value of the package itself
+                    self.imported[alias.asname or alias.name] = node.module or "__init__"
 
 
 FAILURES = {"Failure", "ProgramError", "OSError", "FileNotFoundError", "Exception"}
@@ -149,9 +149,21 @@ class Resolver:
         """The value of the first word: a string, or a name that holds one."""
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return {node.value}
+        if isinstance(node, ast.JoinedStr):
+            return self.joined(mod, scope, node, seen)
         if isinstance(node, ast.Name):
             return self.name(mod, scope, node.id, seen, lambda value, s, m=mod: self.word(m, s, value, seen))
         return None
+
+    def joined(self, mod, scope, node, seen):
+        """An f-string with each of its names replaced by the one string it holds; otherwise None."""
+        text = ""
+        for part in node.values:
+            words = self.word(mod, scope, part.value if isinstance(part, ast.FormattedValue) else part, seen)
+            if not words or len(words) != 1:
+                return None
+            text += next(iter(words))
+        return {text}
 
     def name(self, mod, scope, ident, seen, follow):
         """A name, followed to what it is bound to: in the scope, a loop, a parameter, the module, another module."""
@@ -282,7 +294,7 @@ EXECUTABLE = 0o111
 DIRECTORY_CALLS = {"makedirs", "mkdir"}
 # What a write of an executable file can name as the file it carries: a path constant or the function that finds
 # the file, each the name of the carried file it means. A write that names none of them, or two, fails the test.
-CARRIED_BY = {"INSTALL_BIN": "smartsnap", "BTRBK_BIN": "btrbk", "built_file": "smartsnap"}
+CARRIED_BY = {"INSTALL_BIN": "atom-restore", "BTRBK_BIN": "btrbk", "built_file": "atom-restore"}
 
 
 def _parents(tree):
@@ -460,7 +472,7 @@ def built():
         import tempfile
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import build
-        path = os.path.join(tempfile.mkdtemp(prefix="smartsnap-environment-"), "smartsnap")
+        path = os.path.join(tempfile.mkdtemp(prefix="atom-restore-environment-"), "atom-restore")
         build.build(path)
         _BUILT.append(path)
     return _BUILT[0]
@@ -468,11 +480,11 @@ def built():
 
 def carried():
     """{name: source} of the files the program puts on a system and runs (E.11), from the writes of executable files
-    in the code (`executable_writes`). The source of `smartsnap` is the single file built now; that of btrbk the
+    in the code (`executable_writes`). The source of `atom-restore` is the single file built now; that of btrbk the
     host's (vm.HOST_BTRBK), absent in a clone without it, and then left out (the test says so)."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import vm
-    sources = {"smartsnap": built, "btrbk": lambda: vm.HOST_BTRBK}
+    sources = {"atom-restore": built, "btrbk": lambda: vm.HOST_BTRBK}
     return {kind: sources[kind]() for _, kind in executable_writes() if kind}
 
 

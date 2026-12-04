@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The decision log of the spec (`spec/adr/`, index `spec/DECISIONS.md`; ADR-0001 says why and how). Development
-only, standard library only: nothing here is needed to build or run smartsnap.
+only, standard library only: nothing here is needed to build or run atom-restore.
 
     tools/decisions.py report               the `proposed` records with how long since each was touched and when
                                             to revisit it, the experiments running (ADR-0044), and the accepted

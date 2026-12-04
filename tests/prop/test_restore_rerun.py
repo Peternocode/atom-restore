@@ -12,7 +12,7 @@ except ImportError:
 import helpers
 from fresh_system import Fresh, RestoreWorld
 
-PROGRESS = helpers.POOL + "/.smartsnap-restore"
+PROGRESS = helpers.POOL + "/.atom-restore-restore"
 
 
 class Crash(BaseException):

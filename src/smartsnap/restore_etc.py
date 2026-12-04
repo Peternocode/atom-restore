@@ -365,13 +365,9 @@ def build_plan(ctx: Context, progress: Progress, bundle: Bundle, switches: Dict[
     with open(ctx.host.path(bundle.path(names.ETC_TAR)), "rb") as fh:  # with the accounts, which B6 merges
         old_files = read_tar(fh, set(paths) | set(ACCOUNT_FILES))
     fresh_diff, fresh_files = Reference(ctx, progress).load_or_take(paths + [e.path for e in old_diff if e.flag == "D"])
-    if bundle.has(DEFAULT_SUMS):  # the defaults the old system's files were changed from: flag where they changed
-        recorded = bundle.read_json(DEFAULT_SUMS)
-        here = image_default_sums(ctx, [p for p in paths if p in recorded])
-        newer, defaults = True, {p for p in recorded if p in paths and here.get(p) != recorded[p]}
-    else:  # a bundle before M13: flag every modified file over a default of a newer image
-        newer = bundle.read_json(names.IMAGE).get("version") != booted_version
-        defaults = {p for p in paths if os.path.lexists(ctx.host.path("/usr/etc/" + p))}
+    recorded = bundle.read_json(DEFAULT_SUMS)  # the defaults the old files were changed from: flag where they changed
+    here = image_default_sums(ctx, [p for p in paths if p in recorded])
+    newer, defaults = True, {p for p in recorded if p in paths and here.get(p) != recorded[p]}
     plan = decide(old_diff, old_files, fresh_files, switches, newer, defaults, same_machine, fresh_diff)
     unknown = sorted(set(switches) - {i.path for i in plan.items})
     if unknown:

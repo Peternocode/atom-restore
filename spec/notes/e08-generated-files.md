@@ -1,22 +1,22 @@
 ### E.8 Generated files (M2, step 1; rewritten for the mirror model, M3.5)
 
-Produced by `render_all` (`smartsnap`); the code is authoritative for the exact text, this section is the rendering with the default configuration and one enrolled disk. All values are validated before rendering (plain paths and names, `target_keep` as `latest` or a btrbk schedule such as `2d`, `send_every` as one line of calendar characters, UUIDs), so a value cannot add a line or an option. Checked with the real tools: `systemd-analyze verify` (no findings; 2026-11-15, the new send timer 2026-11-20), `udevadm verify` (success, 2026-11-15), `btrbk -c <file> list config` (2026-11-20: the four sections parse, `list config mirror` and `list config savepoint` select two each).
+Produced by `render_all` (`atom-restore`); the code is authoritative for the exact text, this section is the rendering with the default configuration and one enrolled disk. All values are validated before rendering (plain paths and names, `target_keep` as `latest` or a btrbk schedule such as `2d`, `send_every` as one line of calendar characters, UUIDs), so a value cannot add a line or an option. Checked with the real tools: `systemd-analyze verify` (no findings; 2026-11-15, the new send timer 2026-11-20), `udevadm verify` (success, 2026-11-15), `btrbk -c <file> list config` (2026-11-20: the four sections parse, `list config mirror` and `list config savepoint` select two each).
 
 Details fixed while writing them:
 
 - **One btrbk config since D9** (5.3). Every option is written in the subvolume context, because a section's options are what tells the mirror from the savepoints; the global part holds only the log, the lock, the timestamp format and `incremental yes`. `snapshot_create always`: a send always ends with a snapshot of the moment, named by it. `target_keep = "latest"` renders `target_preserve no`, which btrbk itself recommends with `target_preserve_min latest` for "only the newest backup". A savepoint section has no `snapshot_create`: it is the default (`always`), and `btrbk snapshot savepoint` is the only command that runs it to create; `send` runs `resume savepoint`, which creates nothing.
-- Before D9 there were `btrbk-local.conf` (hourly, `snapshot_preserve_min 2d`, `snapshot_preserve 24h 14d 4w`) and `btrbk-send.conf`, and the units `smartsnap-snapshot.service` and `.timer`. `install` disables that timer and removes those four files (E.11).
+- Before D9 there were `btrbk-local.conf` (hourly, `snapshot_preserve_min 2d`, `snapshot_preserve 24h 14d 4w`) and `btrbk-send.conf`, and the units `atom-restore-snapshot.service` and `.timer`. `install` disables that timer and removes those four files (E.11).
 - All enrolled disks are mounted at the same path, so one config serves every disk; targets are `<mount>/bazzite_<subvolume>`.
-- **The units are in `/usr/local/lib/systemd/system`**, the directory of a locally installed program (`systemd.unit(5)`), not in `/etc/systemd/system`: `systemctl mask --runtime`, the way to keep smartsnap away from a disk worked on by hand (T-hands-off), puts its link in `/run/systemd/system`, and a unit file in `/etc` outranks it, so a masked `smartsnap-send.service` was still started by the udev rule (found in the VM, 2026-11-22). Their enabling links stay in `/etc/systemd/system/*.wants/`, where `systemctl enable` writes them; the udev rule stays in `/etc/udev/rules.d`. On Bazzite `/usr/local` is `/var/usrlocal`. `install` moves units of an earlier version (E.11).
+- **The units are in `/usr/local/lib/systemd/system`**, the directory of a locally installed program (`systemd.unit(5)`), not in `/etc/systemd/system`: `systemctl mask --runtime`, the way to keep atom-restore away from a disk worked on by hand (T-hands-off), puts its link in `/run/systemd/system`, and a unit file in `/etc` outranks it, so a masked `atom-restore-send.service` was still started by the udev rule (found in the VM, 2026-11-22). Their enabling links stay in `/etc/systemd/system/*.wants/`, where `systemctl enable` writes them; the udev rule stays in `/etc/udev/rules.d`. On Bazzite `/usr/local` is `/var/usrlocal`. `install` moves units of an earlier version (E.11).
 - The udev rule matches `ACTION=="add"` only (not `change`), so a stream of change events does not start repeated runs; `send` is idempotent and takes a lock anyway. The UUID is written in lower case, as udev reports it.
-- `smartsnap-send.service` has no `[Install]` section and `TimeoutStartSec=infinity` (the first transfer is long), runs with `Nice=10` and idle I/O class, and is started by both the udev rule and `smartsnap-send.timer` (a timer starts the service of its own name). It runs `send --if-connected` in both cases: from udev the disk is there anyway, and from the timer its absence is the normal case (5.5).
-- `OnFailure=smartsnap-notify@%n.service` is set on the two services but not on the notify unit itself. The notify unit calls a **hidden command `smartsnap notify --unit <unit>`**, which is not part of the contract of section 8 (it exists for the unit only) and is implemented with the notifications.
+- `atom-restore-send.service` has no `[Install]` section and `TimeoutStartSec=infinity` (the first transfer is long), runs with `Nice=10` and idle I/O class, and is started by both the udev rule and `atom-restore-send.timer` (a timer starts the service of its own name). It runs `send --if-connected` in both cases: from udev the disk is there anyway, and from the timer its absence is the normal case (5.5).
+- `OnFailure=atom-restore-notify@%n.service` is set on the two services but not on the notify unit itself. The notify unit calls a **hidden command `atom-restore notify --unit <unit>`**, which is not part of the contract of section 8 (it exists for the unit only) and is implemented with the notifications.
 - `capture` writes nothing when every file of the bundle is identical to the one already there (sha256 list of the manifest; the timestamp and warnings are ignored; sizes on disk are checked). Without this, `etc.tar` (49 MiB) would be rewritten at every snapshot as new extents.
 
-`/etc/smartsnap/btrbk.conf`:
+`/etc/atom-restore/btrbk.conf`:
 
 ```
-# Generated by smartsnap. Do not edit: `smartsnap install` overwrites this file.
+# Generated by atom-restore. Do not edit: `atom-restore install` overwrites this file.
 transaction_log         /var/log/btrbk.log
 lockfile                /run/lock/btrbk.lock
 timestamp_format        long
@@ -31,7 +31,7 @@ volume /var/mnt/btr_pool
     snapshot_preserve       no
     target_preserve_min     latest
     target_preserve         1d
-    target /run/smartsnap/target/bazzite_home
+    target /run/atom-restore/target/bazzite_home
   subvolume var
     group                   mirror
     snapshot_create         always
@@ -39,52 +39,52 @@ volume /var/mnt/btr_pool
     snapshot_preserve       no
     target_preserve_min     latest
     target_preserve         1d
-    target /run/smartsnap/target/bazzite_var
+    target /run/atom-restore/target/bazzite_var
   subvolume home
     group                   savepoint
     snapshot_name           home-savepoint
     snapshot_preserve_min   all
     target_preserve_min     all
-    target /run/smartsnap/target/bazzite_home
+    target /run/atom-restore/target/bazzite_home
   subvolume var
     group                   savepoint
     snapshot_name           var-savepoint
     snapshot_preserve_min   all
     target_preserve_min     all
-    target /run/smartsnap/target/bazzite_var
+    target /run/atom-restore/target/bazzite_var
 ```
 
-`/etc/udev/rules.d/90-smartsnap.rules`:
+`/etc/udev/rules.d/90-atom-restore.rules`:
 
 ```
-# Generated by smartsnap. Do not edit: `smartsnap install` overwrites this file.
-# One rule per enrolled backup disk; plugging it in starts smartsnap-send.service.
+# Generated by atom-restore. Do not edit: `atom-restore install` overwrites this file.
+# One rule per enrolled backup disk; plugging it in starts atom-restore-send.service.
 # disk-a
-ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="b9b80d18-072c-45b0-b7c7-df942d5f3c1b", TAG+="systemd", ENV{SYSTEMD_WANTS}+="smartsnap-send.service"
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_UUID}=="b9b80d18-072c-45b0-b7c7-df942d5f3c1b", TAG+="systemd", ENV{SYSTEMD_WANTS}+="atom-restore-send.service"
 ```
 
-`/usr/local/lib/systemd/system/smartsnap-send.service`:
+`/usr/local/lib/systemd/system/atom-restore-send.service`:
 
 ```
 [Unit]
-Description=smartsnap: back up to the connected backup disk
-OnFailure=smartsnap-notify@%n.service
+Description=atom-restore: back up to the connected backup disk
+OnFailure=atom-restore-notify@%n.service
 
 # No [Install] section: the udev rule starts this unit when an enrolled disk appears, and
-# smartsnap-send.timer starts it for a disk that stays plugged in.
+# atom-restore-send.timer starts it for a disk that stays plugged in.
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/smartsnap send --if-connected
+ExecStart=/usr/local/bin/atom-restore send --if-connected
 TimeoutStartSec=infinity
 Nice=10
 IOSchedulingClass=idle
 ```
 
-`/usr/local/lib/systemd/system/smartsnap-send.timer`:
+`/usr/local/lib/systemd/system/atom-restore-send.timer`:
 
 ```
 [Unit]
-Description=smartsnap: back up a backup disk that stays plugged in
+Description=atom-restore: back up a backup disk that stays plugged in
 
 [Timer]
 OnCalendar=daily
@@ -95,23 +95,23 @@ AccuracySec=10min
 WantedBy=timers.target
 ```
 
-`/usr/local/lib/systemd/system/smartsnap-check.service`:
+`/usr/local/lib/systemd/system/atom-restore-check.service`:
 
 ```
 [Unit]
-Description=smartsnap: warn about stale backups and low space
-OnFailure=smartsnap-notify@%n.service
+Description=atom-restore: warn about stale backups and low space
+OnFailure=atom-restore-notify@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/smartsnap check
+ExecStart=/usr/local/bin/atom-restore check
 ```
 
-`/usr/local/lib/systemd/system/smartsnap-check.timer`:
+`/usr/local/lib/systemd/system/atom-restore-check.timer`:
 
 ```
 [Unit]
-Description=smartsnap: check backups and free space on a schedule
+Description=atom-restore: check backups and free space on a schedule
 
 [Timer]
 OnCalendar=daily
@@ -122,13 +122,13 @@ AccuracySec=10min
 WantedBy=timers.target
 ```
 
-`/usr/local/lib/systemd/system/smartsnap-notify@.service`:
+`/usr/local/lib/systemd/system/atom-restore-notify@.service`:
 
 ```
 [Unit]
-Description=smartsnap: notify about the failure of %i
+Description=atom-restore: notify about the failure of %i
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/smartsnap notify --unit %i
+ExecStart=/usr/local/bin/atom-restore notify --unit %i
 ```

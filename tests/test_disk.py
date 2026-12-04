@@ -60,7 +60,7 @@ def rules(**over):
 class World(helpers.World):
     def setUp(self):
         super().setUp()
-        self.config_path = self.put("/etc/smartsnap/config.json", helpers.config_json(user="pedro"))
+        self.config_path = self.put("/etc/atom-restore/config.json", helpers.config_json(user="pedro"))
         self.runner = FakeRunner(rules())
 
     def ctx(self, cfg=None, runner=None):
@@ -267,7 +267,7 @@ class ExecutionTests(World):
     def test_luks2_with_the_label_and_batch_mode(self):
         self.run_ok()
         fmt = self.commands()[0]
-        self.assertEqual(fmt, ["cryptsetup", "luksFormat", "--type", "luks2", "--label", "smartsnap-backup",
+        self.assertEqual(fmt, ["cryptsetup", "luksFormat", "--type", "luks2", "--label", "atom-restore-backup",
                                "--batch-mode", "--key-file=-", DEVICE])
 
     def test_the_key_file(self):
@@ -287,18 +287,18 @@ class ExecutionTests(World):
 
     def test_filesystem_and_mount(self):
         self.run_ok()
-        self.assertEqual(self.commands()[3], ["mkfs.btrfs", "-q", "-L", "smartsnap-backup", "/dev/mapper/smartsnap-enroll"])
-        self.assertEqual(self.commands()[4], ["mount", "-o", "compress=zstd:3,noatime", "/dev/mapper/smartsnap-enroll",
+        self.assertEqual(self.commands()[3], ["mkfs.btrfs", "-q", "-L", "atom-restore-backup", "/dev/mapper/atom-restore-enroll"])
+        self.assertEqual(self.commands()[4], ["mount", "-o", "compress=zstd:3,noatime", "/dev/mapper/atom-restore-enroll",
                                               disk.ENROLL_MOUNT])
 
     def test_the_layout_marker_and_readme_on_the_disk(self):
         self.run_ok()
         mnt = self.path(disk.ENROLL_MOUNT)
-        self.assertEqual(sorted(os.listdir(mnt)), [".smartsnap-target", "README.txt", "bazzite_home", "bazzite_var", "smartsnap"])
+        self.assertEqual(sorted(os.listdir(mnt)), [".atom-restore-target", "README.txt", "atom-restore", "bazzite_home", "bazzite_var"])
         with open(os.path.join(mnt, target.MARKER)) as fh:
             m = json.load(fh)
         self.assertEqual((m["target_id"], m["luks_uuid"], m["btrfs_uuid"], m["name"], m["tool"], m["format"]),
-                         (LUKS, LUKS, BTRFS, "disk-" + LUKS.replace("-", "")[:8], "smartsnap", 1))
+                         (LUKS, LUKS, BTRFS, "disk-" + LUKS.replace("-", "")[:8], "atom-restore", 1))
         self.assertEqual(m["created"], "2026-11-15T10:00:00Z")
         with open(os.path.join(mnt, "README.txt")) as fh:
             text = fh.read()
@@ -390,7 +390,7 @@ class FailureTests(World):
         exc, _ = self.enroll(cfg=cfg)
         self.assertIsInstance(exc, errors.Failure)
         self.assertIn("State: the disk is encrypted and formatted", str(exc))
-        self.assertIn("run `sudo smartsnap disk adopt %s` to record it" % DEVICE, str(exc))
+        self.assertIn("run `sudo atom-restore disk adopt %s` to record it" % DEVICE, str(exc))
         self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
 
     def test_failing_after_the_config_was_written_does_not_claim_it_was_not(self):
@@ -399,7 +399,7 @@ class FailureTests(World):
         exc, _ = self.enroll()
         self.assertIsInstance(exc, errors.Failure)
         self.assertIn("recorded in %s" % self.config_path, str(exc))
-        self.assertIn("run `sudo smartsnap install`", str(exc))
+        self.assertIn("run `sudo atom-restore install`", str(exc))
         self.assertNotIn("not recorded", str(exc))
         self.assertEqual(config.load_config(self.config_path).targets[0].luks_uuid, LUKS)  # it really is recorded
         self.assertEqual(self.mutating()[-2:], [["umount", disk.ENROLL_MOUNT], ["cryptsetup", "close", disk.ENROLL_MAPPING]])
@@ -411,7 +411,7 @@ class FailureTests(World):
 
     def test_a_failing_cleanup_does_not_hide_the_real_error(self):
         runner = FakeRunner([(["cryptsetup", "close"], 1, "", "close failed")] + rules(mkfs=(1, "", "mkfs.btrfs: the real error")))
-        with self.assertLogs("smartsnap", "WARNING") as logs:
+        with self.assertLogs("atom-restore", "WARNING") as logs:
             exc, _ = self.enroll(runner=runner)
         self.assertIn("the real error", str(exc))
         self.assertIn("close failed", logs.output[0])
@@ -426,7 +426,7 @@ class ListTests(World):
     def run_list(self, cfg, lsblk_out_text, state=None):
         runner = FakeRunner([(["lsblk", "-J", "-o"], 0, lsblk_out_text, "")])
         if state:
-            path = self.path("/var/lib/smartsnap/state.json")
+            path = self.path("/var/lib/atom-restore/state.json")
             os.makedirs(os.path.dirname(path))
             with open(path, "w") as fh:
                 json.dump(state, fh)
@@ -449,7 +449,7 @@ class ListTests(World):
 
     def test_last_backup_and_free_space_from_the_state(self):
         cfg = config.Config(targets=[config.Target(LUKS, BTRFS, "disk-a")])
-        state = {"version": 1, "local": {}, "targets": {LUKS: {"last_success": "2026-11-14T10:00:00Z", "free_bytes": 500 * GIB}}}
+        state = {"format": 2, "local": {}, "targets": {LUKS: {"last_success": "2026-11-14T10:00:00Z", "free_bytes": 500 * GIB}}}
         text = self.run_list(cfg, lsblk_out(), state)
         self.assertIn("last backup: 2026-11-14T10:00:00Z, 500 GiB free", text)
 
@@ -539,7 +539,7 @@ class RemoveTests(World):
         self.assertEqual((self.config_text(), out.err), (before, ""))
 
 
-ADOPT_TREE = lsblk_out(node(DEVICE, size=int(74.5 * GIB), fstype="crypto_LUKS", label="smartsnap-backup", uuid=LUKS.upper()))
+ADOPT_TREE = lsblk_out(node(DEVICE, size=int(74.5 * GIB), fstype="crypto_LUKS", label="atom-restore-backup", uuid=LUKS.upper()))
 LUKS_DUMP = "LUKS header information\nKeyslots:\n  0: luks2\n\tKey:        512 bits\n  1: luks2\n\tKey:        512 bits\nTokens:\n"
 
 
@@ -568,7 +568,7 @@ class AdoptTests(World):
 
     def setUp(self):
         super().setUp()
-        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "smartsnap", "luks_uuid": LUKS,
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "atom-restore", "luks_uuid": LUKS,
                                                                    "target_id": LUKS, "btrfs_uuid": BTRFS, "name": "toshiba"}))
         self.mkdir(disk.ADOPT_MOUNT + "/bazzite_home/home.20261120T1200")
         self.mkdir(disk.ADOPT_MOUNT + "/bazzite_var/var.20261120T1200")
@@ -592,10 +592,10 @@ class AdoptTests(World):
         self.assertEqual(out.code, 0, out)
         key = target.key_path(LUKS)
         self.assertEqual(runner.mutating_calls(), [
-            ["cryptsetup", "open", "--readonly", "--key-file=-", DEVICE, "smartsnap-adopt"],
-            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-adopt", disk.ADOPT_MOUNT],
+            ["cryptsetup", "open", "--readonly", "--key-file=-", DEVICE, "atom-restore-adopt"],
+            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/atom-restore-adopt", disk.ADOPT_MOUNT],
             ["umount", disk.ADOPT_MOUNT],
-            ["cryptsetup", "close", "smartsnap-adopt"],
+            ["cryptsetup", "close", "atom-restore-adopt"],
             ["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file=-", DEVICE, "1"],
             ["cryptsetup", "luksAddKey", "--key-slot", "1", "--key-file=-", DEVICE, key],
             ["udevadm", "control", "--reload"]])
@@ -632,16 +632,16 @@ class AdoptTests(World):
         self.assertEqual([c[1] for c in runner.mutating_calls() if c[0] == "cryptsetup"], ["open", "close"])
 
     def test_a_marker_of_another_disk_stops_after_closing(self):
-        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "smartsnap", "target_id": "other",
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "atom-restore", "target_id": "other",
                                                                    "btrfs_uuid": BTRFS, "name": "x"}))
         out, runner = self.adopt()
         self.assertIsInstance(out.code, errors.Failure)
         self.assertIn("names another disk", str(out.code))
-        self.assertEqual(runner.mutating_calls()[-1], ["cryptsetup", "close", "smartsnap-adopt"])
+        self.assertEqual(runner.mutating_calls()[-1], ["cryptsetup", "close", "atom-restore-adopt"])
 
     def test_a_marker_of_an_unknown_format_stops_before_the_header_is_changed(self):
         # architecture review 2026-11-23: adopt checked only `tool`, `send` also the format; now both parse_marker
-        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 2, "tool": "smartsnap", "target_id": LUKS,
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 2, "tool": "atom-restore", "target_id": LUKS,
                                                                    "btrfs_uuid": BTRFS, "name": "toshiba"}))
         out, runner = self.adopt()
         self.assertIsInstance(out.code, errors.Failure)
@@ -655,7 +655,7 @@ class AdoptTests(World):
         runner = AdoptRunner(self)
         runner.added = target.key_path(LUKS)  # this machine's key opens it already
         for r, message in ((runner, "already this machine's backup disk toshiba"),
-                           (AdoptRunner(self, tree=GOOD_TREE), "not a smartsnap backup disk")):
+                           (AdoptRunner(self, tree=GOOD_TREE), "not a atom-restore backup disk")):
             out, _ = self.adopt(runner=r)
             self.assertIsInstance(out.code, errors.PreconditionError)
             self.assertIn(message, str(out.code))

@@ -25,7 +25,7 @@ questions put to the user, and are listed only where the sentence does not say s
 
 Choices of how the program behaves:
 
-1. 5.9: `savepoint remove` says when a disk is connected and gives `smartsnap send` to remove it there too ("decided
+1. 5.9: `savepoint remove` says when a disk is connected and gives `atom-restore send` to remove it there too ("decided
    in M3"); E.18: `remove` does not remove the copy on a connected disk itself ("Decided while writing it").
 2. 5.3: whether btrbk's `send_compressed_data` replaces recompressing on the target, "decided after reading" btrbk.
 3. E.4: the temporary stream file instead of a pipe was rejected (it doubles the space a receive needs); a command

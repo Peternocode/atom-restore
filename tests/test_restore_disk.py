@@ -8,17 +8,17 @@ from smartsnap import errors, restore_disk
 DEVICE = "/dev/vdz2"
 LUKS = "dc7b0513-914e-43a1-8fdc-afabbdac2189"
 PASSPHRASE = "a passphrase of the disk"
-OPEN = ["cryptsetup", "open", "--readonly", "--key-file=-", DEVICE, "smartsnap-restore"]
-MOUNT = ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-restore", restore_disk.MOUNT]
+OPEN = ["cryptsetup", "open", "--readonly", "--key-file=-", DEVICE, "atom-restore-restore"]
+MOUNT = ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/atom-restore-restore", restore_disk.MOUNT]
 
 
 def closed():
-    return lsblk_out(node(DEVICE, fstype="crypto_LUKS", label="smartsnap-backup", uuid=LUKS.upper()))
+    return lsblk_out(node(DEVICE, fstype="crypto_LUKS", label="atom-restore-backup", uuid=LUKS.upper()))
 
 
 def opened_by(mapper, mounts=()):
-    return lsblk_out(node(DEVICE, fstype="crypto_LUKS", label="smartsnap-backup", uuid=LUKS, children=[
-        node(mapper, type_="crypt", fstype="btrfs", label="smartsnap-backup", mounts=mounts)]))
+    return lsblk_out(node(DEVICE, fstype="crypto_LUKS", label="atom-restore-backup", uuid=LUKS, children=[
+        node(mapper, type_="crypt", fstype="btrfs", label="atom-restore-backup", mounts=mounts)]))
 
 
 class OpenedTests(helpers.World):
@@ -46,12 +46,12 @@ class OpenedTests(helpers.World):
                                 (["umount"], 0, "", "")])
         self.assertEqual(out.code, restore_disk.MOUNT, out)
         self.assertEqual(self.commands(runner), [OPEN, MOUNT, ["umount", restore_disk.MOUNT],
-                                                 ["cryptsetup", "close", "smartsnap-restore"]])
+                                                 ["cryptsetup", "close", "atom-restore-restore"]])
         self.assertEqual(runner.inputs[1], PASSPHRASE)  # on stdin only
         self.assertNotIn(PASSPHRASE, " ".join(" ".join(argv) for argv, _ in runner.calls))
 
     def test_a_disk_the_file_manager_opened_and_mounted_is_used_as_it_is(self):
-        where = "/run/media/tester/smartsnap-backup"
+        where = "/run/media/tester/atom-restore-backup"
         out, runner = self.use([(["lsblk"], 0, opened_by("/dev/mapper/luks-" + LUKS, [where]), "")])
         self.assertEqual(out.code, where, out)
         self.assertEqual(self.commands(runner), [])
@@ -67,7 +67,7 @@ class OpenedTests(helpers.World):
         other = lsblk_out(node(DEVICE, fstype="crypto_LUKS", label="something-else", uuid=LUKS))
         out, runner = self.use([(["lsblk"], 0, other, "")])
         self.assertIsInstance(out.code, errors.PreconditionError)
-        self.assertIn("not a smartsnap backup disk", str(out.code))
+        self.assertIn("not a atom-restore backup disk", str(out.code))
         self.assertEqual(self.commands(runner), [])
 
     def test_a_wrong_passphrase_stops_with_nothing_left_open(self):
@@ -83,7 +83,7 @@ class OpenedTests(helpers.World):
                                 (["umount"], 0, "", "")], inside=fail)
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertEqual(self.commands(runner)[-2:], [["umount", restore_disk.MOUNT],
-                                                     ["cryptsetup", "close", "smartsnap-restore"]])
+                                                     ["cryptsetup", "close", "atom-restore-restore"]])
 
     def test_a_dry_run_opens_the_disk_too_because_the_plans_read_it(self):
         out, runner = self.use([(["lsblk"], 0, closed(), ""), (["cryptsetup"], 0, "", ""), (["mount"], 0, "", ""),
@@ -100,7 +100,7 @@ class LuksUuidTests(helpers.World):
     def test_the_luks_container_under_the_mount(self):
         mapper = "/dev/mapper/luks-" + LUKS
         inverse = lsblk_out(node(mapper, type_="crypt", fstype="btrfs", children=[
-            node(DEVICE, fstype="crypto_LUKS", label="smartsnap-backup", uuid=LUKS.upper())]))
+            node(DEVICE, fstype="crypto_LUKS", label="atom-restore-backup", uuid=LUKS.upper())]))
         self.assertEqual(self.uuid([(["findmnt"], 0, mapper + "\n", ""), (["lsblk"], 0, inverse, "")]), LUKS)
 
     def test_none_for_a_backup_on_a_plain_disk_or_not_mounted(self):

@@ -33,7 +33,7 @@ class Variants(helpers.TestCase):
 
 class Missing(helpers.TestCase):
     def source(self):
-        var = "## smartsnap manifest 1\n## entries: path type mode owner group\n. d 0755 root root\n" \
+        var = "## atom-restore manifest 1\n## entries: path type mode owner group\n. d 0755 root root\n" \
               "./usrlocal d 0755 root root\n"
         return scenario.Source("d", {"Documents/a": {}}, {}, "", {"var": var}, "", {}, ["org.example.Hello"])
 

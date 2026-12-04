@@ -15,8 +15,8 @@ import scenario as sc
 import vm
 
 DISK = "continue-disk"
-AUTOSTART = "/etc/xdg/autostart/smartsnap-restore.desktop"
-COPY = sc.POOL + "/.smartsnap-restore/smartsnap"
+AUTOSTART = "/etc/xdg/autostart/atom-restore-restore.desktop"
+COPY = sc.POOL + "/.atom-restore-restore/atom-restore"
 PASS = ["--passphrase-file", "/root/backup-pass"]
 
 
@@ -57,13 +57,13 @@ class ContinueTest(unittest.TestCase):
             self.assertIn("restore system --device /dev/disk/by-uuid/%s --reboot" % uuid, readme)
             self.assertIn("a user named tester", readme)
             self.assertRegex(readme, r"the same image, ghcr\.io/ublue-os/bazzite[\w-]*: the restore refuses")  # M11
-            sc.sh(v, "install -m 0755 %s/smartsnap/smartsnap /root/smartsnap && umount %s && cryptsetup close %s"
+            sc.sh(v, "install -m 0755 %s/atom-restore/atom-restore /root/atom-restore && umount %s && cryptsetup close %s"
                   % (sc.MOUNT, sc.MOUNT, sc.MAPPER))
             self.closed(v)
             t.lap("prepare the target")
 
             before = v.boot_id()
-            out = sc.on_terminal(v, ["/root/smartsnap", "restore", "system", "--device", "/dev/vdb",
+            out = sc.on_terminal(v, ["/root/atom-restore", "restore", "system", "--device", "/dev/vdb",
                                      "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y"]).stdout  # pool, A
             self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
             self.assertNotIn("not tested on", out)  # a flagship has no warning (ADR-0038)
@@ -94,7 +94,7 @@ class ContinueTest(unittest.TestCase):
             out = sc.on_terminal(v, self.entry_command(v) + PASS, ["y", "y", "y"]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("Report (7.7, C5):", out)
-            self.assertIn("sudo cryptsetup open /dev/vdb smartsnap-backup", out)  # C4 opens the disk the run closed
+            self.assertIn("sudo cryptsetup open /dev/vdb atom-restore-backup", out)  # C4 opens the disk the run closed
             t.lap("phase C")
             self.assertEqual(sc.sh(v, "ls %s %s 2>/dev/null; true" % (AUTOSTART, COPY)).stdout, "")  # both removed
             self.closed(v)  # the run closed the disk it opened

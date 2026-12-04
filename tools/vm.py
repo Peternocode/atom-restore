@@ -72,7 +72,7 @@ BASE, BASE_VARS = base_names()
 # The machine a base image was installed on and its overlays boot on (E.19): the system disk's serial, the network
 # card and the SMBIOS type 1 fields. A base installed with other values keeps them in `<name>-hardware.json`, so that
 # every boot of it sees the machine it was installed on (M13 step 2: two installations on different hardware).
-DEFAULT_HARDWARE = {"disk_serial": "smartsnap-system", "nic_model": "virtio-net-pci", "mac": None, "smbios": {}}
+DEFAULT_HARDWARE = {"disk_serial": "atom-restore-system", "nic_model": "virtio-net-pci", "mac": None, "smbios": {}}
 
 
 def hardware_file(base=None):
@@ -375,7 +375,7 @@ class VM:
         if not os.path.exists(_path(backup)):
             container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/" + backup, "%dG" % BACKUP_DISK_GIB])
         extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
-                 "-device", "virtio-blk-pci,drive=backup,serial=smartsnap-backup"] + self.channel_args()
+                 "-device", "virtio-blk-pci,drive=backup,serial=atom-restore-backup"] + self.channel_args()
         extra += self.smbios_args()
         self.prepare_run()
         container(qemu_argv(disk, vars_file, self.vnc, extra, disk_serial=hardware()["disk_serial"]),
@@ -526,16 +526,16 @@ class VM:
         _run(argv, capture=True, timeout=600)
 
     def install_build(self, dist=GUEST_DIST):
-        """The current build and btrbk next to it in the VM, as on a backup disk; `<dist>/smartsnap install`
+        """The current build and btrbk next to it in the VM, as on a backup disk; `<dist>/atom-restore install`
         then places both (E.11, E.20). Returns the path of the tool in the VM."""
-        tool = os.path.join(os.path.dirname(CONTAINERFILE_DIR), "..", "build", "smartsnap")
+        tool = os.path.join(os.path.dirname(CONTAINERFILE_DIR), "..", "build", "atom-restore")
         if not os.path.exists(tool):
-            raise HarnessError("no build/smartsnap; run python3 tools/build.py")
+            raise HarnessError("no build/atom-restore; run python3 tools/build.py")
         self.ssh("mkdir -p %s" % dist)
-        self.put(tool, dist + "/smartsnap")
+        self.put(tool, dist + "/atom-restore")
         self.put(HOST_BTRBK, dist + "/btrbk")
-        self.ssh("chmod 755 %s/smartsnap %s/btrbk" % (dist, dist))
-        return dist + "/smartsnap"
+        self.ssh("chmod 755 %s/atom-restore %s/btrbk" % (dist, dist))
+        return dist + "/atom-restore"
 
     def boot_id(self):
         return self.ssh("cat /proc/sys/kernel/random/boot_id", timeout=30).stdout.strip()

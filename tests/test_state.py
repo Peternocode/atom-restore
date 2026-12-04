@@ -11,7 +11,7 @@ from smartsnap import state
 class StateTests(TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self._tmp.name, "var", "lib", "smartsnap", "state.json")
+        self.path = os.path.join(self._tmp.name, "var", "lib", "atom-restore", "state.json")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -31,7 +31,7 @@ class StateTests(TestCase):
         os.makedirs(os.path.dirname(self.path))
         with open(self.path, "w") as fh:
             fh.write("{ not json")
-        with self.assertLogs("smartsnap", "WARNING") as logs:
+        with self.assertLogs("atom-restore", "WARNING") as logs:
             self.assertEqual(state.load_state(self.path)["local"], {})
         self.assertIn("is damaged", logs.output[0])
         with open(self.path + ".damaged") as fh:
@@ -42,7 +42,7 @@ class StateTests(TestCase):
         for text in ('[]', '{"version": 99, "local": {}, "targets": {}}', '{"version": 1, "local": 5, "targets": {}}'):
             with open(self.path, "w") as fh:
                 fh.write(text)
-            with self.assertLogs("smartsnap", "WARNING"):
+            with self.assertLogs("atom-restore", "WARNING"):
                 self.assertEqual(state.load_state(self.path), state.empty_state(), text)
 
     def test_a_mutation_that_raises_writes_nothing(self):

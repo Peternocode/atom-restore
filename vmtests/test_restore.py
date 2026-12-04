@@ -68,28 +68,28 @@ class RestoreTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
             self.assertIn("Report (7.7, C5):", out)
-            state = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/state.json" % sc.POOL).stdout)
+            state = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/state.json" % sc.POOL).stdout)
             self.assertEqual(state["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
             self.assertEqual(state["steps"]["C2"]["skipped"], "nothing to do")
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /var/usrlocal /var/lib/flatpak /var/lib/vmtest-ids").stdout, "")
-            self.assertIn("  sudo smartsnap disk adopt /dev/vdb\n", out.replace("\r", ""))
+            self.assertIn("  sudo atom-restore disk adopt /dev/vdb\n", out.replace("\r", ""))
             self.check_tdiff(v, fresh, fresh_diff)
             t.lap("T-diff")
 
             # C4 by hand, as printed; then T-chain: the first send after the restore is incremental for home and for
             # var, whose received snapshot is the parent (7.5)
             t.lap("checks after phase C")
-            sc.sh(v, "%s/smartsnap/smartsnap install --enable-timers --yes" % sc.MOUNT)
+            sc.sh(v, "%s/atom-restore/atom-restore install --enable-timers --yes" % sc.MOUNT)
             sc.sh(v, "umount %s && cryptsetup close %s" % (sc.MOUNT, sc.MAPPER))
             sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % sc.shlex.quote(sc.PASSPHRASE))
-            out = sc.on_terminal(v, ["smartsnap", "disk", "adopt", "/dev/vdb", "--passphrase-file", "/root/backup-pass"],
+            out = sc.on_terminal(v, ["atom-restore", "disk", "adopt", "/dev/vdb", "--passphrase-file", "/root/backup-pass"],
                                  ["vm-disk"]).stdout
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("adopted vm-disk", out)
             slots = sc.sh(v, "cryptsetup luksDump /dev/vdb | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -c '^  [0-9]*: luks2'").stdout
             self.assertEqual(slots.strip(), "2")  # the passphrase and this machine's key, the lost one gone
             t.lap("install, disk adopt")
-            out = sc.sh(v, "smartsnap send").stdout
+            out = sc.sh(v, "atom-restore send").stdout
             t.lap("send")
             self.assertRegex(out, r">>> \S*/bazzite_home/home\.\d{8}T\d{4}")  # incremental: T-chain
             self.assertRegex(out, r">>> \S*/bazzite_var/var\.\d{8}T\d{4}")  # incremental too, as 7.5 says
@@ -129,7 +129,7 @@ class RestoreTest(unittest.TestCase):
         each difference explained by the list that the backup carries, by a step of the restore or by the noise; then the kernel arguments,
         the accounts and the image. The identity is kept (the same hardware), so `same machine` holds."""
         noise = tdiff.load_noise()
-        rules = json.loads(sc.sh(v, "cat %s/smartsnap/differences.json" % sc.MOUNT).stdout)["rules"]
+        rules = json.loads(sc.sh(v, "cat %s/atom-restore/differences.json" % sc.MOUNT).stdout)["rules"]
         restored = sc.pool_trees(v)
         with gzip.open(os.path.join(vm.vm_dir(), "tdiff-run.json.gz"), "wt", encoding="utf-8") as fh:  # to look again
             json.dump({"fresh": fresh, "restored": restored, "fresh_diff": fresh_diff, "rules": rules}, fh)
@@ -207,12 +207,12 @@ class RestoreTest(unittest.TestCase):
         self.assertIn("psk=target-secret-psk", profile)
         self.assertNotIn("8.8.4.4", profile)
         self.assertEqual(sc.sh(v, "cat /etc/hostname").stdout.strip(), "vmtest-source")
-        # smartsnap's own generated files wait for C4 (7.6); its config.json is taken
-        self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'smartsnap-*'").stdout, "")  # units and their links
-        self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-smartsnap.rules", check=False).returncode == 0)
-        self.assertTrue(json.loads(sc.sh(v, "cat /etc/smartsnap/config.json").stdout)["target"])
+        # atom-restore's own generated files wait for C4 (7.6); its config.json is taken
+        self.assertEqual(sc.sh(v, "find /etc/systemd/system -name 'atom-restore-*'").stdout, "")  # units and their links
+        self.assertFalse(sc.sh(v, "test -e /etc/udev/rules.d/90-atom-restore.rules", check=False).returncode == 0)
+        self.assertTrue(json.loads(sc.sh(v, "cat /etc/atom-restore/config.json").stdout)["target"])
         self.assertIn("'/srv/vmtest-test(/.*)?'", sc.sh(v, "semanage export").stdout)  # B6.selinux (7.6)
-        sums = json.loads(sc.sh(v, "cat %s/.smartsnap-restore/fresh-etc/sums.json" % sc.POOL).stdout)
+        sums = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/fresh-etc/sums.json" % sc.POOL).stdout)
         self.assertIn("locale.conf", sums)  # in the old diff and on the fresh system: in the reference
         self.assertNotIn("sudoers.d/90-vmtest-test", sums)  # not on the fresh system: nothing to keep a copy of
 

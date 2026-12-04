@@ -5,5 +5,5 @@ Standard library only, Python 3.9 (spec D8, E.3). Module map and dependency rule
 
 # The name of the program, written here only (E.10, ADR-0096): every name shown to a person or written on a system
 # or a disk is built from it.
-NAME = "smartsnap"
+NAME = "atom-restore"
 __version__ = "0.1.0-m2"

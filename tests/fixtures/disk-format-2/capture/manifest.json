@@ -1,4 +1,5 @@
 {
+  "atom-restore_version": "golden",
   "created": "2026-11-15T10:00:00Z",
   "files": {
     "crypttab": {
@@ -6,8 +7,8 @@
       "size": 41
     },
     "differences.json": {
-      "sha256": "074eb5ae4f53aa463ef67b5f9e94b887a20250d677adfef8a1086c86d11020d4",
-      "size": 13270
+      "sha256": "8820193fe7c784496b4a5bdaf3480176990d0eb6522b9165e30806d1c7bcef26",
+      "size": 13294
     },
     "etc-diff.txt": {
       "sha256": "f91086354562aad93ee98e3b7c171cacf0fa8355f659823efc10c21f78889257",
@@ -72,7 +73,6 @@
   },
   "format": 2,
   "hostname": "testhost",
-  "smartsnap_version": "golden",
   "warnings": [
     "DMI field product_uuid not readable"
   ]

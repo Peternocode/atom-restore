@@ -21,7 +21,7 @@ class SnapWorld(helpers.World):
 
     def setUp(self):
         super().setUp()
-        self.config_path = self.path("/etc/smartsnap/config.json")
+        self.config_path = self.path("/etc/atom-restore/config.json")
 
     def ctx(self, euid=0):
         return self.make_ctx(FakeRunner([]), None, euid=euid, config_path=self.config_path)
@@ -39,7 +39,7 @@ class SnapWorld(helpers.World):
     def disk(self):
         self.snap(DISK + "/bazzite_home", "home.20261115T0002", {"pedro/a.txt": "mid"})
         self.snap(DISK + "/bazzite_var", "var.20261115T0002", {"lib/x": "mid"})
-        self.mkdir(DISK + "/smartsnap")
+        self.mkdir(DISK + "/atom-restore")
 
 
 class DiscoveryTests(SnapWorld):
@@ -55,7 +55,7 @@ class DiscoveryTests(SnapWorld):
         self.assertEqual(found[0].path, LOCAL_DIR + "/home.20261114T1557")  # the path as the program knows it
 
     def test_the_pool_comes_from_the_configuration_when_there_is_one(self):
-        self.put("/etc/smartsnap/config.json", helpers.config_json(pool="/srv/pool", snapshot_dir="snaps"))
+        self.put("/etc/atom-restore/config.json", helpers.config_json(pool="/srv/pool", snapshot_dir="snaps"))
         self.snap("/srv/pool/snaps", "home.20261114T1557")
         self.assertEqual([s.name for s in snapshots.find_snapshots(self.ctx(), None, None)], ["home.20261114T1557"])
 
@@ -70,7 +70,7 @@ class DiscoveryTests(SnapWorld):
     def test_with_a_disk_the_configuration_is_never_read_and_the_local_pool_is_not_looked_at(self):
         self.disk()
         self.machine()
-        self.put("/etc/smartsnap/config.toml", "this is = = not toml\n")  # on a Python without tomllib this would fail
+        self.put("/etc/atom-restore/config.toml", "this is = = not toml\n")  # on a Python without tomllib this would fail
         found = snapshots.find_snapshots(self.ctx(), DISK, None)
         self.assertEqual({s.location for s in found}, {"target"})
 
@@ -92,7 +92,7 @@ class DiscoveryTests(SnapWorld):
 
 
 class ImageTests(SnapWorld):
-    IMAGE = ".smartsnap/capture/image.json"
+    IMAGE = ".atom-restore/capture/image.json"
     NVIDIA = "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable"  # rpm-ostree-status.json
 
     def images(self):
@@ -199,7 +199,7 @@ class ListCommandTests(SnapWorld):
         return helpers.call(snapshots.cmd_list, self.ctx(), args)
 
     def test_a_table_with_the_image_its_version_and_the_location(self):
-        self.snap(LOCAL_DIR, "home.20261116T0123", {".smartsnap/capture/image.json": json.dumps(
+        self.snap(LOCAL_DIR, "home.20261116T0123", {".atom-restore/capture/image.json": json.dumps(
             {"reference": ImageTests.NVIDIA, "version": "44.1"})})
         self.snap(LOCAL_DIR, "var.20261116T0123")
         result = self.run_list()
@@ -218,21 +218,21 @@ class ListCommandTests(SnapWorld):
     def test_savepoints_are_marked_with_their_name_and_label(self):
         # 5.9, 6: a savepoint is listed like any snapshot, under its subvolume, and says what it is
         self.snap(LOCAL_DIR, "home-savepoint.20261118T0800")
-        self.put("/var/lib/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "before the update"}}))
+        self.put("/var/lib/atom-restore/savepoints.json", json.dumps({"format": 2, "savepoints": {"20261118T0800": "before the update"}}))
         line = self.run_list().out.splitlines()[1]
         self.assertEqual(line.split()[:6], ["2026-11-18", "08:00", "home", "-", "-", "local"])
         self.assertTrue(line.endswith('savepoint 20261118T0800 "before the update"'), line)
 
     def test_on_a_disk_the_labels_come_from_its_copy(self):
         self.snap(DISK + "/bazzite_var", "var-savepoint.20261118T0800")
-        self.put(DISK + "/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "on disk"}}))
-        self.put("/var/lib/smartsnap/savepoints.json", json.dumps({"version": 1, "savepoints": {"20261118T0800": "here"}}))
+        self.put(DISK + "/atom-restore/savepoints.json", json.dumps({"format": 2, "savepoints": {"20261118T0800": "on disk"}}))
+        self.put("/var/lib/atom-restore/savepoints.json", json.dumps({"format": 2, "savepoints": {"20261118T0800": "here"}}))
         rows = json.loads(self.run_list("--backup-root", DISK, "--json").out)
         self.assertEqual([(r["subvolume"], r["kind"], r["label"]) for r in rows], [("var", "savepoint", "on disk")])
 
     def test_a_damaged_label_file_only_loses_the_labels(self):
         self.snap(LOCAL_DIR, "home-savepoint.20261118T0800")
-        self.put("/var/lib/smartsnap/savepoints.json", "{not json")
+        self.put("/var/lib/atom-restore/savepoints.json", "{not json")
         rows = json.loads(self.run_list("--json").out)
         self.assertEqual([(r["kind"], r["label"]) for r in rows], [("savepoint", None)])
 

@@ -49,7 +49,7 @@ class CollectTests(World):
     def test_tar_command(self):
         _, runner = self.collect()
         cmd = [c for c, _ in runner.calls if c[0] == "tar"][0]
-        for flag in ("--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*", "--exclude=etc/smartsnap/keys",
+        for flag in ("--numeric-owner", "--selinux", "--acls", "--xattrs", "--xattrs-include=*", "--exclude=etc/atom-restore/keys",
                      "--format=posix", "--sort=name", "--pax-option=delete=atime,delete=ctime"):
             self.assertIn(flag, cmd)
         self.assertEqual(cmd[-2:], ["-", "etc"])
@@ -209,7 +209,7 @@ class RealTarTests(World):
 
     def setUp(self):
         super().setUp()
-        for rel, data in (("etc/a.conf", "a"), ("etc/sub/b.conf", "b"), ("etc/smartsnap/keys/disk.key", "SECRET")):
+        for rel, data in (("etc/a.conf", "a"), ("etc/sub/b.conf", "b"), ("etc/atom-restore/keys/disk.key", "SECRET")):
             self.put(rel, data)
         os.symlink("a.conf", self.path("etc/link"))
 
@@ -263,7 +263,7 @@ class RealTarTests(World):
             files["manifest.json"] = json.dumps(manifest).encode()
             return capture.Bundle(files, [])
         with tempfile.TemporaryDirectory() as out:
-            d = os.path.join(out, ".smartsnap", "capture")
+            d = os.path.join(out, ".atom-restore", "capture")
             self.assertTrue(capture.write_bundle(bundle(), d))
             b = os.path.join(self.root, "etc", "sub", "b.conf")
             os.utime(b, ns=(10**9, os.stat(b).st_mtime_ns))  # somebody read the file: atime and ctime move
@@ -273,7 +273,7 @@ class RealTarTests(World):
 class WriteBundleTests(World):
     def setUp(self):
         super().setUp()
-        self.dir = self.path(".smartsnap/capture")
+        self.dir = self.path(".atom-restore/capture")
 
     def mode(self, p):
         return stat.S_IMODE(os.stat(p).st_mode)
@@ -341,7 +341,7 @@ class WriteBundleTests(World):
 class UnchangedBundleTests(helpers.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.dir = os.path.join(self._tmp.name, ".smartsnap", "capture")
+        self.dir = os.path.join(self._tmp.name, ".atom-restore", "capture")
 
     def tearDown(self):
         self._tmp.cleanup()

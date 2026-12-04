@@ -46,7 +46,7 @@ GIB = 1 << 30
 class ReadingTests(helpers.TestCase):
     def setUp(self):
         self.proc = FakeProc({
-            100: (1, ["python3", "smartsnap"], 10),
+            100: (1, ["python3", "atom-restore"], 10),
             200: (100, ["/bin/sh", "-c", "btrfs send a | btrfs receive b"], 5),
             300: (200, ["btrfs", "receive", "/pool/_btrbk_snap/"], 3 * GIB),
             301: (200, ["btrfs", "send", "/disk/home.1"], 7),

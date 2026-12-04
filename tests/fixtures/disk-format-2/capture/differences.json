@@ -53,8 +53,8 @@
         ".updated",
         ".rpm-ostree-shadow-mode-fixed*.stamp",
         ".fedora-kinoite-*",
-        "smartsnap/keys",
-        "smartsnap/keys/*"
+        "atom-restore/keys",
+        "atom-restore/keys/*"
       ],
       "reason": "they name this installation or its hardware, or the system generates them",
       "size": null,
@@ -131,13 +131,13 @@
       ],
       "by": "program",
       "kind": "not transferred",
-      "name": "smartsnap's own generated files",
+      "name": "atom-restore's own generated files",
       "paths": [
-        "smartsnap/*.conf",
-        "systemd/system/smartsnap-*",
-        "systemd/system/*/smartsnap-*",
-        "udev/rules.d/90-smartsnap.rules",
-        "xdg/autostart/smartsnap-restore.desktop"
+        "atom-restore/*.conf",
+        "systemd/system/atom-restore-*",
+        "systemd/system/*/atom-restore-*",
+        "udev/rules.d/90-atom-restore.rules",
+        "xdg/autostart/atom-restore-restore.desktop"
       ],
       "reason": "step C4 writes them again, with the binary they start and the new key",
       "size": null,

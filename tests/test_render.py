@@ -40,7 +40,7 @@ class BtrbkConfigTests(helpers.TestCase):
         found, _ = sections(render.render_btrbk(config.Config()))
         mirror = [f for f in found if f[1]["group"] == "mirror"]
         self.assertEqual([(sv, target) for sv, _, target in mirror],
-                         [("home", "/run/smartsnap/target/bazzite_home"), ("var", "/run/smartsnap/target/bazzite_var")])
+                         [("home", "/run/atom-restore/target/bazzite_home"), ("var", "/run/atom-restore/target/bazzite_var")])
         for _, opts, _ in mirror:
             self.assertEqual(opts, {"group": "mirror", "snapshot_create": "always", "snapshot_preserve_min": "latest",
                                     "snapshot_preserve": "no", "target_preserve_min": "latest", "target_preserve": "1d"})
@@ -49,8 +49,8 @@ class BtrbkConfigTests(helpers.TestCase):
         found, _ = sections(render.render_btrbk(config.Config()))
         saves = [f for f in found if f[1]["group"] == "savepoint"]
         self.assertEqual([(sv, opts["snapshot_name"], target) for sv, opts, target in saves], [
-            ("home", "home-savepoint", "/run/smartsnap/target/bazzite_home"),
-            ("var", "var-savepoint", "/run/smartsnap/target/bazzite_var")])
+            ("home", "home-savepoint", "/run/atom-restore/target/bazzite_home"),
+            ("var", "var-savepoint", "/run/atom-restore/target/bazzite_var")])
         for _, opts, _ in saves:
             self.assertEqual((opts["snapshot_preserve_min"], opts["target_preserve_min"]), ("all", "all"))
             self.assertNotIn("snapshot_preserve", opts)
@@ -69,7 +69,7 @@ class BtrbkConfigTests(helpers.TestCase):
                           mirror=config.Mirror(target_keep="7d 4w"))
         t = render.render_btrbk(c)
         for expected in ("volume /mnt/pool", "snapshot_dir snaps", "target_preserve         7d 4w",
-                         "target /run/smartsnap/target/bazzite_home"):
+                         "target /run/atom-restore/target/bazzite_home"):
             self.assertIn(expected, t)
         self.assertNotIn("var", t.replace("/var/log", "").replace("/run", ""))
 
@@ -102,7 +102,7 @@ class UdevTests(helpers.TestCase):
         rules = [l for l in t.splitlines() if l.startswith("ACTION")]
         self.assertEqual(rules, [
             'ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", '
-            'ENV{ID_FS_UUID}=="%s", TAG+="systemd", ENV{SYSTEMD_WANTS}+="smartsnap-send.service"' % LUKS])
+            'ENV{ID_FS_UUID}=="%s", TAG+="systemd", ENV{SYSTEMD_WANTS}+="atom-restore-send.service"' % LUKS])
 
     def test_uuid_is_lowercased(self):
         self.assertNotIn(LUKS.upper(), render.render_udev_rules(cfg_with_target()))
@@ -131,8 +131,8 @@ class UnitTests(helpers.TestCase):
 
     def test_names(self):
         self.assertEqual(sorted(render.render_units(config.Config())), [
-            "smartsnap-check.service", "smartsnap-check.timer", "smartsnap-notify@.service",
-            "smartsnap-send.service", "smartsnap-send.timer"])
+            "atom-restore-check.service", "atom-restore-check.timer", "atom-restore-notify@.service",
+            "atom-restore-send.service", "atom-restore-send.timer"])
 
     def test_services(self):
         for name, text in render.render_units(config.Config()).items():
@@ -143,31 +143,31 @@ class UnitTests(helpers.TestCase):
             exe = p["Service"]["ExecStart"]
             self.assertTrue(exe.startswith(render.INSTALL_BIN + " "), name)
             self.assertFalse(set(exe) & set("|&;<>$`"), name)  # no shell syntax: systemd does not use a shell
-            if name != "smartsnap-notify@.service":
-                self.assertEqual(p["Unit"]["OnFailure"], "smartsnap-notify@%n.service", name)
+            if name != "atom-restore-notify@.service":
+                self.assertEqual(p["Unit"]["OnFailure"], "atom-restore-notify@%n.service", name)
 
     def test_notify_does_not_notify_about_itself(self):
-        self.assertNotIn("OnFailure", render.render_units(config.Config())["smartsnap-notify@.service"])
+        self.assertNotIn("OnFailure", render.render_units(config.Config())["atom-restore-notify@.service"])
 
     def test_timers(self):
         u = render.render_units(config.Config())
-        p = self.parse(u["smartsnap-send.timer"])
+        p = self.parse(u["atom-restore-send.timer"])
         self.assertEqual((p["Timer"]["OnCalendar"], p["Timer"]["Persistent"]), ("daily", "true"))  # send_every, 5.1
-        p = self.parse(u["smartsnap-check.timer"])
+        p = self.parse(u["atom-restore-check.timer"])
         self.assertEqual(p["Timer"]["OnCalendar"], "daily")
-        for name in ("smartsnap-send.timer", "smartsnap-check.timer"):
+        for name in ("atom-restore-send.timer", "atom-restore-check.timer"):
             self.assertEqual(self.parse(u[name])["Install"]["WantedBy"], "timers.target")
 
     def test_send_every_is_the_calendar_of_the_send_timer(self):
         u = render.render_units(config.Config(mirror=config.Mirror(send_every="*-*-* 12:00:00")))
-        self.assertEqual(self.parse(u["smartsnap-send.timer"])["Timer"]["OnCalendar"], "*-*-* 12:00:00")
+        self.assertEqual(self.parse(u["atom-restore-send.timer"])["Timer"]["OnCalendar"], "*-*-* 12:00:00")
 
     def test_send_unit_is_started_by_udev_and_its_timer_and_says_if_connected(self):
-        text = render.render_units(config.Config())["smartsnap-send.service"]
+        text = render.render_units(config.Config())["atom-restore-send.service"]
         self.assertNotIn("[Install]\n", text)  # the only mention is the comment, which has no newline after it
         service = self.parse(text)["Service"]
         self.assertEqual(service["TimeoutStartSec"], "infinity")
-        self.assertEqual(service["ExecStart"], "/usr/local/bin/smartsnap send --if-connected")  # 5.5
+        self.assertEqual(service["ExecStart"], "/usr/local/bin/atom-restore send --if-connected")  # 5.5
 
     def test_ends_with_newline(self):
         for name, text in render.render_units(config.Config()).items():
@@ -178,10 +178,10 @@ class RenderAllTests(helpers.TestCase):
     def test_paths(self):
         files = render.render_all(cfg_with_target())
         self.assertEqual(sorted(files), sorted([
-            "/etc/smartsnap/btrbk.conf", "/etc/udev/rules.d/90-smartsnap.rules",
-            "/usr/local/lib/systemd/system/smartsnap-check.service", "/usr/local/lib/systemd/system/smartsnap-check.timer",
-            "/usr/local/lib/systemd/system/smartsnap-notify@.service", "/usr/local/lib/systemd/system/smartsnap-send.service",
-            "/usr/local/lib/systemd/system/smartsnap-send.timer"]))
+            "/etc/atom-restore/btrbk.conf", "/etc/udev/rules.d/90-atom-restore.rules",
+            "/usr/local/lib/systemd/system/atom-restore-check.service", "/usr/local/lib/systemd/system/atom-restore-check.timer",
+            "/usr/local/lib/systemd/system/atom-restore-notify@.service", "/usr/local/lib/systemd/system/atom-restore-send.service",
+            "/usr/local/lib/systemd/system/atom-restore-send.timer"]))
 
     def test_the_files_of_the_archive_model_are_not_written(self):
         files = render.render_all(config.Config())

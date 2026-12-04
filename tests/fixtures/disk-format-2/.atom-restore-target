@@ -6,5 +6,5 @@
   "luks_uuid": "52f41072-4363-4d8e-a64a-02baeebc0c94",
   "name": "usb-red",
   "target_id": "52f41072-4363-4d8e-a64a-02baeebc0c94",
-  "tool": "smartsnap"
+  "tool": "atom-restore"
 }

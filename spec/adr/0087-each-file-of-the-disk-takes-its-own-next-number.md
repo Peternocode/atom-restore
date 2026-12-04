@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [disk-format, program]
+amended_by: [ADR-0097]
 ---
 
 # ADR-0087: The new format of M13 is a number per file; btrbk's names wait

@@ -47,7 +47,7 @@ rpm-ostree kargs --append=vmtest.test=1 >/dev/null
 # prepare_source changed. The D entry is in the base image already (E.20).
 install -m 0440 /dev/stdin /etc/sudoers.d/90-vmtest-test <<<'tester ALL=(root) NOPASSWD: /usr/bin/true'
 install -m 0644 /dev/stdin /etc/sysctl.d/90-vmtest-test.conf <<<'vm.swappiness = 30'
-install -m 0644 /dev/stdin /etc/udev/rules.d/90-vmtest-test.rules <<<'# smartsnap T-etc: a rule that matches nothing'
+install -m 0644 /dev/stdin /etc/udev/rules.d/90-vmtest-test.rules <<<'# atom-restore T-etc: a rule that matches nothing'
 install -d -m 0750 /etc/vmtest-test.d /etc/vmtest-test.d/sub
 install -m 0640 /dev/stdin /etc/vmtest-test.d/a.conf <<<'a = 1'
 install -m 0644 /dev/stdin /etc/vmtest-test.d/sub/b.conf <<<'b = 2'

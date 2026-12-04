@@ -120,7 +120,7 @@ class HardwareTests(VMDirCase):
     def test_without_a_profile_the_machine_is_the_default_one(self):
         self.assertEqual(vm.hardware("base.qcow2"), vm.DEFAULT_HARDWARE)
         argv = vm.qemu_argv("t.qcow2", "t-vars.qcow2", 2)
-        self.assertIn("virtio-blk-pci,drive=system,serial=smartsnap-system,bootindex=0", argv)
+        self.assertIn("virtio-blk-pci,drive=system,serial=atom-restore-system,bootindex=0", argv)
 
     def test_a_profile_beside_the_base_gives_its_disk_card_and_smbios(self):
         with open(os.path.join(self.dir, "base2-hardware.json"), "w") as fh:

@@ -4,7 +4,7 @@ type: decision
 status: proposed
 decision-makers: []
 tags: [cli]
-revisit-when: the user reads M16 step 2, or someone runs smartsnap from a script of their own
+revisit-when: the user reads M16 step 2, or someone runs atom-restore from a script of their own
 ---
 
 # ADR-0095: No `--quiet` yet; `--verbose` as it is; every warning on stderr through one function
@@ -26,7 +26,7 @@ Proposed (2026-12-01, the assistant, M16 step 2).
 - **`-v/--verbose` stays as it is**: it adds the external commands, as `rsync -v` and `git -v` add detail; the GNU
   standards ask only that it be spelled `--verbose`.
 - **No `--quiet` for now.** Its prior art is for a person who calls a program from a script and wants only errors
-  (clig.dev: "to avoid clumsy redirection of `stderr` to `/dev/null`"). smartsnap runs unattended only as its own
+  (clig.dev: "to avoid clumsy redirection of `stderr` to `/dev/null`"). atom-restore runs unattended only as its own
   units, whose output is the record in the journal, which a quiet run would empty; the progress of a transfer is
   already off when nobody watches (ADR-0093); a run by hand is read. With a `--quiet` the GNU standards would also
   want `--silent`. Revisit when someone runs it from a script of their own.

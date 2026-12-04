@@ -123,12 +123,12 @@ class SummaryAndFile(LinesWorld):
         self.assertTrue(any(t.startswith("  etc ") and compare.TAKEN in t and "2 paths" in t for t in text), text)
         self.assertTrue(any("not transferred: written by both systems" in t for t in text), text)
         self.assertTrue(any(t.strip().startswith("rd.luks.uuid=") for t in text), text)
-        txt, data = compare.write(ctx, POOL + "/.smartsnap-restore", found, compare.BEFORE, {"home": "h"})
+        txt, data = compare.write(ctx, POOL + "/.atom-restore-restore", found, compare.BEFORE, {"home": "h"})
         saved = json.loads(self.read(data))
         self.assertEqual((saved["when"], saved["backup"], len(saved["lines"])), ("before", {"home": "h"}, len(found)))
         self.assertEqual(len(self.read(txt).splitlines()), len(found))
 
     def test_nothing_is_written_by_a_dry_run(self):
         ctx = self.ctx(Fresh(self, pool_mounted=True, dry_run=True))
-        compare.write(ctx, POOL + "/.smartsnap-restore", [], compare.BEFORE, {})
-        self.assertFalse(os.path.exists(self.path(POOL + "/.smartsnap-restore/difference-before.json")))
+        compare.write(ctx, POOL + "/.atom-restore-restore", [], compare.BEFORE, {})
+        self.assertFalse(os.path.exists(self.path(POOL + "/.atom-restore-restore/difference-before.json")))

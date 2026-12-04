@@ -33,7 +33,7 @@ class StateTests(helpers.World):
         self.assertIsNone(p.load())
         p.start({"home": "home.20261120T1200"}, "2026-11-20T12:00:00Z")
         p.record("A5", kargs=["quiet"])
-        directory = self.path(POOL + "/.smartsnap-restore")
+        directory = self.path(POOL + "/.atom-restore-restore")
         self.assertEqual(stat.S_IMODE(os.stat(directory).st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(os.stat(directory + "/state.json").st_mode), 0o600)
         again = progress.Progress(ctx, POOL)
@@ -44,17 +44,17 @@ class StateTests(helpers.World):
         self.assertEqual(again.data("A5")["done"], "2026-11-15T10:00:00Z")
 
     def test_a_damaged_state_is_not_replaced(self):
-        self.put(POOL + "/.smartsnap-restore/state.json", "{not json")
+        self.put(POOL + "/.atom-restore-restore/state.json", "{not json")
         with self.assertRaises(errors.Failure) as cm:
             progress.Progress(self.make_ctx(helpers.FakeRunner([])), POOL).load()
         self.assertIn("move it away to start over", str(cm.exception))
-        self.assertEqual(self.read(POOL + "/.smartsnap-restore/state.json"), "{not json")
+        self.assertEqual(self.read(POOL + "/.atom-restore-restore/state.json"), "{not json")
 
     def test_a_dry_run_writes_nothing(self):
         p = progress.Progress(self.make_ctx(helpers.FakeRunner([], dry_run=True)), POOL)
         p.start({}, "t")
         p.record("A3")
-        self.assertFalse(self.exists(POOL + "/.smartsnap-restore"))
+        self.assertFalse(self.exists(POOL + "/.atom-restore-restore"))
 
 
 class RunPhaseTests(helpers.World):
@@ -69,7 +69,7 @@ class RunPhaseTests(helpers.World):
         return helpers.call(progress.run_phase, ctx or self.ctx, self.p, "Phase X", steps, lambda q: answer)
 
     def recorded(self):
-        return json.loads(self.read(POOL + "/.smartsnap-restore/state.json"))["steps"]
+        return json.loads(self.read(POOL + "/.atom-restore-restore/state.json"))["steps"]
 
     def test_plans_are_shown_then_each_step_is_applied_verified_and_recorded(self):
         out = self.run_phase([self.r.step("X1", ("first", "detail")), self.r.step("X2", ("second",))])
@@ -229,7 +229,7 @@ class ContinuationTests(helpers.World):
 
     def setUp(self):
         super().setUp()
-        self.tool = self.put("/run/media/backup/smartsnap/smartsnap", "")
+        self.tool = self.put("/run/media/backup/atom-restore/atom-restore", "")
         with zipfile.ZipFile(self.tool, "w") as z:  # the built file is a zipapp
             z.writestr("__main__.py", "")
         self.put("/proc/sys/kernel/random/boot_id", "boot-1\n")
@@ -240,7 +240,7 @@ class ContinuationTests(helpers.World):
         runner = helpers.FakeRunner([(["systemctl", "reboot"], 0, "", "")], dry_run=dry_run)
         ctx = self.make_ctx(runner)
         p = progress.Progress(ctx, POOL)
-        p.state = {"format": 1, "steps": {}, "command": "smartsnap restore system --device /dev/sdb2",
+        p.state = {"format": 1, "steps": {}, "command": "atom-restore restore system --device /dev/sdb2",
                    "continue_device": device, "auto_reboot": auto}
         asked = []
 
@@ -255,14 +255,14 @@ class ContinuationTests(helpers.World):
         return self.read(progress.AUTOSTART)
 
     def copy(self):
-        return POOL + "/.smartsnap-restore/smartsnap"
+        return POOL + "/.atom-restore-restore/atom-restore"
 
     def test_declined_the_continuation_is_ready_and_the_command_is_named(self):
         out, asked, runner, _ = self.reboot(answer=False)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Reboot now?"])
         self.assertEqual(runner.mutating_calls(), [])
-        self.assertIn("Reboot now, then run the same command again to continue:\n  smartsnap restore system", out.out)
+        self.assertIn("Reboot now, then run the same command again to continue:\n  atom-restore restore system", out.out)
         self.assertEqual(stat.S_IMODE(os.stat(self.path(self.copy())).st_mode), 0o700)
         with open(self.tool, "rb") as a, open(self.path(self.copy()), "rb") as b:
             self.assertEqual(a.read(), b.read())  # the version that started the restore finishes it
@@ -302,7 +302,7 @@ class ContinuationTests(helpers.World):
         self.assertIn("No terminal program was found to open after the reboot; then run: sudo", out.out)
 
     def test_nothing_continues_without_a_luks_disk_or_the_built_file(self):
-        for kw, why in (({"device": None}, "not a LUKS disk"), ({"tool": False}, "not from the built smartsnap file")):
+        for kw, why in (({"device": None}, "not a LUKS disk"), ({"tool": False}, "not from the built atom-restore file")):
             out, asked, _, _ = self.reboot(**kw)
             self.assertIn(why, out.out)
             self.assertEqual(asked, ["Reboot now?"])  # the reboot is still offered

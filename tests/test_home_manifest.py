@@ -37,7 +37,7 @@ class Recipe(helpers.World):
 
     def test_every_part_lists_the_entries_by_path(self):
         text = self.manifest(self.tree)
-        self.assertTrue(text.startswith("## smartsnap manifest 1\n"), text)
+        self.assertTrue(text.startswith("## atom-restore manifest 1\n"), text)
         self.assertIn("./pedro/Документы/a file f 0644 ", text)
         self.assertIn("./pedro/link -> Документы/a file\n", text)
         self.assertIn("  ./pedro/Документы/a file\n", text)  # the line of sha256sum

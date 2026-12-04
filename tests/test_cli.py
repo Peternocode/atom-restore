@@ -17,7 +17,7 @@ class _LockFile:
 
     def __enter__(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self._tmp.name, "smartsnap.lock")
+        self.path = os.path.join(self._tmp.name, "atom-restore.lock")
         self._patch = mock.patch.object(lock, "LOCK_PATH", self.path)
         self._patch.start()
         return self.path
@@ -117,7 +117,7 @@ class LockTests(TestCase):
             with lock.exclusive(path, "exclude add"):
                 code, _, err = run_main(["disk", "adopt", "/dev/x"], preflight=ok, lock_path=path)
         self.assertEqual(code, 3)
-        self.assertIn("another smartsnap command is running", err)
+        self.assertIn("another atom-restore command is running", err)
         self.assertIn("exclude add", err)
 
     def test_reading_commands_and_dry_runs_do_not_wait_for_it(self):
@@ -125,7 +125,7 @@ class LockTests(TestCase):
             with lock.exclusive(path, "send"):
                 for argv in (["--dry-run", "disk", "adopt", "/dev/x"],):
                     code, _, err = run_main(argv, preflight=ok, lock_path=path)
-                    self.assertNotIn("another smartsnap command is running", err, argv)
+                    self.assertNotIn("another atom-restore command is running", err, argv)
                     self.assertIn("/dev/x is not a block device", err, argv)  # it got past the lock
 
     def test_released_after_the_command(self):
@@ -224,7 +224,7 @@ class HelpTests(TestCase):
                 self.assertNotIn(top, listed)
             elif len(words) == 1 or words[0] == "restore":
                 self.assertTrue(whole in listed or any(n.startswith(whole + " ") for n in listed), whole)
-        self.assertIn("smartsnap help COMMAND", out)
+        self.assertIn("atom-restore help COMMAND", out)
 
     def test_every_command_and_option_is_explained(self):
         for words, parser, line in visible_parsers():
@@ -248,10 +248,10 @@ class HelpTests(TestCase):
 
 class MessageTests(TestCase):
     ROOTLESS = ("list", "restore path", "savepoint list", "help")  # section 8: these run without root
-    TOLD = re.compile(r"(?i)\b(?:run|with|consider)\s+`smartsnap ([a-z]+(?: [a-z]+)?)")
+    TOLD = re.compile(r"(?i)\b(?:run|with|consider)\s+`atom-restore ([a-z]+(?: [a-z]+)?)")
 
     def told_to_run(self):
-        """(file, line, command) of every message in the code that tells the person to run a smartsnap command."""
+        """(file, line, command) of every message in the code that tells the person to run a atom-restore command."""
         src = os.path.join(helpers.ROOT, "src", "smartsnap")
         for name in sorted(os.listdir(src)):
             if name.endswith(".py"):
@@ -263,11 +263,11 @@ class MessageTests(TestCase):
     def test_a_command_the_person_is_told_to_run_has_sudo_where_it_needs_root(self):
         for name, n, words in self.told_to_run():
             self.assertTrue(any(words == r or words.startswith(r + " ") for r in self.ROOTLESS),
-                            "%s:%d tells the person to run `smartsnap %s` without sudo" % (name, n, words))
+                            "%s:%d tells the person to run `atom-restore %s` without sudo" % (name, n, words))
 
     def test_the_check_finds_what_it_is_for(self):
-        self.assertEqual(self.TOLD.findall("run `smartsnap send` to remove it"), ["send"])
-        self.assertEqual(self.TOLD.findall("run `sudo smartsnap send`"), [])
+        self.assertEqual(self.TOLD.findall("run `atom-restore send` to remove it"), ["send"])
+        self.assertEqual(self.TOLD.findall("run `sudo atom-restore send`"), [])
 
 
 class UsageTests(TestCase):
@@ -281,24 +281,24 @@ class UsageTests(TestCase):
             code, out, err = run_main([group])
             self.assertEqual((code, out), (2, ""), group)
             self.assertEqual(err, run_main(["help", group])[1], group)
-            self.assertIn("Run 'smartsnap help %s " % group, err)
+            self.assertIn("Run 'atom-restore help %s " % group, err)
 
     def test_help_in_the_place_of_an_action_names_the_help_that_exists(self):
         code, out, err = run_main(["savepoint", "help"])
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("run 'smartsnap help savepoint'", err)
+        self.assertIn("run 'atom-restore help savepoint'", err)
         self.assertNotIn("choose from", err)
 
     def test_left_over_words_are_reported_with_the_usage_of_their_command(self):
         code, _, err = run_main(["send", "now"])
         self.assertEqual(code, 2)
-        self.assertTrue(err.startswith("usage: smartsnap send "), err)
-        self.assertIn("smartsnap send: error: unrecognized arguments: now", err)
+        self.assertTrue(err.startswith("usage: atom-restore send "), err)
+        self.assertIn("atom-restore send: error: unrecognized arguments: now", err)
 
     def test_version(self):
         code, out, _ = run_main(["--version"])
         self.assertEqual(code, 0)
-        self.assertIn("smartsnap", out)
+        self.assertIn("atom-restore", out)
 
     def test_exit_code_mapping(self):
         self.assertEqual(

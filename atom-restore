@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Development launcher: runs the package in src/ (`sudo ./smartsnap capture` works from a checkout).
+"""Development launcher: runs the package in src/ (`sudo ./atom-restore capture` works from a checkout).
 
 The installed tool is the single-file zipapp built by tools/build.py, not this script.
 """

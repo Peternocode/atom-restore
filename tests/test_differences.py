@@ -33,10 +33,10 @@ class EtcRules(helpers.TestCase):
         for path, name in (("passwd", "accounts"), ("shadow-", "accounts"), ("machine-id", "the identity of the computer"),
                            ("hostname", "the identity of the computer"), ("udev/hwdb.bin", "compiled from the image"),
                            ("cups/subscriptions.conf", "the subscriptions of the print server"),
-                           ("smartsnap/keys/x.key", "install- or machine-bound"), ("bazzite/image_name", "image bookkeeping"),
+                           ("atom-restore/keys/x.key", "install- or machine-bound"), ("bazzite/image_name", "image bookkeeping"),
                            ("selinux/targeted/policy/policy.33", "policy store"),
                            ("systemd/system.control/user-968.slice.d", "runtime state tied to numeric ids"),
-                           ("systemd/system/smartsnap-send.timer", "smartsnap's own generated files")):
+                           ("systemd/system/atom-restore-send.timer", "atom-restore's own generated files")):
             self.assertEqual(differences.etc_rule(path).name, name, path)
 
     def test_a_rule_of_the_same_machine_holds_unless_the_identity_is_kept(self):
@@ -54,8 +54,8 @@ class EtcRules(helpers.TestCase):
         self.assertIn("log/anaconda", differences.var_never(True))
 
     def test_the_persons_files_fall_under_none(self):
-        """7.6: `smartsnap/config.toml` is the person's; a network profile is decided by comparison."""
-        for path in ("smartsnap/config.toml", "NetworkManager/system-connections/home.nmconnection", "locale.conf"):
+        """7.6: `atom-restore/config.toml` is the person's; a network profile is decided by comparison."""
+        for path in ("atom-restore/config.toml", "NetworkManager/system-connections/home.nmconnection", "locale.conf"):
             self.assertIsNone(differences.etc_rule(path), path)
 
 
@@ -158,7 +158,7 @@ class Lines(helpers.TestCase):
 
 
 class Command(helpers.World):
-    """`smartsnap differences` prints the list of the last capture; `--json` the file (section 8)."""
+    """`atom-restore differences` prints the list of the last capture; `--json` the file (section 8)."""
 
     def run_it(self, *argv):
         args = cli.build_parser().parse_args(["differences"] + list(argv))
@@ -174,4 +174,4 @@ class Command(helpers.World):
 
     def test_without_a_capture_it_says_what_writes_the_list(self):
         self.put(differences.LAST, '{"rules": [{"what": 1}]}')
-        self.assertIn("written by `smartsnap send`", str(self.run_it().code))
+        self.assertIn("written by `atom-restore send`", str(self.run_it().code))

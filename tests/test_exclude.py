@@ -112,7 +112,7 @@ class Base(helpers.World):
         os.makedirs(self.target)
         self.proc = os.path.join(self.mount, "proc")
         os.makedirs(self.proc)
-        self.config = os.path.join(self.mount, "etc", "smartsnap", "config.json")
+        self.config = os.path.join(self.mount, "etc", "atom-restore", "config.json")
         self.runner = ExcludeRunner(self.mount)
 
     def ctx(self, runner=None, cfg=None):
@@ -215,7 +215,7 @@ class PlanTests(Base):
         os.mkdir(self.target + exclude.NEW_SUFFIX)
         with self.assertRaises(errors.Failure) as cm:
             self.plan()
-        self.assertIn("not a copy made by smartsnap", str(cm.exception))
+        self.assertIn("not a copy made by atom-restore", str(cm.exception))
         self.assertNotIn("subvolume delete", str(cm.exception))
 
     def test_busy_directory(self):
@@ -697,7 +697,7 @@ class CommandTests(Base):
         os.mkdir(self.target + exclude.NEW_SUFFIX)
         _, out = self.run_cmd(["exclude", "add", self.target])
         self.assertIn("probably the old directory", out)
-        self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))  # never removed by smartsnap here
+        self.assertTrue(os.path.isdir(self.target + exclude.NEW_SUFFIX))  # never removed by atom-restore here
 
     def test_real_run_prints_the_ballast_warning(self):
         make_tree(self.target)
@@ -726,13 +726,13 @@ class CommandTests(Base):
         self.assertIn("copies 5.0 MiB for real", out)
 
     def test_steps_golden(self):
-        plan = exclude.ExcludePlan("/h/VM", "home", "/h", "/h/VM.smartsnap-new", False)
+        plan = exclude.ExcludePlan("/h/VM", "home", "/h", "/h/VM.atom-restore-new", False)
         self.assertEqual(exclude.exclude_steps(plan, False, STAMP), {
-            "create": ["btrfs", "subvolume", "create", "/h/VM.smartsnap-new"],
-            "copy": ["cp", "-a", "--reflink=always", "--", "/h/VM/.", "/h/VM.smartsnap-new/"],
-            "exchange": ["mv", "-T", "--exchange", "/h/VM.smartsnap-new", "/h/VM"],
+            "create": ["btrfs", "subvolume", "create", "/h/VM.atom-restore-new"],
+            "copy": ["cp", "-a", "--reflink=always", "--", "/h/VM/.", "/h/VM.atom-restore-new/"],
+            "exchange": ["mv", "-T", "--exchange", "/h/VM.atom-restore-new", "/h/VM"],
             "sync": ["sync", "-f", "/h/VM"],
-            "finish": ["rm", "-rf", "--one-file-system", "--", "/h/VM.smartsnap-new"]})
+            "finish": ["rm", "-rf", "--one-file-system", "--", "/h/VM.atom-restore-new"]})
 
     def test_list_shows_unrecorded_subvolumes(self):
         pool = os.path.join(self.mount, "pool")
@@ -911,7 +911,7 @@ class CheckExclusionsTests(Base):
         problems = self.check(self.target)
         self.assertEqual(len(problems), 1)
         self.assertIn("plain directory again", problems[0])
-        self.assertIn("smartsnap exclude add %s" % self.target, problems[0])
+        self.assertIn("atom-restore exclude add %s" % self.target, problems[0])
 
     def test_missing_directory(self):
         gone = os.path.join(self.mount, "gone")

@@ -4,7 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [development, disk-format]
-amended_by: [ADR-0059]
+amended_by: [ADR-0059, ADR-0098]
 ---
 
 # ADR-0034: The golden files of a format are frozen, and the user sees them once

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The manifest of a directory tree, by standard tools only (smartsnap, ADR-0088), format 1.
+# The manifest of a directory tree, by standard tools only (atom-restore, ADR-0088), format 1.
 #   sh manifest.sh DIR > FILE      every entry of DIR, not entering another file system or subvolume
 #   diff FILE1 FILE2               no output: the two trees are the same
 # Each part is sorted by path: entries (path type mode owner group), the targets of links, the sha256 of each
@@ -7,7 +7,7 @@
 set -eu
 cd "$1"
 export LC_ALL=C
-echo "## smartsnap manifest 1"
+echo "## atom-restore manifest 1"
 echo "## entries: path type mode owner group"
 find . -xdev -printf '%p %y %#m %u %g\n' | sort
 echo "## links: path -> target"

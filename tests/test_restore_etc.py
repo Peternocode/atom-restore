@@ -152,17 +152,17 @@ class RowTests(helpers.TestCase):
                                           "ipv4.dns: 8.8.4.4; → (not set)", "wifi-security.psk: <hidden> → <hidden>"])
         self.assertEqual(plan.deleted, ["x.service"])
 
-    def test_smartsnaps_own_files_are_left_to_install_but_its_config_is_taken(self):
+    def test_atom_restores_own_files_are_left_to_install_but_its_config_is_taken(self):
         """7.6: the generated files of 4.1 start a binary and need a key that only step C4 brings."""
-        own = ["smartsnap/btrbk.conf", "smartsnap/btrbk-send.conf", "systemd/system/smartsnap-send.service",
-               "systemd/system/smartsnap-notify@.service", "systemd/system/timers.target.wants/smartsnap-send.timer",
-               "udev/rules.d/90-smartsnap.rules",
-               "xdg/autostart/smartsnap-restore.desktop"]  # a capture taken while a restore runs (E.21)
-        items, plan = self.plan([("A", p) for p in own + ["smartsnap/config.toml"]],
-                                {p: f("x") for p in own + ["smartsnap/config.toml"]}, {})
-        self.assertEqual(plan.never, {"smartsnap's own generated files": len(own)})
-        self.assertEqual(list(items), ["smartsnap/config.toml"])
-        self.assertEqual(items["smartsnap/config.toml"].action, etc.TAKE)
+        own = ["atom-restore/btrbk.conf", "atom-restore/btrbk-send.conf", "systemd/system/atom-restore-send.service",
+               "systemd/system/atom-restore-notify@.service", "systemd/system/timers.target.wants/atom-restore-send.timer",
+               "udev/rules.d/90-atom-restore.rules",
+               "xdg/autostart/atom-restore-restore.desktop"]  # a capture taken while a restore runs (E.21)
+        items, plan = self.plan([("A", p) for p in own + ["atom-restore/config.toml"]],
+                                {p: f("x") for p in own + ["atom-restore/config.toml"]}, {})
+        self.assertEqual(plan.never, {"atom-restore's own generated files": len(own)})
+        self.assertEqual(list(items), ["atom-restore/config.toml"])
+        self.assertEqual(items["atom-restore/config.toml"].action, etc.TAKE)
 
     def test_a_profile_that_differs_only_in_uuid_and_timestamp_is_the_backups(self):
         """Model A: the backup's profile, its id with it (the comparison that ignored them is gone, ADR-0064)."""
@@ -275,9 +275,9 @@ class EtcTests(RestoreWorld):
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         self.assertTrue(self.read("/etc/fstab").startswith(helpers.fixture("fresh-fstab")))  # a rule (E.23)
         self.assertIn(["restorecon", "-R", "/etc"], runner.restorecon)
-        sums = json.loads(self.read(POOL + "/.smartsnap-restore/fresh-etc/sums.json"))
+        sums = json.loads(self.read(POOL + "/.atom-restore-restore/fresh-etc/sums.json"))
         self.assertEqual(sorted(sums), ["chrony.conf", "fstab", "locale.conf", "sudoers.d"])  # what existed here
-        self.assertEqual(self.read(POOL + "/.smartsnap-restore/fresh-etc/config-diff.txt"), self.FRESH_DIFF)
+        self.assertEqual(self.read(POOL + "/.atom-restore-restore/fresh-etc/config-diff.txt"), self.FRESH_DIFF)
         self.assertEqual(sorted(self.state()["steps"]["B6"]["taken"]), ["foo/a.conf", "sudoers.d/90-tester"])
 
     def test_a_declined_plan_then_a_switch_takes_the_file(self):
@@ -413,7 +413,7 @@ class EtcTests(RestoreWorld):
         self.assertEqual(out.code, 0, out)
         self.assertIn("take  sudoers.d/90-tester", out.out)
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
-        self.assertFalse(self.exists(POOL + "/.smartsnap-restore/fresh-etc"))
+        self.assertFalse(self.exists(POOL + "/.atom-restore-restore/fresh-etc"))
 
 class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
     module = "restore_etc"

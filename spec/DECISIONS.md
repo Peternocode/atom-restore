@@ -115,3 +115,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0094](adr/0094-the-text-of-the-notifications.md) | A failure is named in words, and its body is the program's own lines of that run | decision | proposed |
 | [0095](adr/0095-quiet-verbose-and-where-warnings-go.md) | No `--quiet` yet; `--verbose` as it is; every warning on stderr through one function | decision | proposed |
 | [0096](adr/0096-the-name-of-the-program-in-one-place.md) | The name of the program in one place; the internal names neutral | decision | accepted |
+| [0097](adr/0097-format-1-is-not-read.md) | Format 1 of the bundle, the labels and the state is not read | decision | accepted |
+| [0098](adr/0098-golden-files-are-frozen-from-the-last-rename.md) | The golden files are frozen from the last rename of the program | decision | proposed |

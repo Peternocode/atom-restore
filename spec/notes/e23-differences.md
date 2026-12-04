@@ -22,7 +22,7 @@ compiled the same way, E.7, and was not seen to differ), `the subscriptions of t
 | etc | image bookkeeping | restored, they would misreport the installed image |  |  |
 | etc | policy store | the compiled SELinux policy of the image |  |  |
 | etc | runtime state tied to numeric ids | runtime state of systemd that names numeric ids |  |  |
-| etc | smartsnap's own generated files | step C4 writes them again, with the binary they start and the new key |  |  |
+| etc | atom-restore's own generated files | step C4 writes them again, with the binary they start and the new key |  |  |
 | etc | compiled from the image | compiled from files of the image; the new image's own is the current one |  |  |
 | etc | the subscriptions of the print server | the print server writes them for the sessions of this installation |  |  |
 | etc | the identity of the computer | they name this computer to the journal, the network and ssh clients | same machine |  |
@@ -88,8 +88,8 @@ them: a heading per group (excluded by the person; subvolumes of other programs;
 arguments, where the new system's own is kept), under it a row per line with its size where measured, the largest
 first (as dust and `du | sort -h`), the first paths of each rule, and the condition of a rule with `unless` ("the
 backup's if you keep its identity"); with the reasons, each under its row. It is the last section of README.txt on
-the disk, with the reasons (E.22), where `send` also copies the file itself (`smartsnap/differences.json`, E.16); the
-plan of `install` without them (E.11); and `smartsnap differences` (section 8) prints it from the last capture, with
+the disk, with the reasons (E.22), where `send` also copies the file itself (`atom-restore/differences.json`, E.16); the
+plan of `install` without them (E.11); and `atom-restore differences` (section 8) prints it from the last capture, with
 `--json` the file.
 
 The bundle that carries this file is format 2 (E.2, ADR-0087).

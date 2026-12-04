@@ -9,7 +9,7 @@ import helpers
 sys.path.insert(0, os.path.join(helpers.ROOT, "vmtests"))
 import tdiff  # noqa: E402
 
-MANIFEST = """## smartsnap manifest 1
+MANIFEST = """## atom-restore manifest 1
 ## entries: path type mode owner group
 . d 0755 root root
 ./a b c f 0644 root root

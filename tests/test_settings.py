@@ -12,7 +12,7 @@ TIMER = render.UNIT_DIR + "/" + render.SEND_TIMER
 class World(helpers.World):
     def setUp(self):
         super().setUp()
-        self.config_path = self.put("/etc/smartsnap/config.json", helpers.config_json(user="pedro"))
+        self.config_path = self.put("/etc/atom-restore/config.json", helpers.config_json(user="pedro"))
         for path, text in render.render_all(config.load_config(self.config_path)).items():  # as `install` wrote them
             self.put(path, text)
 
@@ -42,10 +42,10 @@ class SetTests(World):
     def test_a_number_is_stored_as_a_number(self):
         out, _ = self.run_cmd(["config", "set", "check.max_backup_age_days", "14"])
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(json.loads(self.read("/etc/smartsnap/config.json"))["check"]["max_backup_age_days"], 14)
+        self.assertEqual(json.loads(self.read("/etc/atom-restore/config.json"))["check"]["max_backup_age_days"], 14)
 
     def test_an_invalid_value_or_key_changes_nothing(self):
-        before = self.read("/etc/smartsnap/config.json"), self.read(TIMER)
+        before = self.read("/etc/atom-restore/config.json"), self.read(TIMER)
         for argv, error in ((["mirror.send_every", "daily; rm"], errors.Failure),
                             (["mirror.target_keep", "forever"], errors.Failure),
                             (["check.min_free_local_gib", "-1"], errors.PreconditionError),
@@ -53,7 +53,7 @@ class SetTests(World):
             with self.subTest(argv=argv):
                 out, runner = self.run_cmd(["config", "set"] + argv)
                 self.assertIsInstance(out.code, error, out)
-                self.assertEqual((self.read("/etc/smartsnap/config.json"), self.read(TIMER)), before)
+                self.assertEqual((self.read("/etc/atom-restore/config.json"), self.read(TIMER)), before)
                 self.assertEqual(runner.mutating_calls(), [])
 
     def test_the_same_value_writes_nothing(self):
@@ -63,12 +63,12 @@ class SetTests(World):
         self.assertEqual(runner.mutating_calls(), [])
 
     def test_a_dry_run_says_what_it_would_write_and_writes_nothing(self):
-        before = self.read("/etc/smartsnap/config.json")
+        before = self.read("/etc/atom-restore/config.json")
         out, runner = self.run_cmd(["--dry-run", "config", "set", "mirror.send_every", "weekly"],
                                    FakeRunner([], dry_run=True))
         self.assertEqual(out.code, 0, out)
         self.assertIn(TIMER, out.out)
-        self.assertEqual(self.read("/etc/smartsnap/config.json"), before)
+        self.assertEqual(self.read("/etc/atom-restore/config.json"), before)
         self.assertNotIn("weekly", self.read(TIMER))
 
 

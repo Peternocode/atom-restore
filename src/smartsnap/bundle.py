@@ -11,8 +11,8 @@ from .context import Context
 from .errors import VerificationError
 
 BUNDLE_IN_HOME = f".{NAME}/capture"  # `render.BUNDLE_DIR`, relative to the `home` subvolume (4.1)
-FORMAT = 2  # written by capture; format 1, before M13, is still read (E.2, ADR-0087)
-READ_FORMATS = (1, 2)
+FORMAT = 2  # written by capture, and the only one read (E.2, ADR-0097)
+READ_FORMATS = (2,)
 # The names of the files of a bundle (E.2), one constant each: `capture` writes them and the readers of `restore
 # system` read them by these names, so a name cannot change on one side only (F3 of the review of M17).
 ETC_TAR = "etc.tar"
@@ -35,7 +35,7 @@ FILES = (ETC_TAR, ETC_DIFF, USR_ETC_SUMS, IMAGE, KARGS, MACHINE, SELINUX_LOCAL, 
 # missing in a bundle of format 2 is reading a damaged bundle, not an older one (F3 of the review of M17).
 REQUIRED = (IMAGE, KARGS, MACHINE, ETC_DIFF, ETC_TAR, SUBVOLUMES, USR_LIB_PASSWD, USR_LIB_GROUP, ETC_PASSWD,
             ETC_GROUP)
-REQUIRED_BY_FORMAT = {1: REQUIRED, 2: REQUIRED + (DIFFERENCES, USR_ETC_SUMS)}
+REQUIRED_BY_FORMAT = {2: REQUIRED + (DIFFERENCES, USR_ETC_SUMS)}
 
 
 class Bundle:

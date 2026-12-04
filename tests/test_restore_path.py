@@ -15,7 +15,7 @@ STAMP = "20261115T100000"  # helpers.FIXED_NOW
 class RestoreWorld(helpers.World):
     def setUp(self):
         super().setUp()
-        self.config_path = self.path("/etc/smartsnap/config.json")
+        self.config_path = self.path("/etc/atom-restore/config.json")
         for name, text in (("home.20261114T1557", "old"), ("home.20261115T0002", "mid"), ("home.20261116T0123", "new")):
             self.put("%s/%s/pedro/Documents/a.txt" % (LOCAL_DIR, name), text)
             self.put("%s/%s/pedro/Documents/sub/b.txt" % (LOCAL_DIR, name), "b " + text)
@@ -149,7 +149,7 @@ class DiskTests(RestoreWorld):
     def setUp(self):
         super().setUp()
         self.put(DISK + "/bazzite_home/home.20261115T0002/pedro/Documents/a.txt", "from the disk")
-        self.put("/etc/smartsnap/config.json", "this is = = not json\n")
+        self.put("/etc/atom-restore/config.json", "this is = = not json\n")
 
     def test_restored_from_the_disk_without_reading_the_configuration(self):
         code, out, _ = self.restore(DOCS + "/a.txt", "--backup-root", DISK, "--to", "/var/tmp/out")
@@ -158,7 +158,7 @@ class DiskTests(RestoreWorld):
         self.assertIn("target", out)
 
     def test_from_local_ignores_the_disk(self):
-        self.put("/etc/smartsnap/config.json", helpers.config_json())
+        self.put("/etc/atom-restore/config.json", helpers.config_json())
         self.restore(DOCS + "/a.txt", "--backup-root", DISK, "--from", "local", "--to", "/var/tmp/out")
         self.assertEqual(self.content("/var/tmp/out/a.txt"), "new")
 

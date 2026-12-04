@@ -37,7 +37,7 @@ def rules(**over):
         "send_timer": (1, "disabled\n", ""),
         "check_timer": (1, "disabled\n", ""),
         "active": (3, "inactive\n", ""),
-        "version": (0, "smartsnap 0.1.0-m2\n", ""),
+        "version": (0, "atom-restore 0.1.0-m2\n", ""),
         "status": (0, helpers.fixture("rpm-ostree-status.json"), ""),
         "subvols": (0, "ID 257 gen 1 top level 5 path home\nID 258 gen 1 top level 5 path var\n", ""),
     }
@@ -48,10 +48,10 @@ def rules(**over):
         (["findmnt", "-J", "-M"], *r["mount"]),
         (["snapper", "list-configs"], *r["snapper"]),
         (["systemctl", "is-enabled", "btrbk.timer"], *r["enabled"]),
-        (["systemctl", "is-enabled", "smartsnap-snapshot.timer"], *r["hourly"]),
-        (["systemctl", "is-enabled", "smartsnap-send.timer"], *r["send_timer"]),
-        (["systemctl", "is-enabled", "smartsnap-check.timer"], *r["check_timer"]),
-        (["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], 0, "", ""),
+        (["systemctl", "is-enabled", "atom-restore-snapshot.timer"], *r["hourly"]),
+        (["systemctl", "is-enabled", "atom-restore-send.timer"], *r["send_timer"]),
+        (["systemctl", "is-enabled", "atom-restore-check.timer"], *r["check_timer"]),
+        (["systemctl", "disable", "--now", "atom-restore-snapshot.timer"], 0, "", ""),
         (["systemctl", "is-active", "btrbk.timer"], *r["active"]),
         (["systemctl", "daemon-reload"], 0, "", ""),
         (["udevadm", "control", "--reload"], 0, "", ""),
@@ -77,7 +77,7 @@ class World(helpers.World):
         super().setUp()
         self.put("/etc/passwd", helpers.PASSWD)
         self.put("/etc/fstab", fstab_text())
-        self.zip = self.path("/dist/smartsnap")
+        self.zip = self.path("/dist/atom-restore")
         self.mkdir("/dist")
         with zipfile.ZipFile(self.zip, "w") as z:
             z.writestr("__main__.py", "print('hi')\n")
@@ -129,7 +129,7 @@ class PlanTests(World):
         self.runner = FakeRunner(rules(status=(0, aurora, "")))
         p = self.plan()
         self.assertEqual(len(p.warnings), 1)
-        self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which smartsnap is not tested on "
+        self.assertIn("warning: this system runs the image ghcr.io/ublue-os/aurora, which atom-restore is not tested on "
                       "(it is tested on Bazzite)", install.format_plan(p))
         self.assertEqual(p.config_kind, "new")  # the rest of the plan as on a flagship
 
@@ -142,8 +142,8 @@ class PlanTests(World):
     def test_the_plan_changes_nothing(self):
         self.plan()
         self.assertFalse(self.mutating())
-        self.assertFalse(self.exists("/etc/smartsnap"))
-        self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
+        self.assertFalse(self.exists("/etc/atom-restore"))
+        self.assertFalse(self.exists("/usr/local/bin/atom-restore"))
 
     def test_the_binary_is_the_zipapp_itself(self):
         with open(self.zip, "rb") as fh:
@@ -151,15 +151,15 @@ class PlanTests(World):
         self.assertEqual(self.plan().binaries[0].mode, 0o755)
 
     def test_not_running_from_the_built_file(self):
-        script = os.path.join(self.root, "smartsnap-script")
-        self.put("smartsnap-script", "#!/usr/bin/env python3\n")
+        script = os.path.join(self.root, "atom-restore-script")
+        self.put("atom-restore-script", "#!/usr/bin/env python3\n")
         with self.assertRaises(errors.PreconditionError) as cm:
             install.plan_install(self.ctx(), script)
         self.assertIn("python3 tools/build.py", str(cm.exception))
 
     def test_not_running_from_the_built_file_is_a_warning_in_a_dry_run(self):
-        script = os.path.join(self.root, "smartsnap-script")
-        self.put("smartsnap-script", "#!/usr/bin/env python3\n")
+        script = os.path.join(self.root, "atom-restore-script")
+        self.put("atom-restore-script", "#!/usr/bin/env python3\n")
         runner = FakeRunner(rules(), dry_run=True)
         p = install.plan_install(self.ctx(runner=runner), script)
         self.assertEqual(p.binaries, [])
@@ -180,7 +180,7 @@ class PlanTests(World):
         self.runner = FakeRunner(rules(btrbk=(127, "", "")))
         with self.assertRaises(errors.PreconditionError) as cm:
             self.plan()
-        self.assertIn("next to the smartsnap file", str(cm.exception))
+        self.assertIn("next to the atom-restore file", str(cm.exception))
 
     def test_btrbk_too_old_is_not_accepted_as_installed(self):
         os.remove(self.path("/dist/btrbk"))
@@ -197,7 +197,7 @@ class PlanTests(World):
 
     def test_a_changed_generated_file_is_found_and_restored(self):
         self.apply()
-        path = "/etc/smartsnap/btrbk.conf"
+        path = "/etc/atom-restore/btrbk.conf"
         self.put(path, "edited by hand\n")
         p = self.plan()
         self.assertEqual({a.path: a.kind for a in p.files}[path], "changed")
@@ -206,16 +206,16 @@ class PlanTests(World):
 
     def test_a_changed_mode_counts_as_a_change(self):
         self.apply()
-        os.chmod(os.path.join(self.root, "etc/smartsnap/btrbk.conf"), 0o600)
-        self.assertEqual({a.path: a.kind for a in self.plan().files}["/etc/smartsnap/btrbk.conf"], "changed")
+        os.chmod(os.path.join(self.root, "etc/atom-restore/btrbk.conf"), 0o600)
+        self.assertEqual({a.path: a.kind for a in self.plan().files}["/etc/atom-restore/btrbk.conf"], "changed")
 
 
 class ConfigPlanTests(World):
     def test_an_existing_config_keeps_its_values_and_gets_the_keys_it_lacks(self):
         """ADR-0083: the file is written again from the model; a value it has is never changed."""
-        self.put("etc/smartsnap/config.json", helpers.config_json(user="pedro", pool="/var/mnt/btr_pool", exclude=[
+        self.put("etc/atom-restore/config.json", helpers.config_json(user="pedro", pool="/var/mnt/btr_pool", exclude=[
             {"path": "/var/home/pedro/NoBackup", "nocow": False}]))
-        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.json"))  # as `main` loads it
+        cfg = config.load_config(os.path.join(self.root, "etc/atom-restore/config.json"))  # as `main` loads it
         p = self.plan(cfg=cfg)
         self.assertEqual(p.config_added, ["check", "mirror", "snapshot_dir", "subvolumes", "target"])
         self.assertEqual(p.config_kind, "changed")
@@ -228,8 +228,8 @@ class ConfigPlanTests(World):
         self.assertIsNone(self.plan().config_text)
 
     def test_user_from_the_config_wins_over_sudo_user(self):
-        self.put("etc/smartsnap/config.json", helpers.config_json(user="pedro"))
-        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.json"))  # as `main` loads it
+        self.put("etc/atom-restore/config.json", helpers.config_json(user="pedro"))
+        cfg = config.load_config(os.path.join(self.root, "etc/atom-restore/config.json"))  # as `main` loads it
         self.assertNotIn("user", self.plan(cfg=cfg, environ={}).config_added)
 
     def test_no_user_at_all(self):
@@ -244,7 +244,7 @@ class ConfigPlanTests(World):
 
     def test_a_config_toml_of_an_earlier_version_is_named_not_read(self):
         """ADR-0083: no reader of the old TOML; the plan says how its disks and exclusions are recorded again."""
-        self.put("etc/smartsnap/config.toml", 'user = "pedro"\n[[target]]\n')
+        self.put("etc/atom-restore/config.toml", 'user = "pedro"\n[[target]]\n')
         warnings = self.plan().warnings
         self.assertTrue(any("config.toml is of an earlier version and is not read" in w and "disk adopt" in w
                             and "exclude add" in w for w in warnings), warnings)
@@ -255,14 +255,14 @@ class FileWriteTests(World):
         self.apply()
         for a in self.plan().binaries + self.plan().files:
             self.assertEqual(a.kind, "unchanged", a.path)
-        self.assertEqual(os.stat(os.path.join(self.root, "usr/local/bin/smartsnap")).st_mode & 0o7777, 0o755)
-        self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/btrbk.conf")).st_mode & 0o7777, 0o644)
-        self.assertEqual(json.loads(self.read("/etc/smartsnap/config.json"))["user"], "pedro")
-        self.assertEqual(os.stat(os.path.join(self.root, "etc/smartsnap/config.json")).st_mode & 0o7777, 0o644)
+        self.assertEqual(os.stat(os.path.join(self.root, "usr/local/bin/atom-restore")).st_mode & 0o7777, 0o755)
+        self.assertEqual(os.stat(os.path.join(self.root, "etc/atom-restore/btrbk.conf")).st_mode & 0o7777, 0o644)
+        self.assertEqual(json.loads(self.read("/etc/atom-restore/config.json"))["user"], "pedro")
+        self.assertEqual(os.stat(os.path.join(self.root, "etc/atom-restore/config.json")).st_mode & 0o7777, 0o644)
 
     def test_the_new_config_loads(self):
         self.apply()
-        cfg = config.load_config(os.path.join(self.root, "etc/smartsnap/config.json"))
+        cfg = config.load_config(os.path.join(self.root, "etc/atom-restore/config.json"))
         self.assertEqual((cfg.pool, cfg.user, cfg.subvolumes), (POOL, "pedro", ["home", "var"]))
 
     def test_systemd_and_udev_are_reloaded_when_a_unit_changed(self):
@@ -278,7 +278,7 @@ class FileWriteTests(World):
 
     def test_unchanged_files_are_not_rewritten(self):
         self.apply()
-        p = os.path.join(self.root, "etc/smartsnap/btrbk.conf")
+        p = os.path.join(self.root, "etc/atom-restore/btrbk.conf")
         before = os.stat(p).st_ino
         self.apply()
         self.assertEqual(os.stat(p).st_ino, before)
@@ -348,38 +348,38 @@ class ArchiveModelTests(World):
     """M3.5: a machine installed before D9 has the hourly timer and two btrbk configs; they go.
     Migration code (E.11): these tests are removed together with it."""
 
-    OLD = ("/etc/smartsnap/btrbk-local.conf", "/etc/smartsnap/btrbk-send.conf",
-           "/etc/systemd/system/smartsnap-snapshot.service", "/etc/systemd/system/smartsnap-snapshot.timer")
+    OLD = ("/etc/atom-restore/btrbk-local.conf", "/etc/atom-restore/btrbk-send.conf",
+           "/etc/systemd/system/atom-restore-snapshot.service", "/etc/systemd/system/atom-restore-snapshot.timer")
 
     def old_machine(self, hourly_enabled=True):
         for p in self.OLD:
-            self.put(p, "# Generated by smartsnap.\n")
+            self.put(p, "# Generated by atom-restore.\n")
         self.runner = FakeRunner(rules(hourly=(0, "enabled\n", "") if hourly_enabled else (1, "disabled\n", "")))
 
     def test_the_plan_names_them(self):
         self.old_machine()
         out = install.format_plan(self.plan())
         self.assertIn("from before the mirror model (spec D9), removed:", out)
-        self.assertIn("smartsnap-snapshot.timer is enabled; it is disabled", out)
+        self.assertIn("atom-restore-snapshot.timer is enabled; it is disabled", out)
         for p in self.OLD:
             self.assertIn(p, out)
 
     def test_the_hourly_timer_is_disabled_and_the_files_removed(self):
         self.old_machine()
         self.apply()
-        self.assertIn(["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], self.mutating())
+        self.assertIn(["systemctl", "disable", "--now", "atom-restore-snapshot.timer"], self.mutating())
         for p in self.OLD:
             self.assertFalse(self.exists(p), p)
-        self.assertTrue(self.exists("/etc/smartsnap/btrbk.conf"))
+        self.assertTrue(self.exists("/etc/atom-restore/btrbk.conf"))
         calls = self.mutating()
-        self.assertLess(calls.index(["systemctl", "disable", "--now", "smartsnap-snapshot.timer"]),
+        self.assertLess(calls.index(["systemctl", "disable", "--now", "atom-restore-snapshot.timer"]),
                         calls.index(["systemctl", "daemon-reload"]))
 
     def test_a_disabled_hourly_timer_is_left_alone_but_its_files_go(self):
         self.old_machine(hourly_enabled=False)
         self.apply()
-        self.assertNotIn(["systemctl", "disable", "--now", "smartsnap-snapshot.timer"], self.mutating())
-        self.assertFalse(self.exists("/etc/systemd/system/smartsnap-snapshot.timer"))
+        self.assertNotIn(["systemctl", "disable", "--now", "atom-restore-snapshot.timer"], self.mutating())
+        self.assertFalse(self.exists("/etc/systemd/system/atom-restore-snapshot.timer"))
 
     def test_nothing_of_it_on_a_new_machine(self):
         self.assertNotIn("from before the mirror model", install.format_plan(self.plan()))
@@ -389,12 +389,12 @@ class MovedUnitsTests(World):
     """E.8, E.11: the units moved from /etc/systemd/system to /usr/local/lib/systemd/system (T-hands-off: a copy in
     /etc outranks a runtime mask in /run); an earlier install's copies go, and its enabled timers are re-enabled.
     Migration code (E.11): these tests are removed together with it."""
-    UNITS = ("smartsnap-check.service", "smartsnap-check.timer", "smartsnap-notify@.service",
-             "smartsnap-send.service", "smartsnap-send.timer")
+    UNITS = ("atom-restore-check.service", "atom-restore-check.timer", "atom-restore-notify@.service",
+             "atom-restore-send.service", "atom-restore-send.timer")
 
     def earlier_install(self, send_enabled=True):
         for name in self.UNITS:
-            self.put("/etc/systemd/system/" + name, "# Generated by smartsnap.\n")
+            self.put("/etc/systemd/system/" + name, "# Generated by atom-restore.\n")
         self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", "") if send_enabled else (1, "disabled\n", "")))
 
     def test_the_copies_in_etc_go_and_the_enabled_timer_is_re_enabled(self):
@@ -406,14 +406,14 @@ class MovedUnitsTests(World):
             self.assertFalse(self.exists("/etc/systemd/system/" + name), name)
             self.assertTrue(self.exists("/usr/local/lib/systemd/system/" + name), name)
         calls = self.mutating()
-        self.assertIn(["systemctl", "reenable", "smartsnap-send.timer"], calls)
-        self.assertLess(calls.index(["systemctl", "daemon-reload"]), calls.index(["systemctl", "reenable", "smartsnap-send.timer"]))
+        self.assertIn(["systemctl", "reenable", "atom-restore-send.timer"], calls)
+        self.assertLess(calls.index(["systemctl", "daemon-reload"]), calls.index(["systemctl", "reenable", "atom-restore-send.timer"]))
 
     def test_a_timer_that_was_not_enabled_stays_so(self):
         self.earlier_install(send_enabled=False)
         self.apply()
         self.assertFalse([c for c in self.mutating() if c[:2] == ["systemctl", "reenable"]])
-        self.assertFalse(self.exists("/etc/systemd/system/smartsnap-send.timer"))
+        self.assertFalse(self.exists("/etc/systemd/system/atom-restore-send.timer"))
 
     def test_nothing_of_it_on_a_new_machine(self):
         self.assertNotIn("units of an earlier install", install.format_plan(self.plan()))
@@ -434,39 +434,39 @@ class TimersTests(World):
 
     def test_enabled_on_request(self):
         self.apply(choices=install.Choices(enable=True))
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer",
-                                                "smartsnap-check.timer"]])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "atom-restore-send.timer",
+                                                "atom-restore-check.timer"]])
 
     def test_the_ready_timers_are_timers_that_exist(self):
         self.assertTrue(set(install.READY_TIMERS) <= set(install.TIMERS))
         out = install.format_plan(self.plan())
-        self.assertIn("written, not enabled: smartsnap-send.timer, smartsnap-check.timer", out)
+        self.assertIn("written, not enabled: atom-restore-send.timer, atom-restore-check.timer", out)
         self.assertNotIn("not yet enabled", out)  # every timer has its command now
 
     def test_a_timer_whose_command_is_missing_is_left_out_and_said_so(self):
-        with mock.patch.object(install, "READY_TIMERS", ("smartsnap-send.timer",)):
+        with mock.patch.object(install, "READY_TIMERS", ("atom-restore-send.timer",)):
             out = install.format_plan(self.plan())
             self.apply(choices=install.Choices(enable=True))
         self.assertIn("not yet enabled by --enable-timers", out)
-        self.assertIn("smartsnap-check.timer", out.split("not yet enabled by --enable-timers")[1])
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-send.timer"]])
+        self.assertIn("atom-restore-check.timer", out.split("not yet enabled by --enable-timers")[1])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "atom-restore-send.timer"]])
 
     def test_timers_that_are_enabled_are_not_called_off(self):
         # Host, 2026-11-21: a second `install` without --enable-timers said "not enabled" of two enabled timers.
         self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", ""), check_timer=(0, "enabled\n", "")))
         out = install.format_plan(self.plan())
-        self.assertIn("timers: enabled: smartsnap-send.timer, smartsnap-check.timer\n", out + "\n")
+        self.assertIn("timers: enabled: atom-restore-send.timer, atom-restore-check.timer\n", out + "\n")
         self.assertNotIn("not enabled", out)
 
     def test_one_enabled_one_not(self):
         self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", "")))
-        self.assertIn("timers: enabled: smartsnap-send.timer; written, not enabled: smartsnap-check.timer",
+        self.assertIn("timers: enabled: atom-restore-send.timer; written, not enabled: atom-restore-check.timer",
                       install.format_plan(self.plan()))
         self.apply(choices=install.Choices(enable=True))
-        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "smartsnap-check.timer"]])
+        self.assertEqual(self.enable_calls(), [["systemctl", "enable", "--now", "atom-restore-check.timer"]])
 
     def test_none_enabled(self):
-        self.assertIn("timers: written, not enabled: smartsnap-send.timer, smartsnap-check.timer",
+        self.assertIn("timers: written, not enabled: atom-restore-send.timer, atom-restore-check.timer",
                       install.format_plan(self.plan()))
 
     def test_large_files_are_named_next_to_the_item_that_enables_the_timers(self):
@@ -474,7 +474,7 @@ class TimersTests(World):
         plan = self.plan()
         self.assertEqual(install.choice_items(plan), ["timers"])
         lines = install.choice_lines(plan, install.Choices(enable=True))
-        self.assertIn("  1 yes  enable smartsnap-send.timer, smartsnap-check.timer", lines)
+        self.assertIn("  1 yes  enable atom-restore-send.timer, atom-restore-check.timer", lines)
         self.assertIn("1 file(s) of 1 GiB or more enter every snapshot", lines[2])
 
 
@@ -571,7 +571,7 @@ class LargeFilesTests(World):
             self.make("home/pedro/f%02d.bin" % i, 10000 + i)
         text = install.format_plan(self.plan())
         self.assertIn("... and 2 more", text)
-        self.assertIn("smartsnap exclude add", text)
+        self.assertIn("atom-restore exclude add", text)
 
 
 class ProblemTests(World):
@@ -670,13 +670,13 @@ class CommandTests(World):
         self.runner = FakeRunner(rules(), dry_run=True)
         code, out = self.run_cmd("--dry-run")
         self.assertEqual(code, 0)
-        for expected in ("programs:", "/usr/local/bin/smartsnap", "generated files:", "/etc/udev/rules.d/90-smartsnap.rules",
+        for expected in ("programs:", "/usr/local/bin/atom-restore", "generated files:", "/etc/udev/rules.d/90-atom-restore.rules",
                          "keys to add: check, exclude, mirror, pool, snapshot_dir, subvolumes, target, user", "file is created",
-                         "written, not enabled: smartsnap-send.timer", "  1 no   enable smartsnap-send.timer",
+                         "written, not enabled: atom-restore-send.timer", "  1 no   enable atom-restore-send.timer",
                          "dry run: nothing was changed"):
             self.assertIn(expected, out)
-        self.assertFalse(self.exists("/etc/smartsnap"))
-        self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
+        self.assertFalse(self.exists("/etc/atom-restore"))
+        self.assertFalse(self.exists("/usr/local/bin/atom-restore"))
         self.assertFalse(self.mutating())
 
     def test_real_run(self):
@@ -684,8 +684,8 @@ class CommandTests(World):
         self.assertEqual(code, 0)
         self.assertEqual(self.asked, ["Take these? [Y/n]"])
         self.assertIn("installing:", out)
-        self.assertIn("wrote /etc/smartsnap/btrbk.conf", out)
-        self.assertTrue(self.exists("/etc/smartsnap/config.json"))
+        self.assertIn("wrote /etc/atom-restore/btrbk.conf", out)
+        self.assertTrue(self.exists("/etc/atom-restore/config.json"))
         self.assertFalse([c for c in self.mutating() if c[:2] == ["systemctl", "enable"]])
 
     def test_without_a_terminal_nothing_is_written(self):
@@ -693,8 +693,8 @@ class CommandTests(World):
         code, _ = self.run_cmd()
         self.assertIsInstance(code, errors.Declined)
         self.assertIn("--yes", str(code))
-        self.assertFalse(self.exists("/etc/smartsnap"))
-        self.assertFalse(self.exists("/usr/local/bin/smartsnap"))
+        self.assertFalse(self.exists("/etc/atom-restore"))
+        self.assertFalse(self.exists("/usr/local/bin/atom-restore"))
         self.assertFalse(self.mutating())
 
     def test_yes_takes_the_choices_with_the_flags_and_asks_nothing(self):
@@ -703,9 +703,9 @@ class CommandTests(World):
         self.assertEqual(code, 0)
         self.assertEqual(self.asked, [])
         self.assertIn("  1 no   disable btrbk.timer", out)
-        self.assertIn("  2 yes  enable smartsnap-send.timer, smartsnap-check.timer", out)
+        self.assertIn("  2 yes  enable atom-restore-send.timer, atom-restore-check.timer", out)
         self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
-        self.assertIn(["systemctl", "enable", "--now", "smartsnap-send.timer", "smartsnap-check.timer"], self.mutating())
+        self.assertIn(["systemctl", "enable", "--now", "atom-restore-send.timer", "atom-restore-check.timer"], self.mutating())
 
     def test_an_item_switched_at_the_question(self):
         self.runner = FakeRunner(rules(enabled=(0, "enabled\n", ""), active=(0, "active\n", "")))
@@ -715,12 +715,12 @@ class CommandTests(World):
                                       "Numbers to switch (1-2), an empty line ends:", "Apply? [y/n/q]"])
         self.assertIn("  1 no   disable btrbk.timer", out)  # the table shown again after the switch
         self.assertNotIn(["systemctl", "disable", "--now", "btrbk.timer"], self.mutating())
-        self.assertIn(["systemctl", "enable", "--now", "smartsnap-send.timer", "smartsnap-check.timer"], self.mutating())
+        self.assertIn(["systemctl", "enable", "--now", "atom-restore-send.timer", "atom-restore-check.timer"], self.mutating())
 
     def test_q_stops_without_a_change(self):
         code, _ = self.run_cmd(answers=["n", "", "q"])
         self.assertIsInstance(code, errors.Declined)
-        self.assertFalse(self.exists("/etc/smartsnap"))
+        self.assertFalse(self.exists("/etc/atom-restore"))
 
     def test_nothing_to_choose_asks_nothing(self):
         self.runner = FakeRunner(rules(send_timer=(0, "enabled\n", ""), check_timer=(0, "enabled\n", "")))

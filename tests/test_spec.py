@@ -28,8 +28,8 @@ def spec_commands():
     found = {}
     block = code_blocks(spec_section("## 8."))[0][1]
     for line in block.splitlines():
-        assert line.startswith("smartsnap "), line
-        for alternative in line[len("smartsnap "):].split(" | "):
+        assert line.startswith("atom-restore "), line
+        for alternative in line[len("atom-restore "):].split(" | "):
             words = alternative.split()
             name = []
             while words and re.fullmatch(r"[a-z]+", words[0]):

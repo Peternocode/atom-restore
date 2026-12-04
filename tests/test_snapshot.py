@@ -6,15 +6,15 @@ import helpers
 from helpers import FakeRunner, World, capture_rules, recorded_ctx
 from smartsnap import errors, snapshot
 
-CONF = "/etc/smartsnap/btrbk.conf"
+CONF = "/etc/atom-restore/btrbk.conf"
 
 
 class SnapshotWorld(World):
     def setUp(self):
         super().setUp()
         self.put(CONF, "# generated\n")
-        self.state_path = self.path("/var/lib/smartsnap/state.json")
-        self.bundle = self.path("/var/home/.smartsnap/capture")
+        self.state_path = self.path("/var/lib/atom-restore/state.json")
+        self.bundle = self.path("/var/home/.atom-restore/capture")
 
     def ctx(self, btrbk=(0, "", ""), **over):
         runner = FakeRunner(capture_rules(**over) + [(["btrbk", "-c"], *btrbk)])
@@ -65,7 +65,7 @@ class BtrbkTests(SnapshotWorld):
         ctx, _ = self.ctx()
         exc = helpers.call(snapshot.require_btrbk_conf, ctx).code
         self.assertIsInstance(exc, errors.PreconditionError)
-        self.assertIn("smartsnap install", str(exc))
+        self.assertIn("atom-restore install", str(exc))
 
 
 class RecordTests(SnapshotWorld):
@@ -78,7 +78,7 @@ class RecordTests(SnapshotWorld):
         self.assertIsInstance(local["pool_free_bytes"], int)
 
     def test_the_fields_of_the_hourly_snapshot_are_dropped(self):
-        self.put("/var/lib/smartsnap/state.json", json.dumps({"version": 1, "targets": {}, "local": {
+        self.put("/var/lib/atom-restore/state.json", json.dumps({"format": 2, "targets": {}, "local": {
             "last_attempt": "x", "last_ok": False, "last_error": "old", "last_success": "y"}}))
         ctx, _ = self.ctx()
         snapshot.record_local(ctx, "2026-11-20T10:00:00Z", "unchanged", 0)

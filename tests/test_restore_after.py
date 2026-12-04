@@ -28,14 +28,14 @@ class C4Tests(helpers.World):
         """E.21: `--device` closes the disk at the end of the run, so C4 opens it again first, then goes on as for a
         disk opened by hand; nothing is asked of the system for it."""
         runner = helpers.FakeRunner([])
-        lines = restore_after.c4_lines(self.make_ctx(runner), "/run/smartsnap/restore", "/dev/vdz2")
+        lines = restore_after.c4_lines(self.make_ctx(runner), "/run/atom-restore/restore", "/dev/vdz2")
         self.assertEqual(lines[1:], [
-            "  sudo mkdir -p /run/media/backup && sudo cryptsetup open /dev/vdz2 smartsnap-backup && "
-            "sudo mount /dev/mapper/smartsnap-backup /run/media/backup",
-            "  sudo /run/media/backup/smartsnap/smartsnap install --enable-timers",
-            "  sudo umount /run/media/backup && sudo cryptsetup close smartsnap-backup",
-            "  sudo smartsnap disk adopt /dev/vdz2",
-            "  sudo smartsnap send      (its first transfer of home is incremental)"])
+            "  sudo mkdir -p /run/media/backup && sudo cryptsetup open /dev/vdz2 atom-restore-backup && "
+            "sudo mount /dev/mapper/atom-restore-backup /run/media/backup",
+            "  sudo /run/media/backup/atom-restore/atom-restore install --enable-timers",
+            "  sudo umount /run/media/backup && sudo cryptsetup close atom-restore-backup",
+            "  sudo atom-restore disk adopt /dev/vdz2",
+            "  sudo atom-restore send      (its first transfer of home is incremental)"])
         self.assertEqual(runner.calls, [])
 
 
@@ -48,7 +48,7 @@ class C4Tests(helpers.World):
                                       "/dev/mapper/luks-a[/top]\n", ""), (["lsblk"], 0, inverse, "")])
         lines = restore_after.c4_lines(self.make_ctx(runner), "/run/media/backup")
         self.assertIn("  sudo umount /run/media/backup && sudo cryptsetup close luks-a", lines)
-        self.assertIn("  sudo smartsnap disk adopt /dev/sdb2", lines)
+        self.assertIn("  sudo atom-restore disk adopt /dev/sdb2", lines)
 
 
 # --- B9 and phase C through the command (7.4, 7.7), on the fresh system of fresh_system.Fresh ----------
@@ -60,13 +60,13 @@ class PhaseCTests(RestoreWorld):
     def setUp(self):
         super().setUp()
         self.backup()
-        self.put(HOME + "/.smartsnap/capture/flatpak-system.txt", self.FLATPAKS)
+        self.put(HOME + "/.atom-restore/capture/flatpak-system.txt", self.FLATPAKS)
         self.rewrite_manifest()
 
     def rewrite_manifest(self):
         """The bundle again with the Flatpak list in it (the manifest lists every file with its sha256, E.2)."""
         files = {}
-        directory = HOME + "/.smartsnap/capture"
+        directory = HOME + "/.atom-restore/capture"
         for name in os.listdir(self.path(directory)):
             if name != "manifest.json":
                 with open(self.path(directory + "/" + name), "rb") as fh:
@@ -110,9 +110,9 @@ class PhaseCTests(RestoreWorld):
         self.assertIn("Report (7.7, C5):\n  failed units:\n    systemctl output", out.out)
         self.assertEqual(asked, ["Take these?"])  # the template of C2: com.example.App is its one item
         self.assertIn("        1 install  com.example.App from flathub, branch stable", out.out)
-        self.assertIn("  sudo /run/media/backup/smartsnap/smartsnap install --enable-timers\n"
-                      "  sudo umount /run/media/backup && sudo cryptsetup close smartsnap-backup\n"
-                      "  sudo smartsnap disk adopt /dev/sda2\n", out.out)
+        self.assertIn("  sudo /run/media/backup/atom-restore/atom-restore install --enable-timers\n"
+                      "  sudo umount /run/media/backup && sudo cryptsetup close atom-restore-backup\n"
+                      "  sudo atom-restore disk adopt /dev/sda2\n", out.out)
 
     def test_the_whole_difference_before_once_and_after_phase_c_as_the_report(self):
         """7.8: before the first question of the restore, once, and again after phase C; every line in a file."""
@@ -122,11 +122,11 @@ class PhaseCTests(RestoreWorld):
         self.assertLess(before, first.out.index("Phase B, the data:"))
         self.reboot(2)
         out, _ = self.restore(runner)
-        self.assertIn("The difference before the restore, line by line: %s/.smartsnap-restore/difference-before.txt"
+        self.assertIn("The difference before the restore, line by line: %s/.atom-restore-restore/difference-before.txt"
                       % POOL, out.out)
         self.assertGreater(out.out.index("The difference between the backup and the restored system (7.8):"),
                            out.out.index("Report (7.7, C5):"))
-        after = json.loads(self.read(POOL + "/.smartsnap-restore/difference-after.json"))
+        after = json.loads(self.read(POOL + "/.atom-restore-restore/difference-after.json"))
         self.assertEqual(after["when"], "after")
         self.assertEqual(sorted(self.state()["difference"]), ["after", "before"])
 
@@ -228,7 +228,7 @@ class PhaseCTests(RestoreWorld):
         self.through_b(runner)
         state = self.state()
         state["steps"]["B7.copy"] = {"taken": ["lib/flatpak"], "done": "x"}
-        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
+        self.put(POOL + "/.atom-restore-restore/state.json", json.dumps(state))
         self.reboot(2)
         runner.selinux = False
         out, _ = self.restore(runner)
@@ -241,7 +241,7 @@ class PhaseCTests(RestoreWorld):
         self.through_b(runner)
         state = self.state()
         state["steps"]["B7.copy"]["flatpak_from_backup"] = True  # the backup had lib/flatpak, and it was not kept
-        self.put(POOL + "/.smartsnap-restore/state.json", json.dumps(state))
+        self.put(POOL + "/.atom-restore-restore/state.json", json.dumps(state))
         self.reboot(2)
         out, _ = self.restore(runner, flatpak_skip=["com.example.App"])
         self.assertEqual(out.code, 0, out)

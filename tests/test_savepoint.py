@@ -6,11 +6,11 @@ import helpers
 from helpers import POOL, FakeRunner, FakeStdin, World, capture_rules, put_recorded_machine
 from smartsnap import cli, config, errors
 
-CONF = "/etc/smartsnap/btrbk.conf"
+CONF = "/etc/atom-restore/btrbk.conf"
 SNAPS = POOL + "/_btrbk_snap"
-LABELS = "/var/lib/smartsnap/savepoints.json"
-MANIFESTS = "/var/lib/smartsnap/manifests"
-STATE = "/var/lib/smartsnap/state.json"
+LABELS = "/var/lib/atom-restore/savepoints.json"
+MANIFESTS = "/var/lib/atom-restore/manifests"
+STATE = "/var/lib/atom-restore/state.json"
 LUKS = "0e1c2d3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5"
 DISK_A = config.Target(LUKS, "1f2e3d4c-5b6a-7988-97a6-b5c4d3e2f101", "disk-a")
 # `btrfs filesystem du -s --raw`, in the layout of the btrfs-progs documentation (not yet recorded on the host)
@@ -36,7 +36,7 @@ class Snapshotting(FakeRunner):
                 self.world.mkdir("%s/%s-savepoint.%s" % (SNAPS, sv, self.stamp))
         if argv[:2] == ["sh", "-c"] and self.manifest_rc == 0:  # the shell's redirection writes the file
             with open(argv[-1], "w") as fh:  # a path of the host, as the shell is given it
-                fh.write("## smartsnap manifest 1\n")
+                fh.write("## atom-restore manifest 1\n")
         return super()._spawn(argv, input=input, text=text, timeout=timeout)
 
 
@@ -74,7 +74,7 @@ class SavepointWorld(World):
             self.put(LABELS, json.dumps(labels))
 
     def disk_state(self, **entry):
-        self.put(STATE, json.dumps({"version": 1, "local": {}, "targets": {LUKS: entry}}))
+        self.put(STATE, json.dumps({"format": 2, "local": {}, "targets": {LUKS: entry}}))
 
     def entry(self):
         return json.loads(self.read(STATE))["targets"][LUKS]
@@ -89,7 +89,7 @@ class CreateTests(SavepointWorld):
         self.assertEqual([c for c in runner.mutating_calls() if c[0] == "btrbk"],
                          [["btrbk", "-c", CONF, "--preserve", "snapshot", "savepoint"]])  # E.18: targets not read
         self.assertIn('savepoint 20261120T1200 "before the cleanup" taken', result.out)
-        self.assertIn("smartsnap savepoint remove 20261120T1200", result.out)
+        self.assertIn("atom-restore savepoint remove 20261120T1200", result.out)
 
     def test_the_manifest_of_home_is_made_from_the_savepoint_by_the_recipe(self):
         result, runner = self.cmd(["savepoint", "create"])
@@ -212,7 +212,7 @@ class RemoveTests(SavepointWorld):
         result, runner = self.cmd(["savepoint", "remove"])
         self.assertIsInstance(result.code, errors.UsageError)
         self.assertIn("20261118T0800", str(result.code))
-        self.assertTrue(str(result.code).endswith("for example: sudo smartsnap savepoint remove 20261118T0800"))
+        self.assertTrue(str(result.code).endswith("for example: sudo atom-restore savepoint remove 20261118T0800"))
         self.assertFalse(runner.mutating_calls())
 
     def test_without_a_name_and_without_savepoints_it_says_so(self):
@@ -225,7 +225,7 @@ class RemoveTests(SavepointWorld):
         self.savepoint("20261118T0800", "drill")
         result, runner = self.cmd(["savepoint", "remove", "savepoint", "20261118T0800", "drill"], answer="yes\n")
         self.assertIsInstance(result.code, errors.UsageError)
-        self.assertTrue(str(result.code).endswith("did you mean: sudo smartsnap savepoint remove 20261118T0800"))
+        self.assertTrue(str(result.code).endswith("did you mean: sudo atom-restore savepoint remove 20261118T0800"))
         self.assertFalse(runner.mutating_calls())
 
     def test_a_label_that_only_one_savepoint_has_names_it(self):
@@ -283,7 +283,7 @@ class RemoveTests(SavepointWorld):
     def test_a_connected_disk_is_named_with_the_command_that_removes_its_copy(self):
         self.savepoint("20261118T0800")
         result, _ = self.cmd(["savepoint", "remove", "20261118T0800"], self.runner(connected=(LUKS,)), answer="yes\n")
-        self.assertIn("disk-a is connected: run `sudo smartsnap send`", result.out)
+        self.assertIn("disk-a is connected: run `sudo atom-restore send`", result.out)
 
     def test_a_size_that_cannot_be_read_does_not_stop_the_removal(self):
         self.savepoint("20261118T0800")

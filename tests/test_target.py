@@ -12,18 +12,18 @@ DISK = config.Target(LUKS, BTRFS, "disk-a")
 
 
 def marker(**over):
-    m = {"format": 1, "tool": "smartsnap", "target_id": LUKS, "luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "disk-a"}
+    m = {"format": 1, "tool": "atom-restore", "target_id": LUKS, "luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "disk-a"}
     m.update(over)
     return json.dumps(m)
 
 
 class LayoutTests(unittest.TestCase):
     def test_the_directories_of_the_layout(self):
-        self.assertEqual(target.directories(["home", "var"]), ["smartsnap", "bazzite_home", "bazzite_var"])
+        self.assertEqual(target.directories(["home", "var"]), ["atom-restore", "bazzite_home", "bazzite_var"])
         self.assertEqual(target.subvolume_dir("home"), "bazzite_home")
 
     def test_the_key_file_is_named_by_the_lower_case_luks_uuid(self):
-        self.assertEqual(target.key_path(LUKS.upper()), "/etc/smartsnap/keys/%s.key" % LUKS)
+        self.assertEqual(target.key_path(LUKS.upper()), "/etc/atom-restore/keys/%s.key" % LUKS)
 
 
 class ParseMarkerTests(unittest.TestCase):
@@ -52,15 +52,15 @@ class CheckMarkerTests(helpers.World):
         self.check(text)
         written = json.loads(text)
         self.assertEqual((written["format"], written["tool"], written["target_id"], written["btrfs_uuid"]),
-                         (1, "smartsnap", LUKS, BTRFS))  # the fields `send` relies on, written out literally
+                         (1, "atom-restore", LUKS, BTRFS))  # the fields `send` relies on, written out literally
 
     def test_everything_else_is_refused_in_words_that_name_the_disk(self):
         cases = [
-            (None, "no .smartsnap-target"),
-            ("not json", "not a smartsnap marker"),
-            ("[]", "not a smartsnap marker"),
-            (marker(tool="other"), "not a smartsnap marker"),
-            (marker(format=2), "has format 2, which this version of smartsnap does not read"),
+            (None, "no .atom-restore-target"),
+            ("not json", "not a atom-restore marker"),
+            ("[]", "not a atom-restore marker"),
+            (marker(tool="other"), "not a atom-restore marker"),
+            (marker(format=2), "has format 2, which this version of atom-restore does not read"),
             (marker(luks_uuid="11111111-2222-3333-4444-555555555555"), "contradicts itself"),
             (marker(target_id="11111111-2222-3333-4444-555555555555", luks_uuid="11111111-2222-3333-4444-555555555555"),
              "names another disk"),
@@ -83,7 +83,7 @@ class CheckMarkerTests(helpers.World):
 class OpenedDiskTests(helpers.World):
     """E.14: the one `cryptsetup open` and mount of a backup disk, for `send`, `disk enroll`, `disk adopt` and
     `restore system --device` (architecture review 2026-11-23: four copies whose cleanup had drifted apart)."""
-    DEVICE, MAPPING, MOUNT = "/dev/sdz2", "smartsnap-x", "/run/smartsnap/x"
+    DEVICE, MAPPING, MOUNT = "/dev/sdz2", "atom-restore-x", "/run/atom-restore/x"
 
     def run_block(self, rules, inside=None, **open_kw):
         runner = helpers.FakeRunner(rules)
@@ -102,11 +102,11 @@ class OpenedDiskTests(helpers.World):
 
     def test_opened_with_a_key_file_then_released_in_reverse_order(self):
         out, runner = self.run_block([(["cryptsetup"], 0, "", ""), (["mount"], 0, "", ""), (["umount"], 0, "", "")],
-                                     key="/etc/smartsnap/keys/x.key")
-        self.assertEqual(out.code, "/dev/mapper/smartsnap-x")
+                                     key="/etc/atom-restore/keys/x.key")
+        self.assertEqual(out.code, "/dev/mapper/atom-restore-x")
         self.assertEqual(self.commands(runner), [
-            ["cryptsetup", "open", "--key-file", "/etc/smartsnap/keys/x.key", self.DEVICE, self.MAPPING],
-            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/smartsnap-x", self.MOUNT],
+            ["cryptsetup", "open", "--key-file", "/etc/atom-restore/keys/x.key", self.DEVICE, self.MAPPING],
+            ["mount", "-o", "ro,compress=zstd:3,noatime", "/dev/mapper/atom-restore-x", self.MOUNT],
             ["umount", self.MOUNT], ["cryptsetup", "close", self.MAPPING]])
         self.assertTrue(os.path.isdir(self.path(self.MOUNT)))
 
@@ -137,7 +137,7 @@ class OpenedDiskTests(helpers.World):
             raise errors.Failure("the real error")
         rules = [(["cryptsetup", "open"], 0, "", ""), (["cryptsetup", "close"], 5, "", "busy\n"),
                  (["mount"], 0, "", ""), (["umount", "-l"], 0, "", ""), (["umount"], 32, "", "target is busy\n")]
-        with self.assertLogs("smartsnap", "WARNING") as logs:
+        with self.assertLogs("atom-restore", "WARNING") as logs:
             out, runner = self.run_block(rules, inside=fail, key="k")
         self.assertEqual(str(out.code), "the real error")
         self.assertEqual(self.commands(runner)[-3:], [["umount", self.MOUNT], ["umount", "-l", self.MOUNT],
@@ -148,7 +148,7 @@ class OpenedDiskTests(helpers.World):
         """A missing or hanging `umount` (the runner raises instead of returning a code) is a failed release too."""
         runner = helpers.FakeRunner([], missing=("umount",))
         ctx = self.make_ctx(runner)
-        with self.assertLogs("smartsnap", "WARNING") as logs:
+        with self.assertLogs("atom-restore", "WARNING") as logs:
             target.unmount(ctx, self.MOUNT)
         self.assertEqual(len(logs.output), 2)  # `umount`, then `umount -l`: neither raised
         self.assertIn("umount -l", logs.output[1])
@@ -162,10 +162,10 @@ class KeyOpensTests(helpers.World):
         return target.key_opens(self.make_ctx(runner), "/dev/sdz2", 1, **kw), runner
 
     def test_a_key_file_is_named_on_the_command_line(self):
-        opens, runner = self.ask(0, key="/etc/smartsnap/keys/x.key")
+        opens, runner = self.ask(0, key="/etc/atom-restore/keys/x.key")
         self.assertTrue(opens)
         self.assertEqual(runner.calls[0][0], ["cryptsetup", "open", "--test-passphrase", "--key-slot", "1",
-                                              "--key-file", "/etc/smartsnap/keys/x.key", "/dev/sdz2"])
+                                              "--key-file", "/etc/atom-restore/keys/x.key", "/dev/sdz2"])
 
     def test_a_passphrase_goes_on_stdin(self):
         opens, runner = self.ask(2, passphrase="secret words")
