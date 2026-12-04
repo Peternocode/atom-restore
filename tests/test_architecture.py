@@ -213,25 +213,10 @@ class LayoutTests(helpers.TestCase):
         for name in sorted(PORTABLE):
             self.assertLessEqual(package_imports(name) - {"__init__"}, PORTABLE, name)
 
-    def test_only_the_runner_starts_processes(self):
-        """Spec E.10: `runner` is the one module that imports `subprocess`."""
-        self.assertEqual([n for n in modules() if "subprocess" in outside_imports(n)], ["runner"])
-
     def test_every_import_is_the_standard_library(self):
         """Spec 2.1, E.10: nothing to install; `__future__` is the language, not a package."""
         for name in modules():
             self.assertLessEqual(set(outside_imports(name)) - {"__future__"}, set(sys.stdlib_module_names), name)
-
-    def test_the_program_reads_no_toml(self):
-        """ADR-0083: the configuration is JSON, so no module needs `tomllib` (Python 3.11) and the whole program,
-        the portable part with it, loads on Python 3.9 (D8, E.3)."""
-        for name in modules():
-            with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
-                tree = ast.parse(fh.read())
-            found = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
-                     and any(a.name.split(".")[0] == "tomllib" for a in n.names)
-                     or isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "tomllib"]
-            self.assertEqual(found, [], name)
 
     def test_every_runner_of_the_tests_is_the_real_runner(self):
         """Spec E.15: a test double replaces `_spawn` only, so it cannot drift from `Runner.run`."""
@@ -440,44 +425,77 @@ class FuzzedReaders(helpers.TestCase):
         self.assertNotIn("parsers.unescape_mountinfo", found)
 
 
-# Where the code may name Bazzite (ADR-0007): the other Fedora Atomic Desktops are a secondary goal (2.1), and a rule
-# fitted to Bazzite is found later at a cost. {(module, the string that names it): why it may}.
-BAZZITE_ALLOWED = {
-    ("parsers", "bazzite_"): "the prefix of the directories on the backup disk, part of its format (E.2, ADR-0003)",
-    ("differences", "bazzite"): "a table of meaning: the image's own bookkeeping in /etc (E.23)",
-    ("differences", "bazzite/*"): "the same row",
-    ("preflight", "Bazzite"): "a table of meaning: the flagships, the images atom-restore is tested on (ADR-0037)",
-    ("preflight", "ghcr.io/ublue-os/bazzite"): "the same row",
-    ("cli", "Back up and restore the working state of a Bazzite system (data, /etc, applications), "
-            "on top of btrbk."):
-        "a text for the person: the supported system (2.3; M11 step 2 names the flagships)",
-}
+# --- the owners of the policies (spec/data/policies.json, ADR-0084) -------------------------------------------
+
+def policies():
+    with open(os.path.join(helpers.SPEC_DIR, "data", "policies.json"), encoding="utf-8") as fh:
+        return json.load(fh)
 
 
-def string_constants(name):
-    """Every string literal of a module that is not a docstring."""
-    with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
+def uses(source, policy):
+    """[(line, what)] of every use in `source` of what the policy is about: an import of a module, a reference to a
+    function of the standard library (also imported by its name, and `.unlink`/`.rmdir` of any object, as of a Path),
+    or a string that is not a docstring and holds the word."""
+    tree, what, found = ast.parse(source), policy["what"], []
     docstrings = {id(n.body[0].value) for n in ast.walk(tree)
                   if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
                   and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
     for n in ast.walk(tree):
-        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings:
-            yield n.value
+        if policy["kind"] == "import" and isinstance(n, (ast.Import, ast.ImportFrom)):
+            names = [n.module or ""] if isinstance(n, ast.ImportFrom) else [a.name for a in n.names]
+            found += [(n.lineno, x) for x in names if x.split(".")[0] in what]
+        elif policy["kind"] == "call" and isinstance(n, ast.Attribute):
+            name = "%s.%s" % (n.value.id, n.attr) if isinstance(n.value, ast.Name) else n.attr
+            if name in what or n.attr in ("unlink", "rmdir"):
+                found.append((n.lineno, name))
+        elif policy["kind"] == "call" and isinstance(n, ast.ImportFrom):
+            found += [(n.lineno, x) for x in ("%s.%s" % (n.module, a.name) for a in n.names) if x in what]
+        elif policy["kind"] == "string" and isinstance(n, ast.Constant) and isinstance(n.value, str) \
+                and id(n) not in docstrings and any(w in n.value.lower() for w in what):
+            found.append((n.lineno, n.value))
+    return found
 
 
-class BazziteNamedOnlyWhereItMeans(helpers.TestCase):
-    def test_the_code_names_bazzite_only_where_it_means_something(self):
+def source_of(name):
+    with open(os.path.join(PACKAGE, name + ".py"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class Policies(helpers.TestCase):
+    def test_each_policy_is_kept_outside_its_owners_and_exceptions(self):
         found = []
-        for name in modules():
-            for text in string_constants(name):
-                if "bazzite" in text.lower() and (name, text) not in BAZZITE_ALLOWED:
-                    found.append("%s: %r" % (name, text[:80]))
-        self.assertEqual(found, [], "a rule fitted to Bazzite outside the allowed places (ADR-0007)")
+        for policy in policies()["policies"]:
+            allowed = {(e["module"], e["text"]) for e in policy.get("exceptions", [])}
+            for name in modules():
+                if name not in policy["owners"]:
+                    found += ["%s: %s.py:%d %r (%s)" % (policy["id"], name, line, what[:80], policy["policy"])
+                              for line, what in uses(source_of(name), policy) if (name, what) not in allowed]
+        self.assertEqual(found, [])
 
-    def test_every_allowed_place_still_exists(self):
-        present = {(name, text) for name in modules() for text in string_constants(name)}
-        self.assertEqual(sorted(set(BAZZITE_ALLOWED) - present, key=str), [])
+    def test_no_owner_and_no_exception_is_left_over(self):
+        for policy in policies()["policies"]:
+            for name in policy["owners"]:
+                self.assertTrue(uses(source_of(name), policy), (policy["id"], name))
+            for e in policy.get("exceptions", []):
+                self.assertIn(e["text"], [w for _, w in uses(source_of(e["module"]), policy)], (policy["id"], e["module"]))
+
+    def test_every_policy_owner_and_exception_says_why(self):
+        for policy in policies()["policies"]:
+            self.assertTrue(policy["policy"] and policy["decided_by"] and all(policy["owners"].values()), policy["id"])
+            for e in policy.get("exceptions", []):
+                self.assertTrue(e["reason"] and e["decided_by"], (policy["id"], e))
+
+    def test_a_planted_use_is_found(self):
+        by_id = {p["id"]: p for p in policies()["policies"]}
+        planted = ('"""bazzite in a docstring"""\n'
+                   'import subprocess\n'
+                   'from shutil import rmtree\n'
+                   'os.remove(x)\n'
+                   'path.unlink()\n'
+                   'A = "Bazzite only"\n')
+        self.assertEqual([line for line, _ in uses(planted, by_id["processes"])], [2])
+        self.assertEqual(sorted(line for line, _ in uses(planted, by_id["deletes"])), [3, 4, 5])
+        self.assertEqual([line for line, _ in uses(planted, by_id["bazzite"])], [6])
 
 
 class BuildTests(helpers.TestCase):

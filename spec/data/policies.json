@@ -1,0 +1,105 @@
+{
+ "about": "The owners of the policies (E.10, ADR-0084): each decision that holds for the whole program and is not a module, the modules that may do the thing, each with why, and the exceptions, each with its reason and the section or record that decides it. Read by tests/test_architecture.py::Policies. The owners of external commands stay in their table of E.10; destructive_commands names the rows of it that delete or overwrite.",
+ "format": 1,
+ "policies": [
+  {
+   "id": "processes",
+   "policy": "only the runner starts processes",
+   "kind": "import",
+   "what": [
+    "subprocess"
+   ],
+   "decided_by": "E.10",
+   "owners": {
+    "runner": "the one place that starts a process"
+   }
+  },
+  {
+   "id": "no-toml",
+   "policy": "no module reads TOML: the whole program loads on Python 3.9",
+   "kind": "import",
+   "what": [
+    "tomllib"
+   ],
+   "decided_by": "ADR-0083",
+   "owners": {}
+  },
+  {
+   "id": "bazzite",
+   "policy": "Bazzite is named only where it means something",
+   "kind": "string",
+   "what": [
+    "bazzite"
+   ],
+   "decided_by": "ADR-0007",
+   "owners": {},
+   "exceptions": [
+    {
+     "module": "parsers",
+     "text": "bazzite_",
+     "reason": "the prefix of the directories on the backup disk, part of its format (E.2, ADR-0003)",
+     "decided_by": "ADR-0003"
+    },
+    {
+     "module": "differences",
+     "text": "bazzite",
+     "reason": "a table of meaning: the image's own bookkeeping in /etc (E.23)",
+     "decided_by": "E.23"
+    },
+    {
+     "module": "differences",
+     "text": "bazzite/*",
+     "reason": "a table of meaning: the image's own bookkeeping in /etc (E.23)",
+     "decided_by": "E.23"
+    },
+    {
+     "module": "preflight",
+     "text": "Bazzite",
+     "reason": "a table of meaning: the flagships, the images atom-restore is tested on (ADR-0037)",
+     "decided_by": "ADR-0037"
+    },
+    {
+     "module": "preflight",
+     "text": "ghcr.io/ublue-os/bazzite",
+     "reason": "a table of meaning: the flagships, the images atom-restore is tested on (ADR-0037)",
+     "decided_by": "ADR-0037"
+    },
+    {
+     "module": "cli",
+     "text": "Back up and restore the working state of a Bazzite system (data, /etc, applications), on top of btrbk.",
+     "reason": "a text for the person: the supported system (2.3; M11 step 2 names the flagships)",
+     "decided_by": "2.3"
+    }
+   ]
+  },
+  {
+   "id": "deletes",
+   "policy": "the deletes of the standard library are only in their owners",
+   "kind": "call",
+   "what": [
+    "os.remove",
+    "os.unlink",
+    "os.rmdir",
+    "os.removedirs",
+    "shutil.rmtree"
+   ],
+   "decided_by": "ADR-0084",
+   "owners": {
+    "capture": "the stale and the replaced bundle directory (E.1)",
+    "disk": "the key file of a removed disk (E.14)",
+    "files": "the temporary file of a failed atomic write",
+    "home_manifest": "a manifest that is not whole or whose savepoint is removed (ADR-0088)",
+    "install": "generated files no longer written or moved (E.11)",
+    "progress": "the continuation of a finished restore (E.21)",
+    "send": "a manifest of a savepoint the disk no longer has (ADR-0088)"
+   }
+  }
+ ],
+ "destructive_commands": [
+  "cryptsetup luksFormat",
+  "cryptsetup luksKillSlot",
+  "mkfs.btrfs",
+  "btrfs subvolume delete",
+  "rm"
+ ]
+}

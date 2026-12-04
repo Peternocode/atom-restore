@@ -96,7 +96,7 @@ needless, and on a row of a file that does not exist):
 
 The rows of the fuzzer that read the disk (E.15 above) run inside the test files of their modules and count there.
 The lists of exceptions of the tests stay next to their rule, each entry with its reason (ADR-0033):
-`fuzz.EXEMPT`, `test_architecture.BAZZITE_ALLOWED`, `test_spec.HIDDEN_COMMANDS`, `test_spec.GLOBAL_OPTIONS`,
+`fuzz.EXEMPT`, the exceptions of `spec/data/policies.json`, `test_spec.HIDDEN_COMMANDS`, `test_spec.GLOBAL_OPTIONS`,
 `test_spec.NOT_CODE`.
 
 **What keeps the lists of the layers complete** (M10): `test_lint` fails on a `*.py` or shell script outside the

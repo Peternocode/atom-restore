@@ -89,6 +89,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `selinuxenabled` | `context` |
   | `semanage` | `capture`, `restore_selinux` |
 
+- **Owners of the policies** (ADR-0084): a decision that holds for the whole program and is not a module (processes only in `runner`, no TOML, where Bazzite may be named, the deletes of the standard library) is a row of `spec/data/policies.json` with its owners and exceptions, each with why; `test_architecture::Policies` reads it. The commands that have owners are the table above.
 - **Readers of outside data are found by their name** (M10, ADR-0011). A function that parses what comes from
   outside the program (the output of a command, a file of the system or of the person, what is on the backup disk
   or the pool) is named `parse_*` or `read_*`, or is a `load*` of a state file; `test_architecture` also finds every

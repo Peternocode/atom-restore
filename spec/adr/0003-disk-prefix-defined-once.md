@@ -22,7 +22,7 @@ and `snapshots` import it, and a test fails on the literal anywhere else.
 
 ### Confirmation
 
-`tests/test_architecture.py::BazziteNamedOnlyWhereItMeans` fails on the literal anywhere but `parsers`.
+`tests/test_architecture.py::Policies.test_each_policy_is_kept_outside_its_owners_and_exceptions` fails on the literal anywhere but `parsers`.
 
 ## Prior art (found after the decision)
 

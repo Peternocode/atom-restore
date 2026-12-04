@@ -20,8 +20,8 @@ and the listed texts for the person.
 
 ### Confirmation
 
-`tests/test_architecture.py::BazziteNamedOnlyWhereItMeans`, with the allowed places and their reasons in
-`BAZZITE_ALLOWED`.
+`tests/test_architecture.py::Policies.test_each_policy_is_kept_outside_its_owners_and_exceptions`, with the allowed places and their reasons in
+`spec/data/policies.json`.
 
 ## Prior art (found after the decision)
 
