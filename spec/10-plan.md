@@ -64,7 +64,7 @@ warning.
 
 ### 10.4 M12: steps
 
-<!-- work {"id": "M12", "after": ["M13", "M16", "M20"], "waits": ["user: whether M12 waits for M15 (10.7)"]} -->
+<!-- work {"id": "M12", "after": ["M13", "M15", "M16", "M20"]} -->
 
 Agreed 2026-11-26 (user): the fixes that the run needs, then the run. Steps 1 to 4 with automatic commits; 5 and 6
 are the user's.
@@ -134,7 +134,7 @@ is in its record.
    which checks; whether `/etc` written into a new deployment leaves the fresh one bootable from GRUB.
 2. **The mechanism**, one record per decision the experiment supports: where B6 writes `/etc`, the checks of the boot
    and of the work, how the exchange of `var` is undone, the machine-readable report.
-3. **Whether M12 waits for M15** is the user's, decided before M12 starts.
+3. **M12 waits for M15** (decided 2026-12-05, user, ADR-0100).
 
 Before step 2: the time in names (F6 of the review of M17, ADR-0085): one rule and one owner of the
 formats of a time; a name put aside carries the local time with its offset (ADR-0086).

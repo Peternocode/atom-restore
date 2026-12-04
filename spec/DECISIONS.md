@@ -118,3 +118,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0097](adr/0097-format-1-is-not-read.md) | Format 1 of the bundle, the labels and the state is not read | decision | accepted |
 | [0098](adr/0098-golden-files-are-frozen-from-the-last-rename.md) | The golden files are frozen from the last rename of the program | decision | proposed |
 | [0099](adr/0099-experiment-the-order-of-work-derived-from-links.md) | Experiment, the order of work derived from links in the plan | experiment | accepted |
+| [0100](adr/0100-m12-waits-for-m15.md) | The real restore of the working machine waits for the check and the way back | decision | accepted |
