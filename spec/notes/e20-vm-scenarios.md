@@ -168,6 +168,7 @@ A T-full run therefore needs about 9–17 GB beyond the base image, all deleted 
 | backup overlay of `restore` (`disk adopt`, the `send` after the restore) | 4.9 GB; the other tests' backup overlays under 0.1 GB |
 | `full` (`lib/flatpak` left out with `--var-keep`) | 3.2 GB |
 | `swap` | 0.1 GB |
+| Every VM test after the rename to atom-restore (E.10, `445ff90`) | 2026-12-04 | six of seven passed in 5154 s. `test_hands_off` failed in the test, not in the program: the image's updater `uupd.service`, which fails without the network, entered the failed state between the two readings of the failed units; the test now disables its timer first, and passed alone in 263 s |
 
 The copy of the fresh system's `lib/flatpak` (7.2 GB, B7) is most of it: four tests take it. A run that needs only one of them writes about 10 GB, plus about 10 GB when the build changed and the cache is rebuilt.
 

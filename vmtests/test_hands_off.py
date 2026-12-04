@@ -67,6 +67,8 @@ class HandsOffTest(unittest.TestCase):
         facts = {}
         with vm.VM(name="hands-off") as v:
             sc.prepare_source(v)
+            # the image's updater fails without the network, at a time of its own: it would change the failed units compared below
+            sc.sh(v, "systemctl disable --now uupd.timer && systemctl stop uupd.service && systemctl reset-failed")
             sc.sh(v, "parted -s /dev/vdb mklabel gpt mkpart backup 1MiB 60%")
             sc.sh(v, "udevadm settle")
             sc.enroll(v, PART)
