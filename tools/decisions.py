@@ -160,6 +160,16 @@ def test_exists(path, name):
 
 # A changed line of the spec that states or changes a decision: a row of the decisions D or the questions Q, a row
 # of the step 0 of a milestone (`| 12 | ... |`), a row of Appendix B, or a sentence with "decided".
+# The rules kept as data (ADR-0084): every changed line of these files changes a rule. The other files of spec/data/
+# record what is open or where a thing comes from.
+RULE_DATA = ("spec/data/policies.json", "spec/data/languages.json", "spec/data/environment.json")
+
+
+def data_rule_lines(diff):
+    """The added or removed lines of a `git diff -U0` of the files of `RULE_DATA`."""
+    return [line for line in diff.splitlines() if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))]
+
+
 DECISION_LINE = re.compile(r"^[+-](?:\| (?:[DQ][0-9]+|[A-Z]|[0-9]+) \||.*\b[Dd]ecided\b)")
 
 
@@ -178,7 +188,9 @@ def check_message(path):
         message = "\n".join(line for line in fh.read().splitlines() if not line.startswith("#"))
     diff = subprocess.run(["git", "-C", ROOT, "diff", "--cached", "-U0", "--", "spec/*.md", "spec/notes/*.md"],
                           capture_output=True, text=True, check=False).stdout
-    lines = spec_decision_lines(diff)
+    data = subprocess.run(["git", "-C", ROOT, "diff", "--cached", "-U0", "--"] + list(RULE_DATA),
+                          capture_output=True, text=True, check=False).stdout
+    lines = spec_decision_lines(diff) + data_rule_lines(data)
     if lines and not has_decision_trailer(message):
         print("commit-msg: this change touches a decision of the spec, and the message has no `Decision: ADR-NNNN`"
               " (ADR-0001). If it is a decision, add its record; if not, ignore this. First line found:\n  %s"

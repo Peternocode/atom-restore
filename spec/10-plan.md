@@ -21,11 +21,11 @@
 | M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, rolls back by itself, and writes the result in a machine-readable report. **Status:** not started |
 | M16 | **The output of the command line checked against practice** (decided 2026-11-29, user, ADR-0068; before M12, the first real use by a person): what the program shows while it works and when it ends follows prior art (ADR-0067). Steps in 10.8 | each behaviour of 10.8 has a record with its prior art and tests of it. **Done 2026-12-01** (ADR-0093, ADR-0094, ADR-0095, proposed; E.13, E.16, E.21): the progress of `btrfs receive` read beside the stream in `send` and `restore system`, the notifications named in words with the program's own lines, every warning on stderr, no `--quiet` yet; every VM test passed |
 | M17 | **The inventory of prior art** (asked 2026-11-29, user; before the next review of the architecture, ADR-0073): every module and every machine-readable part of the spec says where it comes from, so that the few decisions of the project stand apart from what is taken or follows a model, and what is written without one is visible. Only reading and recording; what to rewrite is decided after the review. Steps in 10.9 | every module has its source and no source is empty; each machine-readable part of the spec has its writer, its reader, its prior art and the chosen form. **Done 2026-11-29** (ADR-0073 to ADR-0079, ADR-0083 to ADR-0085; E.10): every module and every D of section 1 has its source (`spec/data/sources.json`); the review is in `history/changes/m17-inventory-of-prior-art/review.md`; its rewrites are placed in M13 (step 6a), M15 and M18 |
-| M18 | **The owners of the policies** (decided 2026-11-29, user, ADR-0084; from the review of M17): each decision that holds for the whole program and is not a module has one owner, written as data and checked by one test. Steps in 10.10 | the file of the owners in `spec/data/` and its one test replace the three tests of today; the deletes of the standard library are rows of it (F1); the mutated modules follow from it (F2); `commit-msg` reads `spec/data/`. **Status:** not started |
+| M18 | **The owners of the policies** (decided 2026-11-29, user, ADR-0084; from the review of M17): each decision that holds for the whole program and is not a module has one owner, written as data and checked by one test. Steps in 10.10 | the file of the owners in `spec/data/` and its one test replace the three tests of today; the deletes of the standard library are rows of it (F1); the mutated modules follow from it (F2); `commit-msg` reads `spec/data/`. **Done 2026-12-05** (ADR-0084; ADR-0101, proposed; E.10, E.15) |
 | M19 | **The languages the program runs on** (decided 2026-12-01, user, ADR-0092; before M16): every file the program puts on a system says what runs it, every language of the program has its row, and every recorded system has the interpreters, their versions and the modules the code uses, or a reason. Steps in 10.11 | a file the program carries, a language, a module or a version that a recorded system lacks without a written reason fails a test; the portable part is checked against Python 3.9 with what it calls; a deprecation fails a unit test. **Done 2026-12-01** (ADR-0092, E.5, E.15): the carried files, their kinds, a row per language (python3, perl, sh), the modules and the versions recorded for Bazzite 44 and 45 and Kinoite 44; vermin derives 3.8 against the stated 3.9 |
 | M20 | **The name of the program in one place** (decided 2026-12-01, user, ADR-0096; before M12, whose real backup disk would carry the old name): the name is one constant from which every name shown to a person or written on a system or a disk is built; the internal names are neutral; a test finds the name written anywhere else. Steps in 10.12 | a literal of the name outside the constant fails a test; every value is unchanged (the unit tests untouched, every VM test passes); the spec says how the rename is done. **Done 2026-12-01** (ADR-0096; E.10, E.20): the name is `NAME`, a test finds it written anywhere else, and every VM test passed |
 
-<!-- closed ["M0", "M1", "M2", "M3", "M3.5", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M13", "M16", "M17", "M19", "M20"] -->
+<!-- closed ["M0", "M1", "M2", "M3", "M3.5", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M13", "M16", "M17", "M18", "M19", "M20"] -->
 <!-- work {"id": "M6.docs", "waits": ["the architecture settles"]} -->
 <!-- work {"id": "M10.user", "waits": ["user: ADR-0019 and the `proposed` records"]} -->
 
@@ -157,19 +157,9 @@ Done 2026-11-29. Its folder, with its why, its steps, the inventory, the owners 
 
 ### 10.10 M18: steps
 
-<!-- work {"id": "M18", "after": []} -->
-
-From the review of M17 (`history/changes/m17-inventory-of-prior-art/review.md`, F1 and F2; ADR-0084):
-
-1. **The file of the owners** in `spec/data/`: each policy, its owner, its exceptions each with its reason and its
-   section or record; one test reads it (the project's own check of the AST) and replaces
-   `test_only_the_runner_starts_processes`, `test_the_program_reads_no_toml` and
-   `test_the_code_names_bazzite_only_where_it_means_something`; E.10 keeps why.
-2. **F1:** the deletes of the standard library (`os.remove`, `os.unlink`, `os.rmdir`, `shutil.rmtree`) as rows of
-   it, by owner, as the table of E.10 has the commands.
-3. **F2:** the mutated modules of E.15 and `pyproject.toml` follow from the owners of the destructive rows, or name
-   the reason each is left out; the cost of a run of mutants (4.3) decides which.
-4. **The hook `commit-msg`** also reads `spec/data/`, so a change of a rule kept as data asks for its `Decision:`.
+Done 2026-12-05. From the review of M17 (`history/changes/m17-inventory-of-prior-art/review.md`, F1 and F2;
+ADR-0084). The owners of the policies: E.10; the mutated modules: E.15; the hook `commit-msg` warns also on a change
+of the rules kept in `spec/data/` (`tools/decisions.py`, `RULE_DATA`).
 
 ### 10.11 M19: steps
 

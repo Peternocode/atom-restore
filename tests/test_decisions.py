@@ -200,5 +200,8 @@ class Helpers(helpers.TestCase):
         self.assertEqual(decisions.spec_decision_lines(diff), [
             "-| Q26 | open |", "+| Q26 | decided (a) |", "+| 12 | Hypothesis in the venv | taken |",
             "+This was decided 2026-11-26."])
+        data = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-  \"owners\": {}\n+  \"owners\": {\"a\": \"why\"}\n"
+        self.assertEqual(decisions.data_rule_lines(data), ['-  "owners": {}', '+  "owners": {"a": "why"}'])
+        self.assertIn("spec/data/policies.json", decisions.RULE_DATA)
         self.assertTrue(decisions.has_decision_trailer("Subject\n\nSpec: 10\nDecision: ADR-0001\n"))
         self.assertFalse(decisions.has_decision_trailer("Subject\n\nSee ADR-0001.\n"))

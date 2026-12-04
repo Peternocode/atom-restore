@@ -49,7 +49,9 @@ Option 1 ("ADR-0083 до M12 да", 2026-11-29), and a new milestone M18 ("M18")
 
 ### Confirmation
 
-Pending: step 8 of M13 (the golden files of the new format with `config.json`); M18's test.
+`tests/test_disk_format.py::Writers.test_this_version_writes_the_newest_golden_files_byte_for_byte`;
+`tests/test_architecture.py::Policies.test_each_policy_is_kept_outside_its_owners_and_exceptions`,
+`tests/test_measure.py::MutatedModules.test_every_owner_of_a_delete_is_mutated_and_every_other_says_why`.
 
 ## Prior art
 
