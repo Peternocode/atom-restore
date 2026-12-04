@@ -444,6 +444,8 @@ def uses(source, policy):
         if policy["kind"] == "import" and isinstance(n, (ast.Import, ast.ImportFrom)):
             names = [n.module or ""] if isinstance(n, ast.ImportFrom) else [a.name for a in n.names]
             found += [(n.lineno, x) for x in names if x.split(".")[0] in what]
+        elif policy["kind"] == "method" and isinstance(n, ast.Attribute) and n.attr in what:
+            found.append((n.lineno, n.attr))
         elif policy["kind"] == "call" and isinstance(n, ast.Attribute):
             name = "%s.%s" % (n.value.id, n.attr) if isinstance(n.value, ast.Name) else n.attr
             if name in what or n.attr in ("unlink", "rmdir"):
@@ -492,10 +494,12 @@ class Policies(helpers.TestCase):
                    'from shutil import rmtree\n'
                    'os.remove(x)\n'
                    'path.unlink()\n'
-                   'A = "Bazzite only"\n')
+                   'A = "Bazzite only"\n'
+                   'now().strftime("%Y")\n')
         self.assertEqual([line for line, _ in uses(planted, by_id["processes"])], [2])
         self.assertEqual(sorted(line for line, _ in uses(planted, by_id["deletes"])), [3, 4, 5])
         self.assertEqual([line for line, _ in uses(planted, by_id["bazzite"])], [6])
+        self.assertEqual([line for line, _ in uses(planted, by_id["time"])], [7])
 
 
 class BuildTests(helpers.TestCase):

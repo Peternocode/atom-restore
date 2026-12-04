@@ -102,7 +102,7 @@ class RestoreTest(unittest.TestCase):
                 self.assertEqual(sorted(p for p in got if p.startswith(sub + "/")), [sub + "/NOT-BACKED-UP.txt"])
             self.assertEqual(sc.sh(v, "restorecon -n -v -R %s" % sc.HOME).stdout, "")  # every label as the policy says
             subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
-            self.assertRegex(subvols, r"path home\.before-restore\.\d{8}T\d{6}\n")
+            self.assertRegex(subvols, r"path home\.before-restore\.\d{8}T\d{6}[+-]\d{4}\n")
             self.assertRegex(subvols, r"path _btrbk_snap/home\.\d{8}T\d{4}\n")  # the parent of the next send (3.4)
             failed = sc.sh(v, "systemctl --failed --no-legend --plain").stdout
             self.assertEqual(sorted(line.split()[0] for line in failed.splitlines() if line.strip()), FRESH_FAILED)
@@ -175,7 +175,7 @@ class RestoreTest(unittest.TestCase):
         self.assertEqual(owners.split("\n")[:4], [". 701:701", "sub 701:701", "state 701:701", "sub/root-owned 0:701"])
         self.assertEqual(sc.sh(v, "test -d /var/lib/flatpak/repo && echo ok").stdout.strip(), "ok")
         subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
-        self.assertRegex(subvols, r"path var\.before-restore\.\d{8}T\d{6}\n")
+        self.assertRegex(subvols, r"path var\.before-restore\.\d{8}T\d{6}[+-]\d{4}\n")
 
     def check_etc_plan(self, out):
         """T-etc, the plan (7.6): what is taken, the profile of both systems kept with its DNS shown and the psk

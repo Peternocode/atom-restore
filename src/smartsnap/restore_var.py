@@ -22,7 +22,7 @@ from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
 from .progress import Progress, Step, exchange_step
-from .text import human_size
+from .text import aside_stamp, human_size
 
 KEEP = "keep"
 RECEIVE_STEP, COPY_STEP, STEP = "B7.receive", "B7.copy", "B7"
@@ -285,7 +285,7 @@ def receive_step(ctx: Context, plan: VarPlan) -> Step:
         ctx.runner.run(["mkdir", "-p", snapdir], mutating=True)
         aside = None
         if os.path.lexists(ctx.host.path(received)):  # an interrupted receive leaves a subvolume without it
-            aside = "%s.interrupted.%s" % (received, ctx.now().strftime("%Y%m%dT%H%M%S"))
+            aside = "%s.interrupted.%s" % (received, aside_stamp(ctx.now()))
             ctx.runner.run(["mv", "-T", received, aside], mutating=True)
         with transfer.watch("B7 receiving var", plan.size):
             ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True)

@@ -12,7 +12,7 @@ import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import NAME
-from .text import warn
+from .text import aside_stamp, shown_day, shown_time, stored_time, warn
 from . import transfer
 from . import bundle as names
 from .bundle import Bundle, open_bundle
@@ -68,7 +68,7 @@ def plan_pool(ctx: Context) -> Tuple[List[str], Callable[[], None]]:
         if not has_line and not ctx.runner.dry_run:
             fstab_text = ctx.host.read_text("/etc/fstab") or ""
             fstab = ctx.host.path("/etc/fstab")
-            shutil.copy2(fstab, "%s.before-restore.%s" % (fstab, ctx.now().strftime("%Y%m%dT%H%M%S")))
+            shutil.copy2(fstab, "%s.before-restore.%s" % (fstab, aside_stamp(ctx.now())))
             text = fstab_text if fstab_text.endswith("\n") or not fstab_text else fstab_text + "\n"
             atomic_write(fstab, (text + new_line + "\n").encode())
         if not ctx.runner.dry_run and pool_mount_problem(ctx):
@@ -92,7 +92,7 @@ def choose_backup(ctx: Context, backup_root: str, date: Optional[str]) -> Tuple[
 
 def describe_backup(home: Snapshot, var: Snapshot, bundle: Bundle) -> Dict[str, Any]:
     image = bundle.read_json(names.IMAGE)
-    return {"home": home.name, "var": var.name, "kind": home.kind, "taken": home.taken.strftime("%Y-%m-%d %H:%M"),
+    return {"home": home.name, "var": var.name, "kind": home.kind, "taken": shown_time(home.taken),
             "reference": image.get("reference"), "version": image.get("version")}
 
 
@@ -150,7 +150,7 @@ class PhaseB:
             ctx.runner.run(["mkdir", "-p", self.snapdir], mutating=True)
             aside = None
             if os.path.lexists(ctx.host.path(self.received)):  # an interrupted receive leaves a subvolume without it
-                aside = "%s.interrupted.%s" % (self.received, ctx.now().strftime("%Y%m%dT%H%M%S"))
+                aside = "%s.interrupted.%s" % (self.received, aside_stamp(ctx.now()))
                 ctx.runner.run(["mv", "-T", self.received, aside], mutating=True)
             with transfer.watch("B1 receiving home"):
                 ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True)
@@ -203,7 +203,7 @@ class PhaseB:
         if not ctx.runner.dry_run:
             note = ctx.host.path(os.path.join(path, NOT_BACKED_UP))
             with open(note, "w") as fh:
-                fh.write(NOT_BACKED_UP_TEXT % ctx.now().strftime("%Y-%m-%d"))
+                fh.write(NOT_BACKED_UP_TEXT % shown_day(ctx.now()))
             os.chown(note, entry["uid"], entry["gid"])
         # A new subvolume is unlabeled_t, and restorecon here would label by the pool path: ask the policy for the
         # label of the place it will have, /var/home/<path> (E.21)
@@ -278,7 +278,7 @@ def prepare(ctx: Context, args: argparse.Namespace,
     print("Backup: %s %s (%s, image %s)" % (backup["taken"], "savepoint" if home.kind == SAVEPOINT else "mirror",
                                              home.name, backup["version"]))
     if state is None:
-        progress.start(backup, ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+        progress.start(backup, stored_time(ctx.now()))
     progress.state["command"] = _command_line(args)
     progress.state["auto_reboot"] = bool(getattr(args, "reboot", False))
     uuid = restore_disk.luks_uuid(ctx, backup_root)

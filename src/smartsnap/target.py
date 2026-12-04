@@ -22,6 +22,7 @@ from .errors import Failure, PreconditionError, ProgramError
 from .parsers import TARGET_DIR_PREFIX
 from .render import CONFIG_DIR
 from .runner import tail
+from .text import stored_time
 
 log = logging.getLogger(NAME)
 
@@ -208,7 +209,7 @@ WHAT A RESTORE DOES NOT BRING BACK
 def marker_text(ctx: Context, luks_uuid: str, btrfs_uuid: str, name: str) -> str:
     return store.dumps({"format": MARKER_FORMAT, "tool": NAME, "target_id": luks_uuid.lower(),
                         "luks_uuid": luks_uuid.lower(), "btrfs_uuid": btrfs_uuid.lower(), "name": name,
-                        "hostname": ctx.hostname, "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}).decode()
+                        "hostname": ctx.hostname, "created": stored_time(ctx.now())}).decode()
 
 
 class Marker(NamedTuple):

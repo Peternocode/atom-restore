@@ -28,6 +28,7 @@ from .files import atomic_write
 from .parsers import ConfigDiffEntry, parse_config_diff
 from .progress import Progress, Step
 from .restore_accounts import FILES as ACCOUNT_FILES
+from .text import aside_stamp
 
 TAKE, KEEP, SKIP = "take", "keep", "skip"
 # The reason of the rule `written by both systems` of E.23 (ADR-0065), as the plan shows it
@@ -427,7 +428,7 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
     def apply() -> Dict[str, Any]:
         stamp = progress.state.get("etc_stamp")
         if not stamp:
-            stamp = progress.state["etc_stamp"] = ctx.now().strftime("%Y%m%dT%H%M%S")
+            stamp = progress.state["etc_stamp"] = aside_stamp(ctx.now())
             progress.save()
         taken = plan.written()
         aside = []

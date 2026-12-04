@@ -40,7 +40,8 @@ step 8 of M13 (Q32).
 
 ### Confirmation
 
-Pending: the owner of the formats of a time and its test, before step 2 of M15.
+`text` owns the formats (E.10); the policy `time` of `spec/data/policies.json` keeps `strftime` in it
+(`test_architecture`), and `tests/test_text.py` checks the formats and the local time.
 
 ## Prior art
 

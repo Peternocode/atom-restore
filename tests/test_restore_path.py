@@ -9,7 +9,7 @@ POOL = "/var/mnt/btr_pool"
 LOCAL_DIR = POOL + "/_btrbk_snap"
 DISK = "/mnt/disk"
 DOCS = "/var/home/pedro/Documents"
-STAMP = "20261115T100000"  # helpers.FIXED_NOW
+STAMP = "20261115T100000+0000"  # helpers.FIXED_NOW
 
 
 class RestoreWorld(helpers.World):

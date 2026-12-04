@@ -25,6 +25,7 @@ from .errors import PreconditionError
 from .files import atomic_write
 from .parsers import parse_account_file
 from .progress import Progress, Step
+from .text import aside_stamp
 
 FILES = ACCOUNT_FILES  # the files the rule `accounts` of the list holds (E.23)
 FIRST_PERSON = 1000  # UID_MIN of login.defs: the users a person made
@@ -205,7 +206,7 @@ def step(ctx: Context, progress: Progress, old: Dict[str, str]) -> Step:
             raise PreconditionError("the accounts cannot be merged: %s" % "; ".join(merged.problems))
         stamp = progress.state.get("etc_stamp")
         if not stamp:
-            stamp = progress.state["etc_stamp"] = ctx.now().strftime("%Y%m%dT%H%M%S")
+            stamp = progress.state["etc_stamp"] = aside_stamp(ctx.now())
             progress.save()
         aside = []
         for kind, text in sorted(merged.texts.items()):

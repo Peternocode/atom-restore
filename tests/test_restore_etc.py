@@ -246,7 +246,7 @@ class EtcTests(RestoreWorld):
     OLD = {"sudoers.d": None, "sudoers.d/90-tester": "tester ALL=(ALL) ALL\n", "locale.conf": "LANG=de_DE.UTF-8\n",
            "chrony.conf": "server old.example\n", "foo": None, "foo/a.conf": "a=1\n", "fstab": "old fstab\n"}
     OLD_DIFF = "".join("%s    %s\n" % ("M" if p in ("locale.conf", "chrony.conf", "fstab") else "A", p) for p in sorted(OLD))
-    STAMP_ETC = "20261115T100000"
+    STAMP_ETC = "20261115T100000+0000"
 
     def setUp(self):
         super().setUp()

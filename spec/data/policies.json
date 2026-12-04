@@ -3,6 +3,18 @@
  "format": 1,
  "policies": [
   {
+   "id": "time",
+   "policy": "the formats of a time are written by one module",
+   "kind": "method",
+   "what": [
+    "strftime"
+   ],
+   "decided_by": "ADR-0086",
+   "owners": {
+    "text": "the stored time, the stamp of a name put aside and the time shown to a person"
+   }
+  },
+  {
    "id": "processes",
    "policy": "only the runner starts processes",
    "kind": "import",

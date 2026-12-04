@@ -304,7 +304,7 @@ EXEMPT = {
     "bundle.Bundle.read_json": "parses a file that open_bundle verified against the manifest, so it holds what capture wrote",
     "capture.bundle_unchanged": "answers False on any error, and the bundle is then written again",
     "capture._old_sums": "answers {} on any error, and every file of the bundle is then written again",
-    "check._parse": "takes one value of state.json, not a text; anything that is not such a time gives None",
+    "text.parse_stored_time": "takes one value of state.json, not a text; anything that is not such a time gives None",
     "context.Host.read_text": "returns the text of a file; parses nothing",
     "disk.read_adopted": "the marker it reads is parsed by target.parse_marker, which has a row",
     "install._read": "returns the bytes of a file; parses nothing",

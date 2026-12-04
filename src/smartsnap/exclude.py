@@ -18,7 +18,7 @@ from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
                       parse_subvolume_list, unescape_mountinfo)
 from .runner import tail
-from .text import columns, human_size, warn
+from .text import aside_stamp, columns, human_size, warn
 from .ui import confirm
 
 log = logging.getLogger(NAME)
@@ -250,7 +250,7 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
     the exchange the old directory is compared with the new subvolume once more before it is removed.
     """
     r = ctx.runner
-    stamp = ctx.now().strftime("%Y%m%dT%H%M%S")
+    stamp = aside_stamp(ctx.now())
     steps = exclude_steps(plan, keep_old, stamp)
     for name in ("create", "nocow", "copy"):
         if name not in steps:
@@ -398,7 +398,7 @@ def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
               "The directories meant for exclusion are steamapps/common and steamapps/shadercache." % steam)
         if not ctx.runner.dry_run and not confirm("Exclude %s anyway?" % plan.path, args.yes):
             raise Declined("not confirmed (use --yes to confirm without a terminal)")
-    stamp = ctx.now().strftime("%Y%m%dT%H%M%S")
+    stamp = aside_stamp(ctx.now())
     print("exclude %s (inside subvolume %s)" % (plan.path, plan.subvolume))
     if plan.nocow and plan.copy_bytes:
         print("note: --nocow copies %s for real (no shared extents), this takes time and space" % human_size(plan.copy_bytes))

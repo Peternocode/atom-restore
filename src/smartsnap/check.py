@@ -16,18 +16,9 @@ from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
 from .render import SEND_TIMER
 from .state import STATE_PATH, load_state
-from .text import human_size
+from .text import human_size, parse_stored_time
 
 GIB = 1 << 30
-
-
-def _parse(stamp: Optional[str]) -> Optional[datetime.datetime]:
-    if not stamp:
-        return None
-    try:
-        return datetime.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-    except ValueError:
-        return None
 
 
 def _age(delta: datetime.timedelta) -> str:
@@ -64,7 +55,7 @@ def check_problems(ctx: Context) -> List[str]:
         problems.append("no backup disk is enrolled: the snapshots exist only on this machine")
     for t in cfg.targets:
         entry = state["targets"].get(t.luks_uuid, {})
-        last = _parse(entry.get("last_success"))
+        last = parse_stored_time(entry.get("last_success"))
         if last is None:
             problems.append("backup disk %s (%s) has never been backed up" % (t.name, t.luks_uuid))
         elif now - last > datetime.timedelta(days=cfg.check.max_backup_age_days):

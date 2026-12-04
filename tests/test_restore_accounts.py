@@ -104,5 +104,5 @@ class ThroughTheCommandTests(RestoreWorld):
                       out.out)
         self.assertTrue(self.read("/etc/passwd").endswith("anna:x:1001:1001::/var/home/anna:/bin/bash\n"))
         self.assertIn("tester:$y$old:", self.read("/etc/shadow"))
-        self.assertEqual(self.read("/etc/shadow.before-restore.20261115T100000"), self.SHADOW)
+        self.assertEqual(self.read("/etc/shadow.before-restore.20261115T100000+0000"), self.SHADOW)
         self.assertEqual(self.state()["steps"][acc.STEP]["users"], ["anna"])

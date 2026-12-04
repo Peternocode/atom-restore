@@ -13,7 +13,7 @@ import helpers
 from helpers import FIXED_NOW, FakeStdin, make_tree
 from smartsnap import cli, config, context, errors, exclude, fstree, parsers, runner
 
-STAMP = "20261115T100000"
+STAMP = "20261115T100000+0000"
 
 
 class ExcludeRunner(runner.Runner):

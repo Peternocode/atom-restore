@@ -18,6 +18,7 @@ from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, VerificationError
 from .files import atomic_write, built_file
 from .ui import LineReader, choose
+from .text import aside_stamp, stored_time
 
 STATE_DIR = f".{NAME}-restore"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
@@ -64,7 +65,7 @@ class Progress:
         return step in self.state.get("steps", {})
 
     def record(self, step: str, **data: Any) -> None:
-        self.state.setdefault("steps", {})[step] = dict(data, done=self.ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.state.setdefault("steps", {})[step] = dict(data, done=stored_time(self.ctx.now()))
         self.save()
 
     def data(self, step: str) -> Dict[str, Any]:
@@ -147,7 +148,7 @@ def exchange_step(ctx: Context, progress: Progress, step: str, name: str) -> Ste
         ex = progress.state.get(key)
         if not ex:
             ex = {"old": subvolume_id(ctx, live), "new": subvolume_id(ctx, restored),
-                  "aside": os.path.join(pool, "%s.before-restore.%s" % (name, ctx.now().strftime("%Y%m%dT%H%M%S")))}
+                  "aside": os.path.join(pool, "%s.before-restore.%s" % (name, aside_stamp(ctx.now())))}
             progress.state[key] = ex
             progress.save()
         return ex

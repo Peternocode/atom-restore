@@ -1,14 +1,48 @@
-"""Text for people: one format of sizes and one way of aligning columns (ADR-0069, prior art there).
+"""Text for people: one format of sizes and one way of aligning columns (ADR-0069, prior art there), and the only
+formats of a time the program writes (ADR-0086).
 
 Standard library only and part of the portable group (D8, E.10), since `list` prints a table too.
 """
 from __future__ import annotations
 
+import datetime
 import sys
 
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 
 UNITS = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+STORED = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def stored_time(now: datetime.datetime) -> str:
+    """The time as the program stores it: UTC, marked `Z`."""
+    return now.astimezone(datetime.timezone.utc).strftime(STORED)
+
+
+def parse_stored_time(stamp: Optional[str]) -> Optional[datetime.datetime]:
+    try:
+        return datetime.datetime.strptime(stamp or "", STORED).replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None
+
+
+def aside_stamp(now: datetime.datetime) -> str:
+    """The time in the name of what is put aside (D7): the person's clock, with its offset (ADR-0086)."""
+    return now.astimezone().strftime("%Y%m%dT%H%M%S%z")
+
+
+def shown_time(taken: datetime.datetime) -> str:
+    """A time as a person reads it, in the clock it carries."""
+    return taken.strftime("%Y-%m-%d %H:%M")
+
+
+def listed_time(taken: datetime.datetime) -> str:
+    """The `date` of a snapshot in the `--json` output (E.17)."""
+    return taken.strftime("%Y-%m-%dT%H:%M")
+
+
+def shown_day(taken: datetime.datetime) -> str:
+    return taken.strftime("%Y-%m-%d")
 
 
 def warn(message: str) -> None:

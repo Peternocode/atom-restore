@@ -27,12 +27,12 @@ from .files import atomic_write
 from .notify import notify_user
 from .parsers import SAVEPOINT_SUFFIX, parse_btrbk_summary, parse_snapshot_name
 from .render import BTRBK_BIN, BTRBK_CONF, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_GROUP, TARGET_MOUNT, render_all, target_dir
-from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf, stamp
+from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
 from .target import (DIFFERENCES_NAME, MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
                      luks_opened, mounted, readme_text, unmount)
-from .text import human_size, warn
+from .text import human_size, stored_time, warn
 
 log = logging.getLogger(NAME)
 
@@ -310,7 +310,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
     release_stale(ctx)
     failures: List[str] = []
     for target, device in connected:
-        started = stamp(ctx)
+        started = stored_time(ctx.now())
         print("%s: sending to %s" % (target.name, device))
         try:
             sent = send_one(ctx, target, device)

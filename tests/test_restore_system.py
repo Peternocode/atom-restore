@@ -34,7 +34,7 @@ class DiskAndPoolTests(RestoreWorld):
         self.assertIn(["mkdir", "-p", POOL], runner.mutating_calls())
         self.assertIn(["mount", "-o", "subvolid=5", DEVICE, POOL], runner.mutating_calls())
         self.assertEqual(self.read("/etc/fstab"), helpers.fixture("fresh-fstab") + POOL_LINE + "\n")
-        self.assertEqual(self.read("/etc/fstab.before-restore.20261115T100000"), helpers.fixture("fresh-fstab"))
+        self.assertEqual(self.read("/etc/fstab.before-restore.20261115T100000+0000"), helpers.fixture("fresh-fstab"))
         self.assertIn(POOL_LINE, out.out)
 
     def test_declining_the_pool_changes_nothing(self):
@@ -119,7 +119,7 @@ class ChoiceTests(RestoreWorld):
 
 class PhaseBTests(RestoreWorld):
     RECEIVED = POOL + "/_btrbk_snap/home." + STAMP
-    ASIDE = POOL + "/home.before-restore.20261115T100000"
+    ASIDE = POOL + "/home.before-restore.20261115T100000+0000"
 
     def setUp(self):
         super().setUp()
@@ -201,8 +201,8 @@ class PhaseBTests(RestoreWorld):
         runner.subvols[self.RECEIVED] = {"id": 290, "uuid": "u", "parent": "-", "received": "-", "ro": False}
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(self.read(self.RECEIVED + ".interrupted.20261115T100000/half"), "partial\n")
-        self.assertEqual(self.state()["steps"]["B1"]["interrupted_moved_to"], self.RECEIVED + ".interrupted.20261115T100000")
+        self.assertEqual(self.read(self.RECEIVED + ".interrupted.20261115T100000+0000/half"), "partial\n")
+        self.assertEqual(self.state()["steps"]["B1"]["interrupted_moved_to"], self.RECEIVED + ".interrupted.20261115T100000+0000")
 
     def test_a_received_snapshot_from_an_earlier_run_is_not_received_again(self):
         first = Fresh(self, pool_mounted=True, fail=["btrfs", "subvolume", "snapshot"])

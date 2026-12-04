@@ -23,7 +23,7 @@ from .render import BTRBK_CONF, SAVEPOINT_GROUP
 from .snapshot import btrbk, capture_now, require_btrbk_conf
 from .snapshots import LABELS_FORMAT, SAVEPOINT, SAVEPOINTS_PATH, Snapshot, local_snapshots, read_labels
 from .state import STATE_PATH, load_state, update_state
-from .text import columns, human_size
+from .text import columns, human_size, shown_time
 from .ui import confirm
 
 MAX_LABEL = 200
@@ -98,7 +98,7 @@ def savepoint_rows(ctx: Context) -> List[Dict[str, Any]]:
     for name in sorted(set(local) | set(disks)):
         snaps = local.get(name, [])
         rows.append({"name": name, "label": labels.get(name),
-                     "date": snaps[0].taken.strftime("%Y-%m-%d %H:%M") if snaps else None,
+                     "date": shown_time(snaps[0].taken) if snaps else None,
                      "subvolumes": sorted(s.subvolume for s in snaps), "local": bool(snaps), "disks": disks.get(name, [])})
     return rows
 
@@ -179,7 +179,7 @@ def cmd_savepoint_remove(ctx: Context, args: argparse.Namespace) -> int:
     print("savepoint %s%s" % (name, ' "%s"' % label if label else ""))
     if snaps:
         print("  on this machine: %s (%s); removing it frees %s here"
-              % (", ".join(s.path for s in snaps), snaps[0].taken.strftime("%Y-%m-%d %H:%M"), _frees(ctx, snaps)))
+              % (", ".join(s.path for s in snaps), shown_time(snaps[0].taken), _frees(ctx, snaps)))
     for d in disks:
         print("  on the backup disk %s: removed at its next send" % d)
     if ctx.runner.dry_run:

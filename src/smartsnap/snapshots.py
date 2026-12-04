@@ -17,7 +17,7 @@ from .config import load_config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
 from .parsers import SAVEPOINT_SUFFIX, TARGET_DIR_PREFIX, image_name, parse_snapshot_name
-from .text import columns
+from .text import listed_time, columns, shown_time
 
 LOCAL = "local"
 TARGET = "target"
@@ -163,7 +163,7 @@ def choose_snapshot(snapshots: List[Snapshot], subvolume: str, not_after: Option
     usable = [s for s in mine if not_after is None or s.taken <= not_after]
     if not usable:
         raise Failure("no snapshot of %s at or before %s; the oldest is from %s"
-                      % (subvolume, not_after.strftime("%Y-%m-%d %H:%M"), min(mine, key=lambda s: s.key).taken.strftime("%Y-%m-%d %H:%M")))
+                      % (subvolume, shown_time(not_after), shown_time(min(mine, key=lambda s: s.key).taken)))
     return max(usable, key=lambda s: s.key)
 
 
@@ -181,7 +181,7 @@ def resolve_path(path: str) -> Tuple[str, str, str]:
 
 def _row(snap: Snapshot, found: Dict[datetime.datetime, Image], labels: Dict[str, str]) -> Dict[str, Any]:
     image = found.get(snap.taken, Image(None, None))
-    return {"date": snap.taken.strftime("%Y-%m-%dT%H:%M"), "subvolume": snap.subvolume, "name": snap.name,
+    return {"date": listed_time(snap.taken), "subvolume": snap.subvolume, "name": snap.name,
             "image": image.name, "image_version": image.version, "location": snap.location, "path": snap.path,
             "kind": snap.kind, "label": labels.get(snap.stamp) if snap.kind == SAVEPOINT else None}
 

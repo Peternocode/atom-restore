@@ -11,7 +11,7 @@ import re
 import shutil
 from typing import Any, Dict, List, Optional, Tuple
 
-from .text import warn
+from .text import stored_time, warn
 from . import NAME, __version__
 from . import bundle as names
 from . import store
@@ -230,7 +230,7 @@ def collect_bundle(ctx: Context) -> Bundle:
     manifest = {
         "format": BUNDLE_FORMAT,
         f"{NAME}_version": __version__,
-        "created": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "created": stored_time(ctx.now()),
         "hostname": ctx.hostname,
         "warnings": warnings,
         "files": {n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())},

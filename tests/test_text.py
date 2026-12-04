@@ -1,7 +1,10 @@
 """Text for people (ADR-0069): the expected values are those of the prior art named there, `du -h` for the scale and
 the precision, the IEC names, and `column -t` for the alignment."""
+import datetime
 import os
 import re
+import time
+from unittest import mock
 
 import helpers
 from smartsnap import text
@@ -42,6 +45,27 @@ class SizeTests(helpers.TestCase):
         self.assertEqual(text.human_size(int(931.5 * GIB)), "932 GiB")
         self.assertEqual(text.human_size(1024 * MIB - 1), "1.0 GiB")
         self.assertEqual(text.human_size(int(4.94 * GIB)), "4.9 GiB")
+
+
+class TimeTests(helpers.TestCase):
+    NOON_UTC = datetime.datetime(2026, 11, 29, 12, 0, 5, tzinfo=datetime.timezone.utc)
+
+    def at(self, zone):
+        self.addCleanup(time.tzset)
+        patch = mock.patch.dict(os.environ, {"TZ": zone})
+        self.addCleanup(patch.stop)
+        patch.start()
+        time.tzset()
+
+    def test_a_name_put_aside_has_the_local_time_and_its_offset(self):
+        self.at("<+03>-3")
+        self.assertEqual(text.aside_stamp(self.NOON_UTC), "20261129T150005+0300")
+        self.assertEqual(text.stored_time(self.NOON_UTC), "2026-11-29T12:00:05Z")
+
+    def test_a_stored_time_is_read_back_and_another_text_is_not(self):
+        self.assertEqual(text.parse_stored_time("2026-11-29T12:00:05Z"), self.NOON_UTC)
+        self.assertIsNone(text.parse_stored_time("2026-11-29 12:00"))
+        self.assertIsNone(text.parse_stored_time(None))
 
 
 class ColumnTests(helpers.TestCase):

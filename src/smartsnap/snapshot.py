@@ -20,10 +20,6 @@ from .state import STATE_PATH, update_state
 log = logging.getLogger(NAME)
 
 
-def stamp(ctx: Context) -> str:
-    return ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def require_btrbk_conf(ctx: Context) -> None:
     if not ctx.host.exists(BTRBK_CONF):
         raise PreconditionError(f"%s does not exist; run `sudo {NAME} install` first" % BTRBK_CONF)

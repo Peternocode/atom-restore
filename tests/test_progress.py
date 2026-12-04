@@ -164,7 +164,7 @@ class ConfirmChoicesTests(helpers.World):
 class ExchangeStepTests(helpers.World):
     """Spec 7.4 (B5) and 7.5: the restored copy takes the live name, the old one is kept under a new name (D7)."""
     LIVE, RESTORED = POOL + "/var", POOL + "/var.restored"
-    ASIDE = POOL + "/var.before-restore.20261115T100000"
+    ASIDE = POOL + "/var.before-restore.20261115T100000+0000"
 
     def ctx(self, runner):
         return self.make_ctx(runner, config.Config(pool=POOL))

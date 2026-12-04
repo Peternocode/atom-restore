@@ -136,7 +136,7 @@ is in its record.
    and of the work, how the exchange of `var` is undone, the machine-readable report.
 3. **M12 waits for M15** (decided 2026-12-05, user, ADR-0100).
 
-Before step 2: the time in names (F6 of the review of M17, ADR-0085): one rule and one owner of the
+Before step 2 (done 2026-12-05, E.10 `text`): the time in names (F6 of the review of M17, ADR-0085): one rule and one owner of the
 formats of a time; a name put aside carries the local time with its offset (ADR-0086).
 
 ### 10.8 M16: steps

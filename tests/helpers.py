@@ -19,6 +19,7 @@ import sys
 import warnings
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -30,6 +31,9 @@ if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
 from smartsnap import config, context, errors, runner  # noqa: E402
+
+os.environ["TZ"] = "UTC"  # a name put aside carries the local time (ADR-0086): the same on every machine
+time.tzset()
 
 FIXED_NOW = datetime.datetime(2026, 11, 15, 10, 0, 0, tzinfo=datetime.timezone.utc)
 POOL = "/var/mnt/btr_pool"

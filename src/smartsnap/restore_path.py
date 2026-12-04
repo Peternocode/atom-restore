@@ -15,6 +15,7 @@ from . import NAME
 from .context import Context, selinux_enabled
 from .errors import EXIT_OK, Failure, VerificationError
 from .snapshots import Snapshot, choose_snapshot, find_snapshots, parse_date, resolve_path
+from .text import aside_stamp, shown_time
 
 log = logging.getLogger(NAME)
 
@@ -49,7 +50,7 @@ def plan_restore(ctx: Context, path: str, date: Optional[str], source: Optional[
     src = os.path.join(snap.path, rel) if rel else snap.path
     if not os.path.lexists(host.path(src)):
         raise Failure(f"%s does not exist in the snapshot %s (%s, %s); try an earlier --date, `{NAME} list` shows them"
-                      % (full, snap.name, snap.taken.strftime("%Y-%m-%d %H:%M"), snap.location))
+                      % (full, snap.name, shown_time(snap.taken), snap.location))
     make_dir: Optional[str] = None
     if to:
         if os.path.lexists(host.path(to)) and not os.path.isdir(host.path(to)):
@@ -67,13 +68,13 @@ def plan_restore(ctx: Context, path: str, date: Optional[str], source: Optional[
                           % (os.path.dirname(dest), os.path.dirname(dest)))
     aside = None
     if os.path.lexists(host.path(dest)):
-        aside = _unused(ctx, "%s.before-restore.%s" % (dest, ctx.now().strftime("%Y%m%dT%H%M%S")))
+        aside = _unused(ctx, "%s.before-restore.%s" % (dest, aside_stamp(ctx.now())))
     return RestorePlan(snap, src, dest, make_dir, aside)
 
 
 def describe(plan: RestorePlan) -> List[str]:
     snap = plan.snapshot
-    lines = ["from:  %s  (%s, %s, %s)" % (plan.source, snap.name, snap.taken.strftime("%Y-%m-%d %H:%M"), snap.location),
+    lines = ["from:  %s  (%s, %s, %s)" % (plan.source, snap.name, shown_time(snap.taken), snap.location),
              "to:    %s" % plan.dest]
     if plan.make_dir:
         lines.append("       (the directory %s is created)" % plan.make_dir)
