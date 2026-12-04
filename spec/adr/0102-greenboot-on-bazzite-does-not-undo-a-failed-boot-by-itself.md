@@ -33,8 +33,16 @@ What was observed (each once):
   default and the counter was cleared.
 - `/var` is shared: what was written there stayed after the fallback.
 
-So: `/etc` written into a new deployment leaves a bootable previous one; the automatic way back does not exist as it
-is on this system, and the exchange of `var` needs its own.
+Asked inside the failing system, the same day (not in `observe_boot.py`; the scripts were temporary):
+
+- greenboot runs `/etc/greenboot/red.d` at every failed boot, the last (`boot_counter=0`) included.
+- `rpm-ostree rollback` and `ostree admin set-default 1` both succeed, but the next boot was the failing deployment
+  again: GRUB, with `boot_counter` still set, takes the second entry, which is the failing one after the reorder.
+- A `red.d` script that at `boot_counter=0` runs `ostree admin set-default 1`, `grub2-editenv - unset boot_counter`
+  and reboots brought the previous deployment back with no one at the machine, and it stayed over one more reboot.
+
+So: `/etc` written into a new deployment leaves a bootable previous one; greenboot's own way back does not work
+on this system, a script of one's own does, and the exchange of `var` needs its own.
 
 ### Confirmation
 
