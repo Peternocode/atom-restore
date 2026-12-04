@@ -117,4 +117,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0096](adr/0096-the-name-of-the-program-in-one-place.md) | The name of the program in one place; the internal names neutral | decision | accepted |
 | [0097](adr/0097-format-1-is-not-read.md) | Format 1 of the bundle, the labels and the state is not read | decision | accepted |
 | [0098](adr/0098-golden-files-are-frozen-from-the-last-rename.md) | The golden files are frozen from the last rename of the program | decision | proposed |
-| [0099](adr/0099-experiment-the-order-of-work-derived-from-links.md) | Experiment, the order of work derived from links in the plan | experiment | proposed |
+| [0099](adr/0099-experiment-the-order-of-work-derived-from-links.md) | Experiment, the order of work derived from links in the plan | experiment | accepted |

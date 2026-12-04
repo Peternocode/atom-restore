@@ -5,7 +5,7 @@
 - `smart-snap-report.en.md` is a historical journal, and `history/` holds what was taken out of the spec. If either
   disagrees with the spec, the spec is right.
 - Old versions of the spec exist only in git history (`spec/README.md` says where). Do not read or use them as context unless the user asks.
-- Current stage: section 10 of the spec (`spec/10-plan.md`): the milestone table, then in order.
+- Current stage: section 10 of the spec (`spec/10-plan.md`): the milestone table; what is next: `tools/plan.py report` (10.1).
 - One decision, one place: a fact lives in one spec file and the others refer to it by section number (`spec/README.md`, rules for editing).
 - Do not use sudo on the host. Commands that need root are run by the user, who pastes the output.
 - Decision log: `spec/DECISIONS.md` and `spec/adr/` (ADR-0001). The spec says what is true now; a record says why and

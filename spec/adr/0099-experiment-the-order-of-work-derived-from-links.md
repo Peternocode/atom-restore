@@ -1,10 +1,10 @@
 ---
 id: ADR-0099
 type: experiment
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [spec, experiment, planning]
-revisit-when: the user starts the experiment; once running, after 10 sessions that continue work from the plan
+revisit-when: after 10 sessions that continue work from the plan
 ---
 
 # ADR-0099: Experiment, the order of work derived from links in the plan
@@ -23,7 +23,7 @@ more reliable than reading the statuses, at an upkeep that does not outweigh it.
 
 ## Change
 
-Not made yet. For the open milestones and steps only:
+Started 2026-12-05 (the user). `tools/plan.py`, `tests/test_plan.py`, 10.1. For the open items only:
 
 - a stable label on each (`M12`, `M11.2`), never a line number or a quote;
 - on each, always, one or more of: `after: <label>` or `after: none`; `waits: user` or `waits: <event>`;

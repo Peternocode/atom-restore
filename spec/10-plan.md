@@ -17,17 +17,24 @@
 | M11 | **The flagships** (ADR-0037): Bazzite, Silverblue and Kinoite supported, other images used with a warning. Steps in 10.3 | steps 1 and 3 (what does not wait) done 2026-11-26; step 4 decided (ADR-0039); steps 2 and 5 wait for Fedora's container images |
 | M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-12-01:** planned |
 | M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, of the rules by which the restored system differs from this one, with their reasons; `send` writes it, the backup side shows it; the restore shows the whole difference as the system gives it, each line under its rule or as not explained (ADR-0057); an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Done 2026-11-30** (ADR-0042, ADR-0057 to ADR-0065, ADR-0087 to ADR-0090; 7.4–7.8, E.20, E.23): the list in the bundle and shown where the person decides, `/etc`, `var` and the accounts restored by it, T-diff and every VM test passed; the bundle is in format 2; the folder is `history/changes/m13-list-of-differences/` |
-| M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Before M13. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
-| M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066; after M13): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, rolls back by itself, and writes the result in a machine-readable report. **Status:** not started |
+| M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
+| M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, rolls back by itself, and writes the result in a machine-readable report. **Status:** not started |
 | M16 | **The output of the command line checked against practice** (decided 2026-11-29, user, ADR-0068; before M12, the first real use by a person): what the program shows while it works and when it ends follows prior art (ADR-0067). Steps in 10.8 | each behaviour of 10.8 has a record with its prior art and tests of it. **Done 2026-12-01** (ADR-0093, ADR-0094, ADR-0095, proposed; E.13, E.16, E.21): the progress of `btrfs receive` read beside the stream in `send` and `restore system`, the notifications named in words with the program's own lines, every warning on stderr, no `--quiet` yet; every VM test passed |
 | M17 | **The inventory of prior art** (asked 2026-11-29, user; before the next review of the architecture, ADR-0073): every module and every machine-readable part of the spec says where it comes from, so that the few decisions of the project stand apart from what is taken or follows a model, and what is written without one is visible. Only reading and recording; what to rewrite is decided after the review. Steps in 10.9 | every module has its source and no source is empty; each machine-readable part of the spec has its writer, its reader, its prior art and the chosen form. **Done 2026-11-29** (ADR-0073 to ADR-0079, ADR-0083 to ADR-0085; E.10): every module and every D of section 1 has its source (`spec/data/sources.json`); the review is in `history/changes/m17-inventory-of-prior-art/review.md`; its rewrites are placed in M13 (step 6a), M15 and M18 |
 | M18 | **The owners of the policies** (decided 2026-11-29, user, ADR-0084; from the review of M17): each decision that holds for the whole program and is not a module has one owner, written as data and checked by one test. Steps in 10.10 | the file of the owners in `spec/data/` and its one test replace the three tests of today; the deletes of the standard library are rows of it (F1); the mutated modules follow from it (F2); `commit-msg` reads `spec/data/`. **Status:** not started |
 | M19 | **The languages the program runs on** (decided 2026-12-01, user, ADR-0092; before M16): every file the program puts on a system says what runs it, every language of the program has its row, and every recorded system has the interpreters, their versions and the modules the code uses, or a reason. Steps in 10.11 | a file the program carries, a language, a module or a version that a recorded system lacks without a written reason fails a test; the portable part is checked against Python 3.9 with what it calls; a deprecation fails a unit test. **Done 2026-12-01** (ADR-0092, E.5, E.15): the carried files, their kinds, a row per language (python3, perl, sh), the modules and the versions recorded for Bazzite 44 and 45 and Kinoite 44; vermin derives 3.8 against the stated 3.9 |
 | M20 | **The name of the program in one place** (decided 2026-12-01, user, ADR-0096; before M12, whose real backup disk would carry the old name): the name is one constant from which every name shown to a person or written on a system or a disk is built; the internal names are neutral; a test finds the name written anywhere else. Steps in 10.12 | a literal of the name outside the constant fails a test; every value is unchanged (the unit tests untouched, every VM test passes); the spec says how the rename is done. **Done 2026-12-01** (ADR-0096; E.10, E.20): the name is `NAME`, a test finds it written anywhere else, and every VM test passed |
 
+<!-- closed ["M0", "M1", "M2", "M3", "M3.5", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M13", "M16", "M17", "M19", "M20"] -->
+<!-- work {"id": "M6.docs", "waits": ["the architecture settles"]} -->
+<!-- work {"id": "M10.user", "waits": ["user: ADR-0019 and the `proposed` records"]} -->
+
 ### 10.1 Where to start
 
-M0 to M10 are done; how M0 and M1 were started is in `history/plan.md`. The assistant has no root on the host: code
+What is next is derived, not written (ADR-0099, an experiment): `tools/plan.py report`. Each open item has one
+comment `work` with `after` (labels; empty: none), `waits` (what is outside the plan) or `limited-by` (`on`, `may`,
+`may-not`, `lifted-when`); a milestone that is done moves to the comment `closed`. A change of the order is a change
+of these comments. How M0 and M1 were started is in `history/plan.md`. The assistant has no root on the host: code
 that needs root is exercised by the user running `sudo` and pasting the output, or in the VM (CLAUDE.md).
 
 ### 10.2 M10: steps
@@ -36,6 +43,8 @@ Done 2026-11-26. Each item of its step 0 is a record of the log (ADR-0001 to ADR
 numbers); the table of the items and the steps are in `history/plan.md`.
 
 ### 10.3 M11: what is done now
+
+<!-- work {"id": "M11", "limited-by": {"on": "Fedora's bootable container images", "may": "what does not wait for Fedora or for a decision of the user", "may-not": "step 2, the layout of ADR-0039 built with it, step 5", "lifted-when": "Fedora installs Silverblue and Kinoite from bootable container images"}} -->
 
 Agreed 2026-11-26 (user), with automatic commits: what does not wait for Fedora or for a decision of the user.
 
@@ -54,6 +63,8 @@ done when the flagships pass the VM tests on their bases (run when the user asks
 warning.
 
 ### 10.4 M12: steps
+
+<!-- work {"id": "M12", "after": ["M13", "M16", "M20"], "waits": ["user: whether M12 waits for M15 (10.7)"]} -->
 
 Agreed 2026-11-26 (user): the fixes that the run needs, then the run. Steps 1 to 4 with automatic commits; 5 and 6
 are the user's.
@@ -96,6 +107,8 @@ the new format of the bundle is recorded (ADR-0087), so a build of M13 may be in
 
 ### 10.6 M14: steps
 
+<!-- work {"id": "M14", "waits": ["the revisit of each experiment, as its record says"]} -->
+
 Agreed 2026-11-27 (user, ADR-0044). The experiments are records of the log (type `experiment`); how each is measured
 is in its record.
 
@@ -114,6 +127,8 @@ is in its record.
 5. **Revisit** each experiment when its record says; `tools/decisions.py report` lists them.
 
 ### 10.7 M15: steps
+
+<!-- work {"id": "M15", "after": ["M13"]} -->
 
 1. **The experiment** in the VM: whether greenboot on Bazzite checks a boot and rolls the deployment back, and with
    which checks; whether `/etc` written into a new deployment leaves the fresh one bootable from GRUB.
@@ -141,6 +156,8 @@ Done 2026-11-29. Its folder, with its why, its steps, the inventory, the owners 
 `history/changes/m17-inventory-of-prior-art/` (ADR-0058).
 
 ### 10.10 M18: steps
+
+<!-- work {"id": "M18", "after": []} -->
 
 From the review of M17 (`history/changes/m17-inventory-of-prior-art/review.md`, F1 and F2; ADR-0084):
 
