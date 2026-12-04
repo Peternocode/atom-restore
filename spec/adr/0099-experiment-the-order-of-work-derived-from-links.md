@@ -44,8 +44,11 @@ link turned out missing or wrong, and the user's judgement of whether the output
 
 ## Baseline
 
-The same, on the sessions before the change; taken before the change is made. If the past sessions cannot give it,
-the record says so and the comparison is the user's judgement.
+Taken 2026-12-05, before the change (`tools/nav.py report`): in the 10 sessions that read the spec before their
+first change, the characters read before it were 3 426, 11 638, 60 390, 75 704, 101 537, 105 852, 116 461, 124 772,
+130 006 and 134 200 (median about 104 000). The sessions are not separated into those that continued work from the
+plan and the others, and the transcripts report does not give the corrections of the next step: for that the
+comparison is the user's judgement.
 
 ## Way back
 
