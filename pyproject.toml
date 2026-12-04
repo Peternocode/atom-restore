@@ -39,10 +39,23 @@ sort = "cover"
 
 [tool.mutmut]
 source_paths = ["src/smartsnap"]
-# The modules that data safety depends on (spec 2.1, the owners of E.10); `tools/measure.sh mutants FILE...` takes others
-only_mutate = ["src/smartsnap/disk.py", "src/smartsnap/target.py", "src/smartsnap/send.py", "src/smartsnap/savepoint.py",
-               "src/smartsnap/exclude.py", "src/smartsnap/restore_system.py", "src/smartsnap/restore_var.py",
-               "src/smartsnap/progress.py"]
+# The modules that data safety depends on (spec 2.1; spec/data/policies.json, held by tests/test_measure.py); `tools/measure.sh mutants FILE...` takes others
+only_mutate = [
+    "src/smartsnap/disk.py",
+    "src/smartsnap/target.py",
+    "src/smartsnap/send.py",
+    "src/smartsnap/savepoint.py",
+    "src/smartsnap/exclude.py",
+    "src/smartsnap/restore_system.py",
+    "src/smartsnap/restore_var.py",
+    "src/smartsnap/progress.py",
+    "src/smartsnap/capture.py",
+    "src/smartsnap/files.py",
+    "src/smartsnap/home_manifest.py",
+    "src/smartsnap/install.py",
+    "src/smartsnap/restore_etc.py",
+    "src/smartsnap/restore_accounts.py",
+]
 also_copy = ["spec/", "tools/", "vmtests/", "atom-restore", "CLAUDE.md"]  # test_decisions reads CLAUDE.md
 pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
 # test_architecture reads the source, which mutmut rewrites (its trampolines import outside the standard library)

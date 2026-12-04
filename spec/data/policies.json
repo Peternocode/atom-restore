@@ -101,5 +101,11 @@
   "mkfs.btrfs",
   "btrfs subvolume delete",
   "rm"
- ]
+ ],
+ "mutated_besides": {
+  "target": "opens, checks and releases the backup disk (4.2)",
+  "restore_system": "exchanges the subvolumes of the restored system (7.2)",
+  "restore_etc": "writes /etc of the restored system (7.6, F2 of the review of M17)",
+  "restore_accounts": "writes the account files of the restored system (7.6, F2)"
+ }
 }

@@ -51,7 +51,7 @@ for the exact text; the notes explain why.
 | `e07-config-diff.md` | E.7 Findings from the recorded `config-diff` | restore of `/etc` (7.6) | |
 | `e08-generated-files.md` | E.8 Generated files | `render` | `test_spec.py`: every file, byte for byte |
 | `e09-exclude.md` | E.9 `exclude` | `exclude` | |
-| `e10-code-layout.md` | E.10 Code layout, module table | all modules | `test_architecture.py`: the module table, the sources of the modules, the owners of commands |
+| `e10-code-layout.md` | E.10 Code layout, module table | all modules | `test_architecture.py`: the module table, the sources of the modules, the owners of commands; `test_measure.py`: the owners of the destructive commands |
 | `e11-install.md` | E.11 `install` | `install` | |
 | `e12-snapshot-state.md` | E.12 `snapshot`, `state.json`, waiting for the lock | `snapshot`, `state`, `lock` | |
 | `e13-notify-check.md` | E.13 `notify` and `check` | `notify`, `check` | |
