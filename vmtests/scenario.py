@@ -1,5 +1,6 @@
 """Steps of the restore scenarios of spec E.20, shared by the VM tests: a source VM that is set up, populated and
 backed up to a shared backup disk, and a target VM, a fresh overlay that the disk is restored onto."""
+import functools
 import gzip
 import hashlib
 import inspect
@@ -24,8 +25,10 @@ PASSPHRASE = "vm-backup-disk-passphrase"  # a test VM only
 BUILD = os.path.join(HERE, "..", "build", "atom-restore")
 
 
+@functools.lru_cache(maxsize=None)  # once a run
 def build_under_test():
-    """The program the run tests, built from the sources as the run starts (E.20): never what an earlier build left.
+    """The program the run tests, built from the sources when the run first needs it (E.20), not when this module is
+    imported (the unit tests import it): never what an earlier build left.
     Its sha256 is printed: it says which bytes were tested (the build is reproducible)."""
     program.build(BUILD)
     with open(BUILD, "rb") as fh:
@@ -33,8 +36,6 @@ def build_under_test():
     print("program under test: sha256 %s" % digest, file=sys.stderr)
     return digest
 
-
-BUILD_SHA256 = build_under_test()
 MOUNT = "/run/media/backup"               # where the target opens the disk by hand (7.1)
 MAPPER = "atom-restore-backup"
 
@@ -46,6 +47,7 @@ def sh(v, command, check=True, timeout=1800):
 def prepare_source(v):
     """The tool as on the development machine: the pool mounted and in fstab (appendix A, finding 1 fixed), then
     `install` from the built file with btrbk beside it (E.11), the user given as sudo would give it."""
+    build_under_test()
     v.install_build(DIST)
     sh(v, "mkdir -p {p} && mount -o subvolid=5 $(findmnt -n -o SOURCE --nofsroot /sysroot) {p} && "
           "echo \"UUID=$(findmnt -n -o UUID --nofsroot /sysroot) {p} btrfs subvolid=5,compress=zstd:1,nofail 0 0\" "
@@ -213,6 +215,7 @@ def cache_key():
     """A hash of what the prepared source depends on: the build, btrbk, the data scripts, the fetched busybox, the code
     of the functions that build the source (not the target's: a change there must not cost a rebuild) and the base
     image (its size and time: hashing 14 GB would cost more than it saves)."""
+    build_under_test()
     h = hashlib.sha256()
     for path in (BUILD, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
                  os.path.join(HERE, "local-flatpak.sh"), vm.asset(vm.BUSYBOX_ARCHIVE), RECIPE):
