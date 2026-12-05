@@ -1,19 +1,18 @@
 ---
 id: ADR-0111
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [backup, cli]
 amends: []
-revisit-when: the user reads it; or M12, the first use of these lines on the working machine
 ---
 
 # ADR-0111: How a stopped timer and an old backup are said
 
 ## Context and Problem Statement
 
-ADR-0109 asks for the state and the result, not the setting. The form of it was chosen while the timers were fixed,
-and the user has not seen it; the accepted records are ADR-0109 (the requirements) and ADR-0110 (the units and the
+ADR-0109 asks for the state and the result, not the setting. The form of it was chosen by the assistant while the timers were
+fixed; the accepted records are ADR-0109 (the requirements) and ADR-0110 (the units and the
 file that holds the backups).
 
 ## Considered Options
@@ -24,7 +23,7 @@ file that holds the backups).
 
 ## Decision Outcome
 
-Option 2, proposed:
+Option 2, proposed by the assistant and accepted by the user ("принимаю", 2026-12-05):
 
 - `status` writes `enabled, NOT running` for a timer that is enabled and not active.
 - `status` writes `OLD` for a disk whose last backup is older than `check.max_backup_age_days`, itself, because the
