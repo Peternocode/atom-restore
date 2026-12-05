@@ -48,6 +48,11 @@ Decisions that shape everything else:
 - **The program checks the result of what it does** (end-to-end), and **does not change or work around others' code**,
   the system's or what it carries (btrbk): a defect is reported to its project (upstream first; user, 2026-12-05;
   ADR-0105).
+- **What the program does by itself is judged by what happened** (user, 2026-12-05; ADR-0109): (1) a thing is checked
+  by its state and result, not by its setting ("the timer runs, the last backup was then", not "enabled"); (2) a
+  missing success is a reason to warn, and what notices it does not depend on what it watches, as far as one machine
+  without a network allows: where nothing runs, nothing warns; (3) what must outlive a reboot is checked after one;
+  (4) a change of a decision names the properties already shown that it touches, and they are shown again.
 - Backups driven by events rather than only by the clock, with visible success and failure.
 - No changes to the OS image: no layered packages.
 - **Bazzite first, the other Fedora Atomic Desktops second** (user, 2026-11-26; ADR-0004). Bazzite is the system

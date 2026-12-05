@@ -21,6 +21,8 @@ class StatusWorld(helpers.Machine):
         return FakeRunner([
             (["lsblk"], 0, lsblk(*connected), ""),
             (["systemctl", "is-enabled", "atom-restore-send.timer"], 0 if timers[0] == "enabled" else 1, timers[0] + "\n", ""),
+            (["systemctl", "is-active", "atom-restore-send.timer"], 0, "active\n", ""),
+            (["systemctl", "is-active", "atom-restore-check.timer"], 0, "active\n", ""),
             (["systemctl", "is-enabled", "atom-restore-check.timer"], 0 if timers[1] == "enabled" else 1, timers[1] + "\n", ""),
         ])
 
@@ -94,7 +96,7 @@ class JsonTests(StatusWorld):
     def test_the_same_facts_for_a_program(self):
         self.state(GOOD_LOCAL, {LUKS: GOOD_DISK})
         report = json.loads(self.status("--json").out)
-        self.assertEqual(sorted(report), ["disks", "local", "savepoints", "timers"])
+        self.assertEqual(sorted(report), ["disks", "held", "local", "savepoints", "timers"])
         self.assertEqual(report["local"]["last_success"], "2026-11-16T01:23:45Z")
         self.assertEqual(report["timers"], {"atom-restore-send.timer": "enabled", "atom-restore-check.timer": "enabled"})
         disk = report["disks"][0]
@@ -113,3 +115,15 @@ class ProfileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OutcomeTests(StatusWorld):
+    def test_a_timer_that_does_not_run_the_hold_and_an_old_backup_are_said(self):
+        self.state(GOOD_LOCAL, {LUKS: dict(GOOD_DISK, last_success="2026-10-01T00:00:00Z")})
+        self.put("/run/atom-restore.hands-off", "")
+        runner = self.runner()
+        runner.rules.insert(0, (("systemctl", "is-active", "atom-restore-check.timer"), 3, "inactive\n", ""))
+        text = self.status(runner=runner).out
+        self.assertIn("enabled, NOT running", text)
+        self.assertIn("no backup starts by itself while /run/atom-restore.hands-off is there (sudo rm", text)
+        self.assertIn("OLD: the last backup is more than 7 days ago", text)

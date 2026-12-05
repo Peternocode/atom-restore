@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import NAME
 from . import store
 from .config import Config, config_to_dict
-from .context import Context, pool_fstab, resolve_user, system_device, unit_enabled
+from .context import Context, pool_fstab, resolve_user, system_device, unit_active, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
@@ -420,7 +420,12 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
               f"backs up now. Enable the timers with `sudo {NAME} install --enable-timers`, or run `sudo {NAME} send` "
               "yourself.")
 
-    # What was installed has to run.
+    # What was installed has to run: an enabled timer that does not run is started, then looked at (ADR-0109).
+    for t in [t for t in TIMERS if unit_enabled(ctx, t)]:
+        if unit_active(ctx, t) is False:
+            r.run(["systemctl", "start", t], mutating=True)
+            if not r.dry_run and unit_active(ctx, t) is False:
+                raise VerificationError("%s is enabled but does not run: see `systemctl status %s`" % (t, t))
     for cmd in ([INSTALL_BIN, "--version"], ["btrbk", "--version"]):
         res = r.run(cmd, check=False)
         if res.returncode != 0:

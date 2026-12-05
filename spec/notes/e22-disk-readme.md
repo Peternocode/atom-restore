@@ -56,6 +56,15 @@ After a restore from a savepoint, the copy that came back is /var/mnt/btr_pool/_
 on the new system: put that path in the second line. The lists cover home only: /var and /etc are joined
 with the new system's own by design (below).
 
+WORK ON THIS DISK BY HAND
+
+On the machine that backs up to it, first keep the backups from starting by themselves (a backup already
+running goes on: let it end):
+    sudo touch /run/atom-restore.hands-off
+When done:
+    sudo rm /run/atom-restore.hands-off
+(or restart the computer).
+
 WHAT IS ON THIS DISK
 
     bazzite_home/home.<time>             /var/home: the newest, and the earlier ones target_keep = "1d" keeps

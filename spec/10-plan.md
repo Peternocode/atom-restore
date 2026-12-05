@@ -108,6 +108,8 @@ Looked at 2026-12-05, before the run (not yet decided what changes):
 - The working machine still has the build of the old name, its units and configuration; step 5 says nothing of
   removing them, and the rename is a clean break (ADR-0096).
 - The boot menu was tried in the VM only: not on this hardware, nor beside Windows.
+- Fixed 2026-12-05: the timers did not start after a reboot (units below `/var`; ADR-0110, E.8). The working
+  machine has the fault until it gets a build with the fix.
 
 ### 10.5 M13: steps
 

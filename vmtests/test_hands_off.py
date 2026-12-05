@@ -1,10 +1,11 @@
 """T-hands-off (spec 9.2): work on the backup disk by hand while atom-restore is installed and its disk enrolled.
 
 The backup disk has a partition here (on the development machine the LUKS container is a partition too), so that
-`parted resizepart` has something to resize. One VM, three cases, in order:
-(1) masked with the recipe of 9.2, then the disk "plugged in" (a udev add event) and the timer coming due: no
-    `send` runs, no unit fails; masking only the service lets the timer fail, which is why the recipe stops it too;
-(2) not masked, `parted resizepart` on the attached disk: only `change` events arrive, and `send` does not start;
+`parted resizepart` has something to resize. One VM, in order:
+(0) the timers installed, the machine rebooted: both run (the units are read before /var is mounted, E.8);
+(1) held with the recipe of 9.2, then the disk "plugged in" (a udev add event) and the timer coming due: no `send`
+    runs, no unit fails; the hold is gone after a reboot;
+(2) not held, `parted resizepart` on the attached disk: only `change` events arrive, and `send` does not start;
 (3) the disk opened by hand under another name and mounted, then `send`: it refuses, names the mapping, changes
     nothing.
 
@@ -21,9 +22,10 @@ PART = "/dev/vdb1"
 UNIT = "atom-restore-send.service"
 EVENTS = "/run/hands-off-udev.txt"
 TIMER_NOW = "/run/systemd/system/atom-restore-send.timer.d/hands-off.conf"
-# 9.2 T-hands-off: before and after the work on the disk
-HANDS_OFF = "systemctl stop atom-restore-send.timer && systemctl mask --runtime atom-restore-send.service atom-restore-send.timer"
-HANDS_ON = "systemctl unmask --runtime atom-restore-send.service atom-restore-send.timer && systemctl start atom-restore-send.timer"
+# 9.2 T-hands-off: before and after the work on the disk, as the program prints them, without `sudo`
+HOLD = "/run/atom-restore.hands-off"
+HANDS_OFF, HANDS_ON = "touch " + HOLD, "rm " + HOLD
+TIMERS = "atom-restore-send.timer atom-restore-check.timer"
 
 
 def invocation(v):
@@ -73,35 +75,37 @@ class HandsOffTest(unittest.TestCase):
             sc.sh(v, "udevadm settle")
             sc.enroll(v, PART)
             sc.sh(v, "%s send" % sc.TOOL)  # the first, full transfer; later ones are incremental
-            fresh_failed = failed_units(v)
             luks = sc.sh(v, "cryptsetup luksUUID %s" % PART).stdout.strip()
 
-            # (1a) only the service masked: udev leaves it alone, but the timer, which runs all the time, comes due
-            # while the mask is on and fails, and stays failed after the unmask: no daily send until the next boot
+            # (0) after a reboot both timers run, not only `enabled`
+            sc.sh(v, "systemctl enable --now %s" % TIMERS)
+            sc.sh(v, HANDS_OFF)
+            v.reboot()
+            sc.sh(v, "for i in $(seq 60); do systemctl -q is-active timers.target && break; sleep 2; done; sleep 20")
+            self.assertEqual(sc.sh(v, "systemctl is-active %s" % TIMERS, check=False).stdout.split(), ["active", "active"])
+            self.assertNotEqual(sc.sh(v, "test -e %s" % HOLD, check=False).returncode, 0, "the hold survived a reboot")
+            sc.sh(v, "systemctl stop uupd.service 2>/dev/null; systemctl reset-failed")
+            fresh_failed = failed_units(v)
+
+            # (1) held: neither the udev rule nor the timer coming due starts a send
+            sc.sh(v, HANDS_OFF)
+            before = invocation(v)
             sc.sh(v, "mkdir -p $(dirname %s) && printf '[Timer]\\nOnActiveSec=20s\\n' > %s && systemctl daemon-reload && "
                      "systemctl restart atom-restore-send.timer" % (TIMER_NOW, TIMER_NOW))
-            before = invocation(v)
-            sc.sh(v, "systemctl mask --runtime %s" % UNIT)
-            sc.sh(v, "udevadm trigger --action=add --settle %s && sleep 25" % PART)
-            self.assertEqual(invocation(v), before, "send started although masked")
-            self.assertEqual(sc.sh(v, "systemctl show -P Result atom-restore-send.timer").stdout.strip(), "resources")
-            self.assertIn("atom-restore-send.timer", failed_units(v))
-            sc.sh(v, "systemctl unmask --runtime %s && systemctl reset-failed atom-restore-send.timer" % UNIT)
-
-            # (1b) the recipe of 9.2: both masked and the timer stopped; then unmasked and the timer started again
-            sc.sh(v, "systemctl restart atom-restore-send.timer")
-            sc.sh(v, HANDS_OFF)
-            sc.sh(v, "udevadm trigger --action=add --settle %s && sleep 25" % PART)
-            self.assertEqual(invocation(v), before, "send started although masked")
-            self.assertFalse(sc.sh(v, "test -e /dev/mapper/atom-restore-target", check=False).returncode == 0)
+            sc.sh(v, "udevadm trigger --action=add --settle %s && sleep 40" % PART)
+            self.assertEqual(sc.sh(v, "systemctl show -P ConditionResult %s" % UNIT).stdout.strip(), "no")
+            self.assertEqual(invocation(v), before, "send started although held")
+            self.assertNotEqual(sc.sh(v, "test -e /dev/mapper/atom-restore-target", check=False).returncode, 0)
             self.assertEqual(failed_units(v), fresh_failed)
-            self.assertEqual(sc.sh(v, "systemctl show -P ActiveState atom-restore-send.timer").stdout.strip(), "inactive")
+            self.assertIn("no backup starts by itself", sc.sh(v, "%s status" % sc.TOOL).stdout)
             sc.sh(v, HANDS_ON)
-            self.assertEqual(sc.sh(v, "systemctl show -P ActiveState atom-restore-send.timer").stdout.strip(), "active")
-            sc.sh(v, "rm %s && systemctl daemon-reload && systemctl restart atom-restore-send.timer && sleep 25" % TIMER_NOW)
+            sc.sh(v, "rm %s && systemctl daemon-reload && systemctl restart atom-restore-send.timer" % TIMER_NOW)
+            sc.sh(v, "udevadm trigger --action=add --settle %s && sleep 10" % PART)
+            wait_inactive(v)
+            self.assertNotEqual(invocation(v), before, "send did not start once released")
             self.assertEqual(failed_units(v), fresh_failed)
 
-            # (2) not masked: resizing the partition of the attached (closed) disk
+            # (2) not held: resizing the partition of the attached (closed) disk
             before = invocation(v)
             watch_udev(v)
             sc.sh(v, "parted -s %s resizepart 1 100%%" % "/dev/vdb")

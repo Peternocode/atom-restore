@@ -179,9 +179,9 @@ class RenderAllTests(helpers.TestCase):
         files = render.render_all(cfg_with_target())
         self.assertEqual(sorted(files), sorted([
             "/etc/atom-restore/btrbk.conf", "/etc/udev/rules.d/90-atom-restore.rules",
-            "/usr/local/lib/systemd/system/atom-restore-check.service", "/usr/local/lib/systemd/system/atom-restore-check.timer",
-            "/usr/local/lib/systemd/system/atom-restore-notify@.service", "/usr/local/lib/systemd/system/atom-restore-send.service",
-            "/usr/local/lib/systemd/system/atom-restore-send.timer"]))
+            "/etc/systemd/system/atom-restore-check.service", "/etc/systemd/system/atom-restore-check.timer",
+            "/etc/systemd/system/atom-restore-notify@.service", "/etc/systemd/system/atom-restore-send.service",
+            "/etc/systemd/system/atom-restore-send.timer"]))
 
     def test_the_files_of_the_archive_model_are_not_written(self):
         files = render.render_all(config.Config())
@@ -198,3 +198,16 @@ class RenderAllTests(helpers.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnitsAtBootTests(helpers.TestCase):
+    def test_no_unit_is_below_var(self):
+        # systemd reads the units before /var is mounted, and /usr/local is /var/usrlocal (E.8)
+        for path in render.render_all(cfg_with_target()):
+            self.assertFalse(path.startswith(("/usr/local/", "/var/")), path)
+
+    def test_the_send_service_does_not_start_while_the_hold_is_there(self):
+        unit = render.render_units(cfg_with_target())["atom-restore-send.service"]
+        self.assertIn("\nConditionPathExists=!/run/atom-restore.hands-off\n", unit.split("[Service]")[0])
+        self.assertEqual((render.HANDS_OFF, render.HANDS_ON),
+                         ("sudo touch /run/atom-restore.hands-off", "sudo rm /run/atom-restore.hands-off"))

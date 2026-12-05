@@ -98,7 +98,8 @@ class StructuredInputs(helpers.TestCase):
         w = world()
         try:
             w.put(state.STATE_PATH, json.dumps(doc))
-            runner = FakeRunner([(["systemctl", "is-enabled"], 0, "enabled\n", ""), (["lsblk"], 0, '{"blockdevices": []}', "")])
+            runner = FakeRunner([(["systemctl", "is-enabled"], 0, "enabled\n", ""), (["systemctl", "is-active"], 0, "active\n", ""),
+                                 (["lsblk"], 0, '{"blockdevices": []}', "")])
             ctx = w.make_ctx(runner, config.Config(targets=[DISK]))
             logging.disable(logging.WARNING)  # a state of the wrong shape is set aside with a warning (E.12)
             try:

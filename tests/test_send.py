@@ -293,8 +293,8 @@ class FailureTests(SendWorld):
         self.assertIsInstance(code, errors.Failure)
         self.assertIn("disk-a (%s) is open by hand as /dev/mapper/backup-hand and mounted at /mnt/hand" % DEVICE, str(code))
         self.assertIn("When the work is done: umount /mnt/hand; cryptsetup close backup-hand.", str(code))
-        self.assertIn("To keep atom-restore away during such work: systemctl stop atom-restore-send.timer && "
-                      "systemctl mask --runtime atom-restore-send.service atom-restore-send.timer", str(code))  # 9.2
+        self.assertIn("To keep atom-restore from starting during such work: sudo touch /run/atom-restore.hands-off, "
+                      "and when done: sudo rm /run/atom-restore.hands-off", str(code))  # 9.2
         self.assertEqual(runner.mutating_calls(), [])
         self.assertIn("open by hand", self.state()[LUKS]["last_error"])
 

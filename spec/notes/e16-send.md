@@ -63,7 +63,7 @@ log; a second notification from the command would say the same thing twice. Run 
 **A disk in use** (T-hands-off, 9.2). Before opening, `send` asks `lsblk` for mappings on the disk's device
 (`blockdev.open_mappings`, after `release_stale` has closed its own). One of another name means the person is working
 on the disk: `send` refuses (a failure, so a run from the timer notifies), names the mapping, its mount points and the
-commands to finish (`umount …; cryptsetup close …`), and the way to keep atom-restore away (`send.HANDS_OFF`). Nothing is
+commands to finish (`umount …; cryptsetup close …`), and the way to keep atom-restore away (`render.HANDS_OFF`). Nothing is
 opened, mounted or written.
 
 **Leftovers (T-plug).** A disk pulled out during the transfer, or a killed `send`, leaves the mount at

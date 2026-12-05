@@ -6,15 +6,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import datetime
 from typing import Any, Dict, List
 
 from .blockdev import luks_devices
-from .context import Context, unit_enabled
+from .context import Context, unit_active, unit_enabled
 from .errors import EXIT_OK
-from .render import CHECK_TIMER, SEND_TIMER
+from .render import CHECK_TIMER, HANDS_ON, HOLD, SEND_TIMER
 from .snapshots import SAVEPOINT, local_snapshots
 from .state import STATE_PATH, load_state
-from .text import columns, human_size
+from .text import columns, human_size, parse_stored_time
 
 TIMERS = (SEND_TIMER, CHECK_TIMER)
 
@@ -26,13 +27,19 @@ def build_report(ctx: Context) -> Dict[str, Any]:
     for unit in TIMERS:
         answer = unit_enabled(ctx, unit)
         timers[unit] = "unknown" if answer is None else (answer or "disabled")
+        if answer and unit_active(ctx, unit) is False:
+            timers[unit] = answer + ", NOT running"
     disks = []
     for t in ctx.cfg.targets:
         entry = dict(state["targets"].get(t.luks_uuid, {}))
         entry.update({"name": t.name, "luks_uuid": t.luks_uuid, "connected_as": present.get(t.luks_uuid.lower())})
+        last = parse_stored_time(entry.get("last_success"))
+        limit = ctx.cfg.check.max_backup_age_days
+        entry["old"] = limit if last and ctx.now() - last > datetime.timedelta(days=limit) else None
         disks.append(entry)
     savepoints = sorted({s.stamp for s in local_snapshots(ctx) if s.kind == SAVEPOINT})
-    return {"local": state["local"], "savepoints": savepoints, "timers": timers, "disks": disks}
+    return {"local": state["local"], "savepoints": savepoints, "timers": timers, "disks": disks,
+            "held": ctx.host.exists(HOLD)}
 
 
 def _gib(entry: Dict[str, Any], key: str) -> str:
@@ -51,6 +58,8 @@ def render_report(report: Dict[str, Any]) -> List[str]:
         lines.append("  pool           %s used, %s free" % (_gib(local, "pool_used_bytes"), _gib(local, "pool_free_bytes")))
     lines.append("timers:")
     lines += columns(list(report["timers"].items()), "  ")
+    if report["held"]:
+        lines.append("  no backup starts by itself while %s is there (%s)" % (HOLD, HANDS_ON))
     lines.append("backup disks:" if report["disks"] else "backup disks: none enrolled")
     for d in report["disks"]:
         where = "connected as %s" % d["connected_as"] if d["connected_as"] else "not connected"
@@ -58,6 +67,8 @@ def render_report(report: Dict[str, Any]) -> List[str]:
         if not d.get("last_attempt"):
             lines.append("    never backed up")
             continue
+        if d.get("old"):
+            lines.append("    OLD: the last backup is more than %d days ago" % d["old"])
         if d.get("last_success"):
             lines.append("    last backup    %s; %d snapshot(s) sent (%d full), %d removed by the retention"
                          % (d["last_success"], d.get("snapshots_sent", 0), d.get("snapshots_full", 0), d.get("snapshots_deleted", 0)))

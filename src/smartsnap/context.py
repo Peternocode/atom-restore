@@ -130,6 +130,14 @@ def unit_enabled(ctx: Context, unit: str) -> Optional[str]:
     return state if res.returncode == 0 and state.startswith("enabled") else ""
 
 
+def unit_active(ctx: Context, unit: str) -> Optional[bool]:
+    """Whether the unit runs now (`systemctl is-active`), which `enabled` does not say; None without systemctl."""
+    try:
+        return ctx.runner.run(["systemctl", "is-active", unit], check=False).stdout.strip() == "active"
+    except Failure:
+        return None
+
+
 def fs_usage(ctx: Context, path: str) -> Dict[str, int]:
     """{"used_bytes", "free_bytes"} of the file system at `path`, as it reports them (approximate on btrfs); empty
     when it cannot be read."""

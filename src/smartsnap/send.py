@@ -26,7 +26,8 @@ from .errors import EXIT_OK, Failure, PreconditionError, ProgramError
 from .files import atomic_write
 from .notify import notify_user
 from .parsers import SAVEPOINT_SUFFIX, parse_btrbk_summary, parse_snapshot_name
-from .render import BTRBK_BIN, BTRBK_CONF, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_GROUP, TARGET_MOUNT, render_all, target_dir
+from .render import (BTRBK_BIN, BTRBK_CONF, HANDS_OFF, HANDS_ON, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_GROUP, TARGET_MOUNT,
+                     render_all, target_dir)
 from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
@@ -180,10 +181,6 @@ def disk_savepoints(ctx: Context, subvolumes: List[str]) -> List[str]:
     return sorted(found)
 
 
-# How a person keeps the program away from a disk worked on by hand, and lets it back (T-hands-off, 9.2): systemd's words.
-HANDS_OFF = f"systemctl stop {NAME}-send.timer && systemctl mask --runtime {NAME}-send.service {NAME}-send.timer"
-
-
 def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
     """A disk opened by hand under another name is being worked on: leave it alone and say how to finish (T-hands-off).
     Our own mapping left by an earlier run was released before (`release_stale`)."""
@@ -194,8 +191,8 @@ def refuse_if_in_use(ctx: Context, target: Target, device: str) -> None:
     where = " and mounted at %s" % ", ".join(first.mountpoints) if first.mountpoints else ""
     finish = "".join("umount %s; " % m for m in first.mountpoints) + "cryptsetup close %s" % first.name
     raise Failure(f"%s (%s) is open by hand as %s%s; {NAME} does not touch a disk that is in use. When the work is "
-                  f"done: %s. To keep {NAME} away during such work: %s" % (target.name, device, first.path, where,
-                                                                            finish, HANDS_OFF))
+                  f"done: %s. To keep {NAME} from starting during such work: %s, "
+                  "and when done: %s" % (target.name, device, first.path, where, finish, HANDS_OFF, HANDS_ON))
 
 
 def send_one(ctx: Context, target: Target, device: str) -> Sent:

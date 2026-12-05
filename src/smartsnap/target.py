@@ -20,7 +20,7 @@ from .config import Config, Target
 from .context import Context
 from .errors import Failure, PreconditionError, ProgramError
 from .parsers import TARGET_DIR_PREFIX
-from .render import CONFIG_DIR
+from .render import CONFIG_DIR, HANDS_OFF, HANDS_ON
 from .runner import tail
 from .text import stored_time
 
@@ -183,6 +183,15 @@ After a restore from a savepoint, the copy that came back is {{snapshots}}/home-
 on the new system: put that path in the second line. The lists cover home only: /var and /etc are joined
 with the new system's own by design (below).
 
+WORK ON THIS DISK BY HAND
+
+On the machine that backs up to it, first keep the backups from starting by themselves (a backup already
+running goes on: let it end):
+    {{hands_off}}
+When done:
+    {{hands_on}}
+(or restart the computer).
+
 WHAT IS ON THIS DISK
 
 {{layout}}
@@ -203,6 +212,7 @@ WHAT A RESTORE DOES NOT BRING BACK
            not_restored=("As the last backup found it, with the sizes on the old system then and the reason of each\n"
                          "(the same as data: {tooldir}/differences.json).\n\n".format(tooldir=TOOL_DIR) + "\n".join(not_restored)
                          if not_restored is not None else "The first backup writes it here."),
+           hands_off=HANDS_OFF, hands_on=HANDS_ON,
            layout="\n".join("    %-36s %s" % row if row[1] else "    " + row[0] for row in layout))
 
 

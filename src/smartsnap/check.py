@@ -11,7 +11,7 @@ import datetime
 from typing import List, Optional
 
 from . import NAME
-from .context import Context, pool_usage, unit_enabled
+from .context import Context, pool_usage, unit_active, unit_enabled
 from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
 from .render import SEND_TIMER
@@ -27,11 +27,13 @@ def _age(delta: datetime.timedelta) -> str:
 
 
 def timer_problem(ctx: Context) -> Optional[str]:
-    """The send timer is not enabled: a backup disk that stays plugged in is never backed up (Q17)."""
+    """The send timer is not enabled, or not running: a backup disk that stays plugged in is never backed up (Q17)."""
     state = unit_enabled(ctx, SEND_TIMER)
     if state == "":  # None: no systemctl, cannot tell
         return f"%s is not enabled, so a backup disk that stays plugged in is not backed up ({NAME} install " \
             "--enable-timers)" % SEND_TIMER
+    if state and unit_active(ctx, SEND_TIMER) is False:
+        return "%s is enabled but not running: systemctl start %s" % (SEND_TIMER, SEND_TIMER)
     return None
 
 
