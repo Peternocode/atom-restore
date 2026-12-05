@@ -69,6 +69,8 @@ class RestoreTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
             self.assertIn("Report (7.7, C5):", out)
+            way_back = [line.split("back: sudo ", 1)[1].strip() for line in out.replace("\r", "").splitlines()
+                        if "back: sudo mv " in line]  # as printed at the end (C6)
             outcome = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/outcome.json" % sc.POOL).stdout)
             self.assertEqual([(c["name"], c["passed"]) for c in outcome["checks"]],
                              [("graphical login", True), ("failed units", True), ("home", True)], outcome)
@@ -118,7 +120,34 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /etc").stdout, "")
             self.check_var(v)
             t.lap("the remaining checks")
+            self.check_return(v, outcome["copy"], way_back, fresh_diff)
+            t.lap("the way back")
             t.done()
+
+    def check_return(self, v, copy, way_back, fresh_diff):
+        """Rule 2 of ADR-0106: the lines the program printed, followed. The copy is taken as the default entry (a
+        person takes it in the boot menu, which is not tried here), then its commands run as printed; the system is
+        then the one of before the restore: its /etc, its var, its home."""
+        self.assertEqual(len(way_back), 2, way_back)
+        restored = ("/etc/sysctl.d/90-vmtest-test.conf", "/var/usrlocal/bin/hello.sh", sc.HOME + "/Documents/note.txt")
+        deployments = json.loads(sc.sh(v, "rpm-ostree status --json").stdout)["deployments"]
+        sc.sh(v, "ostree admin set-default %d" % [d["id"] for d in deployments].index(copy))
+        v.reboot()
+        booted = [d for d in json.loads(sc.sh(v, "rpm-ostree status --json").stdout)["deployments"] if d["booted"]]
+        self.assertEqual([d["pinned"] for d in booted], [True])
+        self.assertEqual(sc.sh(v, "test -e %s && echo there; true" % restored[0]).stdout, "")  # /etc came back
+        for command in way_back:
+            sc.sh(v, command)
+        v.reboot()
+        for path in restored:
+            self.assertEqual(sc.sh(v, "test -e %s && echo there; true" % path).stdout, "", path)
+        # /etc as before the restore, but for the line of the pool and the file it replaced: written before the copy
+        now = set(sc.sh(v, "ostree admin config-diff").stdout.split("\n"))
+        other = now ^ set(fresh_diff.split("\n"))
+        self.assertEqual([x for x in sorted(other) if x != "M    fstab" and "fstab.before-restore." not in x], [])
+        failed = sc.sh(v, "systemctl --failed --no-legend --plain").stdout
+        self.assertEqual(sorted(line.split()[0] for line in failed.splitlines() if line.strip()), FRESH_FAILED)
+        self.assertEqual(sc.sh(v, "systemctl is-active graphical.target").stdout.strip(), "active")
 
     @staticmethod
     def policy_labels(v, asked):

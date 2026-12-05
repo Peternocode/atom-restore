@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vm  # noqa: E402,F401  (the tests import vm after this module put tools/ on the path)
+import build as program  # noqa: E402  (tools/build.py)
 import tdiff  # noqa: E402  (beside this module)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +21,20 @@ TOOL = DIST + "/atom-restore"
 POOL = "/var/mnt/btr_pool"
 HOME = "/var/home/tester"
 PASSPHRASE = "vm-backup-disk-passphrase"  # a test VM only
+BUILD = os.path.join(HERE, "..", "build", "atom-restore")
+
+
+def build_under_test():
+    """The program the run tests, built from the sources as the run starts (E.20): never what an earlier build left.
+    Its sha256 is printed: it says which bytes were tested (the build is reproducible)."""
+    program.build(BUILD)
+    with open(BUILD, "rb") as fh:
+        digest = hashlib.sha256(fh.read()).hexdigest()
+    print("program under test: sha256 %s" % digest, file=sys.stderr)
+    return digest
+
+
+BUILD_SHA256 = build_under_test()
 MOUNT = "/run/media/backup"               # where the target opens the disk by hand (7.1)
 MAPPER = "atom-restore-backup"
 
@@ -199,8 +214,7 @@ def cache_key():
     of the functions that build the source (not the target's: a change there must not cost a rebuild) and the base
     image (its size and time: hashing 14 GB would cost more than it saves)."""
     h = hashlib.sha256()
-    tool = os.path.join(HERE, "..", "build", "atom-restore")
-    for path in (tool, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
+    for path in (BUILD, vm.HOST_BTRBK, os.path.join(HERE, "populate.sh"), os.path.join(HERE, "manifest.py"),
                  os.path.join(HERE, "local-flatpak.sh"), vm.asset(vm.BUSYBOX_ARCHIVE), RECIPE):
         with open(path, "rb") as fh:
             h.update(hashlib.sha256(fh.read()).digest())
