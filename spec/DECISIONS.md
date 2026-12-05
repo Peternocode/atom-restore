@@ -123,3 +123,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0102](adr/0102-greenboot-rolls-back-once-the-bootc-directory-exists.md) | greenboot rolls back on Bazzite 44 once /sysroot/ostree/bootc exists | finding | proposed |
 | [0103](adr/0103-the-way-back-from-a-failed-boot-is-greenboots-own.md) | The way back from a failed boot is greenboot's own | decision | proposed |
 | [0104](adr/0104-how-the-stock-rollback-of-this-family-fails.md) | How the stock rollback of this family fails | finding | proposed |
+| [0105](adr/0105-end-to-end-and-upstream-first.md) | The program checks the result of what it does, and does not work around the defects of others' code | decision | accepted |
+| [0106](adr/0106-the-way-back-of-a-restore-four-rules.md) | The way back of a restore: four rules | decision | accepted |

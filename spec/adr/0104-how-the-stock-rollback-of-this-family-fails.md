@@ -40,6 +40,20 @@ Proposed reading, a choice of the assistant:
 
 No check: a finding.
 
+## Prior art
+
+Searched 2026-12-05 for models of the four rules of the proposed reading, after they were proposed (the user asked
+for them).
+
+- Intact previous version: Android [A/B updates](https://source.android.com/docs/core/ota/ab), the running slot is
+  not written by an update and is the fallback. Taken: the rule.
+- Nothing deleted: SUSE [snapper](https://documentation.suse.com/sles/12-SP5/html/SLES-all/cha-snapper.html)
+  snapshots the state before a rollback. Taken: the rule; it is D7 already.
+- The outcome checked: Android marks a slot successful only after checks of the new boot (the same page). Taken:
+  checks after the restart. Not: the automatic fallback as the guarantee.
+- Limits stated: NixOS, a rollback does not bring back mutable state (secondary sources only, e.g.
+  [a blog](http://blog.jinli.io/en/p/nixos-5-the-lifecycle-of-a-change-evaluate-build-activate-and-verify/)). Weak.
+
 ## More Information
 
 ADR-0066, ADR-0102, ADR-0103; 10.7.

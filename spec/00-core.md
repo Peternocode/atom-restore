@@ -45,6 +45,9 @@ Decisions that shape everything else:
 - **The restore never leaves the receiving system unable to boot or to work** (user, 2026-11-28; ADR-0066): the
   backup fills it with the person's data and settings as far as that holds; where they conflict, the receiving
   system wins and the person is told what was not brought back. The mechanism is M15.
+- **The program checks the result of what it does** (end-to-end), and **does not change or work around others' code**,
+  the system's or what it carries (btrbk): a defect is reported to its project (upstream first; user, 2026-12-05;
+  ADR-0105).
 - Backups driven by events rather than only by the clock, with visible success and failure.
 - No changes to the OS image: no layered packages.
 - **Bazzite first, the other Fedora Atomic Desktops second** (user, 2026-11-26; ADR-0004). Bazzite is the system
