@@ -1,5 +1,5 @@
 """The experiment of M15 step 1 (spec 10.7, ADR-0102): what greenboot and GRUB do when a new deployment fails a
-required check. An observation, not a test: `python3 vmtests/observe_boot.py`, about 15 minutes; read the output."""
+required check, on a fresh install without /sysroot/ostree/bootc. An observation, not a test: `python3 vmtests/observe_boot.py`, about 15 minutes; read the output."""
 # ruff: noqa: E501  (shell commands for the guest, kept as they were run)
 import os
 import sys

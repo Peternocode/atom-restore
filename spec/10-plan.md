@@ -130,7 +130,7 @@ is in its record.
 
 <!-- work {"id": "M15", "after": ["M13"]} -->
 
-1. **The experiment** in the VM (done 2026-12-05, ADR-0102: greenboot is there and its own rollback fails): whether greenboot on Bazzite checks a boot and rolls the deployment back, and with
+1. **The experiment** in the VM (done 2026-12-05, ADR-0102: greenboot is there; its rollback needs `/sysroot/ostree/bootc`): whether greenboot on Bazzite checks a boot and rolls the deployment back, and with
    which checks; whether `/etc` written into a new deployment leaves the fresh one bootable from GRUB.
 2. **The mechanism**, one record per decision the experiment supports: where B6 writes `/etc`, the checks of the boot
    and of the work, how the exchange of `var` is undone, the machine-readable report.

@@ -120,5 +120,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0099](adr/0099-experiment-the-order-of-work-derived-from-links.md) | Experiment, the order of work derived from links in the plan | experiment | accepted |
 | [0100](adr/0100-m12-waits-for-m15.md) | The real restore of the working machine waits for the check and the way back | decision | accepted |
 | [0101](adr/0101-the-form-of-the-file-of-the-owners.md) | The form of the file of the owners, and what is mutated | decision | proposed |
-| [0102](adr/0102-greenboot-on-bazzite-does-not-undo-a-failed-boot-by-itself.md) | On Bazzite 44 greenboot does not bring a failed boot back by itself | finding | proposed |
-| [0103](adr/0103-the-restore-undoes-a-failed-boot-by-its-own-greenboot-script.md) | The restore undoes a failed boot by its own greenboot script | decision | proposed |
+| [0102](adr/0102-greenboot-rolls-back-once-the-bootc-directory-exists.md) | greenboot rolls back on Bazzite 44 once /sysroot/ostree/bootc exists | finding | proposed |
+| [0103](adr/0103-the-way-back-from-a-failed-boot-is-greenboots-own.md) | The way back from a failed boot is greenboot's own | decision | proposed |
