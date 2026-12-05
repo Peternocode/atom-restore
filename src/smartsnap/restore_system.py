@@ -396,6 +396,7 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
         progress.record("B8", checked="every fstab line resolves")
     if progress.state.get("reboot", {}).get("after") != "B":
         wayback.expect_next(ctx, progress)
+        wayback.remind(ctx, progress)
     code = run_b9(ctx, progress, ask)
     if code is not None:
         return code
@@ -501,10 +502,11 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
     waiting = waiting_for_reboot(ctx, progress)
     if waiting:
         print("Phase %s asked for a reboot, and this is still the same boot." % waiting)
+        wayback.remind(ctx, progress)
         return want_reboot(ctx, progress, waiting, ask)
     OsPhase(ctx, bundle).check_image()  # A2 first: a backup of another image changes nothing
     wayback.keep_current(ctx, progress, ask)
-    code = run_phase_a(ctx, progress, bundle, ask)
+    code = run_phase_a(ctx, progress, bundle, ask, lambda: wayback.remind(ctx, progress))
     if code is not None:
         return code
     return run_phase_b(ctx, progress, bundle, home, var, args, line)

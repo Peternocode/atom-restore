@@ -38,14 +38,21 @@ def _find(ctx: Context, ident: Optional[str]) -> Optional[int]:
 def return_lines(ctx: Context, progress: Progress) -> List[str]:
     """How to put the system back as it was before the restore: said before the first write, and again at the end."""
     pool = ctx.cfg.pool
+    copy = (progress.state.get(KEY) or {}).get("copy")
+    number = _find(ctx, copy) if copy else None
+    entry = ("the entry that ends in (ostree:%d), the pinned copy" % number if number is not None
+             else "the entry of the pinned copy (its number is said before each restart)")
     lines = ["To go back to the system as it was before this restore:",
-             "  1. restart, and in the boot menu take the entry of the pinned copy (`rpm-ostree status` shows which is "
-             "pinned; the copy is the version of before the restore)"]
+             "  1. restart; the boot menu waits one second only: press the Up arrow again and again while the computer "
+             "starts, until the menu stays (not Esc)",
+             "     then take %s" % entry,
+             "  2. there, make it the one that starts from now on: sudo ostree admin set-default %s"
+             % ("<its number>" if number is None else number)]
     kept = [(name, progress.state["exchange_" + name]["aside"]) for name in ("home", "var")
             if progress.state.get("exchange_" + name)]
     for name, aside in kept or [(name, "%s/%s.before-restore.<time>" % (pool, name)) for name in ("home", "var")]:
-        lines.append("  2. put %s back: sudo mv -T --exchange %s %s" % (name, shlex.quote("%s/%s" % (pool, name)), aside))
-    lines.append("  3. restart")
+        lines.append("  3. put %s back: sudo mv -T --exchange %s %s" % (name, shlex.quote("%s/%s" % (pool, name)), aside))
+    lines.append("  4. restart")
     return lines
 
 
@@ -94,6 +101,16 @@ def keep_current(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -
         raise PreconditionError("another deployment waits for the next boot (an update?); restart first, then run the "
                                 "restore again")
     run_phase(ctx, progress, "Before the restore, the way back", [step(ctx, progress)], lambda _: ask("Make the copy?"))
+
+
+def remind(ctx: Context, progress: Progress) -> None:
+    """Before each restart the restore asks for: the lines of return with the number of the entry as it is now,
+    for a system that may not start again."""
+    if ctx.runner.dry_run or not (progress.state.get(KEY) or {}).get("copy"):
+        return
+    print("Keep these lines where you can read them without this computer (a photo is enough).")
+    for line in return_lines(ctx, progress):
+        print(line)
 
 
 def expect_next(ctx: Context, progress: Progress) -> None:

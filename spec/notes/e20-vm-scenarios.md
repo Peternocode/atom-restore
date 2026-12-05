@@ -173,6 +173,8 @@ A T-full run therefore needs about 9–17 GB beyond the base image, all deleted 
 | The boot after a failing new deployment (`vmtests/observe_boot.py`, M15 step 1) | 2026-12-05 | an observation, not a test: greenboot's rollback failed for the missing `/sysroot/ostree/bootc` and worked with it (ADR-0102) |
 | `test_restore.py` with the way back (A0, C6; ADR-0108) | 2026-12-05 | passed in 1540 s: the copy pinned, the three checks true, the booted deployment the expected one, T-diff clean |
 | The way back followed (`test_restore.py`; build `6fe65895`) | 2026-12-05 | passed in 1060 s: the pinned copy booted, the printed `mv -T --exchange` lines run, `/etc`, `var`, `home` as before the restore; `test_continue` and `test_resume` passed the same day |
+| The boot menu (`vmtests/observe_menu.py`) | 2026-12-05 | an observation: Bazzite 44 shows the menu for one second, the entries are `Bazzite (ostree:N)` with no mark of the pinned one; the Up arrow holds it; Esc leads to the GRUB prompt or the firmware |
+| The way back by the keyboard (`test_restore.py`) | 2026-12-05 | first run failed and found a defect of the lines: the copy taken in the menu is not the default, so the last restart booted the restored system again; with `ostree admin set-default` in the lines, passed in 1125 s |
 
 The copy of the fresh system's `lib/flatpak` (7.2 GB, B7) is most of it: four tests take it. A run that needs only one of them writes about 10 GB, plus about 10 GB when the build changed and the cache is rebuilt.
 

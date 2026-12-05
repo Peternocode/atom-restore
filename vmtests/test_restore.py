@@ -6,6 +6,7 @@ VM, restored onto a fresh overlay of the base image from the shared backup disk.
 import gzip
 import json
 import os
+import re
 import unittest
 
 import scenario as sc
@@ -14,6 +15,12 @@ import vm
 
 DISK = "restore-disk"
 FRESH_FAILED = ["nvidia-cdi-refresh.path", "nvidia-cdi-refresh.service"]  # every boot of the fresh system (E.19)
+
+
+def way_back_commands(out):
+    """The commands of the lines of return, without `sudo`, in the order printed."""
+    found = [line.split(": sudo ", 1)[1].strip() for line in out.replace("\r", "").splitlines() if ": sudo " in line]
+    return [c for c in found if c.startswith(("mv -T --exchange ", "ostree admin set-default "))]
 
 
 class RestoreTest(unittest.TestCase):
@@ -60,6 +67,7 @@ class RestoreTest(unittest.TestCase):
             t.lap("checks of the plans and /etc")
 
             self.assertIn("Reboot now, then run the same command again", out)  # B9
+            entry = int(re.search(r"ends in \(ostree:(\d+)\)", out).group(1))  # said before this restart
 
             v.reboot()
             sc.open_disk(v)
@@ -69,8 +77,7 @@ class RestoreTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
             self.assertIn("Report (7.7, C5):", out)
-            way_back = [line.split("back: sudo ", 1)[1].strip() for line in out.replace("\r", "").splitlines()
-                        if "back: sudo mv " in line]  # as printed at the end (C6)
+            way_back = way_back_commands(out)  # as printed at the end (C6)
             outcome = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/outcome.json" % sc.POOL).stdout)
             self.assertEqual([(c["name"], c["passed"]) for c in outcome["checks"]],
                              [("graphical login", True), ("failed units", True), ("home", True)], outcome)
@@ -120,19 +127,17 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(sc.sh(v, "restorecon -n -v -R /etc").stdout, "")
             self.check_var(v)
             t.lap("the remaining checks")
-            self.check_return(v, outcome["copy"], way_back, fresh_diff)
+            self.check_return(v, entry, way_back, fresh_diff)
             t.lap("the way back")
             t.done()
 
-    def check_return(self, v, copy, way_back, fresh_diff):
-        """Rule 2 of ADR-0106: the lines the program printed, followed. The copy is taken as the default entry (a
-        person takes it in the boot menu, which is not tried here), then its commands run as printed; the system is
-        then the one of before the restore: its /etc, its var, its home."""
-        self.assertEqual(len(way_back), 2, way_back)
+    def check_return(self, v, entry, way_back, fresh_diff):
+        """Rules 1 and 2 of ADR-0106: the lines the program printed, followed. The entry it named before the last
+        restart is taken in the boot menu with the keyboard, then its commands run as printed; the system is then the
+        one of before the restore: its /etc, its var, its home."""
+        self.assertEqual(len(way_back), 3, way_back)
         restored = ("/etc/sysctl.d/90-vmtest-test.conf", "/var/usrlocal/bin/hello.sh", sc.HOME + "/Documents/note.txt")
-        deployments = json.loads(sc.sh(v, "rpm-ostree status --json").stdout)["deployments"]
-        sc.sh(v, "ostree admin set-default %d" % [d["id"] for d in deployments].index(copy))
-        v.reboot()
+        v.reboot_to_entry(entry)
         booted = [d for d in json.loads(sc.sh(v, "rpm-ostree status --json").stdout)["deployments"] if d["booted"]]
         self.assertEqual([d["pinned"] for d in booted], [True])
         self.assertEqual(sc.sh(v, "test -e %s && echo there; true" % restored[0]).stdout, "")  # /etc came back

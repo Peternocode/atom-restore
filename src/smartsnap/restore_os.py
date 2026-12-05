@@ -183,7 +183,8 @@ def _dry_run_after_a(ctx: Context, phase_a: "PhaseA", planned: bool) -> Optional
     return None
 
 
-def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool]) -> Optional[int]:
+def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[[str], bool],
+                before_reboot: Callable[[], None]) -> Optional[int]:
     """Phase A; an exit code when the run ends here (a reboot is needed, or a dry run), None to go on."""
     phase_a = PhaseA(ctx, bundle)
     phase_a.check_image()
@@ -199,6 +200,7 @@ def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[
     if ctx.runner.dry_run:
         return _dry_run_after_a(ctx, phase_a, applied)
     if applied or pending_deployment(rpm_ostree_status(ctx)):
+        before_reboot()
         return want_reboot(ctx, progress, "A", ask)
     if progress.state.get("reboot", {}).get("after") == "A":
         verify_a6(ctx, progress)

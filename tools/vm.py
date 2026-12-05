@@ -546,6 +546,21 @@ class VM:
         self.ssh("systemctl reboot", check=False, timeout=30)
         self.wait_boot(before, timeout)
 
+    def reboot_to_entry(self, number, hold=40, timeout=BOOT_TIMEOUT):
+        """Reboot and take entry `number` of the boot menu as a person does: the Up arrow all the while the machine
+        goes down and starts (the menu waits one second, then stays), Down `number` times, Enter."""
+        before = self.boot_id()
+        self.ssh("systemctl reboot", check=False, timeout=30)
+        end = time.monotonic() + hold
+        while time.monotonic() < end:
+            self.keys("up")
+            time.sleep(0.2)
+        self.keys(*["down"] * number)
+        time.sleep(1)
+        self.screenshot()
+        self.keys("ret")
+        self.wait_boot(before, timeout)
+
     def wait_boot(self, before, timeout=BOOT_TIMEOUT):
         """Wait for ssh on a boot other than `before`: after a reboot the guest started itself."""
         deadline = time.monotonic() + timeout

@@ -38,7 +38,7 @@ The stock rollback stays on as it is; nothing rests on it.
 
 ### Confirmation
 
-Pending: M15 (10.7), step 2.
+The VM test of the restore (`vmtests/test_restore.py`): the copy taken in the boot menu and the printed lines followed.
 
 ## Prior art
 

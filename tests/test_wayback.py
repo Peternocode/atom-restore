@@ -44,6 +44,10 @@ class WayBackTests(RestoreWorld):
         runner = Fresh(self, pool_mounted=True)
         first, _ = self.restore(runner)
         self.assertEqual(first.code, 0, first)
+        # before the restart: how to hold the menu, and the entry of the copy by its number in the list
+        self.assertIn("press the Up arrow", first.out.split("Keep these lines")[1])
+        self.assertIn("(ostree:1), the pinned copy", first.out.split("Keep these lines")[1])
+        self.assertIn("sudo ostree admin set-default 1", first.out)  # else the last restart leaves the copy
         self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
