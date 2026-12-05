@@ -1,11 +1,18 @@
 """wayback.py: step A0, the pinned copy and the lines of return, and C6, the check of the outcome (spec 7.2,
 ADR-0106, ADR-0108), through `restore system` on the recorded fresh system (fresh_system.Fresh)."""
 import json
+import os
+import sys
+import types
+from unittest import mock
 
 import helpers
 from fresh_system import Fresh, RestoreWorld
 
-from smartsnap import errors
+from smartsnap import errors, wayback
+
+sys.path.insert(0, os.path.join(helpers.ROOT, "vmtests"))
+import scenario  # noqa: E402
 
 STATE = helpers.POOL + "/.atom-restore-restore/"
 COMMIT = "aa669eff4ea5c1f97c6c816c8d5d2abb5314e9afa3b966c0100e3e65f8040c71"
@@ -58,3 +65,14 @@ class WayBackTests(RestoreWorld):
         written = json.loads(self.read(STATE + "outcome.json"))
         self.assertEqual([c["name"] for c in written["checks"]], ["graphical login", "failed units", "home"])
         self.assertEqual(written["copy"], "default-%s.2" % COMMIT)
+
+class FollowedByTheVMTest(helpers.TestCase):
+    def test_the_vm_test_reads_the_commands_and_the_entry_from_what_is_printed(self):
+        copy = {"id": "c"}
+        state = {"wayback": {"copy": "c"}, "exchange_home": {"aside": "/p/home.old"}, "exchange_var": {"aside": "/p/var.old"}}
+        ctx = types.SimpleNamespace(cfg=types.SimpleNamespace(pool="/p"))
+        with mock.patch.object(wayback, "deployments", lambda _: [{"id": "new"}, {"id": "old"}, copy]):
+            printed = "\r\n".join(wayback.return_lines(ctx, types.SimpleNamespace(state=state)))
+        self.assertEqual(scenario.way_back(printed + "\r\nuntil you unpin it: sudo ostree admin pin --unpin 2\r\n"), (
+            ["ostree admin set-default 2", "mv -T --exchange /p/home /p/home.old",
+             "mv -T --exchange /p/var /p/var.old"], 2))

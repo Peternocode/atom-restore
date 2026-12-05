@@ -125,6 +125,17 @@ class Check(helpers.TestCase):
         self.assertEqual(named, {row["step"] for row in tdiff.STEPS} | {step for step, _ in tdiff.RELABEL.values()})
         self.assertNotIn("open:", "".join(tdiff.RESTORE_STEPS.values()))
 
+    def test_the_pool_line_added_to_this_systems_fstab_may_give_the_sources_file(self):
+        rules = [rule("etc", "install- or machine-bound", ["fstab"])]
+        source, fresh, old = entry("with-line"), entry("fresh"), "fstab.before-restore.20261205T022919-0500"
+        taken = {"etc": ({"fstab": source}, {"fstab": fresh}, {"fstab": source})}
+        self.assertEqual([x[1] for x in tdiff.check(taken, rules, [], {})], ["fstab"])
+        noise = [rule("etc", "the old fstab", ["fstab.before-restore.*"])]
+        appended = {"etc": ({"fstab": source}, {"fstab": fresh}, {"fstab": source, old: fresh})}
+        self.assertEqual(tdiff.check(appended, rules, noise, {}), [])
+        other = {"etc": ({"fstab": source}, {"fstab": fresh}, {"fstab": source, old: entry("else")})}
+        self.assertEqual([x[1] for x in tdiff.check(other, rules, noise, {})], ["fstab"])
+
     def test_a_relabel_explains_a_label_alone_and_only_the_policys(self):
         sel = lambda t: 'security.selinux="system_u:object_r:%s:s0"' % t  # noqa: E731
         s, r = entry(xattrs=[sel("flatpak_home_t")]), entry(xattrs=[sel("data_home_t")])

@@ -6,6 +6,7 @@ import hashlib
 import inspect
 import json
 import os
+import re
 import shlex
 import sys
 import time
@@ -42,6 +43,16 @@ MAPPER = "atom-restore-backup"
 
 def sh(v, command, check=True, timeout=1800):
     return v.ssh(command, check=check, timeout=timeout)
+
+
+def way_back(out):
+    """What a person follows of the lines of return in a terminal's output: the commands without `sudo`, in the order
+    printed, and the number of the boot menu's entry (None when none is said)."""
+    lines = out.replace("\r", "").splitlines()
+    found = [line.split(": sudo ", 1)[1].strip() for line in lines if ": sudo " in line]
+    entry = re.search(r"ends in \(ostree:(\d+)\)", out)
+    return ([c for c in found if c.startswith(("mv -T --exchange ", "ostree admin set-default "))],
+            int(entry.group(1)) if entry else None)
 
 
 def prepare_source(v):

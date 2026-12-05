@@ -175,6 +175,7 @@ A T-full run therefore needs about 9–17 GB beyond the base image, all deleted 
 | The way back followed (`test_restore.py`; build `6fe65895`) | 2026-12-05 | passed in 1060 s: the pinned copy booted, the printed `mv -T --exchange` lines run, `/etc`, `var`, `home` as before the restore; `test_continue` and `test_resume` passed the same day |
 | The boot menu (`vmtests/observe_menu.py`) | 2026-12-05 | an observation: Bazzite 44 shows the menu for one second, the entries are `Bazzite (ostree:N)` with no mark of the pinned one; the Up arrow holds it; Esc leads to the GRUB prompt or the firmware |
 | The way back by the keyboard (`test_restore.py`) | 2026-12-05 | first run failed and found a defect of the lines: the copy taken in the menu is not the default, so the last restart booted the restored system again; with `ostree admin set-default` in the lines, passed in 1125 s |
+| `test_restore.py` on Bazzite 45 (`VMTEST_BASE=base3`) | 2026-12-05 | passed. First runs failed in the test, not in the program: the pool line made `fstab` equal to the source's (excused now only with the old file beside it equal to the fresh one); Bazzite 45 itself has labels off its policy, in Steam's fonts of a new user and in `/etc/crypto-policies` (the labels are compared with the fresh system's). The other VM tests not run on 45 |
 
 The copy of the fresh system's `lib/flatpak` (7.2 GB, B7) is most of it: four tests take it. A run that needs only one of them writes about 10 GB, plus about 10 GB when the build changed and the cache is rebuilt.
 

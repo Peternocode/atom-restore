@@ -100,6 +100,15 @@ are the user's.
    ISO older than the backup is a downgrade of the image (7.3), so it is no older than the backup's version, or the
    system is upgraded after the restore. What it finds is fixed, then 9.1 and E.20 say what was done.
 
+Looked at 2026-12-05, before the run (not yet decided what changes):
+
+- Steps 1, 2 and 4 are not done: nothing waits for a transaction of rpm-ostree, which now also concerns step A0, and
+  the command back to the moving tag is not printed.
+- The working machine runs Bazzite 45; `test_restore` passed on `base3` (45), the other VM tests ran on 44 only.
+- The working machine still has the build of the old name, its units and configuration; step 5 says nothing of
+  removing them, and the rename is a clean break (ADR-0096).
+- The boot menu was tried in the VM only: not on this hardware, nor beside Windows.
+
 ### 10.5 M13: steps
 
 Done 2026-11-30. Its folder, with its why and its steps, is `history/changes/m13-list-of-differences/` (ADR-0058);

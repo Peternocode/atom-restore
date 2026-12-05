@@ -6,7 +6,6 @@ VM, restored onto a fresh overlay of the base image from the shared backup disk.
 import gzip
 import json
 import os
-import re
 import unittest
 
 import scenario as sc
@@ -17,10 +16,9 @@ DISK = "restore-disk"
 FRESH_FAILED = ["nvidia-cdi-refresh.path", "nvidia-cdi-refresh.service"]  # every boot of the fresh system (E.19)
 
 
-def way_back_commands(out):
-    """The commands of the lines of return, without `sudo`, in the order printed."""
-    found = [line.split(": sudo ", 1)[1].strip() for line in out.replace("\r", "").splitlines() if ": sudo " in line]
-    return [c for c in found if c.startswith(("mv -T --exchange ", "ostree admin set-default "))]
+def mislabelled(v, *roots):
+    """What `restorecon` would relabel, one line each; of the home of the user and /etc when no root is given."""
+    return set(sc.sh(v, "restorecon -n -v -R %s" % " ".join(roots or (sc.HOME, "/etc"))).stdout.splitlines())
 
 
 class RestoreTest(unittest.TestCase):
@@ -44,6 +42,7 @@ class RestoreTest(unittest.TestCase):
             sc.prepare_target(v)
             fresh = sc.pool_trees(v)  # T-diff: the fresh system, before the restore
             fresh_diff = sc.sh(v, "ostree admin config-diff").stdout
+            fresh_labels = mislabelled(v)  # an image has its own: Bazzite 45 in Steam's fonts, crypto-policies
             sc.open_disk(v)
             t.lap("prepare the target, its manifests, open the disk")
             out = sc.restore(v, ["y", "y", "y", "n"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
@@ -67,7 +66,7 @@ class RestoreTest(unittest.TestCase):
             t.lap("checks of the plans and /etc")
 
             self.assertIn("Reboot now, then run the same command again", out)  # B9
-            entry = int(re.search(r"ends in \(ostree:(\d+)\)", out).group(1))  # said before this restart
+            entry = sc.way_back(out)[1]  # said before this restart
 
             v.reboot()
             sc.open_disk(v)
@@ -77,7 +76,7 @@ class RestoreTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
             self.assertIn("Report (7.7, C5):", out)
-            way_back = way_back_commands(out)  # as printed at the end (C6)
+            way_back = sc.way_back(out)[0]  # as printed at the end (C6)
             outcome = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/outcome.json" % sc.POOL).stdout)
             self.assertEqual([(c["name"], c["passed"]) for c in outcome["checks"]],
                              [("graphical login", True), ("failed units", True), ("home", True)], outcome)
@@ -116,7 +115,7 @@ class RestoreTest(unittest.TestCase):
             for sub in (".cache", "VMs"):  # B4, and the last part of T-exclude-guard
                 self.assertTrue(got[sub]["subvolume"], sub)
                 self.assertEqual(sorted(p for p in got if p.startswith(sub + "/")), [sub + "/NOT-BACKED-UP.txt"])
-            self.assertEqual(sc.sh(v, "restorecon -n -v -R %s" % sc.HOME).stdout, "")  # every label as the policy says
+            self.assertEqual(mislabelled(v, sc.HOME) - fresh_labels, set())  # every label as the policy says
             subvols = sc.sh(v, "btrfs subvolume list %s" % sc.POOL).stdout
             self.assertRegex(subvols, r"path home\.before-restore\.\d{8}T\d{6}[+-]\d{4}\n")
             self.assertRegex(subvols, r"path _btrbk_snap/home\.\d{8}T\d{4}\n")  # the parent of the next send (3.4)
@@ -124,7 +123,7 @@ class RestoreTest(unittest.TestCase):
             self.assertEqual(sorted(line.split()[0] for line in failed.splitlines() if line.strip()), FRESH_FAILED)
             # after the reboot the transferred /etc is in effect and labelled as the policy says
             self.assertEqual(sc.sh(v, "sysctl -n vm.swappiness").stdout.strip(), "30")
-            self.assertEqual(sc.sh(v, "restorecon -n -v -R /etc").stdout, "")
+            self.assertEqual(mislabelled(v, "/etc") - fresh_labels, set())
             self.check_var(v)
             t.lap("the remaining checks")
             self.check_return(v, entry, way_back, fresh_diff)

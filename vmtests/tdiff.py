@@ -195,6 +195,14 @@ def _relabelled(tree, path, s, r, conditions, relabel):
     return tree in relabel and label_only(s, r) and policy is not None and policy == _type(label(r))
 
 
+def _appended_to_this_systems(tree, path, f, r):
+    """The pool line (7.2) is written by no step of the tables: the restore adds it to this system's `fstab` and
+    leaves the old file beside it. Where the source's `fstab` was this one with that line, the result is the source's
+    byte for byte, and the old file, equal to the fresh `fstab`, shows that nothing was taken from the backup."""
+    return tree == "etc" and path == "fstab" and any(
+        name.startswith("fstab.before-restore.") and not differing(f.get(path), e) for name, e in r.items())
+
+
 def check(trees, rules, noise, conditions, steps=(), relabel=None):
     """The lines of T-diff: (tree, path, attributes, what is wrong), sorted; empty when the list and the noise
     explain every difference. `trees` is {tree: (S, F, R)} of parsed manifests; `conditions` holds `same machine`
@@ -210,7 +218,8 @@ def check(trees, rules, noise, conditions, steps=(), relabel=None):
                 [x for x in rules if applies(x, tree, path, conditions)]
             if not diff:
                 if held and differing(s.get(path), f.get(path)) and all(x["what"] != "subvolume" for x in held) \
-                        and not any(applies(x, tree, path, conditions) for x in steps):
+                        and not any(applies(x, tree, path, conditions) for x in steps) \
+                        and not _appended_to_this_systems(tree, path, f, r):
                     lines.append((tree, path, (), "the backup's came, but rule %r keeps this system's" % held[0]["name"]))
                 continue
             wanted = {COVERS[d] for d in diff}
