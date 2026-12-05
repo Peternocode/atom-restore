@@ -130,3 +130,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0109](adr/0109-what-the-program-does-by-itself-is-judged-by-what-happened.md) | What the program does by itself is judged by what happened | decision | accepted |
 | [0110](adr/0110-the-units-in-etc-and-a-file-that-holds-the-backups.md) | The units are in /etc, and a file in /run holds the backups | decision | accepted |
 | [0111](adr/0111-how-a-stopped-timer-and-an-old-backup-are-said.md) | How a stopped timer and an old backup are said | decision | accepted |
+| [0112](adr/0112-the-restore-waits-for-a-change-the-system-makes.md) | How the restore waits for a change the system makes by itself | decision | proposed |

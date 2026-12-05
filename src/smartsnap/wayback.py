@@ -12,7 +12,7 @@ from .context import Context
 from .errors import PreconditionError
 from .files import atomic_write
 from .progress import Progress, Step, run_phase
-from .restore_os import rpm_ostree_status
+from .restore_os import change, rpm_ostree_status, wait_idle
 from .text import stored_time
 
 STEP = "A0"
@@ -72,13 +72,14 @@ def step(ctx: Context, progress: Progress) -> Step:
             booted = next(d for d in before if d.get("booted"))
             os_name, commit = booted["osname"], booted["checksum"]
             origin = "/sysroot/ostree/deploy/%s/deploy/%s.%d.origin" % (os_name, commit, booted["serial"])
-            ctx.runner.run(["ostree", "admin", "deploy", "--os=" + os_name, "--origin-file=" + origin,
-                            "--karg-proc-cmdline", "--retain", "--not-as-default", commit], mutating=True)
+            change(ctx, ["ostree", "admin", "deploy", "--os=" + os_name, "--origin-file=" + origin,
+                         "--karg-proc-cmdline", "--retain", "--not-as-default", commit])
             known = {d.get("id") for d in before}
             copy = next(d for d in deployments(ctx) if d.get("id") not in known)
             progress.state[KEY] = {"copy": copy["id"], "failed_before": failed_units(ctx)}
             progress.save()
         if not copy.get("pinned"):
+            wait_idle(ctx)  # first: a change of the system moves the numbers
             ctx.runner.run(["ostree", "admin", "pin", str(_find(ctx, copy["id"]))], mutating=True)
         return {"copy": copy["id"]}
 
@@ -96,6 +97,7 @@ def keep_current(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -
     if progress.state.get("steps"):
         progress.record(STEP, skipped="the restore had begun without it")
         return
+    wait_idle(ctx)  # an update being made now is a deployment that waits when it ends
     waits = any(d.get("staged") for d in deployments(ctx)) or not deployments(ctx)[0].get("booted")
     if waits and not ctx.runner.dry_run:
         raise PreconditionError("another deployment waits for the next boot (an update?); restart first, then run the "

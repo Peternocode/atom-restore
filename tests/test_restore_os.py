@@ -1,6 +1,8 @@
 """restore_os.py: phase A of `restore system`, the operating system (spec 7.3, E.21). The phase as the command
 runs it, on the fresh system of fresh_system.Fresh, is at the end of this file."""
 
+from unittest import mock
+
 import helpers
 from fresh_system import NVIDIA, POOL_LINE, RESTORE_DISK, Fresh, RestoreWorld, restore_calls
 
@@ -85,6 +87,61 @@ class PhaseATests(RestoreWorld):
         out, _ = self.restore(after)
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertIn("mitigations=off", str(out.code))
+
+    def waiting(self, runner, times=(0.0, 0.0)):
+        """The clock of the wait, without waiting: each `sleep` is recorded and ends one change of `runner.busy`;
+        `monotonic` gives `times`, then the last."""
+        slept, clock = [], list(times)
+        for name, fake in (("sleep", lambda s: (slept.append(s), runner.busy and runner.busy.pop(0))),
+                           ("monotonic", lambda: clock.pop(0) if len(clock) > 1 else clock[0])):
+            patcher = mock.patch.object(restore_os.time, name, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return slept
+
+    def test_a_change_the_system_makes_by_itself_is_waited_for(self):
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
+        runner = Fresh(self, pool_mounted=True)
+        slept = self.waiting(runner)
+        runner.busy = ["KernelArgs", "KernelArgs"]
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(out.out.count("making a change of its own (KernelArgs"), 1)
+        self.assertEqual(slept, [5, 5])
+        self.assertIn(["rpm-ostree", "kargs", "--append=mitigations=off"], runner.mutating_calls())
+
+    def test_a_change_that_does_not_end_stops_the_run_before_anything_is_written(self):
+        runner = Fresh(self, pool_mounted=True)
+        self.waiting(runner, times=(0.0, 1800.0))
+        runner.busy = ["Upgrade"] * 5
+        out, _ = self.restore(runner, way_back=False)
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("(Upgrade) after 30 minutes", str(out.code))
+        self.assertEqual(runner.mutating_calls(), [])
+
+    def test_a_change_refused_because_another_began_is_made_again(self):
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
+        runner = Fresh(self, pool_mounted=True)
+        self.waiting(runner)
+        runner.refusals = 1
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual([c for c in runner.mutating_calls() if c[:2] == ["rpm-ostree", "kargs"]],
+                         [["rpm-ostree", "kargs", "--append=mitigations=off"]] * 2)
+
+    def test_an_update_the_system_prepared_after_the_reboot_is_named_and_asks_for_no_other(self):
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
+        first = Fresh(self, pool_mounted=True)
+        self.restore(first)
+        self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")
+        self.put("/proc/cmdline", "BOOT_IMAGE=x " + first.kargs + "\n")
+        after = Fresh(self, pool_mounted=True)
+        after.kargs, after.staged = first.kargs, NVIDIA  # staged by the system's updater
+        out, _ = self.restore(after)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("has prepared an update of its own since the reboot", out.out)
+        self.assertIn("verified", self.state()["steps"]["A6"])
+        self.assertIn("Phase B, the data", out.out)
 
     def test_a_dry_run_with_nothing_for_phase_a_plans_phase_b(self):
         # the drill on the host (M6): same image and arguments, so phase A has nothing to do and needs no reboot

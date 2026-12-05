@@ -259,6 +259,8 @@ def targets():
                                      fx("kinoite-rpm-ostree-status.json")]),
         "parse_rpm_ostree_deployments": ("parsers", parsers.parse_rpm_ostree_deployments,
                                          [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
+        "parse_rpm_ostree_transaction": ("parsers", parsers.parse_rpm_ostree_transaction,
+                                         [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
         "parse_passwd": ("parsers", parsers.parse_passwd, [fx("etc-passwd"), fx("usr-lib-passwd")]),
         "parse_group": ("parsers", parsers.parse_group, [fx("etc-group"), fx("usr-lib-group")]),
         "parse_semanage_export": ("parsers", parsers.parse_semanage_export,

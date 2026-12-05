@@ -3,19 +3,54 @@ packages and the kernel arguments of the backup, then the reboot A6 and its chec
 """
 from __future__ import annotations
 
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from .bundle import Bundle
 from . import bundle as names
 from .context import Context
 from .differences import INSTALL_BOUND_KARGS
-from .errors import EXIT_OK, PreconditionError, VerificationError
-from .parsers import image_name, parse_rpm_ostree_deployments, parse_rpm_ostree_status
-from .progress import Progress, Step, run_phase, want_reboot
+from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
+from .parsers import image_name, parse_rpm_ostree_deployments, parse_rpm_ostree_status, parse_rpm_ostree_transaction
+from .progress import Progress, Step, boot_id, run_phase, want_reboot
 
 
 
 # --- the steps ---------------------------------------------------------------------
+
+BUSY_WAIT = 1800  # seconds for a change the system makes by itself, an update downloading, to end (ADR-0112)
+BUSY_TEXT = "Transaction in progress"  # rpm-ostree's refusal of a second change
+
+
+def wait_idle(ctx: Context) -> None:
+    """Wait while rpm-ostree makes a change of its own (10.4 step 1): it takes one at a time. No update service is
+    stopped or named (E.10); the system is asked."""
+    deadline, said = time.monotonic() + BUSY_WAIT, False
+    while True:
+        busy = parse_rpm_ostree_transaction(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
+        if busy is None or ctx.runner.dry_run:
+            return
+        if time.monotonic() >= deadline:
+            raise PreconditionError("the system is still making a change of its own (%s) after %d minutes; run the "
+                                    "same command again when `rpm-ostree status` says idle" % (busy, BUSY_WAIT // 60))
+        if not said:
+            print("The system is making a change of its own (%s, an automatic update?); waiting for it to end." % busy)
+            said = True
+        time.sleep(5)
+
+
+def change(ctx: Context, argv: List[str]) -> None:
+    """A command of rpm-ostree or `ostree admin` that changes the deployments, once the system is idle; again when
+    a change of the system began in between."""
+    for last in (False, False, True):
+        wait_idle(ctx)
+        try:
+            ctx.runner.run(argv, mutating=True)
+            return
+        except Failure as exc:
+            if last or BUSY_TEXT not in str(exc):
+                raise
+
 
 def booted_deployment(ctx: Context) -> Dict[str, Any]:
     """What `rpm-ostree status` says of the booted deployment (`parse_rpm_ostree_status`): the one place that asks
@@ -96,7 +131,7 @@ class PhaseA:
                     % (rec.get("version"), self.booted.get("version"), target)]
 
         def a3_apply() -> Dict[str, Any]:
-            ctx.runner.run(["rpm-ostree", "rebase", target], mutating=True)
+            change(ctx, ["rpm-ostree", "rebase", target])
             return {"reference": target}
 
         def a3_verify() -> bool:
@@ -126,7 +161,7 @@ class PhaseA:
 
         def a4_apply() -> Dict[str, Any]:
             missing = a4_missing()
-            ctx.runner.run(["rpm-ostree", "install", "--idempotent"] + missing, mutating=True)
+            change(ctx, ["rpm-ostree", "install", "--idempotent"] + missing)
             return {"packages": missing}
 
         recorded_kargs = self.bundle.read_text(names.KARGS)
@@ -147,7 +182,7 @@ class PhaseA:
 
         def a5_apply() -> Dict[str, Any]:
             missing = a5_missing()
-            ctx.runner.run(["rpm-ostree", "kargs"] + ["--append=%s" % t for t in missing], mutating=True)
+            change(ctx, ["rpm-ostree", "kargs"] + ["--append=%s" % t for t in missing])
             return {"kargs": missing}
 
         return [Step("A3", a3_plan, a3_apply, a3_verify),
@@ -196,14 +231,19 @@ def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[
             print("The backup ran %s, this system runs %s." % (phase_a.recorded.get("version"), phase_a.booted.get("version")))
             rebase = not ctx.runner.dry_run and ask("Go back to the version of the backup (a download of the whole image)?")
         progress.state["rebase"] = rebase
+    after = progress.state.get("reboot", {})
+    rebooted = after.get("after") == "A" and after.get("boot_id") != boot_id(ctx)
     applied = run_phase(ctx, progress, "Phase A, the operating system", phase_a.steps(progress.state["rebase"]), ask)
     if ctx.runner.dry_run:
         return _dry_run_after_a(ctx, phase_a, applied)
-    if applied or pending_deployment(rpm_ostree_status(ctx)):
+    pending = pending_deployment(rpm_ostree_status(ctx))
+    if applied or (pending and not rebooted):
         before_reboot()
         return want_reboot(ctx, progress, "A", ask)
     if progress.state.get("reboot", {}).get("after") == "A":
         verify_a6(ctx, progress)
+        if pending:
+            print("The system has prepared an update of its own since the reboot; it starts at the next boot.")
     else:
         progress.record("A6", skipped="nothing staged")
     return None

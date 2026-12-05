@@ -89,6 +89,17 @@ def parse_rpm_ostree_deployments(text: str) -> List[Dict[str, Any]]:
     return deployments
 
 
+def parse_rpm_ostree_transaction(text: str) -> Optional[str]:
+    """The change rpm-ostree is making now, by its name (`rpm-ostree status --json`: `transaction` is null, or a
+    list that begins with it), or None."""
+    value = _object(_json(text, "rpm-ostree status"), "rpm-ostree status").get("transaction")
+    if not value:
+        return None
+    if not isinstance(value, list):
+        raise ParseError("rpm-ostree status: transaction is not a list")
+    return _text(value[0], "rpm-ostree status: transaction", None) or "unnamed"
+
+
 def parse_rpm_ostree_status(text: str) -> Dict[str, Any]:
     """Extract the booted deployment from `rpm-ostree status --json` (see spec 5.4)."""
     data = _object(_json(text, "rpm-ostree status"), "rpm-ostree status")

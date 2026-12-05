@@ -49,6 +49,8 @@ class Fresh(SubvolumeRunner):
         self.rebooted = False
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
+        self.busy = []  # the changes the system is making: the status names the first while there is one
+        self.refusals = 0  # how many changes of rpm-ostree are refused as if one had begun in between
         self.copies = []  # the deployments `ostree admin deploy` added (step A0), each a dict of the status
         self.booted_reference = None  # another image than the recorded one booted (ADR-0038: not a flagship)
         self.layered = []  # the requested packages of the staged deployment
@@ -95,6 +97,9 @@ class Fresh(SubvolumeRunner):
         if argv[0] == "mount":
             self.pool_mounted = True
             return 0, "", ""
+        if self.refusals and argv[0] == "rpm-ostree" and argv[1] in ("rebase", "install", "kargs") and len(argv) > 2:
+            self.refusals -= 1  # the message of rpm-ostree, recorded in the VM, 2026-12-05
+            return 1, "", "error: Transaction in progress: kargs --append=vmtest.busy=1 \n"
         if argv[:2] == ["rpm-ostree", "kargs"]:
             added = [a.split("=", 1)[1] for a in argv[2:] if a.startswith("--append=")]
             if added:
@@ -120,6 +125,8 @@ class Fresh(SubvolumeRunner):
             return 0, "", ""
         if argv[:3] == ["rpm-ostree", "status", "--json"]:
             status = json.loads(fixture("fresh-rpm-ostree-status.json"))
+            if self.busy:  # recorded in the VM, 2026-12-05, while `rpm-ostree kargs` ran
+                status["transaction"] = [self.busy[0], ":1.62", "/org/projectatomic/rpmostree1/default"]
             if self.booted_reference:
                 for d in status["deployments"]:
                     d["container-image-reference"] = self.booted_reference
