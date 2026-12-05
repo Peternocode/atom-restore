@@ -122,3 +122,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0101](adr/0101-the-form-of-the-file-of-the-owners.md) | The form of the file of the owners, and what is mutated | decision | proposed |
 | [0102](adr/0102-greenboot-rolls-back-once-the-bootc-directory-exists.md) | greenboot rolls back on Bazzite 44 once /sysroot/ostree/bootc exists | finding | proposed |
 | [0103](adr/0103-the-way-back-from-a-failed-boot-is-greenboots-own.md) | The way back from a failed boot is greenboot's own | decision | proposed |
+| [0104](adr/0104-how-the-stock-rollback-of-this-family-fails.md) | How the stock rollback of this family fails | finding | proposed |
