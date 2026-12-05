@@ -126,3 +126,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0105](adr/0105-end-to-end-and-upstream-first.md) | The program checks the result of what it does, and does not work around the defects of others' code | decision | accepted |
 | [0106](adr/0106-the-way-back-of-a-restore-four-rules.md) | The way back of a restore: four rules | decision | accepted |
 | [0107](adr/0107-a-pinned-copy-made-before-the-restore-stays-clean.md) | A pinned copy of the deployment, made before the restore, stays clean and boots | finding | proposed |
+| [0108](adr/0108-the-checks-of-a-restored-system-and-the-form-of-the-way-back.md) | The checks of a restored system, and the form of the way back | decision | accepted |

@@ -11,7 +11,7 @@ import os
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import NAME
+from . import wayback, NAME
 from .text import aside_stamp, shown_day, shown_time, stored_time, warn
 from . import transfer
 from . import bundle as names
@@ -26,7 +26,7 @@ from .progress import (Progress, Step, confirm_choices, exchange_step, remove_co
                        want_reboot)
 from . import compare, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
-from .restore_os import booted_deployment, run_phase_a
+from .restore_os import PhaseA as OsPhase, booted_deployment, run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
 from .ui import LineReader, terminal_line, yes_no
@@ -394,11 +394,14 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
         if problems:
             raise VerificationError("/etc/fstab would fail at the next boot: %s" % "; ".join(problems))
         progress.record("B8", checked="every fstab line resolves")
+    if progress.state.get("reboot", {}).get("after") != "B":
+        wayback.expect_next(ctx, progress)
     code = run_b9(ctx, progress, ask)
     if code is not None:
         return code
     run_phase_c(ctx, progress, bundle, line, ask, os.path.abspath(args.backup_root), getattr(args, "device", None),
                 getattr(args, "flatpak_skip", None))
+    wayback.outcome(ctx, progress)
     remove_continuation(ctx, progress)
     show_difference(ctx, progress, bundle, home, var, args, compare.AFTER)
     return EXIT_OK
@@ -499,6 +502,8 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
     if waiting:
         print("Phase %s asked for a reboot, and this is still the same boot." % waiting)
         return want_reboot(ctx, progress, waiting, ask)
+    OsPhase(ctx, bundle).check_image()  # A2 first: a backup of another image changes nothing
+    wayback.keep_current(ctx, progress, ask)
     code = run_phase_a(ctx, progress, bundle, ask)
     if code is not None:
         return code

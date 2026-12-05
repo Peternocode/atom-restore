@@ -64,7 +64,7 @@ class ContinueTest(unittest.TestCase):
 
             before = v.boot_id()
             out = sc.on_terminal(v, ["/root/atom-restore", "restore", "system", "--device", "/dev/vdb",
-                                     "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y"]).stdout  # pool, A
+                                     "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y", "y"]).stdout  # pool, A0, A
             self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
             self.assertNotIn("not tested on", out)  # a flagship has no warning (ADR-0038)
             self.assertIn("After the reboot and the login a terminal opens with: sudo %s restore system --device "

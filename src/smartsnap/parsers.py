@@ -84,7 +84,7 @@ def parse_rpm_ostree_deployments(text: str) -> List[Dict[str, Any]]:
     deployments = _objects(data.get("deployments"), "rpm-ostree status: deployments")
     for d in deployments:
         _texts(d.get("requested-packages"), "rpm-ostree status: requested-packages")
-        for key in ("container-image-reference", "container-image-reference-digest"):
+        for key in ("container-image-reference", "container-image-reference-digest", "id", "osname", "checksum"):
             _text(d.get(key), "rpm-ostree status: " + key, None)
     return deployments
 

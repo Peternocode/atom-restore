@@ -170,6 +170,7 @@ A T-full run therefore needs about 9–17 GB beyond the base image, all deleted 
 | `swap` | 0.1 GB |
 | Every VM test after the rename to atom-restore (E.10, `445ff90`) | 2026-12-04 | six of seven passed in 5154 s. `test_hands_off` failed in the test, not in the program: the image's updater `uupd.service`, which fails without the network, entered the failed state between the two readings of the failed units; the test now disables its timer first, and passed alone in 263 s |
 | The boot after a failing new deployment (`vmtests/observe_boot.py`, M15 step 1) | 2026-12-05 | an observation, not a test: greenboot's rollback failed for the missing `/sysroot/ostree/bootc` and worked with it (ADR-0102) |
+| `test_restore.py` with the way back (A0, C6; ADR-0108) | 2026-12-05 | passed in 1540 s: the copy pinned, the three checks true, the booted deployment the expected one, T-diff clean |
 
 The copy of the fresh system's `lib/flatpak` (7.2 GB, B7) is most of it: four tests take it. A run that needs only one of them writes about 10 GB, plus about 10 GB when the build changed and the cache is rebuilt.
 

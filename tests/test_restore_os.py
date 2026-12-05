@@ -2,7 +2,7 @@
 runs it, on the fresh system of fresh_system.Fresh, is at the end of this file."""
 
 import helpers
-from fresh_system import NVIDIA, POOL_LINE, RESTORE_DISK, Fresh, RestoreWorld
+from fresh_system import NVIDIA, POOL_LINE, RESTORE_DISK, Fresh, RestoreWorld, restore_calls
 
 from smartsnap import errors, restore_os
 
@@ -38,7 +38,7 @@ class PhaseATests(RestoreWorld):
         out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Do this?", "Do this?", "Reboot now?"])  # phase B's, var's, B9's, none for phase A
-        self.assertEqual([c for c in runner.mutating_calls() if c[0] == "rpm-ostree"], [])
+        self.assertEqual([c for c in restore_calls(runner) if c[0] == "rpm-ostree"], [])
         self.assertEqual(self.state()["steps"]["A6"]["skipped"], "nothing staged")
 
     def test_the_command_to_run_again_is_the_one_typed_with_its_choices(self):
@@ -54,7 +54,7 @@ class PhaseATests(RestoreWorld):
         runner = Fresh(self, pool_mounted=True)
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "kargs", "--append=mitigations=off"], ["systemctl", "reboot"]])
+        self.assertEqual(restore_calls(runner), [["rpm-ostree", "kargs", "--append=mitigations=off"], ["systemctl", "reboot"]])
         self.assertIn("Rebooting.", out.out)  # answered yes
         self.assertEqual(self.state()["steps"]["A5"]["kargs"], ["mitigations=off"])
         self.assertEqual(self.state()["reboot"], {"after": "A", "boot_id": "boot-1"})
@@ -95,7 +95,7 @@ class PhaseATests(RestoreWorld):
         self.assertIn("phase A has nothing to do; phase B follows without a reboot", out.out)
         self.assertIn("B5  exchange", out.out)
         self.assertIn("phase C is planned after the reboot of phase B", out.out)
-        self.assertEqual(runner.mutating_calls(), [])
+        self.assertEqual(restore_calls(runner), [])
         self.assertFalse(self.exists(POOL + "/.atom-restore-restore"))
 
     def test_a_dry_run_stops_after_phase_a_when_it_has_work(self):
@@ -106,7 +106,7 @@ class PhaseATests(RestoreWorld):
         self.assertIn("A5  add kernel arguments: mitigations=off", out.out)
         self.assertIn("phases B and C are planned after phase A and its reboot", out.out)
         self.assertNotIn("Phase B", out.out)
-        self.assertEqual(runner.mutating_calls(), [])
+        self.assertEqual(restore_calls(runner), [])
 
     def test_a_dry_run_stops_after_phase_a_when_another_version_ran_the_backup(self):
         self.backup(version="44.20261001")
@@ -130,7 +130,7 @@ class PhaseATests(RestoreWorld):
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("ghcr.io/ublue-os/bazzite,", str(out.code))
-        self.assertEqual(runner.mutating_calls(), [])
+        self.assertEqual(restore_calls(runner), [])
 
     def test_the_recorded_packages_are_layered_then_a_reboot_is_asked_for(self):
         """A4: only the packages the fresh system lacks, staged with A5 for the one reboot of phase A."""
@@ -139,7 +139,7 @@ class PhaseATests(RestoreWorld):
         out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
         self.assertIn("A4  layer the recorded packages: rpm-ostree install --idempotent htop langpacks-ru", out.out)
-        self.assertEqual(runner.mutating_calls(),
+        self.assertEqual(restore_calls(runner),
                          [["rpm-ostree", "install", "--idempotent", "htop", "langpacks-ru"], ["systemctl", "reboot"]])
         self.assertEqual(self.state()["steps"]["A4"]["packages"], ["htop", "langpacks-ru"])
         self.assertEqual(asked, ["Do this?", "Reboot now?"])
@@ -150,7 +150,7 @@ class PhaseATests(RestoreWorld):
         runner.layered, runner.staged = ["htop"], NVIDIA  # requested by a deployment staged before the restore
         out, _ = self.restore(runner)
         self.assertNotIn("rpm-ostree install", out.out)
-        self.assertEqual([c for c in runner.mutating_calls() if c[:2] == ["rpm-ostree", "install"]], [])
+        self.assertEqual([c for c in restore_calls(runner) if c[:2] == ["rpm-ostree", "install"]], [])
 
     def test_another_version_is_a_separate_question_and_rebases_to_its_build_tag(self):
         self.backup(version="44.20261001")
@@ -158,7 +158,7 @@ class PhaseATests(RestoreWorld):
         out, asked = self.restore(runner, answers=(True, True))
         self.assertEqual(out.code, 0, out)
         self.assertIn("Go back to the version of the backup", asked[0])
-        self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])
+        self.assertEqual(restore_calls(runner), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])
         self.assertIn("Reboot now", out.out)
 
     RECORDED = "sha256:" + "a" * 64
@@ -182,7 +182,7 @@ class PhaseATests(RestoreWorld):
         self.assertIsInstance(out.code, errors.VerificationError)
         self.assertIn("the backup recorded " + self.RECORDED, str(out.code))
         self.assertIn("rpm-ostree cleanup -p", str(out.code))
-        self.assertEqual(runner.mutating_calls(), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])  # nothing after
+        self.assertEqual(restore_calls(runner), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])  # nothing after
         self.assertNotIn("A3", self.state()["steps"])
 
     def test_a_staged_build_without_a_digest_is_not_taken_for_the_recorded_one(self):
@@ -196,5 +196,5 @@ class PhaseATests(RestoreWorld):
         out, asked = self.restore(runner, answers=(False, True, True))
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked[1], "Do this?")  # phase B
-        self.assertEqual([c for c in runner.mutating_calls() if c[0] == "rpm-ostree"], [])
+        self.assertEqual([c for c in restore_calls(runner) if c[0] == "rpm-ostree"], [])
         self.assertEqual(self.state()["steps"]["A3"]["skipped"], "nothing to do")

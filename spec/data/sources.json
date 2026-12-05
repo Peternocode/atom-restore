@@ -891,6 +891,24 @@
     }
    ],
    "why": "generic"
+  },
+  "wayback": {
+   "decisions": [
+    "ADR-0106"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the pinned copy of the deployment",
+     "source": "`ostree admin deploy`, `ostree admin pin`"
+    },
+    {
+     "how": "prior art",
+     "part": "the outcome checked after the restart",
+     "source": "Android A/B: success is marked after checks of the new boot (ADR-0104)"
+    }
+   ],
+   "why": "core"
   }
  }
 }

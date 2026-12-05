@@ -39,8 +39,9 @@ class RestoreTest(unittest.TestCase):
             fresh_diff = sc.sh(v, "ostree admin config-diff").stdout
             sc.open_disk(v)
             t.lap("prepare the target, its manifests, open the disk")
-            out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
+            out = sc.restore(v, ["y", "y", "y", "n"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
             t.lap("restore: pool and phase A")
+            self.assertIn("A0  keep the system as it is now", out)
             self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
             self.assertIn("Reboot now, then run the same command again", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
@@ -68,6 +69,12 @@ class RestoreTest(unittest.TestCase):
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
             self.assertIn("Report (7.7, C5):", out)
+            outcome = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/outcome.json" % sc.POOL).stdout)
+            self.assertEqual([(c["name"], c["passed"]) for c in outcome["checks"]],
+                             [("graphical login", True), ("failed units", True), ("home", True)], outcome)
+            self.assertEqual(outcome["booted"], outcome["expected"])
+            deployments = json.loads(sc.sh(v, "rpm-ostree status --json").stdout)["deployments"]
+            self.assertEqual([d["pinned"] for d in deployments if d["id"] == outcome["copy"]], [True])  # A0
             state = json.loads(sc.sh(v, "cat %s/.atom-restore-restore/state.json" % sc.POOL).stdout)
             self.assertEqual(state["steps"]["B9"]["verified"], "home and var are the restored subvolumes")
             self.assertEqual(state["steps"]["C2"]["skipped"], "nothing to do")

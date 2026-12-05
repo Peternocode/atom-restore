@@ -30,6 +30,11 @@ TESTER_GROUP = "root:x:0:\ntester:x:%d:\n" % TESTER_GID
 FRESH_UUIDS = ("bc31db78-3db7-4263-a087-d4cf7aaa90d4", "de3dfc63-1570-435e-80de-6d06805c4fdd", "CF67-D79F")  # fresh-fstab
 
 
+def restore_calls(runner):
+    """The mutating calls without those of step A0, which every restore starts with (test_wayback checks them)."""
+    return [c for c in runner.mutating_calls() if c[:2] != ["ostree", "admin"]]
+
+
 class Fresh(SubvolumeRunner):
     """The fresh system as recorded, on the btrfs model of `SubvolumeRunner`: `receive` and `snapshot` copy the
     tree. The pool is mounted once `mount` ran; `rpm-ostree kargs --append`, `rebase` and `install` stage a deployment
@@ -44,6 +49,7 @@ class Fresh(SubvolumeRunner):
         self.rebooted = False
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
+        self.copies = []  # the deployments `ostree admin deploy` added (step A0), each a dict of the status
         self.booted_reference = None  # another image than the recorded one booted (ADR-0038: not a flagship)
         self.layered = []  # the requested packages of the staged deployment
         self.registry = {}  # reference: the digest a rebase to it stages (none given: the status shows no digest)
@@ -103,6 +109,15 @@ class Fresh(SubvolumeRunner):
             self.layered += [p for p in argv[3:] if p not in self.layered]
             self.staged = self.staged or NVIDIA
             return 0, "", ""
+        if argv[:3] == ["ostree", "admin", "deploy"]:
+            booted = json.loads(fixture("fresh-rpm-ostree-status.json"))["deployments"][0]
+            serial = 2 + len(self.copies)
+            ident = "%s-%s.%d" % (booted["osname"], booted["checksum"], serial)
+            self.copies.append(dict(booted, id=ident, serial=serial, booted=False, pinned=False))
+            return 0, "", ""
+        if argv[:3] == ["ostree", "admin", "pin"]:
+            self.copies[0]["pinned"] = True
+            return 0, "", ""
         if argv[:3] == ["rpm-ostree", "status", "--json"]:
             status = json.loads(fixture("fresh-rpm-ostree-status.json"))
             if self.booted_reference:
@@ -115,6 +130,7 @@ class Fresh(SubvolumeRunner):
                                                         "requested-packages": list(self.layered)}))
                 if self.staged_digest is not None:
                     status["deployments"][0]["container-image-reference-digest"] = self.staged_digest or None
+            status["deployments"][1 + bool(self.staged):1 + bool(self.staged)] = self.copies
             return 0, json.dumps(status), ""
         if argv[:3] == ["btrfs", "subvolume", "list"]:
             top = sorted((sv["id"], p[len(POOL) + 1:]) for p, sv in self.subvols.items()
@@ -185,6 +201,8 @@ class Fresh(SubvolumeRunner):
                 return 1, "", "error: Unable to connect"
             self.flatpaks.append(app)
             return 0, "", ""
+        if argv[:2] == ["systemctl", "is-active"]:
+            return 0, "active\n", ""
         if argv[0] in ("podman", "systemctl") or argv == ["rpm-ostree", "status"]:  # the report of C5
             return 0, "%s output\n" % argv[0], ""
         if argv == ["bluetoothctl", "list"]:  # no /var/lib/bluetooth/<address> and no adapter
@@ -277,7 +295,8 @@ class RestoreWorld(World):
         write_bundle(self, home, files)
 
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_keep=None,
-                flatpak_skip=None, reboot=False, identity="new"):
+                flatpak_skip=None, reboot=False, identity="new",
+                way_back=True):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
         None answers every question with "y". `asked` holds the questions without their `[y/N]` hints. `identity`
         answers the identity of the computer as `--identity` does (None: it is asked)."""
@@ -285,6 +304,8 @@ class RestoreWorld(World):
         asked = []
 
         def ask(question):
+            if question.startswith("Make the copy?") and way_back:
+                return "y"  # step A0, asked before everything else: its own tests answer it (test_wayback)
             asked.append(question.split(" [")[0])
             if answers is None:
                 return "y"

@@ -55,7 +55,8 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_var` | step B7 of `restore system`, the directories taken from `var` (7.5, E.21) | core, bundle, capture, differences, fstree, progress, transfer, ui |
   | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
   | `compare` | the whole difference between a backup and the system it is restored onto, its summary and its file (7.8, ADR-0071) | core, bundle, differences, restore_etc, restore_os |
-  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, snapshots, transfer, ui |
+  | `wayback` | the way back of a restore: the pinned copy of the booted deployment before the first write (A0), how to return, the check of the outcome (C6) (7.2, ADR-0106, ADR-0108) | core, progress, restore_os |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, wayback, snapshots, transfer, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `store`, `config`, `context`, `text`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (the program's zone, 4.3). `test_architecture` checks both.
@@ -83,7 +84,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `btrfs subvolume delete` | `savepoint`, `send` |
   | `rm` | `exclude`, `restore_var` |
   | `rpm-ostree` | `capture`, `preflight`, `restore_os`, `restore_after` |
-  | `ostree admin` | `capture`, `restore_etc` |
+  | `ostree admin` | `capture`, `restore_etc`, `wayback` |
   | `restorecon` | `restore_path`, `restore_etc`, `restore_after` |
   | `chcon` | `restore_system` |
   | `selinuxenabled` | `context` |

@@ -62,7 +62,7 @@ class ResumeTest(unittest.TestCase):
                                ["%s/atom-restore/atom-restore" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
                                 # the copy of a row of this system's (lib/systemd) is killed (7.5)
                                 "--var-keep", "lib/flatpak"])
-            sc.sh(v, "printf 'y\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
+            sc.sh(v, "printf 'y\\ny\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
                   % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
                                 % (shlex.quote(sc.PTY), command)))
             # phase B up to the kill; since M13 it includes the receive of the backup's var whole (6.8 GiB), which
