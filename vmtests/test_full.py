@@ -32,7 +32,8 @@ class FullTest(unittest.TestCase):
         with vm.VM(name="full-dst", backup=DISK) as v:
             sc.prepare_target(v)
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "n"], extra=["--date", self.source.savepoint_date]).stdout  # the pool, phase A, no reboot yet
+            # the pool, the copy (A0), phase A, no reboot yet
+            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--date", self.source.savepoint_date]).stdout
             self.assertRegex(out, r"Backup: \S+ \S+ savepoint ")  # the savepoint, not the newest mirror
             self.assertIn("Reboot now, then run the same command again", out)
             t.lap("pool and phase A")

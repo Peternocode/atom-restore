@@ -19,10 +19,16 @@ def subvolume_id(v, path):
     return int(next(line.split(":")[1] for line in out.splitlines() if line.strip().startswith("Subvolume ID")))
 
 
+def failed_units(v):
+    out = v.ssh("systemctl --failed --no-legend --plain").stdout
+    return sorted(line.split()[0] for line in out.splitlines() if line.strip())
+
+
 class SwapTest(unittest.TestCase):
     def test_exchange_mounted_home_and_var(self):
         with vm.VM(name="tswap") as v:
             v.ssh("mkdir -p {p} && mount -o subvolid=5 $(findmnt -n -o SOURCE --nofsroot /sysroot) {p}".format(p=POOL))
+            failed_at_start = failed_units(v)  # what this base fails by itself on a boot (E.19): not the same on every base
             old, new = {}, {}
             for sv in ("home", "var"):
                 old[sv] = subvolume_id(v, "%s/%s" % (POOL, sv))
@@ -45,13 +51,7 @@ class SwapTest(unittest.TestCase):
             for mountpoint, sv in (("/var/home", "home"), ("/var", "var")):
                 opts = v.ssh("findmnt -n -o OPTIONS %s" % mountpoint).stdout
                 self.assertIn("subvolid=%d" % new[sv], opts, mountpoint)
-            failed = v.ssh("systemctl --failed --no-legend --plain").stdout
-            units = sorted(line.split()[0] for line in failed.splitlines() if line.strip())
-            self.assertEqual(units, sorted(FRESH_FAILED), failed)
-
-
-# Failed system units on every boot of the fresh system, expected without an NVIDIA GPU (E.19)
-FRESH_FAILED = ["nvidia-cdi-refresh.path", "nvidia-cdi-refresh.service"]
+            self.assertEqual(failed_units(v), failed_at_start)  # the swap broke no unit that a fresh boot has not
 
 
 if __name__ == "__main__":

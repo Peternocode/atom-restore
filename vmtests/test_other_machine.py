@@ -32,7 +32,7 @@ class OtherMachineTest(unittest.TestCase):
             self.assertIn("OtherMaker", sc.sh(v, "cat /sys/class/dmi/id/sys_vendor").stdout)
             sc.prepare_target(v, adapter=False)  # another machine has no adapter of the source's address
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "n"]).stdout  # the pool, phase A, no reboot yet
+            out = sc.restore(v, ["y", "y", "y", "n"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
             self.assertIn("Reboot now, then run the same command again", out)
             v.reboot()
             sc.open_disk(v)
