@@ -102,7 +102,7 @@ are the user's.
 
 Looked at 2026-12-05, before the run (not yet decided what changes):
 
-- Steps 1 and 2 are done (the wait; the command back to the moving tag printed at the end); step 4 is not.
+- Steps 1 and 2 are done (the wait; the command back to the moving tag printed at the end); step 4: the unit tests and `T-busy` (09-testing) are done, the run of the VM tests of `restore system` is not.
 - Step 1 waits on the lock of the tools and the status of rpm-ostree (ADR-0112); that `bootc`, which pulls the image
   of Bazzite, holds the same lock is not checked: a pull needs the network, and the VM has none.
 - The working machine runs Bazzite 45; `test_restore` passed on `base3` (45), the other VM tests ran on 44 only.
