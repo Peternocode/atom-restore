@@ -26,7 +26,7 @@ from .progress import (Progress, Step, confirm_choices, exchange_step, remove_co
                        want_reboot)
 from . import compare, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
-from .restore_os import PhaseA as OsPhase, booted_deployment, run_phase_a
+from .restore_os import PhaseA as OsPhase, booted_deployment, moving_tag_lines, run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
 from .ui import LineReader, terminal_line, yes_no
@@ -403,6 +403,8 @@ def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot
     run_phase_c(ctx, progress, bundle, line, ask, os.path.abspath(args.backup_root), getattr(args, "device", None),
                 getattr(args, "flatpak_skip", None))
     wayback.outcome(ctx, progress)
+    for text in moving_tag_lines(progress):
+        print(text)
     remove_continuation(ctx, progress)
     show_difference(ctx, progress, bundle, home, var, args, compare.AFTER)
     return EXIT_OK

@@ -146,7 +146,7 @@ class PhaseA:
 
         def a3_apply() -> Dict[str, Any]:
             change(ctx, ["rpm-ostree", "rebase", target])
-            return {"reference": target}
+            return {"reference": target, "moving": rec["reference"]}
 
         def a3_verify() -> bool:
             if not rebase:
@@ -202,6 +202,16 @@ class PhaseA:
         return [Step("A3", a3_plan, a3_apply, a3_verify),
                 Step("A4", a4_plan, a4_apply, lambda: not a4_missing()),
                 Step("A5", a5_plan, a5_apply, lambda: not a5_missing())]
+
+
+def moving_tag_lines(progress: Progress) -> List[str]:
+    """After A3 the system sits on the tag of one build, which never moves, so the automatic updates find nothing
+    (10.4 step 2). The lines that say so and give the command back to the moving tag; not run: it is a download."""
+    moving = progress.data("A3").get("moving")
+    if not moving:
+        return []
+    return ["The system was put on one build (%s), so its automatic updates find nothing new." % progress.data("A3")["reference"],
+            "To follow the updates again (a download, so when you choose): sudo rpm-ostree rebase %s" % moving]
 
 
 def verify_a6(ctx: Context, progress: Progress) -> None:

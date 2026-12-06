@@ -1,6 +1,7 @@
 """restore_os.py: phase A of `restore system`, the operating system (spec 7.3, E.21). The phase as the command
 runs it, on the fresh system of fresh_system.Fresh, is at the end of this file."""
 
+import types
 from unittest import mock
 
 import helpers
@@ -230,6 +231,19 @@ class PhaseATests(RestoreWorld):
         self.assertIn("Go back to the version of the backup", asked[0])
         self.assertEqual(restore_calls(runner), [["rpm-ostree", "rebase", NVIDIA + "-44.20261001"]])
         self.assertIn("Reboot now", out.out)
+
+    def test_a3_keeps_the_moving_reference_and_the_end_says_how_to_return_to_it(self):
+        self.backup(version="44.20261001")
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, True))
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.state()["steps"]["A3"]["moving"], NVIDIA)
+        data = self.state()["steps"]["A3"]
+        lines = restore_os.moving_tag_lines(types.SimpleNamespace(data=lambda step: data))
+        self.assertIn(NVIDIA + "-44.20261001", lines[0])
+        self.assertEqual(lines[1].split(": ", 1)[1], "sudo rpm-ostree rebase " + NVIDIA)
+
+    def test_nothing_is_said_when_a3_did_not_run(self):
+        self.assertEqual(restore_os.moving_tag_lines(types.SimpleNamespace(data=lambda step: {})), [])
 
     RECORDED = "sha256:" + "a" * 64
 
