@@ -9,6 +9,7 @@
   {"what": "var", "paths": ["log/wtmp", "lib/lastlog"], "attributes": ["content"], "reason": "the records of boots and logins"},
   {"what": "var", "paths": ["lib/NetworkManager/timestamps"], "attributes": ["content"], "reason": "when each connection was last up"},
   {"what": "var", "paths": ["lib/plymouth/boot-duration"], "attributes": ["content"], "reason": "plymouth measures each boot"},
-  {"what": "var", "paths": ["lib/setroubleshoot"], "attributes": ["content"], "reason": "the database of SELinux alerts, written as alerts come"}
+  {"what": "var", "paths": ["lib/setroubleshoot"], "attributes": ["content"], "reason": "the database of SELinux alerts, written as alerts come"},
+  {"what": "var", "paths": ["cache/cups/org.cups.cupsd"], "attributes": ["content"], "reason": "the lock file of cupsd: it holds the pid of the daemon (`2114`, VM, 2026-12-06), which is the same in two boots of the same image by chance and differs when the daemon starts at another moment (T-diff 2026-12-06: the backup's equal to the restored, the fresh one's other); e20 lists it as noise of the kind step 5 lists"}
  ]
 }
