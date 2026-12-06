@@ -87,7 +87,13 @@ are the user's.
    step 2); in the VM, which has no network (E.15), a concurrent transaction made locally (an `rpm-ostree kargs`
    started in the background during phase A); the VM tests of `restore system` run once.
 5. **Preparation on the host, by the user:** the passphrase of the backup disk tested (`cryptsetup open
-   --test-passphrase`: after the wipe it is the only key, D5); the current build installed and sent, `status`
+   --test-passphrase`: after the wipe it is the only key, D5); the old `smartsnap` put aside first (looked at on the
+   host 2026-12-06: its timers are enabled, its units are in `/usr/local/lib/systemd/system`, its udev rule is
+   `90-smartsnap.rules`, its program `/usr/local/bin/smartsnap`; the new build uses other names and other places, so
+   both would send to the one disk): `sudo systemctl disable smartsnap-send.timer smartsnap-check.timer`, `sudo rm
+   /etc/udev/rules.d/90-smartsnap.rules`, `sudo udevadm control --reload`; the old units and program stay, nothing
+   starts them; **`/etc/smartsnap` stays** until the new copy is taken and the passphrase tested (its `keys` hold the
+   key this machine opens the disk with); the current build installed and sent, `status`
    clean (the first build of ADR-0083 does not read `config.toml`: its disk is recorded again by `disk adopt` and
    its exclusions by `exclude add`, as `install` says); `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
    `~/NoBackup`, which is excluded; what the backup does not hold, by `atom-restore differences` (on
