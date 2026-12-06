@@ -53,6 +53,11 @@ Decisions that shape everything else:
   missing success is a reason to warn, and what notices it does not depend on what it watches, as far as one machine
   without a network allows: where nothing runs, nothing warns; (3) what must outlive a reboot is checked after one;
   (4) a change of a decision names the properties already shown that it touches, and they are shown again.
+- **What a decision assumes of the system is written down and checked** (user, 2026-12-05; ADR-0113): a claim about
+  the system the program runs on (a place, a tool, a state, an order) is an assumption, and the record of the
+  decision says how it was checked on a recorded system or that it was not. Two questions come first: what else on
+  this system acts on the same resource, and when is the resource available (at which point of a boot, under which
+  conditions).
 - Backups driven by events rather than only by the clock, with visible success and failure.
 - No changes to the OS image: no layered packages.
 - **Bazzite first, the other Fedora Atomic Desktops second** (user, 2026-11-26; ADR-0004). Bazzite is the system

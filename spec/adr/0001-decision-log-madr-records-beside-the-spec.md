@@ -4,7 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [meta, spec, git]
-amended_by: [ADR-0002, ADR-0044, ADR-0055]
+amended_by: [ADR-0002, ADR-0044, ADR-0055, ADR-0113]
 ---
 
 # ADR-0001: A decision log of MADR records beside the spec

@@ -21,6 +21,9 @@
 - Prior art comes before the code (ADR-0067): before writing the code of a new decision (a check, a tool, a
   mechanism, a behaviour), search how known tools do it, and write what is taken and what is not into the record's
   `## Prior art` first. An agreed "do it" is not a reason to skip the search.
+- What a decision assumes of the system is written in its record under `## What it assumes of the system` (ADR-0113):
+  each claim (a place, a tool, a state, an order) with how it was checked on a recorded system, or that it was not.
+  Ask first: what else on this system acts on the same resource, and when is the resource available.
 - Details fixed during implementation (unit file text, JSON schemas, wording) are written back into the spec (`spec/notes/`).
 - Language: replies to the user in Russian; code, comments, configs, commands, files in English.
 - Do not commit or push unless asked.
