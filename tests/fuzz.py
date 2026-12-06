@@ -259,6 +259,8 @@ def targets():
                                      fx("kinoite-rpm-ostree-status.json")]),
         "parse_rpm_ostree_deployments": ("parsers", parsers.parse_rpm_ostree_deployments,
                                          [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
+        "parse_lock_holders": ("parsers", lambda text: parsers.parse_lock_holders(text, "/sysroot/ostree/lock"),
+                               [fx("rpm-ostree-status.json")]),
         "parse_rpm_ostree_transaction": ("parsers", parsers.parse_rpm_ostree_transaction,
                                          [fx("rpm-ostree-status.json"), fx("fresh-rpm-ostree-status.json")]),
         "parse_passwd": ("parsers", parsers.parse_passwd, [fx("etc-passwd"), fx("usr-lib-passwd")]),

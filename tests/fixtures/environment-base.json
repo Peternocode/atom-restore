@@ -21,6 +21,7 @@
   "journalctl": "/usr/bin/journalctl",
   "lsattr": "/usr/bin/lsattr",
   "lsblk": "/usr/bin/lsblk",
+  "lslocks": "/usr/bin/lslocks",
   "matchpathcon": "/usr/bin/matchpathcon",
   "mkdir": "/usr/bin/mkdir",
   "mkfs.btrfs": "/usr/bin/mkfs.btrfs",
@@ -92,7 +93,7 @@
   "umount": "/usr/bin/umount",
   "xargs": "/usr/bin/xargs"
  },
- "recorded": "2026-12-04",
+ "recorded": "2026-12-06",
  "source": {
   "vm": "base"
  },

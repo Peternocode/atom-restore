@@ -100,6 +100,17 @@ def parse_rpm_ostree_transaction(text: str) -> Optional[str]:
     return _text(value[0], "rpm-ostree status: transaction", None) or "unnamed"
 
 
+def parse_lock_holders(text: str, path: str) -> List[str]:
+    """The commands that hold a lock on `path` in the output of `lslocks -n -o COMMAND,PID,PATH --notruncate`, each
+    as `command (pid)`: the lock is the flag that every tool built on libostree takes while it changes the system."""
+    found = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[-1] == path:
+            found.append("%s (%s)" % (" ".join(fields[:-2]), fields[-2]))
+    return found
+
+
 def parse_rpm_ostree_status(text: str) -> Dict[str, Any]:
     """Extract the booted deployment from `rpm-ostree status --json` (see spec 5.4)."""
     data = _object(_json(text, "rpm-ostree status"), "rpm-ostree status")

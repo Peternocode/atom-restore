@@ -49,7 +49,8 @@ class Fresh(SubvolumeRunner):
         self.rebooted = False
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
-        self.busy = []  # the changes the system is making: the status names the first while there is one
+        self.busy = []  # the changes the system is making: the lock is held and the status names the first while there is one
+        self.lock_only = False  # a tool that is not rpm-ostree holds the lock (bootc): no transaction in the status
         self.refusals = 0  # how many changes of rpm-ostree are refused as if one had begun in between
         self.copies = []  # the deployments `ostree admin deploy` added (step A0), each a dict of the status
         self.booted_reference = None  # another image than the recorded one booted (ADR-0038: not a flagship)
@@ -97,6 +98,9 @@ class Fresh(SubvolumeRunner):
         if argv[0] == "mount":
             self.pool_mounted = True
             return 0, "", ""
+        if argv[0] == "lslocks":  # recorded in the VM, 2026-12-05, while `rpm-ostree kargs` ran: the lock of ostree
+            held = "rpm-ostree 3273 /sysroot/ostree/lock\n" if self.busy else ""
+            return 0, held + "kwin_wayland 3525 /run/user/966/wayland-0.lock\n", ""
         if self.refusals and argv[0] == "rpm-ostree" and argv[1] in ("rebase", "install", "kargs") and len(argv) > 2:
             self.refusals -= 1  # the message of rpm-ostree, recorded in the VM, 2026-12-05
             return 1, "", "error: Transaction in progress: kargs --append=vmtest.busy=1 \n"
@@ -125,7 +129,7 @@ class Fresh(SubvolumeRunner):
             return 0, "", ""
         if argv[:3] == ["rpm-ostree", "status", "--json"]:
             status = json.loads(fixture("fresh-rpm-ostree-status.json"))
-            if self.busy:  # recorded in the VM, 2026-12-05, while `rpm-ostree kargs` ran
+            if self.busy and not self.lock_only:  # recorded in the VM, 2026-12-05, while `rpm-ostree kargs` ran
                 status["transaction"] = [self.busy[0], ":1.62", "/org/projectatomic/rpmostree1/default"]
             if self.booted_reference:
                 for d in status["deployments"]:

@@ -266,3 +266,12 @@ class SubvolumeShowTests(helpers.TestCase):
     def test_other_output_is_a_parse_error(self):
         with self.assertRaises(errors.ParseError):
             parsers.parse_subvolume_show("ERROR: not a subvolume\n")
+
+
+class LockHolderTests(unittest.TestCase):
+    def test_the_holders_of_one_path_by_command_and_pid(self):
+        # lslocks of the VM, 2026-12-05, while `rpm-ostree kargs` ran and a program held another lock
+        out = "rpm-ostree 3273 /sysroot/ostree/lock\nkwin_wayland 3525 /run/user/966/wayland-0.lock\n"
+        self.assertEqual(parsers.parse_lock_holders(out, "/sysroot/ostree/lock"), ["rpm-ostree (3273)"])
+        self.assertEqual(parsers.parse_lock_holders("", "/sysroot/ostree/lock"), [])
+        self.assertEqual(parsers.parse_lock_holders("garbage\n\n x\n", "/sysroot/ostree/lock"), [])

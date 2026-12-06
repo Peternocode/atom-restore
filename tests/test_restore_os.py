@@ -106,18 +106,31 @@ class PhaseATests(RestoreWorld):
         runner.busy = ["KernelArgs", "KernelArgs"]
         out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(out.out.count("making a change of its own (KernelArgs"), 1)
+        self.assertEqual(out.out.count("making a change of its own (rpm-ostree (3273), KernelArgs;"), 1)
         self.assertEqual(slept, [5, 5])
         self.assertIn(["rpm-ostree", "kargs", "--append=mitigations=off"], runner.mutating_calls())
 
-    def test_a_change_that_does_not_end_stops_the_run_before_anything_is_written(self):
+    def test_a_tool_that_holds_the_lock_without_a_transaction_is_waited_for_too(self):
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
         runner = Fresh(self, pool_mounted=True)
-        self.waiting(runner, times=(0.0, 1800.0))
-        runner.busy = ["Upgrade"] * 5
-        out, _ = self.restore(runner, way_back=False)
-        self.assertIsInstance(out.code, errors.PreconditionError)
-        self.assertIn("(Upgrade) after 30 minutes", str(out.code))
-        self.assertEqual(runner.mutating_calls(), [])
+        slept = self.waiting(runner)
+        runner.busy, runner.lock_only = ["pull"], True  # what the status says is null: bootc does not use the daemon
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("making a change of its own (rpm-ostree (3273); an update?)", out.out)
+        self.assertEqual(slept, [5])
+
+    def test_the_wait_has_no_limit_and_says_so_every_five_minutes(self):
+        self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")
+        runner = Fresh(self, pool_mounted=True)
+        slept = self.waiting(runner, times=(0.0, 0.0, 301.0, 302.0, 603.0))
+        runner.busy = ["Upgrade"] * 4
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(len(slept), 4)
+        self.assertEqual(out.out.count("making a change of its own"), 3)  # at once, then at 5 and at 10 minutes
+        self.assertIn("5 minutes so far", out.out)
+        self.assertIn("10 minutes so far", out.out)
 
     def test_a_change_refused_because_another_began_is_made_again(self):
         self.backup(kargs=helpers.fixture("rpm-ostree-kargs.txt").strip() + " mitigations=off\n")

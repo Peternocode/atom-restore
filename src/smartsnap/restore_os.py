@@ -11,31 +11,45 @@ from . import bundle as names
 from .context import Context
 from .differences import INSTALL_BOUND_KARGS
 from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
-from .parsers import image_name, parse_rpm_ostree_deployments, parse_rpm_ostree_status, parse_rpm_ostree_transaction
+from .parsers import (image_name, parse_lock_holders, parse_rpm_ostree_deployments, parse_rpm_ostree_status,
+                      parse_rpm_ostree_transaction)
 from .progress import Progress, Step, boot_id, run_phase, want_reboot
 
 
 
 # --- the steps ---------------------------------------------------------------------
 
-BUSY_WAIT = 1800  # seconds for a change the system makes by itself, an update downloading, to end (ADR-0112)
+SYSROOT_LOCK = "/sysroot/ostree/lock"  # held by every tool built on libostree while it changes the system (ADR-0112)
 BUSY_TEXT = "Transaction in progress"  # rpm-ostree's refusal of a second change
+REPEAT_EVERY = 300  # seconds between two lines "still waiting"
+
+
+def busy_with(ctx: Context) -> Optional[str]:
+    """What the system is busy with, in words, or None. Asks the lock the tools share (rpm-ostree, ostree admin, bootc
+    all take it) and, for the name of the change, the daemon of rpm-ostree; neither names an update service (E.10)."""
+    held = parse_lock_holders(ctx.runner.run(["lslocks", "-n", "-o", "COMMAND,PID,PATH", "--notruncate"]).stdout,
+                              SYSROOT_LOCK)
+    change = parse_rpm_ostree_transaction(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
+    if held or change:
+        return ", ".join(held + ([change] if change else []))
+    return None
 
 
 def wait_idle(ctx: Context) -> None:
-    """Wait while rpm-ostree makes a change of its own (10.4 step 1): it takes one at a time. No update service is
-    stopped or named (E.10); the system is asked."""
-    deadline, said = time.monotonic() + BUSY_WAIT, False
+    """Wait while the system makes a change of its own (10.4 step 1, ADR-0112): the tools make one at a time. There
+    is no limit: the time of an update is the network's. A line says so at once and then every REPEAT_EVERY seconds;
+    Ctrl+C ends the wait with nothing written."""
+    start = last = time.monotonic()
+    said = False
     while True:
-        busy = parse_rpm_ostree_transaction(ctx.runner.run(["rpm-ostree", "status", "--json"]).stdout)
+        busy = busy_with(ctx)
         if busy is None or ctx.runner.dry_run:
             return
-        if time.monotonic() >= deadline:
-            raise PreconditionError("the system is still making a change of its own (%s) after %d minutes; run the "
-                                    "same command again when `rpm-ostree status` says idle" % (busy, BUSY_WAIT // 60))
-        if not said:
-            print("The system is making a change of its own (%s, an automatic update?); waiting for it to end." % busy)
-            said = True
+        now = time.monotonic()
+        if not said or now - last >= REPEAT_EVERY:
+            print("The system is making a change of its own (%s; an update?): waiting for it to end%s." % (
+                busy, ", %d minutes so far" % ((now - start) // 60) if said else ""))
+            last, said = now, True
         time.sleep(5)
 
 
