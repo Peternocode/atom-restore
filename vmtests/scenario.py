@@ -172,21 +172,72 @@ def open_disk(v):
        % (shlex.quote(PASSPHRASE), MAPPER, MOUNT, MAPPER, MOUNT))
 
 
-# A terminal for a command, with the answers piped in: `script` is not in the image, Python's pty is.
-PTY = ("import os, pty, sys; status = pty.spawn(sys.argv[1:]); "
-       "sys.exit(os.waitstatus_to_exitcode(status))")
+# A terminal for a command, answered by the text of its questions (ADR-0114): `script` is not in the image, Python's
+# pty is. argv: the pairs [[text, answer], ...] as JSON, then the command. A question is a prompt that ends the output
+# so far and is quiet for a moment; it takes the next pair when the text of the pair is in what was printed since the
+# last answer. A question the next pair does not match ends the run with the marker `UNEXPECTED QUESTION`, a pair
+# never used is named by `UNUSED ANSWERS`; both end the output before `exit=`.
+PTY = r"""
+import json, os, pty, re, select, sys
+pairs, command = json.loads(sys.argv[1]), sys.argv[2:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(command[0], command)
+asking = re.compile(r"[?:\]] $")
+seen, start, used, code = "", 0, 0, None
+while True:
+    ready = select.select([fd], [], [], 0.3)[0]
+    if ready:
+        try:
+            data = os.read(fd, 65536)
+        except OSError:
+            break
+        if not data:
+            break
+        os.write(1, data)
+        seen += data.decode("utf-8", "replace")
+    elif asking.search(seen) and len(seen) > start:
+        since = seen[start:]
+        if used < len(pairs) and pairs[used][0] in since:
+            os.write(fd, (pairs[used][1] + "\n").encode())
+            used += 1
+            start = len(seen)
+        else:
+            print("\nUNEXPECTED QUESTION (next answer: %r): %s" % (pairs[used] if used < len(pairs) else None, since[-400:]))
+            os.kill(pid, 15)
+            code = 99
+            break
+_, status = os.waitpid(pid, 0)
+if used < len(pairs):
+    print("\nUNUSED ANSWERS: %s" % pairs[used:])
+    code = code or 98
+sys.exit(code or os.waitstatus_to_exitcode(status))
+"""
+
+
+# The texts that identify the questions of `restore system` (what is printed since the last answer, ADR-0114)
+Q_POOL, Q_COPY, Q_PHASE_A = "The pool (spec 7.2)", "Make the copy?", "Phase A, the operating system"
+Q_DATA, Q_IDENTITY, Q_ETC, Q_VAR = "Phase B, the data", "The identity of this computer", "Phase B, /etc", "Phase B, var"
+Q_PHASE_C, Q_REBOOT = "Phase C, after the reboot", "Reboot now?"
+A_ANSWERS = [(Q_POOL, "y"), (Q_COPY, "y"), (Q_PHASE_A, "y")]  # phase A, up to the question of the reboot
+B_ANSWERS = [(Q_DATA, "y"), (Q_IDENTITY, "y"), (Q_ETC, "y"), (Q_VAR, "y")]
 
 
 def on_terminal(v, command, answers, check=False):
-    """`command` (a list) on a terminal, the answers typed in order, because without one every question is answered
-    no (section 8). The output ends with `exit=<code>`."""
-    feed = "".join(a + "\n" for a in answers)
-    return sh(v, "printf %s | python3 -I -c %s %s; echo \"exit=$?\""
-              % (shlex.quote(feed), shlex.quote(PTY), " ".join(shlex.quote(c) for c in command)), check=check)
+    """`command` (a list) on a terminal, `answers` the pairs (text of the question, answer) in the order the questions
+    come, because without a terminal every question is answered no (section 8). The output ends with `exit=<code>`.
+    A question without its pair, or a pair without its question, fails the test here, naming the text."""
+    result = sh(v, "python3 -I -c %s %s %s; echo \"exit=$?\""
+                % (shlex.quote(PTY), shlex.quote(json.dumps([list(a) for a in answers])),
+                   " ".join(shlex.quote(c) for c in command)), check=check)
+    for marker in ("UNEXPECTED QUESTION", "UNUSED ANSWERS"):
+        if marker in result.stdout:
+            raise AssertionError(result.stdout[result.stdout.index(marker) - 1:])
+    return result
 
 
 def restore(v, answers, check=False, extra=()):
-    """`<disk>/atom-restore/atom-restore restore system`, answering the questions in order (`y`/`n`) on a terminal."""
+    """`<disk>/atom-restore/atom-restore restore system`, answering its questions by their text (ADR-0114)."""
     command = ["%s/atom-restore/atom-restore" % MOUNT, "restore", "system", "--backup-root", MOUNT] + list(extra)
     return on_terminal(v, command, answers, check=check)
 

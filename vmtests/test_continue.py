@@ -64,7 +64,7 @@ class ContinueTest(unittest.TestCase):
 
             before = v.boot_id()
             out = sc.on_terminal(v, ["/root/atom-restore", "restore", "system", "--device", "/dev/vdb",
-                                     "--passphrase-file", "/root/backup-pass", "--reboot"], ["y", "y", "y"]).stdout  # pool, A0, A
+                                     "--passphrase-file", "/root/backup-pass", "--reboot"], sc.A_ANSWERS).stdout  # pool, A0, A
             self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
             self.assertNotIn("not tested on", out)  # a flagship has no warning (ADR-0038)
             self.assertIn("After the reboot and the login a terminal opens with: sudo %s restore system --device "
@@ -83,7 +83,7 @@ class ContinueTest(unittest.TestCase):
             before = v.boot_id()
             # lib/flatpak is kept: C2 then installs from the list (ADR-0010)
             # home, the identity, /etc, var
-            out = sc.on_terminal(v, command + PASS + ["--var-keep", "lib/flatpak"], ["y", "y", "y", "y"]).stdout
+            out = sc.on_terminal(v, command + PASS + ["--var-keep", "lib/flatpak"], sc.B_ANSWERS).stdout
             self.assertIn("B5  exchange", out)
             self.assertIn("Rebooting.", out)
             v.wait_boot(before)
@@ -91,7 +91,7 @@ class ContinueTest(unittest.TestCase):
             self.closed(v)
 
             sc.local_flatpak(v)  # the remote of the backup's list, as Flathub is on a real system
-            out = sc.on_terminal(v, self.entry_command(v) + PASS, ["y", "y", "y"]).stdout  # phase C: C1, C2
+            out = sc.on_terminal(v, self.entry_command(v) + PASS, [(sc.Q_PHASE_C, "y")]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("Report (7.7, C5):", out)
             self.assertIn("sudo cryptsetup open /dev/vdb atom-restore-backup", out)  # C4 opens the disk the run closed

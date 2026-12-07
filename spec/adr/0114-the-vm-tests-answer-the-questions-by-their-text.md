@@ -1,8 +1,8 @@
 ---
 id: ADR-0114
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [testing, vm]
 revisit-when: the user reads it; or the next change of a question of `restore system` that breaks a VM test by a shift of answers
 ---
@@ -34,6 +34,10 @@ at the end. Option 3 would put the needs of the tests into the program and still
 - Good: a new question fails at once with its own text, in the test of the step that asks it.
 - Bad: the texts of the questions are now in the tests, and a reworded question breaks them (loudly, with the new text); 14 calls in
   6 tests change.
+
+### Confirmation
+
+`tests/test_scenario.py::Terminal`; the VM tests that call `scenario.on_terminal` with pairs.
 
 ## What it assumes of the system
 

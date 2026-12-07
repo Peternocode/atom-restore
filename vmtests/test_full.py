@@ -33,7 +33,7 @@ class FullTest(unittest.TestCase):
             sc.prepare_target(v)
             sc.open_disk(v)
             # the pool, the copy (A0), phase A, no reboot yet
-            out = sc.restore(v, ["y", "y", "y", "n"], extra=["--date", self.source.savepoint_date]).stdout
+            out = sc.restore(v, sc.A_ANSWERS + [(sc.Q_REBOOT, "n")], extra=["--date", self.source.savepoint_date]).stdout
             self.assertRegex(out, r"Backup: \S+ \S+ savepoint ")  # the savepoint, not the newest mirror
             self.assertIn("Reboot now, then run the same command again", out)
             t.lap("pool and phase A")
@@ -41,7 +41,7 @@ class FullTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             # home, the identity (the same hardware: kept), /etc, var, no reboot yet
-            out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
+            out = sc.restore(v, sc.B_ANSWERS + [(sc.Q_REBOOT, "n")], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
             self.assertIn("kept by --var-keep: lib/flatpak", out)
             self.assertNotIn("the pairings of this computer's hardware", out)  # the same machine: the backup's
             self.assertIn("Reboot now, then run the same command again", out)
@@ -50,7 +50,7 @@ class FullTest(unittest.TestCase):
             v.reboot()
             sc.local_flatpak(v)  # the remote of the backup's list, configured here as Flathub is on a real system
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "y"]).stdout.replace("\r", "")  # phase C: C1, C2
+            out = sc.restore(v, [(sc.Q_PHASE_C, "y")]).stdout.replace("\r", "")  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C2", out)
             t.lap("phase C")

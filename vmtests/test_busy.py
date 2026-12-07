@@ -15,7 +15,7 @@ import vm
 
 DISK = "busy-disk"
 UNIT = "vmtest-lock-holder"
-HOLD = 40  # seconds
+HOLD = 120  # seconds: longer than the restore needs to reach A0, which is not the same every time
 
 
 class BusyTest(unittest.TestCase):
@@ -41,7 +41,7 @@ class BusyTest(unittest.TestCase):
                      "'mount -o remount,rw /sysroot && python3 /root/hold.py'" % UNIT)
             held = sc.sh(v, "sleep 5; lslocks -n -o COMMAND,PATH | grep -c /sysroot/ostree/lock || true").stdout
             self.assertEqual(held.strip(), "1")
-            out = sc.restore(v, ["y", "y", "y", "n"]).stdout
+            out = sc.restore(v, sc.A_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout
             self.assertIn("The system is making a change of its own (python3", out, out)
             self.assertLess(out.index("making a change of its own"), out.index("A0  keep the system"))
             self.assertIn("Reboot now, then run the same command again", out)  # the restore went on to the end of A

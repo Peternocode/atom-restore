@@ -32,13 +32,13 @@ class OtherMachineTest(unittest.TestCase):
             self.assertIn("OtherMaker", sc.sh(v, "cat /sys/class/dmi/id/sys_vendor").stdout)
             sc.prepare_target(v, adapter=False)  # another machine has no adapter of the source's address
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "y", "n"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
+            out = sc.restore(v, sc.A_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout  # the pool, the copy (A0), phase A, no reboot yet
             self.assertIn("Reboot now, then run the same command again", out)
             v.reboot()
             sc.open_disk(v)
             # lib/flatpak is kept: only test_restore copies it for real (ADR-0010)
             # home, the identity (another machine: new by default, ADR-0061), /etc, var
-            out = sc.restore(v, ["y", "y", "y", "y", "n"], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
+            out = sc.restore(v, sc.B_ANSWERS + [(sc.Q_REBOOT, "n")], extra=["--var-keep", "lib/flatpak"]).stdout.replace("\r", "")
             self.assertRegex(out, r"1 new +the identity of this computer: give this computer an identity of its own")
             self.assertRegex(out, r"the pairings of this computer's hardware: lib/bluetooth")  # this system's
             self.assertIn("kept by --var-keep: lib/flatpak", out)
@@ -47,7 +47,7 @@ class OtherMachineTest(unittest.TestCase):
             v.reboot()
             sc.local_flatpak(v)  # C2 installs the backup's list, lib/flatpak was kept
             sc.open_disk(v)
-            out = sc.restore(v, ["y", "y", "y"]).stdout  # phase C: C1, C2
+            out = sc.restore(v, [(sc.Q_PHASE_C, "y")]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             # nothing of the source's adapter came (bluez's own `mesh` is in the fresh system)
             self.assertNotIn("AA:BB:CC:DD:EE:FF", sc.sh(v, "ls /var/lib/bluetooth").stdout)

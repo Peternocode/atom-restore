@@ -45,7 +45,7 @@ class RestoreTest(unittest.TestCase):
             fresh_labels = mislabelled(v)  # an image has its own: Bazzite 45 in Steam's fonts, crypto-policies
             sc.open_disk(v)
             t.lap("prepare the target, its manifests, open the disk")
-            out = sc.restore(v, ["y", "y", "y", "n"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
+            out = sc.restore(v, sc.A_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout  # the pool, the copy (A0), phase A, no reboot yet
             t.lap("restore: pool and phase A")
             self.assertIn("A0  keep the system as it is now", out)
             self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
@@ -56,7 +56,7 @@ class RestoreTest(unittest.TestCase):
             sc.open_disk(v)
             t.lap("reboot after A")
             # home, the identity (the same hardware: kept by default, ADR-0061), /etc, var
-            out = sc.restore(v, ["y", "y", "y", "y", "n"]).stdout
+            out = sc.restore(v, sc.B_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout
             t.lap("restore: phase B (home, /etc, var)")
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
@@ -71,7 +71,7 @@ class RestoreTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             t.lap("reboot after B9")
-            out = sc.restore(v, ["y"]).stdout  # phase C: C1 (C2 has nothing to do: the backup's lib/flatpak came)
+            out = sc.restore(v, [(sc.Q_PHASE_C, "y")]).stdout  # phase C: C1 (C2 has nothing to do: the backup's lib/flatpak came)
             t.lap("restore: phase C")
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
@@ -98,7 +98,7 @@ class RestoreTest(unittest.TestCase):
             sc.sh(v, "umount %s && cryptsetup close %s" % (sc.MOUNT, sc.MAPPER))
             sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % sc.shlex.quote(sc.PASSPHRASE))
             out = sc.on_terminal(v, ["atom-restore", "disk", "adopt", "/dev/vdb", "--passphrase-file", "/root/backup-pass"],
-                                 ["vm-disk"]).stdout
+                                 [("type the name of the disk", "vm-disk")]).stdout
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("adopted vm-disk", out)
             slots = sc.sh(v, "cryptsetup luksDump /dev/vdb | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -c '^  [0-9]*: luks2'").stdout
