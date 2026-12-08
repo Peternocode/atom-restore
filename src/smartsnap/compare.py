@@ -127,7 +127,7 @@ def _named(kind: str, was: Dict[str, List[str]], now: Dict[str, List[str]], here
     for name in sorted(set(was) | set(now)):
         if name not in now:
             out.append(Line("account", _account(kind, name), ONLY_BACKUP, ["name"], _after(TAKEN, when)))
-        elif name not in was and (kind == "passwd" or name in here):
+        elif name not in was and name in here:
             out.append(Line("account", _account(kind, name), ONLY_HERE, ["name"], accounts))
         elif name in was and was[name][2] != now[name][2]:
             out.append(Line("account", _account(kind, name), DIFFERS, ["number"], accounts,

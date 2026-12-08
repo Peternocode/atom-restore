@@ -66,6 +66,18 @@ class WayBackTests(RestoreWorld):
         self.assertEqual([c["name"] for c in written["checks"]], ["graphical login", "failed units", "home"])
         self.assertEqual(written["copy"], "default-%s.2" % COMMIT)
 
+class ReturnLines(helpers.TestCase):
+    def test_the_steps_are_numbered_one_after_another(self):
+        """Found by the dry run on the host, 2026-12-08: home and var were both step 3."""
+        for state, last in (({}, "5. restart"), ({"exchange_home": {"aside": "/p/home.old"}}, "4. restart")):
+            with self.subTest(state=state):
+                ctx = types.SimpleNamespace(cfg=types.SimpleNamespace(pool="/p"))
+                lines = wayback.return_lines(ctx, types.SimpleNamespace(state=state))
+                numbers = [line.strip().split(".", 1)[0] for line in lines if line.strip()[:1].isdigit()]
+                self.assertEqual(numbers, [str(n) for n in range(1, len(numbers) + 1)])
+                self.assertEqual(lines[-1].strip(), last)
+
+
 class FollowedByTheVMTest(helpers.TestCase):
     def test_the_vm_test_reads_the_commands_and_the_entry_from_what_is_printed(self):
         copy = {"id": "c"}

@@ -109,6 +109,20 @@ class Lines(LinesWorld):
                          (compare.NOT_EXPLAINED, compare.NOT_EXPLAINED))
         self.assertEqual(got[("etc", "fstab")].group, "install- or machine-bound")
 
+    def test_an_account_of_the_image_is_no_difference(self):
+        """compare._named, 7.8: an account in /usr/lib on this system that the backup's /etc does not name is in the
+        image on both sides; found by the dry run on the host, 2026-12-08 (53 users of the image listed)."""
+        row = lambda name, number: [name, "x", number, number, "", "/", "/sbin/nologin"]  # noqa: E731
+        was = {"root": row("root", "0")}
+        here = {"root": row("root", "0"), "mine": row("mine", "1001")}
+        now = dict({"sshd": row("sshd", "74")}, **here)
+        for kind in ("passwd", "group"):
+            with self.subTest(kind=kind):
+                got = {x.path: x for x in compare._named(kind, was, now, here, compare.BEFORE)}
+                name = "user" if kind == "passwd" else "group"
+                self.assertEqual(sorted(got), ["%s mine" % name])
+                self.assertEqual(got["%s mine" % name].change, compare.ONLY_HERE)
+
     def test_the_kernel_arguments_by_token(self):
         got = self.lines()
         bound = [x for k, x in got.items() if k[0] == "kargs"]

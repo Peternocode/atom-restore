@@ -50,9 +50,10 @@ def return_lines(ctx: Context, progress: Progress) -> List[str]:
              % ("<its number>" if number is None else number)]
     kept = [(name, progress.state["exchange_" + name]["aside"]) for name in ("home", "var")
             if progress.state.get("exchange_" + name)]
-    for name, aside in kept or [(name, "%s/%s.before-restore.<time>" % (pool, name)) for name in ("home", "var")]:
-        lines.append("  3. put %s back: sudo mv -T --exchange %s %s" % (name, shlex.quote("%s/%s" % (pool, name)), aside))
-    lines.append("  4. restart")
+    back = kept or [(name, "%s/%s.before-restore.<time>" % (pool, name)) for name in ("home", "var")]
+    for n, (name, aside) in enumerate(back, 3):
+        lines.append("  %d. put %s back: sudo mv -T --exchange %s %s" % (n, name, shlex.quote("%s/%s" % (pool, name)), aside))
+    lines.append("  %d. restart" % (3 + len(back)))
     return lines
 
 
