@@ -11,31 +11,45 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import sys
 import time
-from typing import Callable, Iterator
+from typing import Callable, Iterator, Optional, TextIO
 
 from . import NAME
 from .errors import PreconditionError
+from .text import duration
+
+REPEAT_EVERY = 300  # seconds between two lines "still waiting", as the restore waits for the system (ADR-0112)
 
 LOCK_PATH = f"/run/lock/{NAME}.lock"
 
 
 @contextlib.contextmanager
 def exclusive(path: str, what: str, wait: float = 0.0, _sleep: Callable[[float], None] = time.sleep,
-              _clock: Callable[[], float] = time.monotonic) -> Iterator[None]:
+              _clock: Callable[[], float] = time.monotonic, _err: Optional[TextIO] = None) -> Iterator[None]:
     """Hold the lock for the duration. If another command holds it: with `wait` = 0 say which one and do not
     wait; with `wait` seconds, retry every 2 seconds until the time is up (the scheduled snapshot waits for a
-    running `exclude add` rather than failing and sending a notification about something expected)."""
+    running `exclude add` rather than failing and sending a notification about something expected). A wait is
+    said on stderr at once, with the holder and the limit, and again every `REPEAT_EVERY` (ADR-0115: found on the
+    host, 2026-12-08, a `send` waiting silently for the one udev had started looked hung)."""
+    err = _err if _err is not None else sys.stderr
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     try:
-        deadline = _clock() + wait
+        deadline, said = _clock() + wait, None
         while True:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                if _clock() >= deadline:
-                    holder = os.pread(fd, 200, 0).decode("utf-8", "replace").strip() or "unknown"
+                holder = os.pread(fd, 200, 0).decode("utf-8", "replace").strip() or "unknown"
+                now = _clock()
+                if wait and now < deadline and (said is None or now - said >= REPEAT_EVERY):
+                    err.write(f"another {NAME} command is running (%s): %s, for up to %s more\n"
+                              % (holder, "waiting for it to finish" if said is None else "still waiting",
+                                 duration(deadline - now)))
+                    err.flush()
+                    said = now
+                if now >= deadline:
                     raise PreconditionError(f"another {NAME} command is running (%s)%s; try again when it has "
                                             "finished" % (holder, " and did not finish within %d s" % wait if wait else ""))
                 _sleep(min(2.0, max(0.0, deadline - _clock())))

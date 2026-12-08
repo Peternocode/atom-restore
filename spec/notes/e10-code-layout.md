@@ -21,7 +21,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `store` | the program's own files as JSON: the one serialization of 4.3 "Formats" (ADR-0079, ADR-0084) | — |
   | `config` | `Config` and its tables, loading, validation, writing through the model (ADR-0083) | errors, files, store |
   | `context` | `Host` (file access with an injectable root), `Context`, `resolve_user`, `pool_usage`, `unit_enabled`, the subvolume questions (`is_subvolume`, `subvolume_info`), `mv_has_exchange`, `selinux_enabled`, the system's device and the pool's fstab line (E.5) | errors, runner, config, parsers |
-  | `lock` | the atom-restore lock | errors |
+  | `lock` | the atom-restore lock, and the line that says a wait for it (ADR-0115) | errors, text |
   | `ui` | the questions of section 8: `terminal_line`, `yes_no`, `confirm`, the template `choose` | — |
   | `text` | text for people: `human_size`, the one format of sizes, `columns`, the one way of aligning a table (ADR-0069), `warn`, the one way of a warning, on stderr (ADR-0095), and the only formats of a time: stored (UTC, `Z`), in a name put aside (local with its offset), shown to a person (ADR-0086), and `duration`, how long a step took | — |
   | `fstree` | comparing two directory trees (E.9; B7 uses it too), the size of a tree as `du -sx` counts it (`allocated`, E.23), and the walk on one device both use (`walk_device`) | — |
