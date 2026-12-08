@@ -161,7 +161,8 @@ def resolve_remove(ctx: Context, args: argparse.Namespace) -> str:
 
 def exclusive_bytes(ctx: Context, path: str) -> int:
     """What deleting this subvolume frees on its file system (5.8): the exclusive part, from `btrfs filesystem du`."""
-    return parse_btrfs_du(ctx.runner.run(["btrfs", "filesystem", "du", "-s", "--raw", path]).stdout)
+    return parse_btrfs_du(ctx.runner.run(["btrfs", "filesystem", "du", "-s", "--raw", path],
+                                         what="measuring %s" % path).stdout)
 
 
 def _frees(ctx: Context, snaps: List[Snapshot]) -> str:

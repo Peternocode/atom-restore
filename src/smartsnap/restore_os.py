@@ -53,13 +53,13 @@ def wait_idle(ctx: Context) -> None:
         time.sleep(5)
 
 
-def change(ctx: Context, argv: List[str]) -> None:
+def change(ctx: Context, argv: List[str], what: Optional[str] = None) -> None:
     """A command of rpm-ostree or `ostree admin` that changes the deployments, once the system is idle; again when
-    a change of the system began in between."""
+    a change of the system began in between. `what`: the step, when it downloads or builds (ADR-0115)."""
     for last in (False, False, True):
         wait_idle(ctx)
         try:
-            ctx.runner.run(argv, mutating=True)
+            ctx.runner.run(argv, mutating=True, what=what)
             return
         except Failure as exc:
             if last or BUSY_TEXT not in str(exc):
@@ -145,7 +145,7 @@ class PhaseA:
                     % (rec.get("version"), self.booted.get("version"), target)]
 
         def a3_apply() -> Dict[str, Any]:
-            change(ctx, ["rpm-ostree", "rebase", target])
+            change(ctx, ["rpm-ostree", "rebase", target], "downloading and deploying %s" % target)
             return {"reference": target, "moving": rec["reference"]}
 
         def a3_verify() -> bool:
@@ -175,7 +175,7 @@ class PhaseA:
 
         def a4_apply() -> Dict[str, Any]:
             missing = a4_missing()
-            change(ctx, ["rpm-ostree", "install", "--idempotent"] + missing)
+            change(ctx, ["rpm-ostree", "install", "--idempotent"] + missing, "layering %s" % " ".join(missing))
             return {"packages": missing}
 
         recorded_kargs = self.bundle.read_text(names.KARGS)

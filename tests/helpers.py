@@ -194,6 +194,13 @@ class FakeStdin:
         return self.lines.pop(0) if self.lines else ""
 
 
+class Tty(io.StringIO):
+    """A stream that is a terminal, and keeps what was written to it (the progress lines, ADR-0093, ADR-0115)."""
+
+    def isatty(self):
+        return True
+
+
 Outcome = collections.namedtuple("Outcome", "code out err")
 
 

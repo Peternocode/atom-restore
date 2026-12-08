@@ -11,14 +11,16 @@ import json
 import logging
 import os
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import NAME
 from . import store
+from .activity import activity
 from .config import Config, config_to_dict
 from .context import Context, pool_fstab, resolve_user, system_device, unit_active, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
+from .fstree import walk_device
 from .parsers import parse_findmnt, parse_fstab, parse_passwd
 from .preflight import check_btrbk, untested_image_warning
 from .render import (BTRBK_BIN, CHECK_TIMER, INSTALL_BIN, OBSOLETE_FILES, OBSOLETE_TIMER, OLD_UNIT_DIR, SEND_TIMER,
@@ -146,32 +148,21 @@ def find_large_files(ctx: Context) -> List[Tuple[str, int]]:
     cfg = ctx.cfg
     fstab = parse_fstab(ctx.host.read_text("/etc/fstab") or "")
     found: List[Tuple[str, int]] = []
-    for sv in cfg.subvolumes:
-        root = ctx.host.path(os.path.join(cfg.pool, sv))
-        mount = next((e.mountpoint for e in fstab if e.fstype == "btrfs" and e.options.get("subvol") == sv), None)
-        shown_root = mount or os.path.join(cfg.pool, sv)
-        try:
-            base_dev = os.stat(root).st_dev
-        except OSError:
-            continue
-        stack = [root]
-        while stack:
-            current = stack.pop()
-            try:
-                with os.scandir(current) as it:
-                    for e in it:
-                        try:
-                            st = e.stat(follow_symlinks=False)
-                        except OSError:
-                            continue
-                        if e.is_dir(follow_symlinks=False):
-                            if st.st_dev == base_dev:  # another device number: a nested subvolume
-                                stack.append(e.path)
-                        elif e.is_file(follow_symlinks=False) and st.st_blocks * 512 >= LARGE_FILE_BYTES:
-                            found.append((os.path.join(shown_root, os.path.relpath(e.path, root)), st.st_blocks * 512))
-            except OSError:
-                continue
+    with activity("looking for files of 1 GiB or more", "entries") as act:
+        for sv in cfg.subvolumes:
+            _large_files(ctx, cfg.pool, sv, fstab, found, act.add)
     return sorted(found, key=lambda f: -f[1])
+
+
+def _large_files(ctx: Context, pool: str, sv: str, fstab: List[Any], found: List[Tuple[str, int]],
+                 seen: Callable[[int], None]) -> None:
+    """The large files of one subvolume into `found`; `seen(n)` after each directory (ADR-0115)."""
+    root = ctx.host.path(os.path.join(pool, sv))
+    mount = next((e.mountpoint for e in fstab if e.fstype == "btrfs" and e.options.get("subvol") == sv), None)
+    shown_root = mount or os.path.join(pool, sv)
+    for e, st in walk_device(root, seen):
+        if e.is_file(follow_symlinks=False) and st.st_blocks * 512 >= LARGE_FILE_BYTES:
+            found.append((os.path.join(shown_root, os.path.relpath(e.path, root)), st.st_blocks * 512))
 
 
 @dataclasses.dataclass

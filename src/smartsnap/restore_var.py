@@ -13,6 +13,7 @@ import os
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import transfer
+from .activity import activity
 from .bundle import Bundle
 from . import bundle as names
 from .capture import DMI_FIELDS, machine_identity
@@ -185,7 +186,7 @@ def id_map(ctx: Context, bundle: Bundle) -> IdMap:
 
 def owners(ctx: Context, path: str) -> List[Tuple[int, int, str]]:
     """(uid, gid, path relative to `path`) of every entry below and at `path`, with `find`."""
-    out = ctx.runner.run(["find", path, "-printf", "%U %G %P\\0"]).stdout
+    out = ctx.runner.run(["find", path, "-printf", "%U %G %P\\0"], what="reading the owners in %s" % path).stdout
     entries = []
     for rec in out.split("\0"):
         if rec:
@@ -239,7 +240,7 @@ def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, st
     ids = id_map(ctx, bundle)
     size, counts = None, {}
     if measure:
-        size = int(ctx.runner.run(["du", "-sb", source]).stdout.split()[0])
+        size = int(ctx.runner.run(["du", "-sb", source], what="measuring var of the backup").stdout.split()[0])
         for uid, gid, _ in owners(ctx, source):
             for key in (("uid", uid), ("gid", gid)):
                 if key[1] in ids.old[key[0]]:
@@ -318,7 +319,8 @@ def copy_step(ctx: Context, plan: VarPlan) -> Step:
                 ctx.runner.run(["rm", "-rf", "--one-file-system", dst], mutating=True)
             if os.path.lexists(ctx.host.path(src)):
                 ctx.runner.run(["mkdir", "-p", os.path.dirname(dst)], mutating=True)
-                ctx.runner.run(["cp", "-a", "--reflink=auto", "--no-target-directory", src, dst], mutating=True)
+                ctx.runner.run(["cp", "-a", "--reflink=auto", "--no-target-directory", src, dst], mutating=True,
+                               what="copying %s of this system" % path)
         remapped = _remap(ctx, plan.ids, restored, set(back))
         flatpak = FLATPAK not in back and os.path.isdir(ctx.host.path(os.path.join(received, FLATPAK)))
         return {"kept": back, "remapped": remapped, "flatpak_from_backup": flatpak}
@@ -334,7 +336,10 @@ def copy_step(ctx: Context, plan: VarPlan) -> Step:
                 found[:] = ["%s is %s on this system and %s in the copy" % (
                     path, *("there" if os.path.lexists(x) else "missing" for x in (a, b)))]
                 return False
-            differs = compare_trees(a, b, limit=5) if os.path.isdir(a) and not os.path.islink(a) else []
+            differs = []
+            if os.path.isdir(a) and not os.path.islink(a):
+                with activity("comparing %s with this system's" % path, "entries") as act:
+                    differs = compare_trees(a, b, limit=5, seen=act.add)
             if differs:
                 found[:] = ["%s differs from this system's: %s" % (path, "; ".join(differs))]
                 return False

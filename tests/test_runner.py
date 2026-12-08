@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers
 from smartsnap import errors, runner
@@ -79,6 +80,26 @@ class RunnerTests(helpers.TestCase):
 
     def test_stdin_is_not_inherited(self):
         self.assertEqual(runner.Runner().run(["cat"]).stdout, "")
+
+    def test_a_long_step_named_by_what_is_shown_while_it_runs(self):
+        """ADR-0115: `what=` wraps the command in an activity; without it nothing is shown."""
+        shown = []
+
+        class Recorder:
+            def __init__(self, what):
+                shown.append(what)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return None
+
+        with mock.patch.object(runner, "activity", Recorder):
+            runner.Runner().run(["true"], what="copying x")
+            runner.Runner().run(["true"])
+            runner.Runner(dry_run=True).run(["true"], mutating=True, what="not run")
+        self.assertEqual(shown, ["copying x"])
 
 if __name__ == "__main__":
     unittest.main()

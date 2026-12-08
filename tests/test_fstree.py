@@ -76,9 +76,6 @@ class CompareTreesTests(helpers.TestCase):
         self.assertEqual(len(d), 6)
         self.assertIn("more", d[-1])
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class AllocatedTests(helpers.TestCase):
     """`fstree.allocated` counts as `du -sx` does (ADR-0070): allocated blocks, a hard link once."""
@@ -112,3 +109,36 @@ class AllocatedTests(helpers.TestCase):
         with open(f, "wb") as fh:
             fh.write(b"x" * 5000)
         self.assertEqual((fstree.allocated(os.path.join(self.root, "none")), fstree.allocated(f)), (0, self.blocks(f)))
+
+
+class SeenTests(helpers.TestCase):
+    """The walks report what they have seen, for the line of a long step (ADR-0115)."""
+
+    ENTRIES = 9  # below the top of `make_tree`: deep, deep/er, empty, a.txt, deep/b.bin, deep/er/c, link, dangling, hard
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.a = os.path.join(self._tmp.name, "a")
+        os.mkdir(self.a)
+        make_tree(self.a)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def count(self, walk):
+        seen = []
+        walk(seen.append)
+        return sum(seen)
+
+    def test_walk_tree_and_allocated_count_every_entry(self):
+        self.assertEqual(self.count(lambda s: fstree.walk_tree(self.a, s)), self.ENTRIES)
+        self.assertEqual(self.count(lambda s: fstree.allocated(self.a, s)), self.ENTRIES)
+
+    def test_compare_trees_counts_both_sides(self):
+        b = os.path.join(self._tmp.name, "b")
+        shutil.copytree(self.a, b, symlinks=True)
+        self.assertEqual(self.count(lambda s: fstree.compare_trees(self.a, b, seen=s)), 2 * self.ENTRIES)
+
+
+if __name__ == "__main__":
+    unittest.main()

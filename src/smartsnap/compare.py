@@ -16,9 +16,10 @@ import dataclasses
 import fnmatch
 import os
 import stat as statmod
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 from . import NAME
+from .activity import activity
 from .bundle import Bundle
 from . import bundle as names
 from . import store
@@ -229,9 +230,10 @@ def _xattrs(path: str) -> Dict[str, bytes]:
         return {}
 
 
-def _entries(root: str) -> Dict[str, os.stat_result]:
+def _entries(root: str, seen: Callable[[int], None] = lambda n: None) -> Dict[str, os.stat_result]:
     """{path relative to root: lstat} of everything below root on its own device (`du -x`, `rsync -x`): a nested
-    subvolume or a mount point is listed and not entered."""
+    subvolume or a mount point is listed and not entered. `seen(n)` after each directory, with its entries
+    (ADR-0115)."""
     out: Dict[str, os.stat_result] = {}
     try:
         dev = os.lstat(root).st_dev
@@ -254,6 +256,7 @@ def _entries(root: str) -> Dict[str, os.stat_result]:
             out[r] = st
             if statmod.S_ISDIR(st.st_mode) and st.st_dev == dev:
                 stack.append(r)
+        seen(len(found))
     return out
 
 
@@ -293,11 +296,12 @@ def _subvolume_line(what: str, row: Dict[str, Any]) -> Line:
     return Line(what, row["paths"][0], DIFFERS, ["subvolume"], EXCLUDED if row.get("by") == "user" else OTHER_SUBVOLUME)
 
 
-def var_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]]) -> List[Line]:
+def var_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]],
+              seen: Callable[[int], None] = lambda n: None) -> List[Line]:
     """Every entry of `var` that differs between the backup's snapshot and this system's `/var`: under a rule of
     `var` (E.23), kept by `--var-keep`, taken from the backup, or only here and set aside by the exchange of B7."""
     old_root, new_root = ctx.host.path(inputs.var), ctx.host.path("/var")
-    old, new = _entries(old_root), _entries(new_root)
+    old, new = _entries(old_root, seen), _entries(new_root, seen)
     nested = {r["paths"][0] for r in subvolume_rows if r.get("subvolume") == "var"}
     if ctx.cfg and ctx.cfg.pool.startswith("/var/"):  # the mount point of the pool (7.2), not a part of var
         nested.add(os.path.relpath(ctx.cfg.pool, "/var"))
@@ -322,13 +326,14 @@ def var_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]]
     return out
 
 
-def home_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]]) -> List[Line]:
+def home_lines(ctx: Context, inputs: Inputs, subvolume_rows: List[Dict[str, Any]],
+               seen: Callable[[int], None] = lambda n: None) -> List[Line]:
     """Of `home`, what this system has and the backup does not (B5 sets it aside with the old `home`), and the nested
     subvolumes, recreated empty (B4). What the backup brings is the whole snapshot and is not walked (ADR-0071)."""
     backup, here = ctx.host.path(inputs.home), ctx.host.path("/var/home")
     nested = {r["paths"][0] for r in subvolume_rows if r.get("subvolume") == "home"}
     out = [_subvolume_line("home", r) for r in subvolume_rows if r.get("subvolume") == "home"]
-    for rel, st in sorted(_entries(here).items()):
+    for rel, st in sorted(_entries(here, seen).items()):
         if _under(rel, nested) or rel == f".{NAME}" or rel.startswith(f".{NAME}/"):
             continue  # the capture bundle is written by every send (5.4)
         if not os.path.lexists(os.path.join(backup, rel)):
@@ -350,9 +355,10 @@ def compute(ctx: Context, inputs: Inputs) -> List[Line]:
         accounts = read_tar(fh, set(COMPARED))
     rows = bundle.read_json(names.DIFFERENCES)["rules"]
     subvolumes = [r for r in rows if r.get("what") == "subvolume"]
-    return (image_lines(ctx, bundle, inputs.when) + karg_lines(ctx, bundle, inputs.when)
-            + account_lines(ctx, accounts, inputs.when) + etc_lines(ctx, inputs)
-            + var_lines(ctx, inputs, subvolumes) + home_lines(ctx, inputs, subvolumes))
+    with activity("comparing the backup with this system", "entries") as act:
+        return (image_lines(ctx, bundle, inputs.when) + karg_lines(ctx, bundle, inputs.when)
+                + account_lines(ctx, accounts, inputs.when) + etc_lines(ctx, inputs)
+                + var_lines(ctx, inputs, subvolumes, act.add) + home_lines(ctx, inputs, subvolumes, act.add))
 
 
 def _group_order(group: str) -> Tuple[int, int]:

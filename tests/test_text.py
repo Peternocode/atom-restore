@@ -47,6 +47,11 @@ class SizeTests(helpers.TestCase):
         self.assertEqual(text.human_size(int(4.94 * GIB)), "4.9 GiB")
 
 
+class DurationTests(helpers.TestCase):
+    def test_seconds_then_minutes_then_hours(self):
+        self.assertEqual([text.duration(s) for s in (4.4, 59.6, 3600 * 2 + 61)], ["4 s", "1 min 00 s", "2 h 01 min"])
+
+
 class TimeTests(helpers.TestCase):
     NOON_UTC = datetime.datetime(2026, 11, 29, 12, 0, 5, tzinfo=datetime.timezone.utc)
 

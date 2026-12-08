@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Callable, Dict, Iterator, List, Optional, TextIO
 
-from .text import human_size
+from .text import duration, human_size
 
 PROC = "/proc"
 INTERVAL = 1.0
@@ -105,15 +105,6 @@ def line(what: str, done: int, seconds: float, total: Optional[int] = None) -> s
 def end_line(what: str, done: int, seconds: float) -> str:
     rate = done / seconds if seconds > 0 else 0.0
     return "%s: %s in %s (%s/s)" % (what, human_size(done), duration(seconds), human_size(int(rate)))
-
-
-def duration(seconds: float) -> str:
-    s = int(round(seconds))
-    if s < 60:
-        return "%d s" % s
-    if s < 3600:
-        return "%d min %02d s" % divmod(s, 60)
-    return "%d h %02d min" % (s // 3600, s % 3600 // 60)
 
 
 class watch:

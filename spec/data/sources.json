@@ -100,6 +100,27 @@
  ],
  "format": 1,
  "modules": {
+  "activity": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "a line only once the step has run a second, only on a terminal, cleared at the end",
+     "source": "git `start_delayed_progress` (2 s, `isatty(2)`), Nielsen's limit of 1 s (searched); taken: the delay, 1 s"
+    },
+    {
+     "how": "prior art",
+     "part": "the name of the step, a count when it has one, the time; no share and no time left",
+     "source": "apt (the step named), restic (\"scanned N files\"), pv (no ETA without a size) (searched); taken"
+    },
+    {
+     "how": "prior art",
+     "part": "one line at the end of a step that took a second or more, off a terminal too",
+     "source": "restic (a summary, no progress in a log), clig.dev (no animations if not a TTY) (searched); taken"
+    }
+   ],
+   "why": "supporting"
+  },
   "blockdev": {
    "decisions": [],
    "parts": [

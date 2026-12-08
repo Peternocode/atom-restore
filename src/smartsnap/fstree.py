@@ -8,51 +8,71 @@ from __future__ import annotations
 
 import os
 import stat as statmod
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Tuple
 
 
-def walk_tree(root: str) -> Dict[str, str]:
+def walk_tree(root: str, seen: Callable[[int], None] = lambda n: None) -> Dict[str, str]:
     """{path relative to `root`: full path} of everything below it, and of `root` itself under the empty name.
-    Symbolic links are listed and not followed."""
+    Symbolic links are listed and not followed. `seen(n)` after each directory, with its entries (ADR-0115)."""
     out = {"": root}
     stack = [""]
     while stack:
         rel = stack.pop()
+        n = 0
         with os.scandir(os.path.join(root, rel) if rel else root) as it:
             for e in it:
                 r = os.path.join(rel, e.name) if rel else e.name
                 out[r] = e.path
                 if e.is_dir(follow_symlinks=False):
                     stack.append(r)
+                n += 1
+        seen(n)
     return out
 
 
-def allocated(root: str) -> int:
-    """The bytes `root` occupies, as `du -sx` counts them (ADR-0070): allocated blocks, a hard link once, nothing
-    below a mount point or a nested subvolume (another device number). 0 when `root` does not exist."""
+def walk_device(root: str, seen: Callable[[int], None] = lambda n: None) -> Iterator[Tuple[os.DirEntry, os.stat_result]]:
+    """Every entry below `root` with its lstat, entering only the directories on the device of `root` (`du -x`): a
+    mount point or a nested subvolume is yielded and not entered. An entry that cannot be read is skipped. `seen(n)`
+    after each directory, with its entries (ADR-0115)."""
     try:
-        top = os.lstat(root)
+        dev = os.lstat(root).st_dev
     except OSError:
-        return 0
-    seen, total, stack = set(), top.st_blocks * 512, [root] if statmod.S_ISDIR(top.st_mode) else []
+        return
+    stack = [root]
     while stack:
         try:
             with os.scandir(stack.pop()) as it:
                 entries = list(it)
         except OSError:
             continue
+        seen(len(entries))
         for e in entries:
             try:
                 st = e.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if st.st_dev != top.st_dev or (st.st_nlink > 1 and (st.st_dev, st.st_ino) in seen):
-                continue
-            if st.st_nlink > 1:
-                seen.add((st.st_dev, st.st_ino))
-            total += st.st_blocks * 512
-            if statmod.S_ISDIR(st.st_mode):
+            yield e, st
+            if statmod.S_ISDIR(st.st_mode) and st.st_dev == dev:
                 stack.append(e.path)
+
+
+def allocated(root: str, seen: Callable[[int], None] = lambda n: None) -> int:
+    """The bytes `root` occupies, as `du -sx` counts them (ADR-0070): allocated blocks, a hard link once, nothing
+    below a mount point or a nested subvolume (another device number). 0 when `root` does not exist. `seen` as
+    `walk_device`."""
+    try:
+        top = os.lstat(root)
+    except OSError:
+        return 0
+    linked, total = set(), top.st_blocks * 512
+    if not statmod.S_ISDIR(top.st_mode):
+        return total
+    for _, st in walk_device(root, seen):
+        if st.st_dev != top.st_dev or (st.st_nlink > 1 and (st.st_dev, st.st_ino) in linked):
+            continue
+        if st.st_nlink > 1:
+            linked.add((st.st_dev, st.st_ino))
+        total += st.st_blocks * 512
     return total
 
 
@@ -81,10 +101,11 @@ def describe(path: str, rel: str) -> Dict[str, Any]:
     return info
 
 
-def compare_trees(a: str, b: str, limit: int = 20, ignore: Tuple[str, ...] = ()) -> List[str]:
+def compare_trees(a: str, b: str, limit: int = 20, ignore: Tuple[str, ...] = (),
+                  seen: Callable[[int], None] = lambda n: None) -> List[str]:
     """Differences between two directory trees: names, types, sizes, times, modes, owners, links, xattrs; the keys
-    of `describe` named in `ignore` are not compared (B7 checks the owners by name, 7.5)."""
-    ta, tb = walk_tree(a), walk_tree(b)
+    of `describe` named in `ignore` are not compared (B7 checks the owners by name, 7.5). `seen` as `walk_tree`."""
+    ta, tb = walk_tree(a, seen), walk_tree(b, seen)
     diffs = ["only in the original: %s" % r for r in sorted(set(ta) - set(tb))]
     diffs += ["only in the copy: %s" % r for r in sorted(set(tb) - set(ta))]
     for rel in sorted(set(ta) & set(tb)):

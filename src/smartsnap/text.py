@@ -51,6 +51,16 @@ def warn(message: str) -> None:
     print("warning: " + message, file=sys.stderr)
 
 
+def duration(seconds: float) -> str:
+    """How long a step took or has run, for people: seconds, then minutes, then hours."""
+    s = int(round(seconds))
+    if s < 60:
+        return "%d s" % s
+    if s < 3600:
+        return "%d min %02d s" % divmod(s, 60)
+    return "%d h %02d min" % (s // 3600, s % 3600 // 60)
+
+
 def human_size(n: int) -> str:
     """A size as people read it (ADR-0069): powers of 1024 named by IEC (`KiB`, `MiB`, `GiB`), the largest unit in
     which the value is at least 1; one decimal below 10 and none from 10 on, as `du -h` and `df -h`; rounded to the

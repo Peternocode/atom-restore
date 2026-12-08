@@ -35,11 +35,6 @@ class FakeProc:
         shutil.rmtree(self.root)
 
 
-class Tty(io.StringIO):
-    def isatty(self):
-        return True
-
-
 GIB = 1 << 30
 
 
@@ -86,9 +81,8 @@ class TextTests(helpers.TestCase):
         self.assertIn("99 % of about 1.0 GiB", transfer.line("x", 2 * GIB, 1.0, GIB))
         self.assertNotIn("left", transfer.line("x", 2 * GIB, 1.0, GIB))
 
-    def test_the_end_line_and_the_durations(self):
+    def test_the_end_line(self):
         self.assertEqual(transfer.end_line("x", 3 * GIB, 150.0), "x: 3.0 GiB in 2 min 30 s (20 MiB/s)")
-        self.assertEqual([transfer.duration(s) for s in (4.4, 59.6, 3600 * 2 + 61)], ["4 s", "1 min 00 s", "2 h 01 min"])
 
 
 class WatchTests(helpers.TestCase):
@@ -104,7 +98,7 @@ class WatchTests(helpers.TestCase):
         self.assertRegex(out.getvalue(), r"^B1 receiving home: 1\.0 GiB in \d+ s \(.*/s\)\n$")
 
     def test_on_a_terminal_one_line_rewritten_then_cleared(self):
-        stream, out = Tty(), io.StringIO()
+        stream, out = helpers.Tty(), io.StringIO()
         with transfer.watch("B1 receiving home", stream=stream, out=out, proc=self.proc.root, root=100, interval=0.01):
             deadline = time.monotonic() + 5
             while "receiving" not in stream.getvalue() and time.monotonic() < deadline:
@@ -116,7 +110,7 @@ class WatchTests(helpers.TestCase):
         self.assertIn("1.0 GiB in", out.getvalue())
 
     def test_nothing_received_nothing_said(self):
-        stream, out = Tty(), io.StringIO()
+        stream, out = helpers.Tty(), io.StringIO()
         with transfer.watch("x", stream=stream, out=out, proc=self.proc.root, root=999, interval=0.01):
             time.sleep(0.03)
         self.assertEqual((stream.getvalue(), out.getvalue()), ("", ""))

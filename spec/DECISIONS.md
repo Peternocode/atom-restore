@@ -133,3 +133,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0112](adr/0112-the-restore-waits-for-a-change-the-system-makes.md) | How the restore waits for a change the system makes by itself | decision | accepted |
 | [0113](adr/0113-what-a-decision-assumes-of-the-system-is-written-and-checked.md) | What a decision assumes of the system is written down and checked | decision | accepted |
 | [0114](adr/0114-the-vm-tests-answer-the-questions-by-their-text.md) | The VM tests answer the questions of the program by their text, not by their order | decision | accepted |
+| [0115](adr/0115-a-step-that-grows-with-the-data-shows-that-it-runs.md) | A step whose length grows with the person's data shows that it runs | decision | accepted |

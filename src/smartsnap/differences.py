@@ -17,6 +17,7 @@ from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 from . import NAME
 from . import bundle as names
 from . import store
+from .activity import activity
 from .config import Config
 from .context import Context
 from .errors import EXIT_OK, Failure, PreconditionError
@@ -171,13 +172,14 @@ def measure(ctx: Context, subvolumes: List[Dict[str, Any]]) -> Sizes:
     var = ctx.host.path(mounts["var"])
     others = {os.path.relpath(m, mounts["var"]) for s, m in mounts.items() if m.startswith(mounts["var"] + "/")}
     sizes: Sizes = {}
-    for rule in VAR_RULES:
-        if set(rule.patterns) <= others:  # the mount point of another subvolume: its size is that subvolume's
-            continue
-        found = {p for pattern in rule.patterns for p in glob.glob(os.path.join(glob.escape(var), pattern))}
-        sizes[(VAR, rule.name)] = sum(allocated(p) for p in found)
-    for sv in subvolumes:
-        sizes[(SUBVOLUME, _absolute(sv))] = allocated(ctx.host.path(_absolute(sv)))
+    with activity("measuring what a restore does not bring back", "entries") as act:
+        for rule in VAR_RULES:
+            if set(rule.patterns) <= others:  # the mount point of another subvolume: its size is that subvolume's
+                continue
+            found = {p for pattern in rule.patterns for p in glob.glob(os.path.join(glob.escape(var), pattern))}
+            sizes[(VAR, rule.name)] = sum(allocated(p, act.add) for p in found)
+        for sv in subvolumes:
+            sizes[(SUBVOLUME, _absolute(sv))] = allocated(ctx.host.path(_absolute(sv)), act.add)
     return sizes
 
 

@@ -11,6 +11,7 @@ import stat as statmod
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from . import NAME
+from .activity import activity
 from .config import Exclude, update_config
 from .context import Context, is_subvolume, mv_has_exchange
 from .errors import EXIT_OK, Declined, Failure, ProgramError, VerificationError
@@ -76,7 +77,9 @@ def external_hardlinks(path: str) -> List[str]:
     """
     names: Dict[Tuple[int, int], List[str]] = {}
     links: Dict[Tuple[int, int], int] = {}
-    for rel, full in walk_tree(path).items():
+    with activity("looking for hard links in %s" % path, "entries") as act:
+        tree = walk_tree(path, act.add)
+    for rel, full in tree.items():
         st = os.lstat(full)
         if statmod.S_ISDIR(st.st_mode) or st.st_nlink < 2:
             continue
@@ -213,7 +216,7 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     if nocow:
         # A no-CoW directory cannot share extents with CoW files (cloning into it fails with EINVAL,
         # measured 2026-11-15), so the data is copied for real and needs the space.
-        du = ctx.runner.run(["du", "-sb", "--", real])
+        du = ctx.runner.run(["du", "-sb", "--", real], what="measuring %s" % real)
         try:
             copy_bytes = int(du.stdout.split()[0])
         except (IndexError, ValueError):
@@ -255,11 +258,12 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
     for name in ("create", "nocow", "copy"):
         if name not in steps:
             continue
-        r.run(steps[name], mutating=True)
+        r.run(steps[name], mutating=True, what="copying %s" % plan.path if name == "copy" else None)
         if name == "nocow" and not parse_lsattr_nocow(r.run(["lsattr", "-d", plan.new_path]).stdout):
             raise VerificationError("the no-CoW flag was not set on %s; nothing was copied" % plan.new_path)
     try:
-        diffs = compare_trees(plan.path, plan.new_path)
+        with activity("comparing the copy with %s" % plan.path, "entries") as act:
+            diffs = compare_trees(plan.path, plan.new_path, seen=act.add)
     except OSError as exc:  # a file vanished or became unreadable during the walk
         raise VerificationError("the copy could not be compared with the original (%s); nothing was exchanged or "
                                 "removed. The copy is the new subvolume %s; remove it with: btrfs subvolume delete %s"
@@ -302,7 +306,8 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
         raise VerificationError("%s is not the old directory; not removing anything" % old)
     if not keep_old:  # nothing is removed with --keep-old, so there is nothing to protect
         try:
-            changed = compare_trees(old, plan.path)
+            with activity("comparing %s with the old directory once more" % plan.path, "entries") as act:
+                changed = compare_trees(old, plan.path, seen=act.add)
         except OSError as exc:
             changed = ["the comparison itself failed: %s" % exc]
         if changed:
@@ -312,7 +317,8 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
                 "with the original data, is at %s. Copy what is missing into %s, then remove it yourself "
                 "(rm -rf --one-file-system %s).\n  differences:\n    %s"
                 % (old, plan.path, old, "\n    ".join(changed)))
-    r.run(steps["finish"], mutating=True)  # remove it, or rename it with --keep-old
+    # remove it, or rename it with --keep-old
+    r.run(steps["finish"], mutating=True, what=None if keep_old else "removing the old directory %s" % old)
 
 
 STEAM_SCAN_DEPTH = 4

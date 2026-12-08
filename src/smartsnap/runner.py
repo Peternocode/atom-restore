@@ -1,6 +1,7 @@
 """The command runner: the only place external commands are started (spec section 8, E.4)."""
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import shlex
@@ -10,6 +11,7 @@ import tempfile
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from . import NAME
+from .activity import activity
 from .errors import Failure
 
 log = logging.getLogger(NAME)
@@ -41,7 +43,10 @@ class Runner:
         input: Any = None,
         text: bool = True,
         timeout: Optional[float] = None,
+        what: Optional[str] = None,
     ) -> CommandResult:
+        """`what`: the step this command is, when its length grows with the person's data (ADR-0115); it is shown
+        while the command runs."""
         if isinstance(argv, (str, bytes)) or not all(isinstance(a, str) for a in argv):
             raise TypeError("argv must be a list of str; shell strings are not accepted")
         argv = list(argv)
@@ -52,7 +57,8 @@ class Runner:
             return CommandResult(argv, 0, empty, empty)
         log.debug("run: %s", line)
         try:
-            returncode, stdout, stderr = self._spawn(argv, input=input, text=text, timeout=timeout)
+            with activity(what) if what else contextlib.nullcontext():
+                returncode, stdout, stderr = self._spawn(argv, input=input, text=text, timeout=timeout)
         except FileNotFoundError:
             raise Failure(not_found(argv[0]))
         except subprocess.TimeoutExpired:

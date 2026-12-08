@@ -59,7 +59,7 @@ def make(ctx: Context, snapshot: str, out: str) -> None:
     os.makedirs(os.path.dirname(ctx.host.path(out)), exist_ok=True)
     result = ctx.runner.run(["sh", "-c", 'exec sh -c "$1" manifest "$2" > "$3"', "sh", RECIPE,
                              ctx.host.path(snapshot), ctx.host.path(part)],
-                            mutating=True, check=False)
+                            mutating=True, check=False, what="the manifest of %s" % snapshot)
     if result.returncode != 0:
         _remove(ctx, part)
         raise Failure("the manifest of %s was not made: %s" % (snapshot, (result.stderr or "").strip()[-500:]))

@@ -49,13 +49,13 @@ def c1_step(ctx: Context, progress: Progress) -> Step:
         return ["relabel the var of the backup: restorecon -R -x /var"] if paths else []
 
     def apply() -> Dict[str, List[str]]:  # not reached without SELinux: verify finds the step done
-        ctx.runner.run(["restorecon", "-R", "-x"] + paths, mutating=True)
+        ctx.runner.run(["restorecon", "-R", "-x"] + paths, mutating=True, what="relabelling var")
         return {"relabelled": paths}
 
     def verify() -> bool:
         if not selinux_enabled(ctx):
             return True
-        res = ctx.runner.run(["restorecon", "-n", "-R", "-x", "-v"] + paths, check=False)
+        res = ctx.runner.run(["restorecon", "-n", "-R", "-x", "-v"] + paths, check=False, what="checking the labels of var")
         return res.returncode == 0 and not res.stdout.strip()
 
     return Step("C1", plan, apply, verify)
@@ -121,7 +121,8 @@ def c2_step(ctx: Context, plan: FlatpakPlan) -> Step:
         failed, todo = [], plan.taken(installed_flatpaks(ctx))
         for f in todo:
             res = ctx.runner.run(["flatpak", "install", "--system", "--noninteractive", "-y", f.origin,
-                                  "%s//%s" % (f.app, f.branch)], mutating=True, check=False)
+                                  "%s//%s" % (f.app, f.branch)], mutating=True, check=False,
+                                 what="installing %s" % f.app)
             if res.returncode != 0:
                 failed.append(f.app)
         if failed:
