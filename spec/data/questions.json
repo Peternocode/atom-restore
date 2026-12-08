@@ -251,6 +251,13 @@
    "title": "**A review of the mechanism of exclusions: only nested subvolumes, and the trash**",
    "closed_by": "the user",
    "text": "**A review of the mechanism of exclusions: only nested subvolumes, and the trash** (asked 2026-12-08, the user, in M12 step 5: `install` listed `~/.local/share/Trash/files/…iso`, 8.5 GiB, as a large file that enters every snapshot). An exclusion is a nested subvolume (5.7, E.9), the only mechanism; the program's own rules exist for `var` only (E.23), and nothing in the spec, the records or `history/` names the trash. Prior art (searched 2026-12-08): Déjà Dup excludes the trash and Downloads by default (`['$DOWNLOAD', '$TRASH']`); Back In Time added `.local/share/Trash` to its default exclusions. The catch of the subvolume: moving a file into a trash that is another subvolume is not a rename (EXDEV), so the file manager copies and deletes; how KIO does it is not checked. Options to weigh: (1) leave the trash in the backups; (2) exclude it as a subvolume, accepting the copy; (3) a second kind of exclusion, a rule by path that neither the snapshot nor the restore takes, which a snapshot of btrfs cannot do by itself (the snapshot holds everything; the rule would act at the restore or at the transfer). The review covers the whole mechanism: what else other tools exclude by default (caches in home, Downloads), and whether the subvolume stays the only kind. Revisit after M12."
+  },
+  {
+   "id": "Q40",
+   "status": "open",
+   "title": "**The question of the template of choices says what a number does**",
+   "closed_by": "the user",
+   "text": "**The question of the template of choices says what a number does** (asked 2026-12-08, the user, at `install` in M12 step 5). After `Take these? [Y/n] n` the template of section 8 (`ui.choose`, `_edit`) asks `Numbers to switch (1-1), an empty line ends:`: the person cannot tell what \"switch\" does (it flips the item's answer, no to yes and back, and shows the table again), and \"(1-1)\" reads badly with one item. Proposed (not decided): `Type a number to change its answer (no ↔ yes), or Enter when done:`; with a single item, no numbers at all: the item asked as one question with its default (`Enable atom-restore-send.timer, atom-restore-check.timer? [y/N]`), as section 8 already does for a single warning. The template is shared by `install`, `restore system` (the identity, B6, B7) and others: one change in `ui`, and the VM tests that answer it by its text (ADR-0114) change with it. Prior art to check first: how installers word a toggle list (Anaconda's text mode, debconf, `dnf` and `apt` prompts). Revisit after M12."
   }
  ]
 }
