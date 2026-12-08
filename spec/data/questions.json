@@ -216,6 +216,13 @@
    "title": "**B7.copy compared with a var that the running system writes**",
    "closed_by": "the user",
    "text": "**B7.copy compared with a var that the running system writes** (found 2026-12-01, the full VM run after M19). `test_other_machine` stopped once at \"step B7.copy did not have its effect\"; the rerun on the same code passed. The check of the copy (7.5) compares each row and kept path of `var.restored` with the live `var`, names, sizes, times and owners included (`fstree.compare_trees`), and the running system can write there between the copy and the check (the state of systemd, the lease of NetworkManager, the drift of the clock, `lib/flatpak` kept by `--var-keep`). Which path differed is not known: the error did not say; it does since `76b23da`. Looked for in 7.5, E.21 and the records of B7 (ADR-0042, ADR-0063): the copy is described as \"copied from the live `var`\", the race is not. Options: (a) copy from a read-only snapshot of the live `var` taken for the copy and check against that snapshot, removed once the copy is recorded (what tools that back up a running system do: snapshot, then copy); (b) keep the method and compare only what does not move (presence, type, owner), not times and sizes; (c) leave it: a rerun repairs it (the step is resumable). Recommended: (a)."
+  },
+  {
+   "id": "Q35",
+   "status": "open",
+   "title": "**Which build is installed, and that it is not the one of the sources**",
+   "closed_by": "the user",
+   "text": "**Which build is installed, and that it is not the one of the sources** (asked 2026-12-08, the user, during M12 step 5 on the host). `send` copies the installed `/usr/local/bin/atom-restore` to the disk, and nothing says when it is older than `build/` of the checkout: every build reports the same `--version` (`0.1.0-m2`), so not even a person can tell two builds apart. On the host the build installed at 20:48 lacked ADR-0115 and the fixes of the dry run, and only a reinstall and a `send` put the current one on the disk. Proposed (not decided): (a) `tools/build.py` writes the commit it was built from into the file (still reproducible: one commit, one set of bytes); `--version` and `status` show it; (b) a check of the development tools (the hook `SessionStart`, or after a commit) compares the commit of the installed build with `HEAD` when `src/` changed since and names `sudo build/atom-restore install`. Prior art to search first (ADR-0067): `git --version`, `go version -m`, `rustc -vV` (the commit in the build). Not needed for M12: one `install` and one `send` before the wipe, in step 5. Revisit after M12, when development goes on on the restored machine."
   }
  ]
 }
