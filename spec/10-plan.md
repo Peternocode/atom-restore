@@ -94,8 +94,9 @@ are the user's.
    /etc/udev/rules.d/90-smartsnap.rules`, `sudo udevadm control --reload`; the old units and program stay, nothing
    starts them; **`/etc/smartsnap` stays** until the new copy is taken and the passphrase tested (its `keys` hold the
    key this machine opens the disk with); the current build installed and sent, `status`
-   clean (the first build of ADR-0083 does not read `config.toml`: its disk is recorded again by `disk adopt` and
-   its exclusions by `exclude add`, as `install` says); `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
+   clean (the disk carries the old label and marker, which the new build does not read (ADR-0096, a clean break):
+   `disk adopt` refuses it, so it is formatted again by `disk enroll`, its old backups go and the first `send` is a
+   full one; the passphrase tested is the one set there; the exclusions by `exclude add`, as `install` says); `restore system --dry-run --device` from the disk, its output looked at; the ISO copied out of
    `~/NoBackup`, which is excluded; what the backup does not hold, by `atom-restore differences` (on
    2026-11-26: `steamapps/common` 91 GB, `steamapps/downloading` 16 GB, `~/VMs` 28 GB, `~/NoBackup` 8.5 GB); a full
    image of the whole disk (Windows and the EFI partition with it) taken from a live system onto a third disk and
