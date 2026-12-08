@@ -237,6 +237,13 @@
    "title": "**The README's restore command also in the short form, for a terminal opened at the root of the disk**",
    "closed_by": "the user",
    "text": "**The README's restore command also in the short form, for a terminal opened at the root of the disk** (asked 2026-12-08, the user, reading the README on the host in M12 step 5). Step 2 of the README (E.22) gives the restore command with the absolute path `/run/media/$USER/<label>/atom-restore/atom-restore`, which works from any directory and is the one the terminal after each reboot runs; a person who opens the terminal from the file manager at the root of the disk asked why the path is so long. Proposed (not decided): a second line, \"or, in a terminal opened at the root of this disk: `sudo python3 atom-restore/atom-restore restore system --device … --reboot`\"; the absolute form stays first. With Q36 (a) the new line is checked like the others. Revisit after M12."
+  },
+  {
+   "id": "Q38",
+   "status": "open",
+   "title": "**The user created at the installation is replaced by the backup's, whatever its name**",
+   "closed_by": "the user",
+   "text": "**The user created at the installation is replaced by the backup's, whatever its name** (asked 2026-12-08, the user, reading the README in M12 step 5). 7.1 step 1 asks for a user of the same name, with no reason recorded; B3 (`restore_system.check_user`) stops when it is missing (\"create the user with that name first\"), and a user added second gets uid 1001 while the backup's files are 1000, which B3 stops on too: in practice the person reinstalls. Prior art (searched 2026-12-08): macOS Migration Assistant, on an account of the same name, asks to replace the account on the new Mac or to rename the incoming one and keep both. Agreed in the conversation (not yet a record): keep both is not taken (a fresh system for a restore has one person; no case of a second user was found); no question either: when this system has exactly one person's account (uid 1000 and up) and the backup's user is not here, B6.accounts replaces that account's lines in passwd, group and shadow with the backup's (name, uid, password), shown as one line of its plan and confirmed with it, effective at the reboot of B9 (the installer's session keeps running until then; `usermod` is not used); its empty home is set aside with the old `home` (B5). More than one person's account: stop and say why. Then 7.1 step 1, the README (E.22) and B3 drop \"a user named …\". To check first: what the session of the replaced user does until the reboot (B6 to B9), and the autologin and the keyring of the installer. Revisit after M12."
   }
  ]
 }
