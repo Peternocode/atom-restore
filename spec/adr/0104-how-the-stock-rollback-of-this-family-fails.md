@@ -1,8 +1,8 @@
 ---
 id: ADR-0104
 type: finding
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, data-safety]
 revisit-when: the user reads it; or the step 2 of M15 is designed
 ---

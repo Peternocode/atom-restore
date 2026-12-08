@@ -1,8 +1,8 @@
 ---
 id: ADR-0112
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore]
 amends: []
 revisit-when: the user reads it; or M12, the first wait on a system that updates itself online

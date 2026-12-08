@@ -1,8 +1,8 @@
 ---
 id: ADR-0103
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, data-safety]
 revisit-when: the user reads it; or a newer Bazzite changes greenboot or bootc
 amends: []

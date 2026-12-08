@@ -120,16 +120,16 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0099](adr/0099-experiment-the-order-of-work-derived-from-links.md) | Experiment, the order of work derived from links in the plan | experiment | accepted |
 | [0100](adr/0100-m12-waits-for-m15.md) | The real restore of the working machine waits for the check and the way back | decision | accepted |
 | [0101](adr/0101-the-form-of-the-file-of-the-owners.md) | The form of the file of the owners, and what is mutated | decision | proposed |
-| [0102](adr/0102-greenboot-rolls-back-once-the-bootc-directory-exists.md) | greenboot rolls back on Bazzite 44 once /sysroot/ostree/bootc exists | finding | proposed |
-| [0103](adr/0103-the-way-back-from-a-failed-boot-is-greenboots-own.md) | The way back from a failed boot is greenboot's own | decision | proposed |
-| [0104](adr/0104-how-the-stock-rollback-of-this-family-fails.md) | How the stock rollback of this family fails | finding | proposed |
+| [0102](adr/0102-greenboot-rolls-back-once-the-bootc-directory-exists.md) | greenboot rolls back on Bazzite 44 once /sysroot/ostree/bootc exists | finding | accepted |
+| [0103](adr/0103-the-way-back-from-a-failed-boot-is-greenboots-own.md) | The way back from a failed boot is greenboot's own | decision | accepted |
+| [0104](adr/0104-how-the-stock-rollback-of-this-family-fails.md) | How the stock rollback of this family fails | finding | accepted |
 | [0105](adr/0105-end-to-end-and-upstream-first.md) | The program checks the result of what it does, and does not work around the defects of others' code | decision | accepted |
 | [0106](adr/0106-the-way-back-of-a-restore-four-rules.md) | The way back of a restore: four rules | decision | accepted |
-| [0107](adr/0107-a-pinned-copy-made-before-the-restore-stays-clean.md) | A pinned copy of the deployment, made before the restore, stays clean and boots | finding | proposed |
+| [0107](adr/0107-a-pinned-copy-made-before-the-restore-stays-clean.md) | A pinned copy of the deployment, made before the restore, stays clean and boots | finding | accepted |
 | [0108](adr/0108-the-checks-of-a-restored-system-and-the-form-of-the-way-back.md) | The checks of a restored system, and the form of the way back | decision | accepted |
 | [0109](adr/0109-what-the-program-does-by-itself-is-judged-by-what-happened.md) | What the program does by itself is judged by what happened | decision | accepted |
 | [0110](adr/0110-the-units-in-etc-and-a-file-that-holds-the-backups.md) | The units are in /etc, and a file in /run holds the backups | decision | accepted |
 | [0111](adr/0111-how-a-stopped-timer-and-an-old-backup-are-said.md) | How a stopped timer and an old backup are said | decision | accepted |
-| [0112](adr/0112-the-restore-waits-for-a-change-the-system-makes.md) | How the restore waits for a change the system makes by itself | decision | proposed |
+| [0112](adr/0112-the-restore-waits-for-a-change-the-system-makes.md) | How the restore waits for a change the system makes by itself | decision | accepted |
 | [0113](adr/0113-what-a-decision-assumes-of-the-system-is-written-and-checked.md) | What a decision assumes of the system is written down and checked | decision | accepted |
 | [0114](adr/0114-the-vm-tests-answer-the-questions-by-their-text.md) | The VM tests answer the questions of the program by their text, not by their order | decision | accepted |
