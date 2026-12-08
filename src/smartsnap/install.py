@@ -315,6 +315,7 @@ def format_plan(plan: InstallPlan) -> str:
         out.append("units of an earlier install, moved to %s (spec E.8), removed here:" % UNIT_DIR)
         out += ["  %s" % p for p in plan.moved]
     if plan.large_files:
+        out.append("")  # the advice on what to exclude stands apart from the plan, and from the next list
         out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
                    f"`sudo {NAME} exclude add` on the directory that holds them):")
         out += columns([(human_size(size), path) for path, size in plan.large_files[:LARGE_FILES_SHOWN]], "  ",
@@ -323,6 +324,7 @@ def format_plan(plan: InstallPlan) -> str:
             out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
     shown = [r for r in plan.not_restored if r["what"] in (differences.SUBVOLUME, differences.VAR)]
     if shown:
+        out.append("")  # found 2026-12-08: read as the heading of the large files above it
         out.append(f"not in the backups, so a restore does not bring them back (`sudo {NAME} differences` after the "
                    "first send says why):")
         out += ["  " + text for text in differences.lines(shown)]

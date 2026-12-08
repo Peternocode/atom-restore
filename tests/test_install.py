@@ -488,7 +488,7 @@ class NotRestoredTests(World):
         self.runner = FakeRunner(rules(subvols=(0, nested, "")))
         self.mkdir(POOL + "/var/lib/machines")
         text = install.format_plan(self.plan())
-        self.assertIn("not in the backups, so a restore does not bring them back", text)
+        self.assertIn("\n\nnot in the backups, so a restore does not bring them back", text)  # apart from the list above
         self.assertIn("subvolumes of other programs: a snapshot does not hold them:\n", text)
         self.assertIn("/var/lib/machines", text)
         self.assertIn("caches and temporary files (cache, tmp)", text)
