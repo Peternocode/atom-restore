@@ -29,6 +29,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `preflight` | the checks of 2.3, and `pool_mount_problem` on its own (E.5) | core |
   | `differences` | the list of differences: the rules of the program, the exclusions, the nested subvolumes, their sizes, the text people read and `atom-restore differences` (E.23) | core, bundle, fstree, render, snapshots |
   | `capture` | 5.4 | core, bundle, differences |
+  | `blackbox` | the black box of `restore system`: a copy of the history of the run on a volume that is not the system's, by label or by path (7.2, ADR-0117, ADR-0126) | core |
   | `blockdev` | block devices: `lsblk` entries, the disks the system stands on, the connected LUKS disks (E.14) | core |
   | `render` | generated files (E.8) | config, parsers |
   | `exclude` | 5.7 | core, fstree, ui |
@@ -43,11 +44,11 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
-  | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, install, render |
+  | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, blackbox, install, render |
   | `send` | 5.5, E.16 | core, blockdev, differences, home_manifest, notify, render, snapshot, snapshots, state, target, transfer, ui |
   | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, home_manifest, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
-  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
+  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, blackbox, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, differences, progress |
   | `restore_abandon` | `restore system --abandon`: ends a restore that will not be continued (7.2, ADR-0119) | core, progress, wayback |
   | `restore_accounts` | step B6 of `restore system`, the accounts merged by name (7.6, ADR-0063) | core, differences, progress |
@@ -79,7 +80,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   |---|---|
   | `cryptsetup open` | `target` |
   | `cryptsetup close` | `target` |
-  | `umount` | `target` |
+  | `umount` | `target`, `blackbox` |
   | `cryptsetup luksFormat` | `disk` |
   | `cryptsetup luksKillSlot` | `disk` |
   | `mkfs.btrfs` | `disk` |

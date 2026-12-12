@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tu
 
 from . import NAME
 from . import store
+from .blackbox import BlackBox, open_box
 from .config import Config
 from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
@@ -60,6 +61,20 @@ class Progress:
         self.directory = os.path.join(pool, STATE_DIR)
         self.path = os.path.join(self.directory, "state.json")
         self.state: Dict[str, Any] = {}
+        self.box: Optional[BlackBox] = None
+
+    def open_box(self, setting: str, pool: str) -> None:
+        """Start the black box of this run, if the configuration asks for one (ADR-0117); say where it is."""
+        self.box = open_box(self.ctx, setting, pool)
+        if self.box:
+            print("Black box: the history of this run is copied to %s" % self.box.root)
+            self.copy_to_box()
+
+    def copy_to_box(self) -> None:
+        """A copy of the run's directory in the black box: after each step, before a reboot and at the end."""
+        started = self.state.get("started")
+        if self.box and started:
+            self.box.copy(self.directory, "".join(c for c in started if c.isalnum()))
 
     def load(self) -> Optional[Dict[str, Any]]:
         try:
@@ -94,6 +109,7 @@ class Progress:
     def record(self, step: str, **data: Any) -> None:
         self.state.setdefault("steps", {})[step] = dict(data, done=stored_time(self.ctx.now()))
         self.save()
+        self.copy_to_box()
 
     def data(self, step: str) -> Dict[str, Any]:
         return self.state.get("steps", {}).get(step, {})
@@ -316,6 +332,7 @@ def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str
     if not ctx.runner.dry_run:
         progress.state["reboot"] = {"after": phase, "boot_id": boot_id(ctx)}
         progress.save()
+        progress.copy_to_box()  # what a failure inside the boot leaves is this copy (Q41)
     for line in prepare_continuation(ctx, progress):
         print(line)
     if not ctx.runner.dry_run and (progress.state.get("auto_reboot") or ask("Reboot now?")):

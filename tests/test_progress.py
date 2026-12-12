@@ -443,5 +443,42 @@ class ContinuedLineTests(helpers.World):
         self.assertIsNone(progress.continued_line(ctx, p))
 
 
+class BlackBoxTests(helpers.World):
+    """ADR-0117: after each step, before a reboot and at the end the run's directory is copied to the black box."""
+
+    BOX = "/mnt/box"
+    COPY = BOX + "/atom-restore-blackbox/20261212T100000Z"
+
+    def started(self):
+        self.put(self.BOX + "/keep", "x")
+        runner = helpers.FakeRunner([(("sync",), 0, "", "")])
+        ctx = self.make_ctx(runner)
+        p = progress.Progress(ctx, POOL)
+        with captured() as out:
+            p.start({"home": "home.20261212T1000"}, "2026-12-12T10:00:00Z")
+            p.open_box(self.BOX, POOL)
+        return p, runner, out
+
+    def test_each_recorded_step_is_copied_under_the_date_of_the_run(self):
+        p, runner, out = self.started()
+        self.assertIn("Black box: the history of this run is copied to " + self.BOX, out.out)
+        p.record("A5", kargs=["quiet"])
+        self.assertIn('"A5"', self.read(self.COPY + "/state.json"))
+        self.assertEqual(runner.mutating_calls().count(["sync"]), 2)  # at the start and after the step
+
+    def test_a_reboot_is_asked_for_after_a_copy_that_holds_it(self):
+        p, _, _ = self.started()
+        self.put("/proc/sys/kernel/random/boot_id", "boot-1\n")
+        with captured():
+            progress.want_reboot(p.ctx, p, "A", lambda q: False)
+        self.assertEqual(json.loads(self.read(self.COPY + "/state.json"))["reboot"]["after"], "A")
+
+    def test_without_a_box_nothing_is_copied(self):
+        p = progress.Progress(self.make_ctx(helpers.FakeRunner([])), POOL)
+        p.start({"home": "x"}, "2026-12-12T10:00:00Z")
+        p.record("A5")
+        self.assertFalse(self.exists("/mnt/box"))
+
+
 class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
     module = "progress"

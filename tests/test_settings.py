@@ -80,7 +80,7 @@ class ListTests(World):
         lines = out.out.splitlines()
         self.assertTrue(any(line.split() == ["mirror.target_keep", '"7d"'] for line in lines), lines)
         self.assertTrue(any(line.split() == ["mirror.send_every", '"daily"', "(default)"] for line in lines), lines)
-        self.assertEqual(len([line for line in lines if line.strip().startswith(("mirror.", "check."))]),
+        self.assertEqual(len([line for line in lines if line.strip().startswith(("mirror.", "check.", "blackbox."))]),
                          len(settings.settable()))
         self.assertIn("user", out.out)
 

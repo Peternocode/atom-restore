@@ -11,8 +11,8 @@ import argparse
 import dataclasses
 from typing import Any, List
 
-from . import NAME
-from .config import CheckCfg, Config, Mirror, save_config, validate_config
+from . import NAME, blackbox
+from .config import BlackBox, CheckCfg, Config, Mirror, save_config, validate_config
 from .context import Context, unit_enabled
 from .errors import EXIT_OK, PreconditionError
 from .install import FileAction, _action, _write
@@ -20,7 +20,7 @@ from .render import BTRBK_CONF, UNIT_DIR, render_all
 from .text import columns
 
 # The keys `config set` changes, by table; the other keys have their own commands (5.1).
-TABLES = {"mirror": Mirror, "check": CheckCfg}
+TABLES = {"mirror": Mirror, "check": CheckCfg, "blackbox": BlackBox}
 
 
 def settable() -> List[str]:
@@ -106,6 +106,9 @@ def cmd_config_set(ctx: Context, args: argparse.Namespace) -> int:
         return EXIT_OK
     save_config(ctx.config_path, new)
     print("  wrote %s" % ctx.config_path)
+    if args.key == "blackbox.volume":
+        for line in blackbox.told(new.blackbox.volume):
+            print(line)
     for a in actions:
         _write(ctx, a)
     if any(a.path.startswith(UNIT_DIR) for a in actions):

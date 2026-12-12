@@ -117,7 +117,7 @@ class PlanTests(World):
         self.assertEqual([(a.path, a.kind) for a in p.binaries],
                          [(render.INSTALL_BIN, "new"), (render.BTRBK_BIN, "new")])
         self.assertEqual(p.config_kind, "new")
-        self.assertEqual(p.config_added, ["check", "exclude", "mirror", "pool", "snapshot_dir", "subvolumes", "target", "user"])
+        self.assertEqual(p.config_added, ["blackbox", "check", "exclude", "mirror", "pool", "snapshot_dir", "subvolumes", "target", "user"])
         self.assertEqual(len(p.files), 7)  # E.8: btrbk.conf, the udev rule, five units
         self.assertTrue(all(a.kind == "new" and a.mode == 0o644 for a in p.files))
         self.assertEqual(p.warnings, [])
@@ -219,7 +219,7 @@ class ConfigPlanTests(World):
             {"path": "/var/home/pedro/NoBackup", "nocow": False}]))
         cfg = config.load_config(os.path.join(self.root, "etc/atom-restore/config.json"))  # as `main` loads it
         p = self.plan(cfg=cfg)
-        self.assertEqual(p.config_added, ["check", "mirror", "snapshot_dir", "subvolumes", "target"])
+        self.assertEqual(p.config_added, ["blackbox", "check", "mirror", "snapshot_dir", "subvolumes", "target"])
         self.assertEqual(p.config_kind, "changed")
         new = json.loads(p.config_text)
         self.assertEqual((new["user"], new["exclude"], new["format"]),
@@ -672,7 +672,7 @@ class CommandTests(World):
         code, out = self.run_cmd("--dry-run")
         self.assertEqual(code, 0)
         for expected in ("programs:", "/usr/local/bin/atom-restore", "generated files:", "/etc/udev/rules.d/90-atom-restore.rules",
-                         "keys to add: check, exclude, mirror, pool, snapshot_dir, subvolumes, target, user", "file is created",
+                         "keys to add: blackbox, check, exclude, mirror, pool, snapshot_dir, subvolumes, target, user", "file is created",
                          "written, not enabled: atom-restore-send.timer", "  1 no   enable atom-restore-send.timer",
                          "dry run: nothing was changed"):
             self.assertIn(expected, out)

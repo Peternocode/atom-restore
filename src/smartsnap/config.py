@@ -38,6 +38,13 @@ class CheckCfg:
 
 
 @dataclasses.dataclass
+class BlackBox:
+    """ADR-0117, ADR-0126: where the history of a restore is copied so that it outlives a reinstall: `off`, `on` (the
+    volume with the label of `blackbox.LABEL`) or the absolute path of a folder."""
+    volume: str = "off"
+
+
+@dataclasses.dataclass
 class Target:
     luks_uuid: str
     btrfs_uuid: str
@@ -58,6 +65,7 @@ class Config:
     user: Optional[str] = None
     mirror: Mirror = dataclasses.field(default_factory=Mirror)
     check: CheckCfg = dataclasses.field(default_factory=CheckCfg)
+    blackbox: BlackBox = dataclasses.field(default_factory=BlackBox)
     targets: List[Target] = dataclasses.field(default_factory=list)
     excludes: List[Exclude] = dataclasses.field(default_factory=list)
 
@@ -85,7 +93,7 @@ def config_from_dict(data: Dict[str, Any]) -> Config:
     """Build and validate a Config; every command gets a configuration that passed validate_config."""
     data = dict(data)
     kwargs: Dict[str, Any] = {}
-    for key, cls in (("mirror", Mirror), ("check", CheckCfg)):
+    for key, cls in (("mirror", Mirror), ("check", CheckCfg), ("blackbox", BlackBox)):
         if key in data:
             kwargs[key] = _build(cls, data.pop(key), key)
     if "target" in data:
@@ -173,7 +181,7 @@ def _type_problems(obj: Any, where: str) -> List[str]:
     for f in dataclasses.fields(obj):
         value = getattr(obj, f.name)
         name = "%s.%s" % (where, f.name) if where else f.name
-        if f.type in ("Mirror", "CheckCfg"):
+        if f.type in ("Mirror", "CheckCfg", "BlackBox"):
             if dataclasses.is_dataclass(value):
                 problems += _type_problems(value, name)
             else:
@@ -217,6 +225,9 @@ def validate_config(cfg: Config) -> None:
         problems.append("mirror.target_keep must be \"latest\" or look like '1d' or '7d 4w': %r" % cfg.mirror.target_keep)
     if not _CALENDAR_RE.match(cfg.mirror.send_every):
         problems.append("mirror.send_every must be a systemd calendar value such as \"daily\": %r" % cfg.mirror.send_every)
+    if cfg.blackbox.volume not in ("off", "on") and not _plain_abs_path(cfg.blackbox.volume):
+        problems.append("blackbox.volume must be \"off\", \"on\" or an absolute path of plain characters: %r"
+                        % cfg.blackbox.volume)
     for f in dataclasses.fields(cfg.check):
         if getattr(cfg.check, f.name) < 0:
             problems.append("%s must not be negative" % f.name)

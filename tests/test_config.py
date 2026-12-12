@@ -99,7 +99,7 @@ class ConfigTests(helpers.TestCase):
             self.assertEqual(config.load_config(p), cfg)
             with open(p, encoding="utf-8") as fh:
                 data = json.load(fh)
-            self.assertEqual(sorted(data), ["check", "exclude", "format", "mirror", "pool", "snapshot_dir",
+            self.assertEqual(sorted(data), ["blackbox", "check", "exclude", "format", "mirror", "pool", "snapshot_dir",
                                             "subvolumes", "target", "user"])
             self.assertEqual(data["format"], 1)
             self.assertEqual(os.stat(p).st_mode & 0o777, 0o644)

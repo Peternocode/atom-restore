@@ -285,6 +285,7 @@ def prepare(ctx: Context, args: argparse.Namespace,
     uuid = restore_disk.luks_uuid(ctx, backup_root)
     progress.state["continue_device"] = "/dev/disk/by-uuid/%s" % uuid if uuid else None
     attach_run_log(progress)
+    progress.open_box(ctx.cfg.blackbox.volume, ctx.cfg.pool)
     first = continued_line(ctx, progress)
     if first:
         print(first)
@@ -529,7 +530,12 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
         return want_reboot(ctx, progress, waiting, ask)
     OsPhase(ctx, bundle).check_image()  # A2 first: a backup of another image changes nothing
     wayback.keep_current(ctx, progress, ask)
-    code = run_phase_a(ctx, progress, bundle, ask, lambda: wayback.remind(ctx, progress))
-    if code is not None:
-        return code
-    return run_phase_b(ctx, progress, bundle, home, var, args, line)
+    try:
+        code = run_phase_a(ctx, progress, bundle, ask, lambda: wayback.remind(ctx, progress))
+        if code is not None:
+            return code
+        return run_phase_b(ctx, progress, bundle, home, var, args, line)
+    finally:
+        progress.copy_to_box()  # the text of the run so far, whatever ended it
+        if progress.box:
+            progress.box.close()

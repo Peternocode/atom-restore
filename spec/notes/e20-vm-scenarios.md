@@ -206,3 +206,4 @@ goes, or gets its test, when a VM test covers it.
 | second terminal or user | a second terminal or another user at the login while a run waits for an answer (the lock) | none yet | 2026-12-12 |
 | power cut between writes | a power cut between two writes of Python itself (not a command); the doubles do not model it | none yet | 2026-12-12 |
 | kill in the copy of B7 | one kill (SIGKILL) in the copy of B7 | `vmtests/test_resume.py::ResumeTest` | 2026-12-12 |
+| black box | a second disk with the label: the history is on it after a restore and after the system disk is replaced; the copy before a reboot; a read-only, a full and a missing disk; two disks with the label (ADR-0117, ADR-0126) | none yet | 2026-12-12 |

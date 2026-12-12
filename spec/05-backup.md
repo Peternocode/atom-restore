@@ -9,6 +9,7 @@ of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with e
 
 ```json
 {
+  "blackbox": {"volume": "off"},
   "check": {"max_backup_age_days": 7, "min_free_local_gib": 30, "min_free_target_gib": 30},
   "exclude": [{"nocow": false, "path": "/var/home/pedro/.local/share/Steam/steamapps/common"}],
   "format": 1,
@@ -25,6 +26,7 @@ of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with e
 - `mirror` (D9, 5.3): `target_keep`, what the disk keeps besides the newest snapshot (`"1d"`: the first backup of
   today and of yesterday; `"latest"`: the newest only); `send_every`, the systemd `OnCalendar` value of the timer that
   finds a connected disk (5.5).
+- `blackbox` (ADR-0117, ADR-0126, 7.2): `volume`, where a restore copies its history so that it outlives a reinstall: `"off"`, `"on"` (the volume labelled `atom-restore-blackbox`, mounted or not; two such volumes are refused) or the absolute path of a folder (`config set blackbox.volume PATH`). The volume is not encrypted and is never partitioned or formatted by the program; what is copied and when: E.21.
 - `check` (5.6): the limits of `atom-restore check`.
 - `target`: the enrolled disks (5.2); `exclude`: the nested subvolumes, recreated empty on a restore (5.7).
 

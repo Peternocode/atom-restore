@@ -121,6 +121,25 @@
    ],
    "why": "supporting"
   },
+  "blackbox": {
+   "decisions": [
+    "ADR-0117",
+    "ADR-0126"
+   ],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "a copy of the record of a run on a place the failure does not erase",
+     "source": "pstore/ramoops (the record of an oops kept where a restart does not erase it); Anaconda (the logs of a failed install copied by hand to a mounted flash drive)"
+    },
+    {
+     "how": "prior art",
+     "part": "two volumes with one label are refused and named, never chosen",
+     "source": "mount(8) of older util-linux (`LABEL=… duplicate - not mounted`) and the bug reports asking for a warning rather than a first or last choice"
+    }
+   ],
+   "why": "core"
+  },
   "blockdev": {
    "decisions": [],
    "parts": [

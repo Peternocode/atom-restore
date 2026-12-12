@@ -47,8 +47,8 @@ Decided by the user on 2026-12-12 ("да" to the explained points, then to the r
 
 ### Confirmation
 
-Pending: the code of ADR-0117 with these forms; tests of `on` and of a path, of two volumes, of the mount by device,
-of the warning for a path on the pool's file system; the VM test of the black box (a file of vmtests/).
+`tests/test_blackbox.py` (the label, the mount by device, two volumes, a path, the copy and its failure), `tests/test_progress.py::BlackBoxTests`.
+Pending: the VM test of the black box (a file of vmtests/), the row of E.20.
 
 ## What it assumes of the system
 
