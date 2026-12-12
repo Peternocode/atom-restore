@@ -23,8 +23,8 @@ from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageErr
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
-from .progress import (ABANDON_HINT, Progress, Step, confirm_choices, exchange_step, record_directory, remove_continuation,
-                       run_phase, waiting_for_reboot, want_reboot)
+from .progress import (ABANDON_HINT, Progress, RunLog, Step, attach_run_log, confirm_choices, continued_line, exchange_step,
+                       record_directory, remove_continuation, run_phase, waiting_for_reboot, want_reboot)
 from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
 from .restore_os import PhaseA as OsPhase, booted_deployment, moving_tag_lines, run_phase_a
@@ -284,6 +284,10 @@ def prepare(ctx: Context, args: argparse.Namespace,
     progress.state["auto_reboot"] = bool(getattr(args, "reboot", False))
     uuid = restore_disk.luks_uuid(ctx, backup_root)
     progress.state["continue_device"] = "/dev/disk/by-uuid/%s" % uuid if uuid else None
+    attach_run_log(progress)
+    first = continued_line(ctx, progress)
+    if first:
+        print(first)
     return progress, bundle, home, var
 
 
@@ -497,9 +501,10 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
     if done:  # before the disk is opened: no passphrase for what is finished (ADR-0118)
         print(done)
         return EXIT_OK
-    if not device:
-        return _restore(ctx, args, line)
     with contextlib.ExitStack() as stack:
+        stack.enter_context(RunLog(ctx).recording())
+        if not device:
+            return _restore(ctx, args, line)
         try:
             root = stack.enter_context(restore_disk.opened(ctx, device, args.passphrase_file))
         except ProgramError as exc:  # the disk cannot be had: when a restore is recorded, say how to stop it (ADR-0119)

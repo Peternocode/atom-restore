@@ -1,7 +1,10 @@
 """progress.py: the state of `restore system` on the pool and the plan-confirm-apply-verify cycle (spec 7.2, E.21)."""
+import contextlib
+import io
 import json
 import os
 import stat
+import sys
 import zipfile
 
 import fuzz
@@ -320,6 +323,125 @@ class ContinuationTests(helpers.World):
         progress.remove_continuation(self.make_ctx(runner), p)
         self.assertFalse(self.exists(progress.AUTOSTART))
         self.assertFalse(self.exists(self.copy()))
+
+class _Captured:
+    def __init__(self, out, err):
+        self._out, self._err = out, err
+
+    out = property(lambda self: self._out.getvalue())
+    err = property(lambda self: self._err.getvalue())
+
+
+@contextlib.contextmanager
+def captured():
+    """What is printed inside, seen as `.out` and `.err` afterwards."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        yield _Captured(out, err)
+
+
+class RunLogTests(helpers.World):
+    """ADR-0116: the text of a run is kept in `run.log` of the restore's directory, under a header per run."""
+
+    def setUp(self):
+        super().setUp()
+        self.ctx = self.make_ctx(helpers.FakeRunner([]))
+        self.directory = POOL + "/.atom-restore-restore"
+
+    def log(self):
+        return self.read(self.directory + "/run.log")
+
+    def run_once(self, command="atom-restore restore system", before="", after=""):
+        log = progress.RunLog(self.ctx)
+        with captured() as out, log.recording():
+            if before:
+                print(before)
+            p = progress.Progress(self.ctx, POOL)
+            p.state["command"] = command
+            progress.attach_run_log(p)
+            if after:
+                print(after)
+        return out
+
+    def test_what_was_printed_before_the_pool_was_known_comes_first_under_the_header(self):
+        self.run_once(before="Backup: found", after="step B1")
+        text = self.log()
+        self.assertRegex(text, r"^\n=== \S+  atom-restore restore system ===\nBackup: found\nstep B1\n$")
+
+    def test_a_second_run_is_appended_under_its_own_header(self):
+        self.run_once(after="first")
+        self.run_once(command="atom-restore restore system --reboot", after="second")
+        self.assertEqual(self.log().count("=== "), 2)
+        self.assertLess(self.log().index("first"), self.log().index("second"))
+
+    def test_stderr_goes_in_too_and_the_person_still_sees_everything(self):
+        log = progress.RunLog(self.ctx)
+        with captured() as out, log.recording():
+            p = progress.Progress(self.ctx, POOL)
+            progress.attach_run_log(p)
+            print("to stdout")
+            print("to stderr", file=sys.stderr)
+        self.assertIn("to stdout", out.out)
+        self.assertIn("to stderr", out.err)
+        self.assertIn("to stdout\nto stderr\n", self.log())
+
+    def test_the_rewritten_line_of_a_transfer_is_shown_and_not_logged(self):
+        log = progress.RunLog(self.ctx)
+        with captured() as out, log.recording():
+            progress.attach_run_log(progress.Progress(self.ctx, POOL))
+            sys.stderr.write("\r\033[K  receiving home  1.2 GiB")
+            print("home received")
+        self.assertIn("receiving home", out.err)
+        self.assertNotIn("receiving", self.log())
+        self.assertIn("home received", self.log())
+
+    def test_a_log_that_cannot_be_written_is_said_once_and_stops_nothing(self):
+        os.makedirs(self.path(self.directory + "/run.log"))  # a directory where the file should be
+        out = self.run_once(after="still printed")
+        self.assertEqual(out.err.count("the text of this run is no longer kept"), 1)
+        self.assertIn("still printed", out.out)
+
+    def test_a_dry_run_keeps_nothing(self):
+        self.ctx = self.make_ctx(helpers.FakeRunner([], dry_run=True))
+        self.run_once(after="planned")
+        self.assertFalse(self.exists(self.directory))
+
+    def test_outside_a_recording_attaching_does_nothing(self):
+        progress.attach_run_log(progress.Progress(self.ctx, POOL))
+        self.assertFalse(self.exists(self.directory))
+
+
+class ContinuedLineTests(helpers.World):
+    """ADR-0116: the first line of the run that continues over a reboot."""
+
+    def line(self, after, steps=(), boot="boot-2"):
+        self.put("/proc/sys/kernel/random/boot_id", boot + "\n")
+        ctx = self.make_ctx(helpers.FakeRunner([]))
+        p = progress.Progress(ctx, POOL)
+        p.state = {"steps": {s: {} for s in steps}, "reboot": {"after": after, "boot_id": "boot-1"}}
+        return progress.continued_line(ctx, p)
+
+    def test_after_phase_a_it_says_what_is_left_and_where_the_text_is(self):
+        line = self.line("A")
+        self.assertIn("after the reboot of phase A: phases B and C are left", line)
+        self.assertIn(POOL + "/.atom-restore-restore/run.log", line)
+
+    def test_after_phase_b_it_says_that_the_terminal_does_not_open_again(self):
+        self.assertIn("phase C is left; when it ends this terminal does not open again", self.line("B"))
+
+    def test_a_rerun_inside_the_next_phase_continues_nothing_new(self):
+        self.assertIsNone(self.line("A", steps=("A0", "B1")))
+        self.assertIsNone(self.line("B", steps=("B1", "C1")))
+
+    def test_the_same_boot_is_not_a_continuation(self):
+        self.assertIsNone(self.line("A", boot="boot-1"))
+
+    def test_no_reboot_recorded_says_nothing(self):
+        ctx = self.make_ctx(helpers.FakeRunner([]))
+        p = progress.Progress(ctx, POOL)
+        p.state = {"steps": {}}
+        self.assertIsNone(progress.continued_line(ctx, p))
+
 
 class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
     module = "progress"

@@ -44,7 +44,9 @@ Decided by the user on 2026-12-12: "yes" to the log and to the first line, and a
 
 ### Confirmation
 
-Pending: the code of Q45; tests of the log (header, append, failure to write) and of the first line of a continued run.
+`tests/test_progress.py::RunLogTests` (header, held text, append, stderr, the rewritten progress line not logged, a
+failure to write said once, a dry run), `tests/test_progress.py::ContinuedLineTests` and
+`tests/test_restore_system.py::RunLogTests` (the log of a whole restore; the first line of a continued run).
 
 ## What it assumes of the system
 

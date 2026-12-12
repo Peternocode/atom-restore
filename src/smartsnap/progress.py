@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import contextlib
 import shlex
 import sys
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 from . import NAME
 from . import store
@@ -19,13 +20,14 @@ from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
 from .ui import LineReader, choose
-from .text import aside_stamp, stored_time
+from .text import aside_stamp, stored_time, warn
 
 STATE_DIR = f".{NAME}-restore"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FORMAT = 1
 
 
+RUN_LOG = "run.log"
 ABANDON_HINT = "to stop this restore: sudo %s restore system --abandon" % NAME
 
 
@@ -95,6 +97,98 @@ class Progress:
 
     def data(self, step: str) -> Dict[str, Any]:
         return self.state.get("steps", {}).get(step, {})
+
+
+# --- the text of the run (ADR-0116) -----------------------------------------------------------------------------
+
+class _Tee:
+    """A stream that passes everything to the stream under it and to the log of the run. The rewritten line of the
+    progress of a transfer (a carriage return, an escape) is shown and not logged (ADR-0115)."""
+
+    def __init__(self, under: Any, log: "RunLog") -> None:
+        self.under, self.log = under, log
+
+    def write(self, text: str) -> int:
+        count = self.under.write(text)
+        if "\r" not in text and "\033" not in text:
+            self.log.add(text)
+        return count
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.under, name)
+
+
+class RunLog:
+    """What `restore system` prints, appended to `run.log` in the restore's directory of the pool, each run under a
+    header with the time and the command, as apt's `term.log` does. The pool is known only after the disk is read,
+    so the text before that is held and written at `attach`. A failure to write is said once and stops nothing."""
+
+    def __init__(self, ctx: Context) -> None:
+        self.ctx = ctx
+        self.held: List[str] = []
+        self.path: Optional[str] = None
+        self.failed = False
+
+    @contextlib.contextmanager
+    def recording(self) -> Iterator["RunLog"]:
+        out, err = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = _Tee(out, self), _Tee(err, self)
+        try:
+            yield self
+        finally:
+            sys.stdout, sys.stderr = out, err
+
+    def attach(self, directory: str, command: str) -> None:
+        """Start the file of this run: the header, then what was printed before the pool was known."""
+        if self.ctx.runner.dry_run or self.path is not None or self.failed:
+            return
+        real = self.ctx.host.path(directory)
+        try:
+            os.makedirs(real, mode=0o700, exist_ok=True)
+            self.path = os.path.join(real, RUN_LOG)
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            os.close(fd)
+        except OSError as exc:
+            self.failed = True
+            warn("the text of this run is not kept (%s: %s)" % (RUN_LOG, exc))
+            return
+        held, self.held = self.held, []
+        self._write("\n=== %s  %s ===\n" % (stored_time(self.ctx.now()), command) + "".join(held))
+
+    def add(self, text: str) -> None:
+        if self.path is None:
+            if not self.failed:
+                self.held.append(text)
+        else:
+            self._write(text)
+
+    def _write(self, text: str) -> None:
+        try:
+            with open(self.path, "a", encoding="utf-8") as fh:
+                fh.write(text)
+        except OSError as exc:
+            self.path, self.failed = None, True
+            warn("the text of this run is no longer kept (%s: %s)" % (RUN_LOG, exc))
+
+
+def attach_run_log(progress: "Progress") -> None:
+    """Called once the pool is known: the log of the running command, if one is recording, goes to its directory."""
+    if isinstance(sys.stdout, _Tee):
+        sys.stdout.log.attach(progress.directory, progress.state.get("command", ""))
+
+
+def continued_line(ctx: Context, progress: "Progress") -> Optional[str]:
+    """The first line of a run that continues over a reboot: which phase it continues, what is left, and where the
+    text of the earlier runs is (ADR-0116). Only the run that comes after the reboot and before the next phase has
+    begun; a rerun inside that phase continues nothing new."""
+    after = progress.state.get("reboot", {}).get("after")
+    left = {"A": "phases B and C are left", "B": "phase C is left; when it ends this terminal does not open again"}
+    nextphase = {"A": "B", "B": "C"}.get(after)
+    if after not in left or waiting_for_reboot(ctx, progress) or any(
+            step.startswith(nextphase) for step in progress.state.get("steps", {})):
+        return None
+    return "Continuing after the reboot of phase %s: %s. The text of the earlier runs: %s" % (
+        after, left[after], os.path.join(progress.directory, RUN_LOG))
 
 
 class Step(NamedTuple):

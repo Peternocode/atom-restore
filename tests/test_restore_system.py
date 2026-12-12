@@ -325,6 +325,41 @@ class IdentityTests(RestoreWorld):
                       out.out)
 
 
+class RunLogTests(RestoreWorld):
+    """ADR-0116: the text of `restore system` is kept in the pool, and a run after a reboot says what it continues."""
+
+    MACHINE = IdentityTests.MACHINE
+    this_machine = IdentityTests.this_machine
+
+    def setUp(self):  # a backup whose /etc differs from the fresh system's
+        super().setUp()
+        self.put("/etc/fstab", helpers.fixture("fresh-fstab") + POOL_LINE + "\n")
+        self.backup(machine=self.MACHINE, etc_diff="M    hostname\n", etc_files={"hostname": "old-name\n"})
+        self.put("/etc/hostname", "fresh-name\n")
+
+    def log(self):
+        return self.read(POOL + "/.atom-restore-restore/run.log")
+
+    def test_the_text_of_the_run_is_kept_under_a_header_with_the_command(self):
+        self.this_machine()
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", "", True), identity=None)
+        self.assertEqual(out.code, 0, out)
+        text = self.log()
+        self.assertRegex(text, r"^\n=== \S+  atom-restore restore system --backup-root ")
+        self.assertIn("Backup: ", text)
+        self.assertIn("the identity of this computer", text)
+
+    def test_a_run_after_the_reboot_of_phase_b_says_which_phase_it_continues_and_adds_to_the_log(self):
+        self.this_machine()
+        self.restore(Fresh(self, pool_mounted=True), identity="new")
+        before = self.log()
+        self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")  # the reboot B9 asked for
+        out, _ = self.restore(Fresh(self, pool_mounted=True), identity="new")
+        self.assertIn("Continuing after the reboot of phase B: phase C is left", out.out)
+        self.assertTrue(self.log().startswith(before))
+        self.assertEqual(self.log().count("=== "), 2)
+
+
 class WhereTheDiskIsTests(RestoreWorld):
     """Section 8: exactly one of --backup-root and --device; --passphrase-file only with --device (E.21)."""
 
