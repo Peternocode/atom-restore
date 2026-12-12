@@ -192,6 +192,10 @@ this system's back with reflink, which writes almost nothing; the saving of ADR-
 for keeping the fresh system's Flatpaks on A stays: it is about what the source has, not about what B7 copies.
 
 
+#### The graph of the sweeps (ADR-0120)
+
+`python3 tools/graph.py dead-ends` runs the three sweeps of `tests/prop/` on the doubles (16 s) and lists the nodes (the recorded steps and the reboot that waits) from which a rerun with every answer yes does not reach the end of the restore; `json` gives the graph as data and `mermaid` as a flowchart. It is made on demand and not stored. First run, 2026-12-12: 173 points, 15 nodes, no dead end.
+
 #### What the doubles cannot show (ADR-0125)
 
 What only a VM or the host shows, found by the sweeps of ADR-0120, a review or a real run. A row names the VM test that

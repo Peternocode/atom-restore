@@ -92,7 +92,7 @@ graph made on demand and not stored, and the four invariants ("да"). The wordi
 
 ### Confirmation
 
-Pending: the code. The sweeps are tests (`tests/prop/`); the tool has its own tests; the list of item 4 is checked by reading.
+The sweeps are tests: `tests/prop/test_restore_rerun.py`, `tests/prop/test_restore_answers.py`, `tests/prop/test_restore_failures.py`. The graph tool `tools/graph.py` (`json`, `mermaid`, `dead-ends`; 16 s) has `tests/test_graph.py::NodeTests` and `tests/test_graph.py::MermaidTests`; its first run (2026-12-12): 173 points (54 crashes, 56 answers, 63 failing commands), 15 nodes, 32 edges, no dead end. The list of item 4 is `tests/test_gaps.py`.
 
 ## What it assumes of the system
 
