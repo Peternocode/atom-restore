@@ -14,6 +14,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gaps  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN = os.path.join(ROOT, "spec", "10-plan.md")
 WORK = re.compile(r"^<!-- work (.*) -->$", re.M)
@@ -95,6 +98,7 @@ def report(items):
                      % ((label,) + tuple(limit[k] for k in LIMIT)))
     lines.append("blocked:")
     lines += ["  %s  %s" % (label, "; ".join(reasons)) for label, reasons in found["blocked"]]
+    lines.append("doubles cannot show (E.20, ADR-0125): " + gaps.summary(gaps.read()))
     return lines
 
 
@@ -102,7 +106,8 @@ def brief(items):
     found = groups(items)
     return ["work (tools/plan.py report): ready %s; limited %s; blocked %s"
             % (" ".join(found["ready"]) or "none", " ".join(found["limited"]) or "none",
-               " ".join(label for label, _ in found["blocked"]) or "none")]
+               " ".join(label for label, _ in found["blocked"]) or "none"),
+            "doubles cannot show (E.20): " + gaps.summary(gaps.read())]
 
 
 def main(argv):

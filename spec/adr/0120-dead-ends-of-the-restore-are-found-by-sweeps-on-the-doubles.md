@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [tests, restore, resume]
+amended_by: ADR-0125
 revisit-when: the first dead end the sweeps find; or a real run finds a dead end the sweeps did not
 ---
 

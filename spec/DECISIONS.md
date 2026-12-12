@@ -143,3 +143,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0122](adr/0122-a-copy-is-adopted-only-when-it-is-the-one-candidate.md) | A copy found after a crash is adopted only when it is the one candidate | decision | accepted |
 | [0123](adr/0123-a-failed-read-is-not-an-empty-answer.md) | A failed read is not an empty answer: absence is told from failure, and a failure stops the step | decision | accepted |
 | [0124](adr/0124-an-earlier-build-of-the-program-is-not-supported.md) | What an earlier build of the program wrote or did is not supported | decision | accepted |
+| [0125](adr/0125-what-the-doubles-cannot-show-is-a-list-in-the-spec.md) | What the doubles cannot show is a list in the spec, and a test checks that its VM tests exist | decision | accepted |

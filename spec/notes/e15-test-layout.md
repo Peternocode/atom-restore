@@ -133,6 +133,7 @@ that a layer depends on is checked by a test where one can be.
 | `test_spec` | drift between the spec and the code: the command line, the generated files, the README of the disk, the references both ways, steps and named tests without a test | the meaning of prose; a rule that the code keeps but the spec states wrongly in words |
 | `test_architecture` | imports against the module table, the portable part on Python 3.9, the owners of external commands, `mutating=` on every destructive call, doubles that inherit `Runner` | commands passed as shell strings (the VM harness); the same constant written in two modules (ADR-0003 was found by grep) |
 | `test_decisions` (ADR-0001) | a decision log out of step with its index, its links, its tests and the history | whether a change should have had a record (the `commit-msg` hook only warns) |
+| `test_gaps` (ADR-0125) | the table of E.20 of what the doubles cannot show names a VM test that is not there | whether a gap is covered, or a row is missing |
 | Lint (`tools/lint.sh`) | mistakes (ruff), duplicated code, the minimum Python (vermin), shell scripts (shellcheck) | style is not checked on purpose; the patterns are checked by `test_lint` (ADR-0021) |
 | Coverage | code no test reaches | code reached and not checked |
 | Mutation (`tools/measure.py mutants`) | code whose change no test would notice | only the modules of data safety (ADR-0022); survivors in messages counted apart; the survivors are not looked at one by one (above) |

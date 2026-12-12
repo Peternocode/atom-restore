@@ -189,3 +189,20 @@ this system's back with reflink, which writes almost nothing; the saving of ADR-
 7 of M13: 63.5 GB a run instead of 37.6 GB (results above). Part of it is won back by the `small` source of the three scenarios that keep `lib/flatpak` (ADR-0090, above). `test_resume` kills the copy of a row (`lib/systemd`) instead of the copy of a directory of its own. The reason above
 for keeping the fresh system's Flatpaks on A stays: it is about what the source has, not about what B7 copies.
 
+
+#### What the doubles cannot show (ADR-0125)
+
+What only a VM or the host shows, found by the sweeps of ADR-0120, a review or a real run. A row names the VM test that
+covers it (`vmtests/test_x.py::Class`) or says `none yet`; `tests/test_gaps.py` checks that a named test exists and
+`tools/plan.py report` counts the rows that have none. The finder of a gap writes the row in the same commit; a row
+goes, or gets its test, when a VM test covers it.
+
+| Gap | What it is | Covered by | Changed |
+|---|---|---|---|
+| closed terminal | a terminal closed (SIGHUP, SIGTERM) ends Python without `finally`: the backup disk stays open and mounted (E.21 promises to close it "also on an error") | none yet | 2026-12-12 |
+| failing boot | a boot of the new default deployment that fails, and the way back to the copy of A0 (Q41, ADR-0106, ADR-0108, ADR-0118) | none yet | 2026-12-12 |
+| terminal at the login | the terminal and the desktop at the login after the last reboot (Q43) | none yet | 2026-12-12 |
+| no network | `rpm-ostree` and `flatpak` without a network: the VM runs have none (E.15), the double only fails the command | none yet | 2026-12-12 |
+| second terminal or user | a second terminal or another user at the login while a run waits for an answer (the lock) | none yet | 2026-12-12 |
+| power cut between writes | a power cut between two writes of Python itself (not a command); the doubles do not model it | none yet | 2026-12-12 |
+| kill in the copy of B7 | one kill (SIGKILL) in the copy of B7 | `vmtests/test_resume.py::ResumeTest` | 2026-12-12 |
