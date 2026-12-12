@@ -50,9 +50,9 @@ exchange and the move of the directory to `.abandoned-<time>`. The wording and t
 ### Confirmation
 
 `tests/test_restore_abandon.py` (the removal of the entry and the tool, the move of the directory, the refusal in an exchange,
-an unreadable record, the lines printed, the hint of the check after a reboot). Done on 2026-12-12; pending: the hint of the
-disk that cannot be opened is in the code and not tested, and the VM test: decline at C1, `--abandon`, no terminal at the next
-login, a new restore starts.
+an unreadable record, the lines printed, the hint of the check after a reboot). Done on 2026-12-12; `vmtests/test_abandon.py::AbandonTest` (2026-12-12, 302 s): after phase A the pinned copy is taken in the boot menu as printed,
+`--abandon` removes the entry and the tool, keeps `state.json` and `run.log` aside, and the next call says there is nothing to abandon.
+Pending: the hint of the disk that cannot be opened is in the code and not tested; the login terminal after an abandon is not driven.
 
 ## What it assumes of the system
 
