@@ -1,8 +1,8 @@
 ---
 id: ADR-0128
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, log, tests]
 amends: ADR-0126
 revisit-when: a file system of a stick that cuts or refuses the label `atom-box`, or a person who wants another label

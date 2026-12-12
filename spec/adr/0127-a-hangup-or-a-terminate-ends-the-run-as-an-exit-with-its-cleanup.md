@@ -1,8 +1,8 @@
 ---
 id: ADR-0127
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [cli, restore, signals]
 revisit-when: a run ended by a signal leaves a disk open or a lock held; or a command needs a signal that this takes
 ---
