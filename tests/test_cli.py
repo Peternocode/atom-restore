@@ -3,7 +3,9 @@ import contextlib
 import io
 import os
 import re
+import signal
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -167,6 +169,45 @@ class ErrorBoundaryTests(TestCase):
             code, _, err = run_main(["--config", p, "disk", "adopt", "/dev/x"], preflight=ok)
         self.assertEqual(code, 1)
         self.assertIn("pool must be str", err)
+
+class SignalTests(TestCase):
+    """ADR-0127: a hangup or a terminate ends the command as an exit, after the cleanup of what it opened."""
+
+    def sent(self, number):
+        ran = []
+
+        def handler(ctx, args):
+            try:
+                os.kill(os.getpid(), number)  # delivered to this thread before the next line
+                ran.append("not reached")
+            finally:
+                ran.append("closed")  # what `with restore_disk.opened(...)` does
+        with mock.patch.object(cli, "cmd_capture", handler):
+            code, _, _ = run_main(["capture"], preflight=ok)  # run_main takes a SystemExit for its code
+        return code, ran
+
+    def test_a_hangup_and_a_terminate_run_the_cleanup_and_exit_with_the_status_of_a_shell(self):
+        for number, status in ((signal.SIGHUP, 129), (signal.SIGTERM, 143)):
+            with self.subTest(signal=number.name):
+                self.assertEqual(self.sent(number), (status, ["closed"]))
+
+    def test_the_handlers_of_the_caller_are_back_afterwards(self):
+        before = (signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))
+        self.sent(signal.SIGTERM)
+        self.assertEqual((signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM)), before)
+
+    def test_off_the_main_thread_nothing_is_changed(self):
+        before = signal.getsignal(signal.SIGTERM)
+        seen = []
+
+        def inside():
+            with cli.ended_by_signals():
+                seen.append(signal.getsignal(signal.SIGTERM))
+        thread = threading.Thread(target=inside)
+        thread.start()
+        thread.join()
+        self.assertEqual(seen, [before])
+
 
 
 def visible_parsers(parser=None, prefix=()):

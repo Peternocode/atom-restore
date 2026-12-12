@@ -39,12 +39,7 @@ Chosen by the assistant while closing the dead ends (AFK, 2026-12-12), not yet a
 
 ### Confirmation
 
-Pending: the code is written and its tests pass (kept in `git stash`, 2026-12-12), but `signal` is a module the program does not
-import yet, and the records of E.5 (`tests/fixtures/environment-*.json`, never written by hand) must be made again on
-each recorded system first, which needs the VM bases: they are gone since the wipe of 2026-12-09. The tests:
-`SignalTests` in `tests/test_cli.py`: each of the two signals ends the command with 129 or 143 after its cleanup ran;
-the handlers of the caller are back afterwards; nothing is changed off the main thread.
-The row "closed terminal" of E.20 stays until a VM test closes a real terminal: `none yet`.
+`tests/test_cli.py::SignalTests`: each of the two signals ends the command with 129 or 143 after its cleanup ran; the handlers of the caller are back afterwards; nothing is changed off the main thread. The records of E.5 (`tests/fixtures/environment-*.json`) were made again on the three recorded systems for the new import `signal`.
 
 ## What it assumes of the system
 

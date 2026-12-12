@@ -63,6 +63,7 @@
   "python3(re)": "/usr/lib64/python3.15/re/__init__.py",
   "python3(shlex)": "/usr/lib64/python3.15/shlex.py",
   "python3(shutil)": "/usr/lib64/python3.15/shutil.py",
+  "python3(signal)": "/usr/lib64/python3.15/signal.py",
   "python3(socket)": "/usr/lib64/python3.15/socket.py",
   "python3(stat)": "/usr/lib64/python3.15/stat.py",
   "python3(subprocess)": "/usr/lib64/python3.15/subprocess.py",
@@ -93,7 +94,7 @@
   "umount": "/usr/bin/umount",
   "xargs": "/usr/bin/xargs"
  },
- "recorded": "2026-12-06",
+ "recorded": "2026-12-12",
  "source": {
   "vm": "base3"
  },

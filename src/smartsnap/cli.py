@@ -5,11 +5,14 @@ from __future__ import annotations
 import argparse
 import datetime
 import logging
+import contextlib
 import os
+import signal
 import socket
 import sys
 import textwrap
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+import threading
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from . import NAME, __version__
 from . import lock as lockmod
@@ -383,6 +386,25 @@ def make_context(args: argparse.Namespace) -> Context:
     )
 
 
+@contextlib.contextmanager
+def ended_by_signals() -> Iterator[None]:
+    """SIGHUP (a closed terminal) and SIGTERM (`kill`) end the command as an exit, with the status of a shell (129, 143),
+    so that the `with` and `finally` blocks that close the backup disk and release the lock run (ADR-0127)."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def end(number: int, frame: Any) -> None:
+        raise SystemExit(128 + number)
+
+    old = {n: signal.signal(n, end) for n in (signal.SIGHUP, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for number, handler in old.items():
+            signal.signal(number, handler)
+
+
 def run_command(args: argparse.Namespace) -> int:
     ctx = make_context(args)
     if args.resolve is not None:  # reads only: a wrong or missing name is answered without root (E.4)
@@ -412,7 +434,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return EXIT_USAGE
     logging.basicConfig(format=f"{NAME}: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
     try:
-        return run_command(args)
+        with ended_by_signals():
+            return run_command(args)
     except ProgramError as exc:
         print(f"{NAME}: error: %s" % exc, file=sys.stderr)
         return exc.exit_code
