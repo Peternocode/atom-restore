@@ -500,6 +500,12 @@ def write(ctx: Context, directory: str, lines: List[Line], when: str, backup: Di
     return base + ".txt", base + ".json"
 
 
+def sizes(lines: List[Line]) -> Dict[str, int]:
+    """The bytes of the difference in the two groups the person cares about before the first write (step 7 of 10.4): what
+    the restore takes from the backup (`taken`) and what of this system it sets aside (`aside`)."""
+    return {"taken": sum(x.size for x in lines if x.group == TAKEN), "aside": sum(x.size for x in lines if x.group == ASIDE)}
+
+
 def iter_groups(lines: List[Line]) -> Iterator[Tuple[str, str, int]]:
     """(what, group, count) of the lines, in the order of the summary; for a report."""
     for what in WHAT_ORDER:

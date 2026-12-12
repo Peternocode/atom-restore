@@ -14,7 +14,7 @@ from .errors import PreconditionError
 from .files import atomic_write
 from .progress import Progress, Step, prepare_continuation, record_directory, run_phase
 from .restore_os import change, rpm_ostree_status, wait_idle
-from .text import stored_time
+from .text import human_size, stored_time
 
 STEP = "A0"
 KEY = "wayback"  # in the state: the copy, the failed units before the restore, the deployment expected to boot
@@ -64,8 +64,11 @@ def step(ctx: Context, progress: Progress) -> Step:
         return next((d for d in deployments(ctx) if d.get("id") == ident), None) if ident else None
 
     def plan() -> List[str]:
+        size = progress.state.get("difference_size") or {}
+        weight = (["this restore puts %s from the backup in place of this system and sets %s of what is here aside"
+                   % (human_size(size.get("taken", 0)), human_size(size.get("aside", 0)))] if size else [])
         return ["keep the system as it is now: a copy of the booted deployment, pinned in the boot menu "
-                "(ostree admin deploy, ostree admin pin)"] + return_lines(ctx, progress)
+                "(ostree admin deploy, ostree admin pin)"] + weight + return_lines(ctx, progress)
 
     def candidates(known: List[Any], os_name: str, commit: str) -> List[Dict[str, Any]]:
         """What the system holds that the first run did not know and that is a copy of this commit (ADR-0121)."""

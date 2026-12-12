@@ -11,6 +11,7 @@ from unittest import mock
 import helpers
 from fresh_system import Fresh, PowerCut, RestoreWorld
 
+from smartsnap.text import human_size
 from smartsnap import errors, progress, restore_system, wayback
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "vmtests"))
@@ -32,6 +33,15 @@ class WayBackTests(RestoreWorld):
              "--retain", "--not-as-default", COMMIT],
             ["ostree", "admin", "pin", "1"]])
         self.assertIn("sudo mv -T --exchange %s/home" % helpers.POOL, out.out)
+
+    def test_the_plan_of_the_copy_names_the_size_of_the_difference_that_was_measured(self):
+        runner = Fresh(self, pool_mounted=True)
+        out, _ = self.restore(runner, way_back=False)
+        self.assertEqual(out.code, 0, out)
+        size = self.state()["difference_size"]
+        self.assertEqual(sorted(size), ["aside", "taken"])
+        self.assertIn("this restore puts %s from the backup in place of this system and sets %s of what is here aside"
+                      % (human_size(size["taken"]), human_size(size["aside"])), out.out)
 
     def stopped_after_deploy(self):
         """A runner that loses the power as `ostree admin deploy` returns: the copy exists, nothing of it is recorded

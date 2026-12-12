@@ -183,7 +183,7 @@ pairs, command = json.loads(sys.argv[1]), sys.argv[2:]
 pid, fd = pty.fork()
 if pid == 0:
     os.execvp(command[0], command)
-asking = re.compile(r"[?:\]] $")
+asking = re.compile(r"[?:.\]] $")
 seen, start, used, code = "", 0, 0, None
 while True:
     ready = select.select([fd], [], [], 0.3)[0]

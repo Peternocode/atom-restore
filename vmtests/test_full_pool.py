@@ -49,7 +49,8 @@ class FullPoolTest(unittest.TestCase):
 
             free = int(sc.sh(v, "df -B1 --output=avail %s | tail -1" % sc.POOL).stdout.strip())
             sc.sh(v, "fallocate -l %d %s && sync" % (free - (300 << 20), FILLER))
-            out = sc.on_terminal(v, self.entry_command(v) + PASS + ["--var-keep", "lib/flatpak"], []).stdout
+            out = sc.on_terminal(v, self.entry_command(v) + PASS + ["--var-keep", "lib/flatpak"],
+                               [("Press Enter to close this window.", "")]).stdout  # the terminal is held (E.21)
             self.assertRegex(out, r"the home of the backup needs [\d.]+ \w+B and the pool has [\d.]+ \w+B free")
             self.assertIn("nothing was changed", out)
             self.assertTrue(out.rstrip().endswith("exit=3"), out)

@@ -31,7 +31,7 @@ from .render import BUNDLE_DIR
 from .runner import Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
-from .restore_system import cmd_restore_system
+from .restore_system import cmd_restore_system, hold_terminal
 from .settings import cmd_config_list, cmd_config_set, settable
 from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove, resolve_remove
 from .snapshots import cmd_list
@@ -433,6 +433,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sys.stderr.write(group.format_help())
             return EXIT_USAGE
     logging.basicConfig(format=f"{NAME}: %(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
+    code = _run(args)
+    hold_terminal(args, code)
+    return code
+
+
+def _run(args: argparse.Namespace) -> int:
     try:
         with ended_by_signals():
             return run_command(args)

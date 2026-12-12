@@ -15,7 +15,7 @@
 | M9 | Checks on the Fedora Atomic family: Kinoite recorded in the VM | done 2026-11-26 (E.6, E.19); found Q26 |
 | M10 | Discipline by zones and a decision log | done 2026-11-26 (10.2); open for the user: ADR-0019, the golden files of format 1 once (ADR-0034), the `proposed` records |
 | M11 | **The flagships** (ADR-0037): Bazzite, Silverblue and Kinoite supported, other images used with a warning. Steps in 10.3 | steps 1 and 3 (what does not wait) done 2026-11-26; step 4 decided (ADR-0039); steps 2 and 5 wait for Fedora's container images |
-| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-12-01:** planned |
+| M12 | **A real restore of the working machine** (decided 2026-11-26, user, ADR-0041): the user wipes the partitions of this system, installs Bazzite and restores it from the backup disk with the tool on it, after a full image of the disk. Before it, what a fresh system does by itself when it is online must not break the restore (found 2026-11-26: the automatic updates of the image, E.21). Steps in 10.4 | the host runs the restored system; what the run found is fixed or written down; 9.1 says what was done. **Status 2026-12-12:** run 2026-12-09, A and B through, C not reached (Q43); second run the user's |
 | M13 | **The restored system is the old one, except one list of differences** (decided 2026-11-27, user, ADR-0042; replaces D3 for `/etc`, `var` and the accounts). One machine-readable list, in the backup, of the rules by which the restored system differs from this one, with their reasons; `send` writes it, the backup side shows it; the restore shows the whole difference as the system gives it, each line under its rule or as not explained (ADR-0057); an independent comparison checks it. M12 waits for it. Steps in 10.5 | the list is in every bundle and shown in the README, by `install` and in the plan of `restore system`; `/etc`, `var` and the accounts are restored by it; T-diff passes in the VM. **Done 2026-11-30** (ADR-0042, ADR-0057 to ADR-0065, ADR-0087 to ADR-0090; 7.4–7.8, E.20, E.23): the list in the bundle and shown where the person decides, `/etc`, `var` and the accounts restored by it, T-diff and every VM test passed; the bundle is in format 2; the folder is `history/changes/m13-list-of-differences/` |
 | M14 | **The spec for an agent** (decided 2026-11-27, user, ADR-0044): the defects of the spec fixed, two rules of editing, and the proposals whose effect is not known run as experiments against a baseline. Steps in 10.6 | the defects fixed, the rules in `spec/README.md`, the experiments that run have their change and their baseline; the deferred ones their record. **Status 2026-11-27:** steps 1 to 4 done; the experiments run |
 | M15 | **The receiving system keeps booting** (decided 2026-11-28, user, ADR-0066): the result of a restore is checked and undone when the system does not boot or work. Steps in 10.7 | an experiment in the VM decides the mechanism; the restore checks the boot and the work, keeps the way back (ADR-0106: nothing rests on the automatic rollback), and writes the result in a machine-readable report. **Done 2026-12-05** (ADR-0105, ADR-0106, ADR-0108; 7.2, E.20): the copy (A0), the checks and `outcome.json` (C6); the way back followed in the VM, the copy taken in the boot menu with the keyboard |
@@ -123,8 +123,8 @@ Looked at 2026-12-09, after the run (offline: stopped at a boot, Q41; again with
 in `state.json`, the data works (the user), the copy of A0 booted; no C5, C6 or `outcome.json` (Q43). Questions: Q41 to Q48.
 Steps with no open decision (8 says how), not done:
 
-7. **The plan of A0 shows the size of the difference** that `difference-before` measures.
-8. **A refusal ends with words, not a closed terminal:** what stopped, that the same command continues, Enter to close.
+7. **The plan of A0 shows the size of the difference** that `difference-before` measures. Done 2026-12-12 (E.21).
+8. **A refusal ends with words, not a closed terminal:** what stopped, that the same command continues, Enter to close. Done 2026-12-12 (E.21).
 
 ### 10.5 M13: steps
 
@@ -187,19 +187,7 @@ of the rules kept in `spec/data/` (`tools/decisions.py`, `RULE_DATA`).
 
 ### 10.11 M19: steps
 
-Done 2026-12-01 (user, ADR-0092), with automatic commits; each step extends the check of ADR-0091 (E.5, where it is described as it is now):
-
-1. **The carried files derived**: every write of an executable file in the code names the file it carries; a write
-   the reading cannot place fails the test, so a new carried file is seen.
-2. **The kind of each carried file and the table of the languages** (`spec/data/languages.json`): a `#!` script
-   names its interpreter, an ELF file its architecture, its loader and the newest glibc it calls; a file of another
-   kind, or a language without a row, fails the test.
-3. **The modules as needs**: what the code imports of Python and btrbk `use`s of Perl, asked of each system.
-4. **The versions in the records**: each language's version on each recorded system, against the stated minimum;
-   the bases recorded again; a record from the image run as a container, for a system with no VM base.
-5. **The minimum from the code and the deprecations**: vermin on the portable part (Python 3.9, D8) and on the whole
-   program; a deprecation warning of the code fails a unit test.
-6. **The spec**: E.5 and E.15 say it as it is.
+Done 2026-12-01 (user, ADR-0092): the check of the languages and their versions, as E.5 and E.15 describe it now. The steps as they were done: `history/plan.md`.
 
 ### 10.12 M20: steps
 

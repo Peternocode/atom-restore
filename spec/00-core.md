@@ -42,25 +42,25 @@ Decisions that shape everything else:
 
 - A backup that is as complete as practical: user data, system configuration, and the system state worth keeping.
 - Restore onto a fresh installation using only the backup disk, which carries the tool itself.
-- **The restore never leaves the receiving system unable to boot or to work** (user, 2026-11-28; ADR-0066): the
+- **The restore never leaves the receiving system unable to boot or to work** (ADR-0066): the
   backup fills it with the person's data and settings as far as that holds; where they conflict, the receiving
   system wins and the person is told what was not brought back. The mechanism is M15.
 - **The program checks the result of what it does** (end-to-end), and **does not change or work around others' code**,
   the system's or what it carries (btrbk): a defect is reported to its project (upstream first; user, 2026-12-05;
   ADR-0105).
-- **What the program does by itself is judged by what happened** (user, 2026-12-05; ADR-0109): (1) a thing is checked
+- **What the program does by itself is judged by what happened** (ADR-0109): (1) a thing is checked
   by its state and result, not by its setting ("the timer runs, the last backup was then", not "enabled"); (2) a
   missing success is a reason to warn, and what notices it does not depend on what it watches, as far as one machine
   without a network allows: where nothing runs, nothing warns; (3) what must outlive a reboot is checked after one;
   (4) a change of a decision names the properties already shown that it touches, and they are shown again.
-- **What a decision assumes of the system is written down and checked** (user, 2026-12-05; ADR-0113): a claim about
+- **What a decision assumes of the system is written down and checked** (ADR-0113): a claim about
   the system the program runs on (a place, a tool, a state, an order) is an assumption, and the record of the
   decision says how it was checked on a recorded system or that it was not. Two questions come first: what else on
   this system acts on the same resource, and when is the resource available (at which point of a boot, under which
   conditions).
 - Backups driven by events rather than only by the clock, with visible success and failure.
 - No changes to the OS image: no layered packages.
-- **Bazzite first, the other Fedora Atomic Desktops second** (user, 2026-11-26; ADR-0004). Bazzite is the system
+- **Bazzite first, the other Fedora Atomic Desktops second** (ADR-0004). Bazzite is the system
   that is supported and tested (2.3). Of the others, the flagships Silverblue and Kinoite are to be supported once
   Fedora installs them from container images; any other image of the family is used with a warning, not refused
   (ADR-0037, M11). Until then they are an intention that shapes the code: what the target system can tell is asked of it (E.10), the ostree backend is used only in

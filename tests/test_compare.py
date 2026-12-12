@@ -142,6 +142,12 @@ class SummaryAndFile(LinesWorld):
         self.assertEqual((saved["when"], saved["backup"], len(saved["lines"])), ("before", {"home": "h"}, len(found)))
         self.assertEqual(len(self.read(txt).splitlines()), len(found))
 
+    def test_the_size_of_the_difference_is_what_is_taken_and_what_is_set_aside(self):
+        lines = [compare.Line("etc", "a", "differs", [], compare.TAKEN, 10), compare.Line("var", "b", "new", [], compare.TAKEN, 5),
+                 compare.Line("var", "c", "only here", [], compare.ASIDE, 7), compare.Line("etc", "d", "same", [], "other", 99)]
+        self.assertEqual(compare.sizes(lines), {"taken": 15, "aside": 7})
+        self.assertEqual(compare.sizes([]), {"taken": 0, "aside": 0})
+
     def test_nothing_is_written_by_a_dry_run(self):
         ctx = self.ctx(Fresh(self, pool_mounted=True, dry_run=True))
         compare.write(ctx, POOL + "/.atom-restore-restore", [], compare.BEFORE, {})
