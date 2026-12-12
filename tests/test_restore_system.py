@@ -187,6 +187,22 @@ class PhaseBTests(RestoreWorld):
         self.assertEqual(self.read(POOL + "/home/tester/Documents/note.txt"), "from the backup\n")
         self.assertEqual(self.read(self.ASIDE + "/tester/old-file"), "the fresh system's\n")
 
+    def test_a_read_of_home_that_fails_stops_before_the_exchange_and_records_nothing(self):
+        """ADR-0123: a failed `btrfs subvolume show` of a path that is there is not an absence (it was `old: null`)."""
+        failing = Fresh(self, pool_mounted=True, fail=["btrfs", "subvolume", "show", POOL + "/home"])
+        out, _ = self.restore(failing)
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("cannot read the subvolume id of %s/home" % POOL, str(out.code))
+        self.assertNotIn("exchange_home", self.state())
+        self.assertNotIn("B5", self.state()["steps"])
+        self.assertNotIn(["mv", "-T", "--exchange", POOL + "/home.restored", POOL + "/home"], failing.mutating_calls())
+        again = Fresh(self, pool_mounted=True)
+        again.subvols = failing.subvols
+        out, _ = self.restore(again)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.state()["exchange_home"]["old"], 257)
+        self.assertEqual(self.read(self.ASIDE + "/tester/old-file"), "the fresh system's\n")
+
     def test_without_exchange_two_renames_give_the_same_result(self):
         runner = Fresh(self, pool_mounted=True, exchange=False)
         out, _ = self.restore(runner)

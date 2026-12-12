@@ -36,8 +36,12 @@ def parse_flatpak_list(text: str) -> List[Flatpak]:
 
 
 def _lines(ctx: Context, argv: List[str]) -> List[str]:
+    """The lines a read of the system prints; a read that fails stops the step, it is not an empty list (ADR-0123)."""
     res = ctx.runner.run(argv, check=False)
-    return [line.strip() for line in res.stdout.splitlines() if line.strip()] if res.returncode == 0 else []
+    if res.returncode != 0:
+        raise PreconditionError("cannot read the system Flatpaks: `%s` failed (exit %d)%s; nothing was installed; run the "
+                                "restore again" % (" ".join(argv), res.returncode, ": " + res.stderr.strip() if res.stderr.strip() else ""))
+    return [line.strip() for line in res.stdout.splitlines() if line.strip()]
 
 
 def c1_step(ctx: Context, progress: Progress) -> Step:

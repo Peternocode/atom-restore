@@ -200,6 +200,22 @@ class PhaseCTests(RestoreWorld):
         self.assertIn("/var/home is subvolume 999, not the restored", str(out.code))
         self.assertNotIn("B9", self.state()["steps"])
 
+    def test_c2_stops_when_the_remotes_cannot_be_read_and_installs_nothing(self):
+        """ADR-0123: a failed `flatpak remotes` is not "no remotes" (nothing was installed and the phase ended with 0)."""
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        runner.fail = ["flatpak", "remotes", "--system"]
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("cannot read the system Flatpaks: `flatpak remotes --system --columns=name` failed", str(out.code))
+        self.assertNotIn("C2", self.state()["steps"])
+        self.assertEqual([c for c in runner.mutating_calls() if c[0] == "flatpak"], [])
+        runner.fail = None
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual(self.state()["steps"]["C2"]["installed"], ["com.example.App"])
+
     def test_c1_relabels_what_b7_took_and_checks_it(self):
         """C1 applied (found by mutation testing, M10: no test reached its apply, every run found the labels clean)."""
         runner = self.runner()

@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional
 from . import NAME
 from . import store
 from .context import Context, mv_has_exchange, subvolume_info
-from .errors import EXIT_OK, Declined, Failure, VerificationError
+from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
 from .ui import LineReader, choose
 from .text import aside_stamp, stored_time
@@ -132,8 +132,15 @@ def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
 
 
 def subvolume_id(ctx: Context, path: str) -> Optional[int]:
+    """The id of the subvolume at `path`; None when nothing is there. A path that is there and cannot be read (the
+    command fails, or it is not a subvolume) stops the run: a failed read is not an absence (ADR-0123)."""
+    if not os.path.lexists(ctx.host.path(path)):
+        return None
     info = subvolume_info(ctx.runner, path)
-    return int(info["Subvolume ID"]) if info else None
+    if info is None:
+        raise PreconditionError("cannot read the subvolume id of %s (`btrfs subvolume show` failed, or it is not a "
+                                "subvolume); nothing of this step was changed; run the restore again" % path)
+    return int(info["Subvolume ID"])
 
 
 def exchange_step(ctx: Context, progress: Progress, step: str, name: str) -> Step:

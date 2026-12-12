@@ -6,15 +6,9 @@ import helpers
 from fresh_system import Fresh
 from restore_chain import ASKING, BOOT_ID, Reference, finished, go, machine
 
-# Dead ends this sweep found (2026-12-12) and the user has not decided on: the command that fails, and what comes of it.
-# The test says when one no longer is a dead end, so that the row goes.
-FOUND = {
-    ("btrfs", "subvolume", "show", "/var/mnt/btr_pool/home"):
-        "B5 records the id of `home` as null; the old home stays as home.restored, not under its kept name, and the step is verified",
-    ("btrfs", "subvolume", "show", "/var/mnt/btr_pool/var"): "the same for `var` (B7)",
-    ("flatpak", "remotes", "--system", "--columns=name"):
-        "C2 takes the failed list of remotes for none: nothing is installed, and the run ends with 0",
-}
+# Dead ends this sweep found and the user has not decided on: the command that fails, and what comes of it. The test
+# says when one no longer is a dead end, so that the row goes. (2026-12-12: the three first ones are fixed, ADR-0123.)
+FOUND = {}
 
 
 class FailingCommands(helpers.TestCase):

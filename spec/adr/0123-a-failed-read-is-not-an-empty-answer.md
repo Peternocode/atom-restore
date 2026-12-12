@@ -52,8 +52,9 @@ the path, a failure stops the step. The code waits for the user's word. The word
 
 ### Confirmation
 
-Pending: the code. `tests/prop/test_restore_failures.py` (the rows of `FOUND` removed, the sweep green) and a test of
-B5, B7 and C2 each with its read failing.
+`tests/test_restore_system.py::PhaseBTests` (a failed read of `home` stops before the exchange), `tests/test_restore_after.py::PhaseCTests`
+(a failed read of the remotes stops C2) and `tests/prop/test_restore_failures.py` (`FOUND` is empty, the sweep is green).
+Done on 2026-12-12; `flatpak list` of C2 is read the same way, which the record did not say.
 
 ## What it assumes of the system
 
