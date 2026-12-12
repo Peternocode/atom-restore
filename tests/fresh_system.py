@@ -52,6 +52,10 @@ class Fresh(SubvolumeRunner):
         self.disk_source = None  # the mapper of the backup disk when the test has it on LUKS (E.21, the continuation)
         self.rebooted = False
         self.cut_after = None  # an argv prefix: the power goes as the command that begins so returns, after its effect
+        self.crash_at, self.crash_after = None, False  # the k-th change of the runner (from 0): the power goes before it
+        # is made, or after (ADR-0120)
+        self.fail_at = None  # the k-th call of the runner, a read or a change (from 0), returns an error once
+        self.spawned = self.changes = 0
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
         self.busy = []  # the changes the system is making: the lock is held and the status names the first while there is one
@@ -87,7 +91,18 @@ class Fresh(SubvolumeRunner):
                 self.owners[dst + p[len(src):]] = o
 
     def _spawn(self, argv, *, input, text, timeout):
+        n, self.spawned = self.spawned, self.spawned + 1
+        if self.fail_at == n:
+            self.fail_at = None
+            return 1, "", "injected failure of the call %d: %s" % (n, " ".join(argv))
+        change = None
+        if self.calls and self.calls[-1][1]:  # `run` noted the call as a change just before it came here
+            change, self.changes = self.changes, self.changes + 1
+            if self.crash_at == change and not self.crash_after:
+                raise PowerCut(argv)
         out = self._answer(argv, input=input, text=text, timeout=timeout)
+        if change is not None and self.crash_at == change and self.crash_after:
+            raise PowerCut(argv)
         if self.cut_after and argv[:len(self.cut_after)] == self.cut_after:
             self.cut_after = None
             raise PowerCut(argv)

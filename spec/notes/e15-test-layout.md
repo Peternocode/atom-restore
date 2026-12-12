@@ -89,6 +89,8 @@ needless, and on a row of a file that does not exist):
 | `tests/test_architecture.py` | program | the structure of the program: modules, owners, readers, the word Bazzite |
 | `tests/test_disk_format.py` | disk formats | the golden files of E.2 |
 | `tests/prop/test_restore_rerun.py` | program | `restore system` interrupted and run again |
+| `tests/prop/test_restore_answers.py` | program | `restore system` under wrong answers (ADR-0120) |
+| `tests/prop/test_restore_failures.py` | program | `restore system` when a command fails (ADR-0120) |
 | `tests/prop/test_formats.py` | disk formats | round trips of what is written to the disk, and documents of any values for its readers |
 | `tests/test_observe.py` | development | the comparison of `vmtests/observe.py`, a measurement of installations (M13 step 2), not a test of the program |
 | `tests/test_scenario.py` | development | the variants of the cached source of `vmtests/scenario.py` and what a scenario needs of it (ADR-0090), not a test of the program |
