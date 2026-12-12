@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest import mock
 
 import helpers
 from helpers import FakeRunner, FsRunner
@@ -264,3 +265,37 @@ class ProfileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoomTests(RestoreWorld):
+    """ADR-0129: a copy from another file system is held against the free space of where it goes, before it begins."""
+
+    def room(self, device_of_source, free):
+        """`_require_room` for a source that stats as on another device, `free` bytes free, a copy of free + 1."""
+        real = os.stat
+
+        def fake_stat(p, *a, **kw):
+            result = real(p, *a, **kw)
+            if "_btrbk_snap" in str(p):
+                values = list(result)
+                values[2] = device_of_source  # st_dev
+                return os.stat_result(values)
+            return result
+        runner = FakeRunner([(["du", "-sb"], 0, "%d\tx\n" % (free + 1), "")])
+        ctx = self.make_ctx(runner)
+        with mock.patch.object(restore_path.os, "stat", side_effect=fake_stat), \
+                mock.patch("smartsnap.context.fs_usage", return_value={"free_bytes": free}):
+            restore_path._require_room(ctx, LOCAL_DIR + "/home.20261116T0123/pedro/Documents/a.txt", DOCS + "/a.txt")
+        return runner
+
+    def test_the_same_file_system_needs_no_measuring(self):
+        runner = FakeRunner([])
+        ctx = self.make_ctx(runner)
+        restore_path._require_room(ctx, LOCAL_DIR + "/home.20261116T0123/pedro/Documents/a.txt", DOCS + "/a.txt")
+        self.assertEqual(runner.calls, [])
+
+    def test_a_copy_from_another_file_system_that_does_not_fit_is_refused(self):
+        with self.assertRaises(errors.Failure) as cm:
+            self.room(device_of_source=os.stat(self.root).st_dev + 7, free=1 << 30)
+        self.assertIn("needs", str(cm.exception))
+        self.assertIn("nothing was changed", str(cm.exception))

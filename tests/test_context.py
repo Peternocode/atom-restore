@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers
 from helpers import FakeRunner, TestCase
@@ -39,6 +40,38 @@ class FsUsageTests(helpers.World):
         self.mkdir(helpers.POOL)
         usage = context.pool_usage(self.make_ctx(FakeRunner([]), config.Config()))
         self.assertEqual(sorted(usage), ["pool_free_bytes", "pool_used_bytes"])
+
+
+GIB = 1 << 30
+
+
+class ShortageTests(helpers.World):
+    """ADR-0129: a need against the free space, with a reserve of 1 GiB that stays free."""
+
+    def test_a_need_that_fits_with_the_reserve_left_is_no_shortage(self):
+        self.assertIsNone(context.short_text("x", 4 * GIB, 5 * GIB + 1, "the pool"))
+        self.assertIsNone(context.short_text("x", 5 * GIB, 6 * GIB, "the pool"))
+
+    def test_a_need_above_the_free_space_is_named_with_both_numbers(self):
+        self.assertEqual(context.short_text("the backup's var", 6 * GIB, 5 * GIB, "the pool"),
+                         "the backup's var needs 6.0 GiB and the pool has 5.0 GiB free")
+
+    def test_a_need_that_fits_only_without_the_reserve_says_so(self):
+        self.assertEqual(context.short_text("home", 5 * GIB, 5 * GIB + 10, "the pool"),
+                         "home needs 5.0 GiB and the pool has 5.0 GiB free (1.0 GiB of it is kept in reserve)")
+
+    def test_an_unknown_number_is_no_shortage(self):
+        self.assertIsNone(context.short_text("x", None, 1, "the pool"))
+        self.assertIsNone(context.short_text("x", 10 * GIB, None, "the pool"))
+
+    def test_the_free_space_is_that_of_the_path_and_what_will_be_freed_counts(self):
+        ctx = self.make_ctx(FakeRunner([]))
+        with mock.patch.object(context, "fs_usage", return_value={"free_bytes": 5 * GIB}) as usage:
+            self.assertIn("needs 7.0 GiB", context.shortage(ctx, "/p", "x", 7 * GIB, "the pool"))
+            self.assertIsNone(context.shortage(ctx, "/p", "x", 7 * GIB, "the pool", regained=3 * GIB))
+        self.assertEqual([c.args[1] for c in usage.call_args_list], ["/p", "/p"])
+        with mock.patch.object(context, "fs_usage", return_value={}):
+            self.assertIsNone(context.shortage(ctx, "/p", "x", 7 * GIB, "the pool"))  # unreadable: told when it fails
 
 
 class UnitEnabledTests(helpers.World):

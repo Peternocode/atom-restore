@@ -14,7 +14,7 @@ from fresh_system import RESTORE_STAMP as STAMP
 from fresh_system import TESTER_GID as GID
 from fresh_system import TESTER_UID as UID
 
-from smartsnap import errors, progress, restore_system
+from smartsnap import context, errors, progress, restore_system
 
 POOL = helpers.POOL
 
@@ -220,6 +220,44 @@ class PhaseBTests(RestoreWorld):
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.read(self.RECEIVED + ".interrupted.20261115T100000+0000/half"), "partial\n")
         self.assertEqual(self.state()["steps"]["B1"]["interrupted_moved_to"], self.RECEIVED + ".interrupted.20261115T100000+0000")
+
+    def test_the_own_unfinished_receive_of_an_earlier_run_is_deleted_and_named(self):
+        # ADR-0129 item 5: begun by this restore (recorded before the stream), no Received UUID: it is deleted
+        first = Fresh(self, pool_mounted=True, fail=["btrfs", "send"])
+        out, _ = self.restore(first)
+        self.assertNotEqual(out.code, 0)
+        self.assertEqual(self.state()["receiving"], [self.RECEIVED])
+        self.put(self.RECEIVED + "/half", "partial\n")
+        again = Fresh(self, pool_mounted=True)
+        again.subvols[self.RECEIVED] = {"id": 290, "uuid": "u", "parent": "-", "received": "-", "ro": False}
+        out, _ = self.restore(again)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn(["btrfs", "subvolume", "delete", self.RECEIVED], again.mutating_calls())
+        self.assertNotIn(["mv", "-T", self.RECEIVED, self.RECEIVED + ".interrupted.20261115T100000+0000"], again.mutating_calls())
+        self.assertIsNone(self.state()["steps"]["B1"]["interrupted_moved_to"])
+        self.assertIn("Deleted the unfinished receive of an earlier run: %s" % self.RECEIVED, out.out)
+        self.assertIn("the unfinished receive of an earlier run (", out.out)  # named in the plan before the yes
+
+    def test_an_unfinished_receive_that_cannot_be_deleted_is_moved_aside_and_the_command_said(self):
+        first = Fresh(self, pool_mounted=True, fail=["btrfs", "send"])
+        self.restore(first)
+        again = Fresh(self, pool_mounted=True, fail=["btrfs", "subvolume", "delete"])
+        again.subvols[self.RECEIVED] = {"id": 290, "uuid": "u", "parent": "-", "received": "-", "ro": False}
+        self.put(self.RECEIVED + "/half", "partial\n")
+        out, _ = self.restore(again)
+        self.assertEqual(out.code, 0, out)
+        aside = self.RECEIVED + ".interrupted.20261115T100000+0000"
+        self.assertEqual(self.read(aside + "/half"), "partial\n")
+        self.assertIn("sudo btrfs subvolume delete %s" % aside, out.err)
+
+    def test_a_home_that_does_not_fit_the_pool_is_refused_before_the_yes_and_nothing_is_changed(self):
+        runner = Fresh(self, pool_mounted=True)
+        with mock.patch("smartsnap.context.fs_usage", return_value={"free_bytes": context.RESERVE + 10, "used_bytes": 0}):
+            out, asked = self.restore(runner)
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("the home of the backup needs", str(out.code))
+        self.assertIn("nothing was changed", str(out.code))
+        self.assertFalse([c for c in runner.mutating_calls() if "receive" in c])
 
     def test_a_received_snapshot_from_an_earlier_run_is_not_received_again(self):
         first = Fresh(self, pool_mounted=True, fail=["btrfs", "subvolume", "snapshot"])

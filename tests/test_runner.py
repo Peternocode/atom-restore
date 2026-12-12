@@ -78,6 +78,22 @@ class RunnerTests(helpers.TestCase):
             runner.Runner().run(["sh", "-c", "echo boom >&2; exit 1"], text=False)
         self.assertIn("boom", str(cm.exception))
 
+    def test_a_full_disk_is_said_so_with_what_to_do(self):
+        # ADR-0129 item 4: the text of ENOSPC in the stderr of a command, in both ways a command is run
+        say = "echo 'write error: No space left on device' >&2; exit 1"
+        for run in (lambda: runner.Runner().run(["sh", "-c", say]),
+                    lambda: runner.Runner().pipe(["sh", "-c", say], ["cat"]),
+                    lambda: runner.Runner().run(["sh", "-c", say], text=False)):
+            with self.assertRaises(errors.Failure) as cm:
+                run()
+            self.assertIn("No space left on device", str(cm.exception))
+            self.assertIn(runner.FULL_DISK_HINT, str(cm.exception))
+
+    def test_another_failure_gets_no_hint_of_space(self):
+        with self.assertRaises(errors.Failure) as cm:
+            runner.Runner().run(["sh", "-c", "echo boom >&2; exit 3"])
+        self.assertNotIn("lack of space", str(cm.exception))
+
     def test_stdin_is_not_inherited(self):
         self.assertEqual(runner.Runner().run(["cat"]).stdout, "")
 

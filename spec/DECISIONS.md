@@ -147,3 +147,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0126](adr/0126-the-black-box-is-found-by-label-or-by-path-and-never-guessed.md) | The black box is found by its label or by a path, two volumes are refused, and a VM test covers it | decision | accepted |
 | [0127](adr/0127-a-hangup-or-a-terminate-ends-the-run-as-an-exit-with-its-cleanup.md) | A hangup or a terminate ends the run as an exit, so that its cleanup runs | decision | accepted |
 | [0128](adr/0128-the-black-box-label-is-short-enough-for-the-file-systems-of-a-stick.md) | The label of the black box is `atom-box`, short enough for the file systems of a stick, and compared without case | decision | accepted |
+| [0129](adr/0129-a-write-of-data-names-its-size-against-the-free-space-and-a-full-disk-is-said-so.md) | A write of data names its size against the free space before it begins, and a full disk is said so | decision | accepted |

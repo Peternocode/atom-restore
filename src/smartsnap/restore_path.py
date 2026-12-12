@@ -12,7 +12,7 @@ import os
 from typing import List, Optional
 
 from . import NAME
-from .context import Context, selinux_enabled
+from .context import Context, selinux_enabled, shortage
 from .errors import EXIT_OK, Failure, VerificationError
 from .snapshots import Snapshot, choose_snapshot, find_snapshots, parse_date, resolve_path
 from .text import aside_stamp, shown_time
@@ -69,7 +69,25 @@ def plan_restore(ctx: Context, path: str, date: Optional[str], source: Optional[
     aside = None
     if os.path.lexists(host.path(dest)):
         aside = _unused(ctx, "%s.before-restore.%s" % (dest, aside_stamp(ctx.now())))
+    _require_room(ctx, src, make_dir or dest)
     return RestorePlan(snap, src, dest, make_dir, aside)
+
+
+def _require_room(ctx: Context, src: str, dest: str) -> None:
+    """The copy of a snapshot on the same file system shares its extents (`cp --reflink=auto`) and needs next to
+    nothing; one from another file system (the backup disk) is copied for real, and its size is held against the
+    free space of where it goes, before anything is changed (ADR-0129)."""
+    host = ctx.host
+    where = os.path.dirname(dest) if not os.path.isdir(host.path(dest)) else dest
+    while where not in ("", "/") and not os.path.lexists(host.path(where)):
+        where = os.path.dirname(where)
+    if os.stat(host.path(src)).st_dev == os.stat(host.path(where or "/")).st_dev:
+        return
+    out = ctx.runner.run(["du", "-sb", src], what="measuring %s" % src).stdout.split()
+    short = shortage(ctx, where or "/", "the copy of %s" % src, int(out[0]) if out and out[0].isdigit() else None,
+                     "the file system of %s" % (where or "/"))
+    if short:
+        raise Failure("%s; free some space or choose --to another place, nothing was changed" % short)
 
 
 def describe(plan: RestorePlan) -> List[str]:

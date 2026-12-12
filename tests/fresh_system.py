@@ -186,6 +186,10 @@ class Fresh(SubvolumeRunner):
             self._copy_owners(argv[3], argv[4])
             self._new(argv[4], parent=self.subvols[argv[3]]["uuid"], ro=argv[4] in self.readonly_snapshots)
             return 0, "", ""
+        if argv[:3] == ["btrfs", "subvolume", "delete"]:
+            shutil.rmtree(w.path(argv[3]))
+            self.subvols.pop(argv[3], None)
+            return 0, "Delete subvolume (no-commit): '%s'\n" % argv[3], ""
         if argv[:3] == ["btrfs", "subvolume", "create"]:
             os.mkdir(w.path(argv[3]))
             self._new(argv[3])

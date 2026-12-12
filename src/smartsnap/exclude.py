@@ -13,7 +13,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from . import NAME
 from .activity import activity
 from .config import Exclude, update_config
-from .context import Context, is_subvolume, mv_has_exchange
+from .context import Context, is_subvolume, mv_has_exchange, shortage
 from .errors import EXIT_OK, Declined, Failure, ProgramError, VerificationError
 from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
@@ -221,10 +221,9 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
             copy_bytes = int(du.stdout.split()[0])
         except (IndexError, ValueError):
             raise Failure("cannot read the size of %s from du: %r" % (real, du.stdout[:60]))
-        st = os.statvfs(real)
-        free = st.f_bavail * st.f_frsize
-        if copy_bytes * 1.1 > free:
-            raise Failure("--nocow copies the data for real: %s needed, %s free" % (human_size(copy_bytes), human_size(free)))
+        short = shortage(ctx, real, "--nocow copies the data for real and", int(copy_bytes * 1.1), "the file system")
+        if short:
+            raise Failure(short)
     return ExcludePlan(real, subvol, mount.target, new_path, nocow, copy_bytes, external_hardlinks(real))
 
 

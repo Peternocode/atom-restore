@@ -11,6 +11,7 @@ from .config import DEFAULT_CONFIG_PATH, Config
 from .errors import Failure, PreconditionError
 from .parsers import PasswdEntry, parse_fstab, parse_subvolume_show
 from .runner import Runner
+from .text import human_size
 
 
 class Host:
@@ -146,6 +147,26 @@ def fs_usage(ctx: Context, path: str) -> Dict[str, int]:
     except OSError:
         return {}
     return {"used_bytes": (st.f_blocks - st.f_bfree) * st.f_frsize, "free_bytes": st.f_bavail * st.f_frsize}
+
+
+RESERVE = 1 << 30  # ADR-0129: this much of a file system stays free, for the state, the log and a `subvolume delete`
+
+
+def short_text(what: str, need: Optional[int], free: Optional[int], where: str) -> Optional[str]:
+    """The line that says `what` does not fit `where`, or None when it does, or when either number is not known (a
+    failure for want of space is told when it comes, `runner.FULL_DISK_HINT`). The reserve is kept free; the line
+    names it only when it alone is the shortage."""
+    if need is None or free is None or need <= free - RESERVE:
+        return None
+    text = "%s needs %s and %s has %s free" % (what, human_size(need), where, human_size(free))
+    return text if need > free else text + " (%s of it is kept in reserve)" % human_size(RESERVE)
+
+
+def shortage(ctx: Context, path: str, what: str, need: Optional[int], where: str, regained: int = 0) -> Optional[str]:
+    """`short_text` for the file system at `path`; `regained`: bytes that will be freed first (an unfinished receive
+    that is deleted)."""
+    free = fs_usage(ctx, path).get("free_bytes")
+    return short_text(what, need, None if free is None else free + regained, where)
 
 
 def pool_usage(ctx: Context) -> Dict[str, int]:

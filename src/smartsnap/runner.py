@@ -16,6 +16,10 @@ from .errors import Failure
 
 log = logging.getLogger(NAME)
 
+NO_SPACE = "No space left on device"  # the text of ENOSPC under the fixed locale (E.4); the one place that knows it
+FULL_DISK_HINT = ("That is a lack of space, not a fault of the command: free some and run the same command again "
+                  "(a step that did not finish is repeated).")
+
 
 class CommandResult(NamedTuple):
     argv: List[str]
@@ -65,7 +69,7 @@ class Runner:
             raise Failure("command timed out after %ss: %s" % (timeout, line))
         result = CommandResult(argv, returncode, stdout, stderr)
         if check and returncode != 0:
-            raise Failure("command failed (exit %d): %s\n%s" % (returncode, line, tail(stderr)))
+            raise Failure(_failed(returncode, line, stderr))
         return result
 
     def pipe(self, first: Sequence[str], second: Sequence[str], *, mutating: bool = False,
@@ -88,7 +92,7 @@ class Runner:
         except subprocess.TimeoutExpired:
             raise Failure("command timed out after %ss: %s" % (timeout, line))
         if returncode != 0:
-            raise Failure("command failed (exit %d): %s\n%s" % (returncode, line, tail(stderr)))
+            raise Failure(_failed(returncode, line, stderr))
         return CommandResult(first + ["|"] + second, returncode, stdout, stderr)
 
     def _spawn_pipe(self, first: List[str], second: List[str], *, timeout: Optional[float]) -> Tuple[int, str, str]:
@@ -150,6 +154,14 @@ def not_found(program: str) -> str:
             return "%s cannot run: its interpreter %s is not on this system (the first line of %s)" % (
                 program, interpreter, path)
     return "command not found: %s" % program
+
+
+def _failed(returncode: int, line: str, stderr: Any) -> str:
+    """The message of a failed command: its exit status, the end of its stderr, and the hint of ADR-0129 when the
+    stderr says the disk is full."""
+    end = tail(stderr)
+    text = "command failed (exit %d): %s\n%s" % (returncode, line, end)
+    return text + "\n" + FULL_DISK_HINT if NO_SPACE in end else text
 
 
 def tail(data: Any, lines: int = 5) -> str:

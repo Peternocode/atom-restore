@@ -17,13 +17,13 @@ from .activity import activity
 from .bundle import Bundle
 from . import bundle as names
 from .capture import DMI_FIELDS, machine_identity
-from .context import Context, fs_usage, subvolume_info
+from .context import Context, fs_usage, short_text, subvolume_info
 from .differences import VAR_RULES, holds, var_never
 from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
-from .progress import Progress, Step, exchange_step
-from .text import aside_stamp, human_size
+from .progress import Progress, Step, begin_receive, clear_unfinished, exchange_step, unfinished_size
+from .text import human_size
 
 KEEP = "keep"
 RECEIVE_STEP, COPY_STEP, STEP = "B7.receive", "B7.copy", "B7"
@@ -41,11 +41,11 @@ class VarPlan:
     kept: List[str]                      # --var-keep: this system's version, the person's
     ids: "IdMap"
     owners: Dict[Tuple[str, int], int]   # ("uid" or "gid", number): entries of the backup's var
+    unfinished: Optional[int] = None     # bytes of this restore's own unfinished receive, deleted first (ADR-0129)
 
     def problems(self) -> List[str]:
-        if self.free is not None and self.size is not None and self.size > self.free:
-            return ["the backup's var needs %s and the pool has %s free" % (human_size(self.size), human_size(self.free))]
-        return []
+        line = short_text("the backup's var", self.size, self.free, "the pool")
+        return [line] if line else []
 
 
 # --- the decision -------------------------------------------------------------------------------------------
@@ -223,7 +223,7 @@ def row_paths(trees: List[str], same: bool) -> List[Tuple[str, str]]:
 
 
 def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, str], same: bool,
-               measure: bool = True) -> VarPlan:
+               measure: bool = True, progress: Optional[Progress] = None) -> VarPlan:
     """The plan of 7.5 for the backup's `var` at `source`; `same`: the answer of the identity of the computer.
     `measure`: the size and the owners of the backup's var (a walk of the disk), not needed to finish a copy."""
     live = os.path.join(ctx.cfg.pool, "var")
@@ -246,7 +246,9 @@ def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, st
                 if key[1] in ids.old[key[0]]:
                     counts[key] = counts.get(key, 0) + 1
     rows = row_paths([ctx.host.path(source), ctx.host.path(live)], same)
-    return VarPlan(source, size, fs_usage(ctx, ctx.cfg.pool).get("free_bytes"), rows, sorted(switches), ids, counts)
+    left = unfinished_size(ctx, progress, _received(ctx, source)) if progress is not None and measure else None
+    free = fs_usage(ctx, ctx.cfg.pool).get("free_bytes")
+    return VarPlan(source, size, None if free is None else free + (left or 0), rows, sorted(switches), ids, counts, left)
 
 
 def format_plan(plan: VarPlan) -> List[str]:
@@ -263,6 +265,8 @@ def format_plan(plan: VarPlan) -> List[str]:
     lost = sorted({plan.ids.lost(k, n) for (k, n) in plan.owners if plan.ids.lost(k, n)})
     if lost:
         lines.append("entries of accounts that do not exist here keep their numbers: %s" % ", ".join(lost))
+    if plan.unfinished is not None:
+        lines.append("the unfinished receive of an earlier run (%s) is deleted first" % human_size(plan.unfinished))
     lines.append("free on the pool: %s" % (human_size(plan.free) if plan.free is not None else "unknown"))
     lines += ["stops: " + p for p in plan.problems()]
     return lines
@@ -274,7 +278,7 @@ def _received(ctx: Context, source: str) -> str:
     return os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir, os.path.basename(source))
 
 
-def receive_step(ctx: Context, plan: VarPlan) -> Step:
+def receive_step(ctx: Context, progress: Progress, plan: VarPlan) -> Step:
     """B7, the receive: the backup's var snapshot received into the snapshot directory of the pool (as B1)."""
     snapdir = os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir)
     received = _received(ctx, plan.source)
@@ -284,10 +288,8 @@ def receive_step(ctx: Context, plan: VarPlan) -> Step:
 
     def apply() -> Dict[str, Any]:
         ctx.runner.run(["mkdir", "-p", snapdir], mutating=True)
-        aside = None
-        if os.path.lexists(ctx.host.path(received)):  # an interrupted receive leaves a subvolume without it
-            aside = "%s.interrupted.%s" % (received, aside_stamp(ctx.now()))
-            ctx.runner.run(["mv", "-T", received, aside], mutating=True)
+        aside = clear_unfinished(ctx, progress, received)  # an interrupted receive leaves a subvolume without it
+        begin_receive(progress, received)
         with transfer.watch("B7 receiving var", plan.size):
             ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True)
         return {"subvolume": received, "interrupted_moved_to": aside}
@@ -370,7 +372,7 @@ def _remap(ctx: Context, ids: IdMap, path: str, skip: Set[str]) -> int:
 
 
 def steps(ctx: Context, progress: Progress, plan: VarPlan) -> List[Step]:
-    return [receive_step(ctx, plan), copy_step(ctx, plan), exchange_step(ctx, progress, STEP, "var")]
+    return [receive_step(ctx, progress, plan), copy_step(ctx, plan), exchange_step(ctx, progress, STEP, "var")]
 
 
 def var_restored(progress: Progress) -> bool:

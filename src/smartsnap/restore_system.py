@@ -13,18 +13,19 @@ import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import wayback, NAME
-from .text import aside_stamp, shown_day, shown_time, stored_time, warn
+from .text import aside_stamp, human_size, shown_day, shown_time, stored_time, warn
 from . import transfer
 from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, is_subvolume, pool_fstab, selinux_enabled, subvolume_info, system_device
+from .context import Context, is_subvolume, pool_fstab, selinux_enabled, shortage, subvolume_info, system_device
 from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageError, VerificationError
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
-from .progress import (ABANDON_HINT, Progress, RunLog, Step, attach_run_log, confirm_choices, continued_line, exchange_step,
-                       record_directory, remove_continuation, run_phase, waiting_for_reboot, want_reboot)
+from .progress import (ABANDON_HINT, Progress, RunLog, Step, attach_run_log, begin_receive, clear_unfinished, confirm_choices,
+                       continued_line, exchange_step, record_directory, remove_continuation, run_phase, unfinished_size,
+                       waiting_for_reboot, want_reboot)
 from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
 from .restore_os import PhaseA as OsPhase, booted_deployment, moving_tag_lines, run_phase_a
@@ -145,14 +146,25 @@ class PhaseB:
             return bool(info) and info.get("Received UUID", "-") != "-"
 
         def b1_plan() -> List[str]:
-            return ["receive %s into %s/ (btrfs send | btrfs receive)" % (self.home.path, self.snapdir)]
+            """The size of the backup's home against the free space of the pool (ADR-0129): a receive of hundreds of GB
+            that cannot fit is refused here, before the yes, and not found out half way."""
+            lines = ["receive %s into %s/ (btrfs send | btrfs receive)" % (self.home.path, self.snapdir)]
+            out = ctx.runner.run(["du", "-sb", self.home.path], what="measuring home of the backup").stdout.split()
+            size = int(out[0]) if out and out[0].isdigit() else None
+            left = unfinished_size(ctx, self.progress, self.received)
+            if left is not None:
+                lines.append("the unfinished receive of an earlier run (%s) is deleted first" % human_size(left))
+            short = shortage(ctx, ctx.cfg.pool, "the home of the backup", size, "the pool", regained=left or 0)
+            if short:
+                raise PreconditionError("%s; free some space and run the same command again, nothing was changed" % short)
+            if size is not None:
+                lines.append("needs up to %s on the pool" % human_size(size))
+            return lines
 
         def b1_apply() -> Dict[str, Any]:
             ctx.runner.run(["mkdir", "-p", self.snapdir], mutating=True)
-            aside = None
-            if os.path.lexists(ctx.host.path(self.received)):  # an interrupted receive leaves a subvolume without it
-                aside = "%s.interrupted.%s" % (self.received, aside_stamp(ctx.now()))
-                ctx.runner.run(["mv", "-T", self.received, aside], mutating=True)
+            aside = clear_unfinished(ctx, self.progress, self.received)  # an interrupted receive leaves a subvolume
+            begin_receive(self.progress, self.received)
             with transfer.watch("B1 receiving home"):
                 ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True)
             return {"subvolume": self.received, "interrupted_moved_to": aside}
@@ -365,7 +377,7 @@ def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args
         return
     started = progress.done(restore_var.RECEIVE_STEP)  # confirmed and received: the rest follows without a question
     switches = restore_var.merge_switches(progress, None if started else keep)
-    plan = restore_var.build_plan(ctx, bundle, var.path, switches, same, measure=not started)
+    plan = restore_var.build_plan(ctx, bundle, var.path, switches, same, measure=not started, progress=progress)
     if not started:
         problems = plan.problems()
         if problems:
