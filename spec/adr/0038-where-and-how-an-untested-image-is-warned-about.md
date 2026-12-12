@@ -1,8 +1,8 @@
 ---
 id: ADR-0038
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [scope, preflight]
 amends: ADR-0037
 revisit-when: the user reads the choices below, or Fedora's images of Silverblue and Kinoite exist (M11 step 2)
@@ -23,6 +23,9 @@ ADR-0037 says that an image that is not a flagship is used with a warning, not r
   `/usr/lib/os-release`; by the registry organisation (`ghcr.io/ublue-os/`).
 
 ## Decision Outcome
+
+Chosen by the assistant (M11 step 1); accepted by the user on 2026-12-12 ("да"). Its prior art is the `own` row of
+`preflight` in `spec/data/sources.json`: to be searched when Fedora's Silverblue and Kinoite images exist (M11 step 2).
 
 - **`install` and `restore system` warn; `send` and the rest do not.** `send` runs from its timer and from udev,
   where nobody reads a line, and a notification for it at every run would teach the person to ignore

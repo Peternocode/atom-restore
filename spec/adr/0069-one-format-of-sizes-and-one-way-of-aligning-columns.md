@@ -1,10 +1,10 @@
 ---
 id: ADR-0069
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [program, cli]
-revisit-when: the user answers, or step 4 of M13 is done
+revisit-when: a size or a table is printed in a way that is not these two
 ---
 
 # ADR-0069: One format of sizes and one way of aligning columns
@@ -18,7 +18,7 @@ Step 4 of M13 shows sizes and tables, and the program had five ways of writing a
 
 ## Decision Outcome
 
-Chosen by the assistant while working on step 4 of M13 (AFK, 2026-11-29):
+Chosen by the assistant while working on step 4 of M13 (AFK, 2026-11-29); accepted by the user on 2026-12-12 ("да"):
 
 - **One format of sizes**, `text.human_size`: powers of 1024 with the IEC names (`B`, `KiB`, `MiB`, `GiB`, `TiB`),
   in the largest unit where the value is at least 1; one decimal below 10, none from 10 on; rounded to the nearest.

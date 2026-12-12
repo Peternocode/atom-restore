@@ -1,10 +1,10 @@
 ---
 id: ADR-0071
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [restore, cli]
-revisit-when: the user answers, or step 4 of M13 is done
+revisit-when: a person finds the difference before or after the restore wrong or too long
 ---
 
 # ADR-0071: The whole difference before and after the restore, and how it is shown
@@ -16,7 +16,8 @@ it is restored onto, shows it before the first question and again as a report af
 rule that explains it or as not explained, never dropped (ADR-0057). The user decided (2026-11-29): the terminal
 shows groups with a file of every line; `/etc` compared by sha256, `var` by size and mtime; `home` only in what this
 system has and the backup does not, without walking the backup's `home`; the summary by directory after the prior
-art of `git diff --dirstat` and dust (ADR-0067). The rest was chosen by the assistant (AFK, 2026-11-29).
+art of `git diff --dirstat` and dust (ADR-0067). The rest was chosen by the assistant (AFK, 2026-11-29) and accepted by the user on 2026-12-12 ("да", after it was read
+through point by point: the rules of `/etc`, the times, the form).
 
 ## Decision Outcome
 

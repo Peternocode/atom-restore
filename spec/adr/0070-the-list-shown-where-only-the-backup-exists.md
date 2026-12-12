@@ -1,10 +1,10 @@
 ---
 id: ADR-0070
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [program, cli]
-revisit-when: the user answers, or step 4 of M13 is done
+revisit-when: a person reads the list on a lost machine and misses what they needed
 ---
 
 # ADR-0070: The list of differences shown where only the backup exists, with sizes
@@ -14,7 +14,7 @@ revisit-when: the user answers, or step 4 of M13 is done
 Step 4 of M13: where only the backup exists, the rules are shown, "the README of the disk, what is not on this disk
 and why, with sizes; `install`, the same, next to the large files; a command that prints the list of the last capture,
 and `--json`". The user decided (2026-11-29) which rows are measured: the nested subvolumes and the rules of `var`,
-by allocated blocks as `du` counts them. The rest of the form was chosen by the assistant (AFK, 2026-11-29).
+by allocated blocks as `du` counts them. The rest of the form was chosen by the assistant (AFK, 2026-11-29) and accepted by the user on 2026-12-12 ("да").
 
 ## Decision Outcome
 

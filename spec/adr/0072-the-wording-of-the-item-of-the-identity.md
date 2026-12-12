@@ -1,10 +1,10 @@
 ---
 id: ADR-0072
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [restore, cli]
-revisit-when: the user answers, or step 4 of M13 is done
+revisit-when: a person is asked the item and does not know what to answer
 ---
 
 # ADR-0072: The wording of the item of the identity, checked against its prior art
@@ -17,7 +17,7 @@ it is final (step 4 of M13, part d). The item (`restore_var.Identity.lines`, 7.4
 
 ## Decision Outcome
 
-Chosen by the assistant (AFK, 2026-11-29). The item stays one item of the template with the answers `backup` and
+Chosen by the assistant (AFK, 2026-11-29); accepted by the user on 2026-12-12 ("да"). The item stays one item of the template with the answers `backup` and
 `new` and the flag `--identity`; two things change after the prior art:
 
 - Each answer names the circumstance in the words of VMware's question, which asks the same: `backup` when the

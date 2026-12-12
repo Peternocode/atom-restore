@@ -1,10 +1,10 @@
 ---
 id: ADR-0093
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [cli, send, restore]
-revisit-when: the user reads M16 step 1, or a person runs a send or a restore and finds the progress wrong
+revisit-when: a person runs a send or a restore and finds the progress wrong
 ---
 
 # ADR-0093: The progress of a long transfer, counted beside the stream, not in it
@@ -25,7 +25,8 @@ least able to tell a slow transfer from a hung one.
 
 ## Decision Outcome
 
-Proposed (2026-12-01, the assistant, M16 step 1); the experiment below chose counting beside the stream. Built as
+Proposed (2026-12-01, the assistant, M16 step 1); the experiment below chose counting beside the stream; accepted by
+the user on 2026-12-12 ("да"). Built as
 the module `transfer` (E.10, E.21).
 
 - **Counted beside the stream.** The program reads how many bytes `btrfs receive` has read, from

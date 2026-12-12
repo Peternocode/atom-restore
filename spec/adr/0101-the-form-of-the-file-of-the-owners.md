@@ -1,10 +1,10 @@
 ---
 id: ADR-0101
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [development, architecture]
-revisit-when: the user reads it, or a policy that this form cannot hold
+revisit-when: a policy that this form cannot hold
 ---
 
 # ADR-0101: The form of the file of the owners, and what is mutated
@@ -15,6 +15,8 @@ ADR-0084 decided a file of the owners of the policies read by one test (M18); it
 
 ## Decision Outcome
 
+Chosen by the assistant; accepted by the user on 2026-12-12 ("да").
+
 - `spec/data/policies.json`: policies of three kinds (an import, a reference to a function of the standard library, a
   string), the owners each with why, the exceptions each with its reason and its section or record. A use outside them
   fails, and so does an owner or an exception that no longer uses it.
@@ -23,6 +25,11 @@ ADR-0084 decided a file of the owners of the policies read by one test (M18); it
 - The mutated modules contain every owner of a delete (a destructive command or a delete of the standard library),
   and also `target`, `restore_system`, `restore_etc`, `restore_accounts`, each with its reason in the file
   (`mutated_besides`). None is left out: the run is made on demand and only reports (E.15), so its cost is time.
+
+### Confirmation
+
+`tests/test_architecture.py::Policies` (a use outside the owners and the exceptions, and an owner or an exception that
+no longer uses it, fail); the mutated modules of `tools/measure.py` and `[tool.mutmut]` hold the owners of a delete.
 
 ## Prior art
 

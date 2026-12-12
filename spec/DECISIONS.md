@@ -56,7 +56,7 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0035](adr/0035-report-of-spec-unread-by-tests-not-taken.md) | A report of the sections of the spec that no test reads | decision | rejected |
 | [0036](adr/0036-vision-backup-and-restore-of-the-working-state.md) | smartsnap backs up and restores the working state; btrbk and the system's tools are its engines | decision | accepted |
 | [0037](adr/0037-the-flagships.md) | Bazzite, Silverblue and Kinoite are supported; other images get a warning | decision | accepted |
-| [0038](adr/0038-where-and-how-an-untested-image-is-warned-about.md) | Where and how an image that is not a flagship is warned about | decision | proposed |
+| [0038](adr/0038-where-and-how-an-untested-image-is-warned-about.md) | Where and how an image that is not a flagship is warned about | decision | accepted |
 | [0039](adr/0039-neutral-layout-of-the-backup-disk.md) | The snapshots on the backup disk go under snapshots/<subvolume>, not bazzite_<subvolume> | decision | accepted |
 | [0040](adr/0040-the-image-in-list.md) | How `list` shows the image of each snapshot | decision | accepted |
 | [0041](adr/0041-a-real-restore-of-the-working-machine.md) | One supervised real restore of the working machine | decision | accepted |
@@ -87,10 +87,10 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0066](adr/0066-the-receiving-system-keeps-booting.md) | The restore does not break the boot or the stability of the receiving system | decision | accepted |
 | [0067](adr/0067-a-behaviour-written-instead-of-a-dependency-has-its-prior-art.md) | A behaviour written instead of a dependency has its prior art | decision | accepted |
 | [0068](adr/0068-the-output-of-the-command-line-checked-against-practice.md) | The output of the command line checked against practice, in step 4 of M13 and in M16 | decision | accepted |
-| [0069](adr/0069-one-format-of-sizes-and-one-way-of-aligning-columns.md) | One format of sizes and one way of aligning columns | decision | proposed |
-| [0070](adr/0070-the-list-shown-where-only-the-backup-exists.md) | The list of differences shown where only the backup exists, with sizes | decision | proposed |
-| [0071](adr/0071-the-whole-difference-before-and-after-the-restore.md) | The whole difference before and after the restore, and how it is shown | decision | proposed |
-| [0072](adr/0072-the-wording-of-the-item-of-the-identity.md) | The wording of the item of the identity, checked against its prior art | decision | proposed |
+| [0069](adr/0069-one-format-of-sizes-and-one-way-of-aligning-columns.md) | One format of sizes and one way of aligning columns | decision | accepted |
+| [0070](adr/0070-the-list-shown-where-only-the-backup-exists.md) | The list of differences shown where only the backup exists, with sizes | decision | accepted |
+| [0071](adr/0071-the-whole-difference-before-and-after-the-restore.md) | The whole difference before and after the restore, and how it is shown | decision | accepted |
+| [0072](adr/0072-the-wording-of-the-item-of-the-identity.md) | The wording of the item of the identity, checked against its prior art | decision | accepted |
 | [0073](adr/0073-the-inventory-of-prior-art.md) | The inventory of prior art, a milestone of its own | decision | accepted |
 | [0074](adr/0074-the-two-axes-of-the-inventory.md) | The two axes of the inventory, and the architecture in it | decision | accepted |
 | [0075](adr/0075-the-rules-of-the-inventory-checked-against-their-prior-art.md) | The rules of the inventory checked against their prior art | decision | accepted |
@@ -111,15 +111,15 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0090](adr/0090-a-second-source-without-the-images-flatpaks.md) | A second cached source without the image's Flatpaks, for the scenarios that keep lib/flatpak | decision | accepted |
 | [0091](adr/0091-what-the-program-needs-of-a-system-derived-and-checked.md) | What the program needs of a system is derived from the code and checked against each system's record | decision | accepted |
 | [0092](adr/0092-the-versions-of-the-interpreters-what-is-checked-and-what-is-not.md) | The versions of the languages the program runs on: why, what is checked and what is not | decision | accepted |
-| [0093](adr/0093-the-progress-of-a-long-transfer.md) | The progress of a long transfer, counted beside the stream, not in it | decision | proposed |
-| [0094](adr/0094-the-text-of-the-notifications.md) | A failure is named in words, and its body is the program's own lines of that run | decision | proposed |
-| [0095](adr/0095-quiet-verbose-and-where-warnings-go.md) | No `--quiet` yet; `--verbose` as it is; every warning on stderr through one function | decision | proposed |
+| [0093](adr/0093-the-progress-of-a-long-transfer.md) | The progress of a long transfer, counted beside the stream, not in it | decision | accepted |
+| [0094](adr/0094-the-text-of-the-notifications.md) | A failure is named in words, and its body is the program's own lines of that run | decision | accepted |
+| [0095](adr/0095-quiet-verbose-and-where-warnings-go.md) | No `--quiet` yet; `--verbose` as it is; every warning on stderr through one function | decision | accepted |
 | [0096](adr/0096-the-name-of-the-program-in-one-place.md) | The name of the program in one place; the internal names neutral | decision | accepted |
 | [0097](adr/0097-format-1-is-not-read.md) | Format 1 of the bundle, the labels and the state is not read | decision | accepted |
-| [0098](adr/0098-golden-files-are-frozen-from-the-last-rename.md) | The golden files are frozen from the last rename of the program | decision | proposed |
+| [0098](adr/0098-golden-files-are-frozen-from-the-last-rename.md) | The golden files are frozen from the last rename of the program | decision | accepted |
 | [0099](adr/0099-experiment-the-order-of-work-derived-from-links.md) | Experiment, the order of work derived from links in the plan | experiment | accepted |
 | [0100](adr/0100-m12-waits-for-m15.md) | The real restore of the working machine waits for the check and the way back | decision | accepted |
-| [0101](adr/0101-the-form-of-the-file-of-the-owners.md) | The form of the file of the owners, and what is mutated | decision | proposed |
+| [0101](adr/0101-the-form-of-the-file-of-the-owners.md) | The form of the file of the owners, and what is mutated | decision | accepted |
 | [0102](adr/0102-greenboot-rolls-back-once-the-bootc-directory-exists.md) | greenboot rolls back on Bazzite 44 once /sysroot/ostree/bootc exists | finding | accepted |
 | [0103](adr/0103-the-way-back-from-a-failed-boot-is-greenboots-own.md) | The way back from a failed boot is greenboot's own | decision | accepted |
 | [0104](adr/0104-how-the-stock-rollback-of-this-family-fails.md) | How the stock rollback of this family fails | finding | accepted |

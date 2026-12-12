@@ -1,10 +1,10 @@
 ---
 id: ADR-0094
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [cli, notify]
-revisit-when: the user reads M16 step 3, or a notification is seen on a desktop after a real failure
+revisit-when: a notification is seen on a desktop after a real failure
 ---
 
 # ADR-0094: A failure is named in words, and its body is the program's own lines of that run
@@ -21,7 +21,7 @@ failure.
 
 ## Decision Outcome
 
-Proposed (2026-12-01, the assistant, M16 step 3).
+Proposed (2026-12-01, the assistant, M16 step 3); accepted by the user on 2026-12-12 ("да").
 
 - **The title says what failed, in words**: `atom-restore-send.service` "atom-restore: the backup failed",
   `atom-restore-check.service` "atom-restore: the backups need attention" (`check` fails when it finds a problem, E.13);

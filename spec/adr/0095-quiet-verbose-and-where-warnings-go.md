@@ -1,10 +1,10 @@
 ---
 id: ADR-0095
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [cli]
-revisit-when: the user reads M16 step 2, or someone runs atom-restore from a script of their own
+revisit-when: someone runs atom-restore from a script of their own
 ---
 
 # ADR-0095: No `--quiet` yet; `--verbose` as it is; every warning on stderr through one function
@@ -19,7 +19,7 @@ already says "The questions and messages go to stderr, the plan to stdout": the 
 
 ## Decision Outcome
 
-Proposed (2026-12-01, the assistant, M16 step 2).
+Proposed (2026-12-01, the assistant, M16 step 2); accepted by the user on 2026-12-12 ("да").
 
 - **Every warning on stderr, through `text.warn`** (`warning: …`): one place for the policy, checked by a test that
   no other module prints one.
