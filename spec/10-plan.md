@@ -119,6 +119,13 @@ Looked at 2026-12-05, before the run (not yet decided what changes):
 - Fixed 2026-12-05: the timers did not start after a reboot (units below `/var`; ADR-0110, E.8). The working
   machine has the fault until it gets a build with the fix.
 
+Looked at 2026-12-09, after the run (offline: stopped at a boot, Q41; again with the network: through). A and B are
+in `state.json`, the data works (the user), the copy of A0 booted; no C5, C6 or `outcome.json` (Q43). Questions: Q41 to Q48.
+Steps with no open decision (8 says how), not done:
+
+7. **The plan of A0 shows the size of the difference** that `difference-before` measures.
+8. **A refusal ends with words, not a closed terminal:** what stopped, that the same command continues, Enter to close.
+
 ### 10.5 M13: steps
 
 Done 2026-11-30. Its folder, with its why and its steps, is `history/changes/m13-list-of-differences/` (ADR-0058);

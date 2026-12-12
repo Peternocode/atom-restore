@@ -258,6 +258,60 @@
    "title": "**The question of the template of choices says what a number does**",
    "closed_by": "the user",
    "text": "**The question of the template of choices says what a number does** (asked 2026-12-08, the user, at `install` in M12 step 5). After `Take these? [Y/n] n` the template of section 8 (`ui.choose`, `_edit`) asks `Numbers to switch (1-1), an empty line ends:`: the person cannot tell what \"switch\" does (it flips the item's answer, no to yes and back, and shows the table again), and \"(1-1)\" reads badly with one item. Proposed (not decided): `Type a number to change its answer (no ↔ yes), or Enter when done:`; with a single item, no numbers at all: the item asked as one question with its default (`Enable atom-restore-send.timer, atom-restore-check.timer? [y/N]`), as section 8 already does for a single warning. The template is shared by `install`, `restore system` (the identity, B6, B7) and others: one change in `ui`, and the VM tests that answer it by its text (ADR-0114) change with it. Prior art to check first: how installers word a toggle list (Anaconda's text mode, debconf, `dnf` and `apt` prompts). Revisit after M12."
+  },
+  {
+   "id": "Q41",
+   "status": "open",
+   "title": "**The new default deployment after phase A did not boot on the real machine**",
+   "closed_by": "the user",
+   "text": "**The new default deployment after phase A did not boot on the real machine** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). After the first reboot of phase A (offline, the default answers, 10.4 step 6) and the right passphrase of the disk, the machine stopped in the initramfs: `Warning: /dev/disk/by-uuid/8f5273e7-fc96-42b5-bbf4-c6f6a52e67e3 does not exist`, `rdsosreport.txt`, emergency mode (photo kept by the user). Entry `ostree:0` (the new default) failed; entries 1 and 2 (the copy of A0 and the fresh deployment) booted, so the way back of ADR-0106 worked. The disk was then installed again with the network on and the restore went through (the `state.json` of 2026-12-09 is of that second run). Checked 2026-12-09: the UUID is in no file of `/boot` or `/etc` of the system now running, not in the `kargs.txt` or `differences.json` of the backup (`root=UUID=fb6940c7…`, `rd.luks.uuid=luks-b9b80d18…` of the old system), and not in `/etc/fstab.bak-smartsnap` (the old system); A5 leaves `root` and `rd.luks.*` out by rule (E.21). Not checked: what A3, A4 and A5 did in that run (offline, the state of the failed run is gone with the reinstall), which of them made the deployment `0` (`rpm-ostree kargs` and a rebase each stage a new one), and where the UUID came from. Not reproduced. A look for it: the base of the VM has a LUKS2 root (E.19) and the runs have no network (E.15), so the same steps can be run there offline once the base exists (2026-12-12: the VM directory is an excluded subvolume, 5.7, and the restore of 2026-12-09 left it empty), or on the host's own spare disk. Where it was looked for: spec 7.2, E.21, E.23, ADR-0106 to ADR-0108; nothing describes it."
+  },
+  {
+   "id": "Q42",
+   "status": "decided",
+   "title": "**Decided 2026-12-12:** the entry of the continuation is written before A0 so the copy inherits it, a finished restore says so, and the booted copy says what it is (ADR-0118); that the copy runs the autostart at a graphical login is not checked (Q43)",
+   "closed_by": "user"
+  },
+  {
+   "id": "Q43",
+   "status": "open",
+   "title": "**After the last reboot the restore showed and recorded nothing: no C5, no `outcome.json`**",
+   "closed_by": "the user",
+   "text": "**After the last reboot the restore showed and recorded nothing: no C5, no `outcome.json`** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). On 2026-12-09 the terminal opened after login (even after being closed by hand and another reboot) but showed the person nothing they could read, and the pool's `.atom-restore-restore/` holds `state.json` up to `C2` and no `outcome.json`, no C1, C4, C5 or C6 record, no `difference-after`. The autostart entry of the continuation is gone from `~/.config/autostart`. The user states `nvidia-settings-load` was not failing before; it failed in the first login after B9 (`/dev/nvidia0` absent at that moment), which C6's check of failed units (`failed_before` is `[]`) would have reported as a new failure. 7.2 and ADR-0108 say C6 runs and writes `outcome.json`; the VM tests passed. What differs on the real machine (the terminal, the desktop, the stdout without a tty, the time of the autostart) is not known: reproduce with the output kept (Q45). The user did not look at the screen for C4's printed lines either. Added 2026-12-12: the terminal of the continuation opens at every login (the entry stays until C6 removes it, E.21; the screen shows C1 planned, waiting for the person). By design, but nothing tells the person that this terminal is the last step: the first line of a continued run says it (ADR-0116)."
+  },
+  {
+   "id": "Q44",
+   "status": "open",
+   "title": "**What the prompt shows for the default: `[Y/n]` and `[y/N]` are not understood**",
+   "closed_by": "the user",
+   "text": "**What the prompt shows for the default: `[Y/n]` and `[y/N]` are not understood** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). The person does not read the case of the letter as the default, and more words in the line (an earlier proposal, `Enter = yes`) are one more string in a screen that already has too many. Candidates: keep `[Y/n]` (apt, pacman); `[y/n]` with no default and a keypress needed (ssh and git for high-cost steps); fewer questions by folding them into one plan and `Apply?`. Prior art to check first, as the template was (section 8): apt, dnf, pacman, Anaconda text mode, Calamares, clig.dev, ssh. The answer changes `ui` and every VM test that answers by text (ADR-0114)."
+  },
+  {
+   "id": "Q45",
+   "status": "decided",
+   "title": "**Decided 2026-12-12:** the text of a run is kept in `run.log` in the pool and the first line of a continued run says where it is; no wait before a restart (ADR-0116)",
+   "closed_by": "user"
+  },
+  {
+   "id": "Q46",
+   "status": "open",
+   "title": "**The progress lines have no time left (`ETA`) and `Downloading and deploying` has no rate**",
+   "closed_by": "the user",
+   "text": "**The progress lines have no time left (`ETA`) and `Downloading and deploying` has no rate** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). The person asks for a rate and a time left in the receive of `home` (B1) and in `Downloading and deploying`. 8 and ADR-0093 give the bytes and the rate of `btrfs receive`; no ETA, because the stream's total is not known beforehand (the size could be read from the snapshot: `btrfs subvolume show`, exclusive size, which is not the stream's). The line `Downloading and deploying` is `rpm-ostree`'s own, not ours. Open: whether to estimate (from the size of the subvolume on the disk) and say \"about\", or leave it. Prior art to check first: `pv`, `rsync --info=progress2`, `dnf`."
+  },
+  {
+   "id": "Q47",
+   "status": "open",
+   "title": "**Steam sees games as installed after a restore though their files are excluded**",
+   "closed_by": "the user",
+   "text": "**Steam sees games as installed after a restore though their files are excluded** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). `steamapps/common` is excluded (5.7), but the `appmanifest_*.acf` files of `steamapps/` are in the backup and restored, so Steam lists the games as installed with no files. The restore leaves `NOT-BACKED-UP.txt` in the excluded directory and says nothing of the manifests. Open: leave the manifests out of the backup when their game's directory is excluded, drop them at the restore, or tell the person. Not described in 5.7, the Steam rule of `exclude add` (E.9) or T-exclude-guard."
+  },
+  {
+   "id": "Q48",
+   "status": "open",
+   "title": "**Two things seen on the restored machine that are not checked: the `Projects` directory and the tray**",
+   "closed_by": "the user",
+   "text": "**Two things seen on the restored machine that are not checked: the `Projects` directory and the tray** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). After a clean installation the user always finds a `Projects` directory in the home; whether it comes from the image of Bazzite or not is not known (nothing in the code creates it). After the restore only the system icons are in the panel, not the user's. Neither was looked at; the first is checked on a clean installation or in the image, the second after the whole restore ends and the user's session has started once (Q43)."
   }
  ]
 }

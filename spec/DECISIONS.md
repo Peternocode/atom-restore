@@ -134,3 +134,9 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0113](adr/0113-what-a-decision-assumes-of-the-system-is-written-and-checked.md) | What a decision assumes of the system is written down and checked | decision | accepted |
 | [0114](adr/0114-the-vm-tests-answer-the-questions-by-their-text.md) | The VM tests answer the questions of the program by their text, not by their order | decision | accepted |
 | [0115](adr/0115-a-step-that-grows-with-the-data-shows-that-it-runs.md) | A step whose length grows with the person's data shows that it runs | decision | accepted |
+| [0116](adr/0116-the-text-of-a-restore-is-kept.md) | The text of a restore is kept in the pool | decision | accepted |
+| [0117](adr/0117-a-black-box-volume-keeps-the-restore-history-over-a-reinstall.md) | A black box volume keeps the history of a restore over a reinstall | decision | accepted |
+| [0118](adr/0118-the-continuation-is-written-before-the-copy-of-a0.md) | The entry of the continuation is written before the copy of A0, and a finished restore says so | decision | accepted |
+| [0119](adr/0119-a-restore-that-will-not-be-continued-is-abandoned-by-a-command.md) | A restore that will not be continued is abandoned by a command | decision | accepted |
+| [0120](adr/0120-dead-ends-of-the-restore-are-found-by-sweeps-on-the-doubles.md) | The dead ends of a restore are found by sweeps on the doubles, and its graph is made from them | decision | accepted |
+| [0121](adr/0121-a-step-whose-result-the-system-names-records-what-it-knew-first.md) | A step whose result the system names records what it knew before the command, and finds its result in the world | decision | accepted |
