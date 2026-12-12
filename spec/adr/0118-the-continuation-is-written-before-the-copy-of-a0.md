@@ -46,8 +46,10 @@ line on the booted copy (confirmed, "да"). The wording and the form are the as
 
 ### Confirmation
 
-Pending: the code; a test that the entry exists after A0 and before A6; a test of the line of a finished restore (no disk
-opened); the VM test of the way back (`vmtests`, E.20) boots the copy and expects the terminal's command to run.
+Pe`tests/test_wayback.py::WayBackTests` (the entry is there before the copy; a finished restore says so with no disk, by
+the pool of the configuration and next to the copy of the tool; the booted copy says what it is). Done on 2026-12-12 for the
+three items; the first line of a continued run (phase, what is left) is ADR-0116's and not done; pending: the VM test
+of the way back (`vmtests`, E.20) that boots the copy and expects the terminal's command to run (Q41).
 
 ## What it assumes of the system
 

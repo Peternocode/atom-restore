@@ -488,6 +488,10 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
                                 "--device DEV (the tool opens it)")
     if getattr(args, "passphrase_file", None) and not device:
         raise PreconditionError("--passphrase-file goes with --device")
+    done = wayback.finished_restore(ctx)
+    if done:  # before the disk is opened: no passphrase for what is finished (ADR-0118)
+        print(done)
+        return EXIT_OK
     if not device:
         return _restore(ctx, args, line)
     with restore_disk.opened(ctx, device, args.passphrase_file) as root:
@@ -500,6 +504,7 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
     if prepared is None:
         return EXIT_OK
     progress, bundle, home, var = prepared
+    wayback.say_if_booted_copy(ctx, progress)
     show_difference(ctx, progress, bundle, home, var, args, compare.BEFORE)
     waiting = waiting_for_reboot(ctx, progress)
     if waiting:

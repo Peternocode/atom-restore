@@ -1,15 +1,17 @@
 """wayback.py: step A0, the pinned copy and the lines of return, and C6, the check of the outcome (spec 7.2,
 ADR-0106, ADR-0108), through `restore system` on the recorded fresh system (fresh_system.Fresh)."""
+import argparse
 import json
 import os
 import sys
 import types
+import zipfile
 from unittest import mock
 
 import helpers
 from fresh_system import Fresh, PowerCut, RestoreWorld
 
-from smartsnap import errors, wayback
+from smartsnap import errors, progress, restore_system, wayback
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "vmtests"))
 import scenario  # noqa: E402
@@ -66,6 +68,54 @@ class WayBackTests(RestoreWorld):
         self.assertIn("2 deployments of the system look like the copy this restore made", str(out.code))
         self.assertEqual(len(runner.copies), 2)
         self.assertNotIn("copy", self.state()["wayback"])
+
+    def test_the_entry_of_the_continuation_exists_before_the_copy_is_made(self):
+        """ADR-0118: the copy inherits the /etc of the moment, so the entry is written before `ostree admin deploy`."""
+        tool = self.put("/run/media/backup/atom-restore/atom-restore", "")
+        with zipfile.ZipFile(tool, "w") as z:  # the built file is a zipapp
+            z.writestr("__main__.py", "")
+        self.put("/usr/bin/konsole", "")
+        runner = Fresh(self, pool_mounted=True, fail=["ostree", "admin", "deploy"])
+        runner.disk_source = "/dev/mapper/atom-restore-backup"
+        with mock.patch.object(progress, "built_file", return_value=tool):
+            out, _ = self.restore(runner)
+        self.assertNotEqual(out.code, 0)
+        self.assertEqual(runner.copies, [])  # no copy: the entry was there first
+        self.assertIn("restore system --device /dev/disk/by-uuid/", self.read(progress.AUTOSTART))
+        self.assertTrue(os.path.exists(self.path(STATE + "atom-restore")))
+
+    def test_a_finished_restore_says_so_without_the_disk(self):
+        self.put(STATE + "outcome.json", "{}")
+        self.put(STATE + "state.json", json.dumps({"format": 1, "steps": {}, "started": "2026-11-15T10:00:00Z"}))
+        runner = Fresh(self, pool_mounted=True)
+        out = helpers.call(restore_system.cmd_restore_system, self.make_ctx(runner, helpers.config.Config(pool=helpers.POOL)),
+                           argparse.Namespace(backup_root=None, device="/dev/vdz2", passphrase_file=None, date=None),
+                           line=lambda q: None)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("the restore of 2026-11-15 is finished; nothing to continue", out.out)
+        self.assertEqual(runner.calls, [])  # no cryptsetup, no mount, no question
+
+    def test_a_finished_restore_is_found_next_to_the_copy_of_the_tool_when_there_is_no_configuration(self):
+        self.put(STATE + "outcome.json", "{}")
+        argv = [self.path(STATE + "atom-restore"), "restore", "system", "--device", "/dev/vdz2"]
+        runner = Fresh(self)
+        with mock.patch.object(sys, "argv", argv):
+            out = helpers.call(restore_system.cmd_restore_system, self.make_ctx(runner),
+                               argparse.Namespace(backup_root=None, device="/dev/vdz2", passphrase_file=None, date=None),
+                               line=lambda q: None)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("the restore is finished; nothing to continue", out.out)
+        self.assertEqual(runner.calls, [])
+
+    def test_the_booted_copy_says_what_it_is(self):
+        runner = Fresh(self, pool_mounted=True)
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertNotIn("This is the copy of the system from before the restore", out.out)
+        runner.copies[0]["booted"] = True  # the person booted the copy (the way back)
+        self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")
+        out, _ = self.restore(runner)
+        self.assertIn("This is the copy of the system from before the restore, not the restored system.", out.out)
 
     def test_declining_the_copy_stops_the_restore(self):
         runner = Fresh(self, pool_mounted=True)
