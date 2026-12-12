@@ -35,6 +35,10 @@ def restore_calls(runner):
     return [c for c in runner.mutating_calls() if c[:2] != ["ostree", "admin"]]
 
 
+class PowerCut(BaseException):
+    """The power goes: nothing of the program handles it."""
+
+
 class Fresh(SubvolumeRunner):
     """The fresh system as recorded, on the btrfs model of `SubvolumeRunner`: `receive` and `snapshot` copy the
     tree. The pool is mounted once `mount` ran; `rpm-ostree kargs --append`, `rebase` and `install` stage a deployment
@@ -47,6 +51,7 @@ class Fresh(SubvolumeRunner):
         self.pool_mounted = pool_mounted
         self.disk_source = None  # the mapper of the backup disk when the test has it on LUKS (E.21, the continuation)
         self.rebooted = False
+        self.cut_after = None  # an argv prefix: the power goes as the command that begins so returns, after its effect
         self.kargs = fixture("fresh-kargs.txt").strip()
         self.staged = None  # the reference of a staged deployment
         self.busy = []  # the changes the system is making: the lock is held and the status names the first while there is one
@@ -82,6 +87,13 @@ class Fresh(SubvolumeRunner):
                 self.owners[dst + p[len(src):]] = o
 
     def _spawn(self, argv, *, input, text, timeout):
+        out = self._answer(argv, input=input, text=text, timeout=timeout)
+        if self.cut_after and argv[:len(self.cut_after)] == self.cut_after:
+            self.cut_after = None
+            raise PowerCut(argv)
+        return out
+
+    def _answer(self, argv, *, input, text, timeout):
         w = self.world
         if self.fail and argv[:len(self.fail)] == self.fail:
             return 1, "", "injected failure"

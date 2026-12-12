@@ -88,6 +88,13 @@ def tree(world):
     return found
 
 
+def outside_the_tree(runner):
+    """What no file shows (ADR-0121): the copies of A0 and whether each is pinned, the staged deployment, the kernel
+    arguments, the requested packages and the Flatpaks of the double."""
+    return {"copies": [c["pinned"] for c in runner.copies], "staged": runner.staged, "kargs": runner.kargs,
+            "layered": list(runner.layered), "flatpaks": sorted(runner.flatpaks)}
+
+
 def removals(runner):
     return [argv for argv in runner.mutating_calls() if argv[0] == "rm" or argv[:3] == ["btrfs", "subvolume", "delete"]]
 
@@ -150,5 +157,7 @@ class RerunAfterACrash(helpers.TestCase):
             self.assertEqual({p: c for p, c in ref.tree.items() if got.get(p) != c}, {},
                              "the rerun differs from an uninterrupted run (crash at change %d)" % at)
             self.assertEqual([r for r in removals(runner) if r not in removals(ref.runner)], [])
+            self.assertEqual(outside_the_tree(runner), outside_the_tree(ref.runner),
+                             "the rerun left something more or less outside the files (crash at change %d)" % at)
         finally:
             world.doCleanups()

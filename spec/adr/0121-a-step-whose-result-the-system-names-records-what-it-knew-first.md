@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [restore, resume, tests]
+amended_by: ADR-0122
 revisit-when: the mark in the origin file is checked on the host (it may replace the list); or a second step is found whose result the system names
 ---
 

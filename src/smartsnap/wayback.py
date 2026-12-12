@@ -66,18 +66,35 @@ def step(ctx: Context, progress: Progress) -> Step:
         return ["keep the system as it is now: a copy of the booted deployment, pinned in the boot menu "
                 "(ostree admin deploy, ostree admin pin)"] + return_lines(ctx, progress)
 
+    def candidates(known: List[Any], os_name: str, commit: str) -> List[Dict[str, Any]]:
+        """What the system holds that the first run did not know and that is a copy of this commit (ADR-0121)."""
+        return [d for d in deployments(ctx) if d.get("id") not in known and d.get("osname") == os_name
+                and d.get("checksum") == commit]
+
     def apply() -> Dict[str, Any]:
         copy = made()
         if copy is None:
-            before = deployments(ctx)
-            booted = next(d for d in before if d.get("booted"))
+            booted = next(d for d in deployments(ctx) if d.get("booted"))
             os_name, commit = booted["osname"], booted["checksum"]
-            origin = "/sysroot/ostree/deploy/%s/deploy/%s.%d.origin" % (os_name, commit, booted["serial"])
-            change(ctx, ["ostree", "admin", "deploy", "--os=" + os_name, "--origin-file=" + origin,
-                         "--karg-proc-cmdline", "--retain", "--not-as-default", commit])
-            known = {d.get("id") for d in before}
-            copy = next(d for d in deployments(ctx) if d.get("id") not in known)
-            progress.state[KEY] = {"copy": copy["id"], "failed_before": failed_units(ctx)}
+            if "known" not in progress.state.get(KEY, {}):  # the intent, before the command (ADR-0121)
+                progress.state[KEY] = {"known": [d.get("id") for d in deployments(ctx)], "osname": os_name,
+                                       "checksum": commit, "failed_before": failed_units(ctx)}
+                progress.save()
+            known = progress.state[KEY]["known"]
+            found = candidates(known, os_name, commit)  # a rerun after a crash between the command and its record
+            if not found:
+                origin = "/sysroot/ostree/deploy/%s/deploy/%s.%d.origin" % (os_name, commit, booted["serial"])
+                change(ctx, ["ostree", "admin", "deploy", "--os=" + os_name, "--origin-file=" + origin,
+                             "--karg-proc-cmdline", "--retain", "--not-as-default", commit])
+                found = candidates(known, os_name, commit)
+            if len(found) != 1:  # ADR-0122: nothing is guessed
+                raise PreconditionError(
+                    "the copy this restore made was not found among the deployments of the system" if not found else
+                    "%d deployments of the system look like the copy this restore made (the same commit, not there "
+                    "before it began): %s; remove the one that is not this restore's with `sudo ostree admin "
+                    "undeploy <number>`, then run the restore again" % (len(found), ", ".join(str(d.get("id")) for d in found)))
+            copy = found[0]
+            progress.state[KEY]["copy"] = copy["id"]
             progress.save()
         if not copy.get("pinned"):
             wait_idle(ctx)  # first: a change of the system moves the numbers

@@ -7,7 +7,7 @@ import types
 from unittest import mock
 
 import helpers
-from fresh_system import Fresh, RestoreWorld
+from fresh_system import Fresh, PowerCut, RestoreWorld
 
 from smartsnap import errors, wayback
 
@@ -30,6 +30,42 @@ class WayBackTests(RestoreWorld):
              "--retain", "--not-as-default", COMMIT],
             ["ostree", "admin", "pin", "1"]])
         self.assertIn("sudo mv -T --exchange %s/home" % helpers.POOL, out.out)
+
+    def stopped_after_deploy(self):
+        """A runner that loses the power as `ostree admin deploy` returns: the copy exists, nothing of it is recorded
+        by the run. (ADR-0121)"""
+        runner = Fresh(self, pool_mounted=True)
+        runner.cut_after = ["ostree", "admin", "deploy"]
+        with self.assertRaises(PowerCut):
+            self.restore(runner)
+        return runner
+
+    def test_what_the_system_held_is_recorded_before_the_command(self):
+        runner = Fresh(self, pool_mounted=True, fail=["ostree", "admin", "deploy"])
+        out, _ = self.restore(runner)
+        self.assertNotEqual(out.code, 0)
+        record = self.state()["wayback"]
+        self.assertEqual(record["checksum"], COMMIT)
+        self.assertEqual(len(record["known"]), len(set(record["known"])))
+        self.assertNotIn("copy", record)
+
+    def test_a_copy_that_the_run_did_not_record_is_adopted_and_not_made_again(self):
+        runner = self.stopped_after_deploy()
+        self.assertEqual([c["pinned"] for c in runner.copies], [False])
+        self.assertNotIn("copy", self.state()["wayback"])
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertEqual([c["pinned"] for c in runner.copies], [True])  # the same one, now pinned
+        self.assertEqual(self.state()["wayback"]["copy"], runner.copies[0]["id"])
+
+    def test_two_candidates_stop_the_restore_and_make_nothing(self):
+        runner = self.stopped_after_deploy()
+        runner.copies.append(dict(runner.copies[0], id=runner.copies[0]["id"] + "x", serial=9))  # what an update made
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("2 deployments of the system look like the copy this restore made", str(out.code))
+        self.assertEqual(len(runner.copies), 2)
+        self.assertNotIn("copy", self.state()["wayback"])
 
     def test_declining_the_copy_stops_the_restore(self):
         runner = Fresh(self, pool_mounted=True)

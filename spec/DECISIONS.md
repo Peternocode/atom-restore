@@ -140,3 +140,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0119](adr/0119-a-restore-that-will-not-be-continued-is-abandoned-by-a-command.md) | A restore that will not be continued is abandoned by a command | decision | accepted |
 | [0120](adr/0120-dead-ends-of-the-restore-are-found-by-sweeps-on-the-doubles.md) | The dead ends of a restore are found by sweeps on the doubles, and its graph is made from them | decision | accepted |
 | [0121](adr/0121-a-step-whose-result-the-system-names-records-what-it-knew-first.md) | A step whose result the system names records what it knew before the command, and finds its result in the world | decision | accepted |
+| [0122](adr/0122-a-copy-is-adopted-only-when-it-is-the-one-candidate.md) | A copy found after a crash is adopted only when it is the one candidate | decision | accepted |
