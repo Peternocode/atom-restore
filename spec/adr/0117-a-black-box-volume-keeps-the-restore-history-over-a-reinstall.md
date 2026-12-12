@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [restore, log, debug]
+amended_by: ADR-0126
 revisit-when: the first restore that ends in a reinstall with a black box present; or a volume that cannot be mounted without a secret is wanted
 ---
 
