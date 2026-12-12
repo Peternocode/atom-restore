@@ -90,6 +90,7 @@ def hardware(base=None):
     return hw
 SYSTEM_DISK_GIB = 64
 BACKUP_DISK_GIB = 48
+BOX_DISK_GIB = 1  # the black box: a stick, not a backup disk (ADR-0126)
 MEMORY_MIB = 4096
 INSTALL_MEMORY_MIB = 8192  # the live system keeps its changes in RAM; with 4 GiB the installer stalled
 CPUS = 4
@@ -290,11 +291,13 @@ def journal_listen(port, out, pidfile=None):
 class VM:
     """An overlay on the sealed base image, with an empty backup disk, reached over ssh as root."""
 
-    def __init__(self, name="t", port=2222, vnc=2, backup=None, smbios=None):
+    def __init__(self, name="t", port=2222, vnc=2, backup=None, smbios=None, box=None):
         """`backup` names a backup disk shared between VMs (`<backup>.qcow2`, kept by `discard`, removed by
         `discard_backup`); without it the VM has its own, removed with the overlay. `smbios`: SMBIOS type 1
-        fields (manufacturer, product, serial, uuid) for another machine (E.20)."""
-        self.name, self.port, self.vnc, self.smbios = name, port, vnc, smbios or {}
+        fields (manufacturer, product, serial, uuid) for another machine (E.20). `box` names a third, small disk
+        `<box>.qcow2` for the black box (ADR-0126): empty, outliving this VM like a real stick outlives a system
+        disk, removed by `discard_box`."""
+        self.name, self.port, self.vnc, self.smbios, self.box = name, port, vnc, smbios or {}, box
         self.container = "smartsnap-vm-" + name
         self.owns_backup = backup is None
         self.files = [name + ".qcow2", name + "-vars.qcow2", (backup or name + "-backup") + ".qcow2", name + ".serial",
@@ -377,6 +380,11 @@ class VM:
         extra = ["-drive", "if=none,id=backup,format=qcow2,discard=unmap,file=/vm/" + backup,
                  "-device", "virtio-blk-pci,drive=backup,serial=atom-restore-backup"] + self.channel_args()
         extra += self.smbios_args()
+        if self.box:
+            if not os.path.exists(_path(self.box + ".qcow2")):
+                container(["qemu-img", "create", "-q", "-f", "qcow2", "/vm/%s.qcow2" % self.box, "%dG" % BOX_DISK_GIB])
+            extra += ["-drive", "if=none,id=box,format=qcow2,file=/vm/%s.qcow2" % self.box,
+                      "-device", "virtio-blk-pci,drive=box,serial=atom-restore-box"]
         self.prepare_run()
         container(qemu_argv(disk, vars_file, self.vnc, extra, disk_serial=hardware()["disk_serial"]),
                   name=self.container, detach=True)
@@ -513,6 +521,11 @@ class VM:
                 if name.endswith(".qcow2"):
                     record_written(name, "overlay of %s" % self.name)
                 os.remove(_path(name))
+
+    def discard_box(self):
+        if self.box and os.path.exists(_path(self.box + ".qcow2")):
+            record_written(self.box + ".qcow2", "black box disk of %s" % self.name)
+            os.remove(_path(self.box + ".qcow2"))
 
     def discard_backup(self):
         if os.path.exists(_path(self.files[2])):

@@ -16,9 +16,9 @@ from .files import atomic_write
 from .parsers import parse_lsblk
 from .text import warn
 
-LABEL = f"{NAME}-blackbox"
-FOLDER = LABEL  # the folder of the runs, inside the volume or the path
-MOUNT_AT = f"/run/{LABEL}"  # where a volume that nothing mounted is mounted by this program
+LABEL = "atom-box"  # short for ext4 (16), XFS (12), FAT (11): ADR-0128
+FOLDER = f"{NAME}-blackbox"  # the folder of the runs, inside the volume or the path
+MOUNT_AT = f"/run/{FOLDER}"  # where a volume that nothing mounted is mounted by this program
 OFF, ON = "off", "on"
 
 
@@ -29,7 +29,7 @@ def labelled(ctx: Context) -> List[Tuple[str, List[str]]]:
     if res.returncode != 0:
         raise ProgramError("lsblk failed (exit %d)" % res.returncode)
     return [(e["path"] or "/dev/" + e["name"], e["mountpoints"]) for e in parse_lsblk(res.stdout)
-            if e["label"] == LABEL and e["fstype"]]
+            if (e["label"] or "").casefold() == LABEL and e["fstype"]]
 
 
 class BlackBox:

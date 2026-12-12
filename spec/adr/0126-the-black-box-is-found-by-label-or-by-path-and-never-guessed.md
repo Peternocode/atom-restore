@@ -5,6 +5,7 @@ status: accepted
 decision-makers: [user]
 tags: [restore, log, debug, tests]
 amends: ADR-0117
+amended_by: ADR-0128
 revisit-when: the first person who puts the black box on a volume that has a label of another name, or a restore that finds two volumes with the label
 ---
 
@@ -48,7 +49,7 @@ Decided by the user on 2026-12-12 ("да" to the explained points, then to the r
 ### Confirmation
 
 `tests/test_blackbox.py` (the label, the mount by device, two volumes, a path, the copy and its failure), `tests/test_progress.py::BlackBoxTests`.
-Pending: the VM test of the black box (a file of vmtests/), the row of E.20.
+`vmtests/test_black_box.py::BlackBoxTest` (2026-12-12, 515 s): the copy is on a plain ext4 volume found by its label before each reboot, the volume is unmounted after each run, the three runs share one folder, and the history is there on a fresh system disk. The refusals (read-only, full, missing disk, two volumes) are seen by the unit tests only; the VM adds nothing to them.
 
 ## What it assumes of the system
 

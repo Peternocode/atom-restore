@@ -37,6 +37,14 @@ class OpenTests(helpers.World):
         self.assertEqual((out.code.root, out.code.mounted_here, out.err), (BOX_DIR, False, ""))
         self.assertEqual(runner.mutating_calls(), [])
 
+    def test_a_label_in_capitals_is_the_label_and_a_cut_one_is_not(self):
+        # FAT keeps labels in capitals (ADR-0128); the first 16 characters of a long name are what ext4 would keep
+        out, _ = self.box("on", self.listing(("/dev/sdb1", "ATOM-BOX", [BOX_DIR])))
+        self.assertEqual((out.code.root, out.err), (BOX_DIR, ""))
+        out, _ = self.box("on", self.listing(("/dev/sdb1", "atom-restore-bla", [BOX_DIR])))
+        self.assertIsNone(out.code)
+        self.assertIn("no volume has the label", out.err)
+
     def test_a_volume_nothing_mounted_is_mounted_by_its_device_not_by_the_label(self):
         out, runner = self.box("on", self.listing(("/dev/sdb1", blackbox.LABEL, None)) + [
             (("mkdir",), 0, "", ""), (("mount",), 0, "", ""), (("umount",), 0, "", "")])
