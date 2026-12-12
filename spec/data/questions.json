@@ -312,6 +312,13 @@
    "title": "**Two things seen on the restored machine that are not checked: the `Projects` directory and the tray**",
    "closed_by": "the user",
    "text": "**Two things seen on the restored machine that are not checked: the `Projects` directory and the tray** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). After a clean installation the user always finds a `Projects` directory in the home; whether it comes from the image of Bazzite or not is not known (nothing in the code creates it). After the restore only the system icons are in the panel, not the user's. Neither was looked at; the first is checked on a clean installation or in the image, the second after the whole restore ends and the user's session has started once (Q43)."
+  },
+  {
+   "id": "Q49",
+   "status": "open",
+   "title": "**The revisit of H1 (ADR-0045): the corrections of the user per session, counted from the logs of the sessions**",
+   "closed_by": "the user",
+   "text": "**The revisit of H1 (ADR-0045): the corrections of the user per session, counted from the logs of the sessions** (raised 2026-12-12). ADR-0045 asked for a revisit 20 sessions after 2026-11-27; 23 sessions are logged since the start (about 1050 messages of the user, in `~/.claude/projects/`). `tools/nav.py report` has no count of corrections: the sessions exist, the definition and the counter do not. Planned, as a separate step: a correction is a message of the user that rejects or amends what the assistant did or proposed (not the answer to a question of choice, not a new task); the messages are taken from the logs, classified by reading, and the table (session, messages, corrections, share, the sessions before and after 2026-11-27, and the list of the messages counted) goes into the record, where the user can dispute a line. The budget of the mandatory read (50000 bytes, `tests/test_spec.py`) was where H1 landed (47 634 bytes) plus a margin, not a measured threshold; it is not raised until this is done. Not started."
   }
  ]
 }
