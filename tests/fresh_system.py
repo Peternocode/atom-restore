@@ -125,7 +125,7 @@ class Fresh(SubvolumeRunner):
             self.copies.append(dict(booted, id=ident, serial=serial, booted=False, pinned=False))
             return 0, "", ""
         if argv[:3] == ["ostree", "admin", "pin"]:
-            self.copies[0]["pinned"] = True
+            self.copies[int(argv[3]) - 1 - bool(self.staged)]["pinned"] = True  # by its number, as `ostree admin` counts
             return 0, "", ""
         if argv[:3] == ["rpm-ostree", "status", "--json"]:
             status = json.loads(fixture("fresh-rpm-ostree-status.json"))
