@@ -316,6 +316,7 @@ EXEMPT = {
     "restore_etc.Reference.load_or_take": "reads the reference it took itself, through parse_config_diff and read_tar",
     "restore_etc.Reference._take": "writes an empty archive when there is nothing to take; what it reads goes through read_tar",
     "wayback.finished_restore": "catches every error of state.json and gives no date; the line is said all the same",
+    "restore_abandon._read": "catches every error of state.json and gives None; the command goes on and says it cannot read it",
     "snapshots.images": "catches every error of image.json and gives no image",
     "target.read_passphrase": "reads what the person types; parses nothing",
 }

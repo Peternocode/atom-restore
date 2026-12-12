@@ -117,6 +117,20 @@ class WayBackTests(RestoreWorld):
         out, _ = self.restore(runner)
         self.assertIn("This is the copy of the system from before the restore, not the restored system.", out.out)
 
+    def test_a_copy_that_this_restore_did_not_record_is_said_and_not_removed(self):
+        runner = self.stopped_after_deploy()
+        runner.copies.append(dict(runner.copies[0], id=runner.copies[0]["id"] + "x", serial=9))
+        ctx = self.make_ctx(runner, helpers.config.Config(pool=helpers.POOL))
+        p = progress.Progress(ctx, helpers.POOL)
+        p.load()
+        self.assertEqual(wayback.unrecorded_copies(ctx, p), [c["id"] for c in runner.copies])
+        out = helpers.call(wayback.say_unrecorded_copies, ctx, p)
+        self.assertIn("did not record and that is not pinned stays in the boot menu", out.out)
+        runner.copies[0]["pinned"] = True
+        self.assertEqual(wayback.unrecorded_copies(ctx, p), [runner.copies[1]["id"]])
+        self.assertEqual(runner.mutating_calls(), [["ostree", "admin", "deploy", "--os=default", "--origin-file=" + ORIGIN,
+                                                    "--karg-proc-cmdline", "--retain", "--not-as-default", COMMIT]])
+
     def test_declining_the_copy_stops_the_restore(self):
         runner = Fresh(self, pool_mounted=True)
         out, _ = self.restore(runner, answers=(False,), way_back=False)
@@ -158,7 +172,7 @@ class ReturnLines(helpers.TestCase):
         for state, last in (({}, "5. restart"), ({"exchange_home": {"aside": "/p/home.old"}}, "4. restart")):
             with self.subTest(state=state):
                 ctx = types.SimpleNamespace(cfg=types.SimpleNamespace(pool="/p"))
-                lines = wayback.return_lines(ctx, types.SimpleNamespace(state=state))
+                lines = wayback.return_lines(ctx, types.SimpleNamespace(state=state, directory="/p/.atom-restore-restore"))
                 numbers = [line.strip().split(".", 1)[0] for line in lines if line.strip()[:1].isdigit()]
                 self.assertEqual(numbers, [str(n) for n in range(1, len(numbers) + 1)])
                 self.assertEqual(lines[-1].strip(), last)
@@ -170,7 +184,7 @@ class FollowedByTheVMTest(helpers.TestCase):
         state = {"wayback": {"copy": "c"}, "exchange_home": {"aside": "/p/home.old"}, "exchange_var": {"aside": "/p/var.old"}}
         ctx = types.SimpleNamespace(cfg=types.SimpleNamespace(pool="/p"))
         with mock.patch.object(wayback, "deployments", lambda _: [{"id": "new"}, {"id": "old"}, copy]):
-            printed = "\r\n".join(wayback.return_lines(ctx, types.SimpleNamespace(state=state)))
+            printed = "\r\n".join(wayback.return_lines(ctx, types.SimpleNamespace(state=state, directory="/p/.atom-restore-restore")))
         self.assertEqual(scenario.way_back(printed + "\r\nuntil you unpin it: sudo ostree admin pin --unpin 2\r\n"), (
             ["ostree admin set-default 2", "mv -T --exchange /p/home /p/home.old",
              "mv -T --exchange /p/var /p/var.old"], 2))

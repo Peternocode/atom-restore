@@ -49,8 +49,10 @@ exchange and the move of the directory to `.abandoned-<time>`. The wording and t
 
 ### Confirmation
 
-Pending: the code; tests of the removal of the entry and the tool, of the move of the directory, of the refusal in an exchange,
-of the lines printed; a VM test: decline at C1, `--abandon`, no terminal at the next login, a new restore starts.
+`tests/test_restore_abandon.py` (the removal of the entry and the tool, the move of the directory, the refusal in an exchange,
+an unreadable record, the lines printed, the hint of the check after a reboot). Done on 2026-12-12; pending: the hint of the
+disk that cannot be opened is in the code and not tested, and the VM test: decline at C1, `--abandon`, no terminal at the next
+login, a new restore starts.
 
 ## What it assumes of the system
 

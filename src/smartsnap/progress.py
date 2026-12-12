@@ -10,10 +10,11 @@ import json
 import os
 import shlex
 import sys
-from typing import Any, Callable, Dict, List, NamedTuple, Optional
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from . import NAME
 from . import store
+from .config import Config
 from .context import Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
@@ -23,6 +24,30 @@ from .text import aside_stamp, stored_time
 STATE_DIR = f".{NAME}-restore"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FORMAT = 1
+
+
+ABANDON_HINT = "to stop this restore: sudo %s restore system --abandon" % NAME
+
+
+def record_directories(ctx: Context) -> List[Tuple[str, str]]:
+    """[(real path, path shown)] of where the record of a restore can be, before the disk is read: the pool of the
+    configuration when there is one (on a fresh system the pool is named by the backup disk, so there is none), the
+    directory the running tool is in when it is the copy in the pool (what the continuation runs), and the default
+    pool (ADR-0118, ADR-0119)."""
+    found = []
+    here = os.path.dirname(os.path.realpath(sys.argv[0])) if sys.argv and sys.argv[0] else ""
+    if os.path.basename(here) == STATE_DIR:
+        found.append((here, here))
+    for pool in ([ctx.cfg.pool] if ctx.cfg is not None else []) + [Config().pool]:
+        shown = os.path.join(pool, STATE_DIR)
+        if shown not in [s for _, s in found]:
+            found.append((ctx.host.path(shown), shown))
+    return found
+
+
+def record_directory(ctx: Context, name: str = "state.json") -> Optional[Tuple[str, str]]:
+    """The first of `record_directories` that holds the file `name`, as (real path, path shown), or None."""
+    return next((d for d in record_directories(ctx) if os.path.exists(os.path.join(d[0], name))), None)
 
 
 class Progress:

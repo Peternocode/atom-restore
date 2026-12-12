@@ -49,6 +49,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, differences, progress |
+  | `restore_abandon` | `restore system --abandon`: ends a restore that will not be continued (7.2, ADR-0119) | core, progress, wayback |
   | `restore_accounts` | step B6 of `restore system`, the accounts merged by name (7.6, ADR-0063) | core, differences, progress |
   | `restore_selinux` | step B6 of `restore system`, the local changes of SELinux (7.6) | core, bundle, progress |
   | `restore_etc` | step B6 of `restore system`, transferring `/etc` (7.6, E.21) | core, bundle, capture, differences, progress, restore_accounts |
@@ -57,7 +58,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `restore_disk` | the backup disk of `restore system`: `--device` opens it read-only, the LUKS UUID that names it after a reboot (7.1, E.21) | core, blockdev, target |
   | `compare` | the whole difference between a backup and the system it is restored onto, its summary and its file (7.8, ADR-0071) | core, bundle, differences, restore_etc, restore_os |
   | `wayback` | the way back of a restore: the pinned copy of the booted deployment before the first write (A0), how to return, the check of the outcome (C6) (7.2, ADR-0106, ADR-0108) | core, progress, restore_os |
-  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, wayback, snapshots, transfer, ui |
+  | `restore_system` | `restore system` (7, E.21): the command, the pool, the choice of the backup, phase B, the order of the phases | core, bundle, compare, preflight, progress, render, restore_abandon, restore_accounts, restore_after, restore_disk, restore_etc, restore_os, restore_selinux, restore_var, wayback, snapshots, transfer, ui |
   | `cli` | the parser, the command table, `main` | everything |
 
   "Core" is `errors`, `runner`, `parsers`, `files`, `store`, `config`, `context`, `text`, `activity`. A command lives in its own module, which holds both the logic and its `cmd_*` handler (normal output is printed there). A module of one command may use another when the spec composes them (`send` and `savepoint` run `capture` through `snapshot`). A helper that two commands need moves into the core when the second one appears, not before (for example `is_subvolume` and `mv_has_exchange`, first in `exclude`, in `context` since `restore system`). Processes are started only by `runner`, the one module that imports `subprocess`; every import is the standard library or the package itself (the program's zone, 4.3). `test_architecture` checks both.

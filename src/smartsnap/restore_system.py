@@ -7,6 +7,7 @@ disk, the preflight, the pool (Q22), the backup and its bundle, then the phases 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -18,13 +19,13 @@ from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
 from .context import Context, is_subvolume, pool_fstab, selinux_enabled, subvolume_info, system_device
-from .errors import EXIT_OK, Declined, PreconditionError, VerificationError
+from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageError, VerificationError
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
-from .progress import (Progress, Step, confirm_choices, exchange_step, remove_continuation, run_phase, waiting_for_reboot,
-                       want_reboot)
-from . import compare, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
+from .progress import (ABANDON_HINT, Progress, Step, confirm_choices, exchange_step, record_directory, remove_continuation,
+                       run_phase, waiting_for_reboot, want_reboot)
+from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
 from .restore_os import PhaseA as OsPhase, booted_deployment, moving_tag_lines, run_phase_a
 from .render import pool_fstab_line
@@ -427,7 +428,7 @@ def run_b9(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -> Opti
             wrong.append("%s is subvolume %s, not the restored %s (the one it replaced is kept as %s)"
                          % (mount, got, ex["new"], ex["aside"]))
     if wrong:
-        raise VerificationError("after the reboot %s" % "; ".join(wrong))
+        raise VerificationError("after the reboot %s\n%s" % ("; ".join(wrong), ABANDON_HINT))
     progress.record("B9", verified="home and var are the restored subvolumes")
     return None
 
@@ -483,9 +484,13 @@ def _asker(line: LineReader) -> Callable[[str], bool]:
 def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader = terminal_line) -> int:
     """`--backup-root`: the disk was opened by hand; `--device`: the tool opens it for this run (7.1, E.21)."""
     device = getattr(args, "device", None)
+    if getattr(args, "abandon", False):
+        if device or args.backup_root:
+            raise PreconditionError("--abandon needs no backup disk: give neither --backup-root nor --device")
+        return restore_abandon.cmd_abandon(ctx, _asker(line))
     if bool(device) == bool(args.backup_root):
-        raise PreconditionError("give exactly one of --backup-root DIR (the disk opened and mounted by hand) and "
-                                "--device DEV (the tool opens it)")
+        raise UsageError("give exactly one of --backup-root DIR (the disk opened and mounted by hand) and "
+                         "--device DEV (the tool opens it), or --abandon")
     if getattr(args, "passphrase_file", None) and not device:
         raise PreconditionError("--passphrase-file goes with --device")
     done = wayback.finished_restore(ctx)
@@ -494,7 +499,13 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
         return EXIT_OK
     if not device:
         return _restore(ctx, args, line)
-    with restore_disk.opened(ctx, device, args.passphrase_file) as root:
+    with contextlib.ExitStack() as stack:
+        try:
+            root = stack.enter_context(restore_disk.opened(ctx, device, args.passphrase_file))
+        except ProgramError as exc:  # the disk cannot be had: when a restore is recorded, say how to stop it (ADR-0119)
+            if record_directory(ctx) is not None:
+                exc.args = ("%s\n%s" % (exc, ABANDON_HINT),) + exc.args[1:]
+            raise
         return _restore(ctx, argparse.Namespace(**dict(vars(args), backup_root=root)), line)
 
 

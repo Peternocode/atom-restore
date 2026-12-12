@@ -335,7 +335,7 @@ class WhereTheDiskIsTests(RestoreWorld):
     def test_both_or_neither_is_refused(self):
         for where in ({}, {"backup_root": DISK, "device": "/dev/vdz2"}):
             out = self.call(**where)
-            self.assertIsInstance(out.code, errors.PreconditionError, where)
+            self.assertIsInstance(out.code, errors.UsageError, where)
             self.assertIn("exactly one of --backup-root", str(out.code))
 
     def test_a_passphrase_file_needs_the_device(self):

@@ -13,7 +13,7 @@ from .differences import INSTALL_BOUND_KARGS
 from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
 from .parsers import (image_name, parse_lock_holders, parse_rpm_ostree_deployments, parse_rpm_ostree_status,
                       parse_rpm_ostree_transaction)
-from .progress import Progress, Step, boot_id, run_phase, want_reboot
+from .progress import ABANDON_HINT, Progress, Step, boot_id, run_phase, want_reboot
 
 
 
@@ -225,7 +225,7 @@ def verify_a6(ctx: Context, progress: Progress) -> None:
         missing.append(reference)
     if missing:
         raise VerificationError("after the reboot the system does not have what phase A staged: %s; `rpm-ostree "
-                                "status` shows which deployment was booted" % " ".join(missing))
+                                "status` shows which deployment was booted\n%s" % (" ".join(missing), ABANDON_HINT))
     progress.record("A6", verified="booted deployment has the changes of phase A")
 
 

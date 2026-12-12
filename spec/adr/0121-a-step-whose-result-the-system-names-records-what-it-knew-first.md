@@ -57,7 +57,7 @@ the host ("да"). The wording is the assistant's.
 
 `tests/prop/test_restore_rerun.py` (the whole state of the double, `outside_the_tree`, after a crash at each of the 27
 changes, before and after) and `tests/test_wayback.py` (the intent before the command; a copy not recorded is adopted).
-Done for A0 on 2026-12-12; the report of C5 and `--abandon` naming a copy that is not recorded: pending (item 4).
+Done for A0 on 2026-12-12; the report of C6 (not C5: it is where the copy is named) and `--abandon` name a copy that is not recorded (item 4, `tests/test_wayback.py::WayBackTests`, done 2026-12-12).
 
 ## What it assumes of the system
 

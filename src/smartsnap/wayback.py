@@ -6,14 +6,13 @@ import json
 import os
 import shlex
 import stat
-import sys
 from typing import Any, Callable, Dict, List, Optional
 
 from . import store
 from .context import Context
 from .errors import PreconditionError
 from .files import atomic_write
-from .progress import STATE_DIR, Progress, Step, prepare_continuation, run_phase
+from .progress import Progress, Step, prepare_continuation, record_directory, run_phase
 from .restore_os import change, rpm_ostree_status, wait_idle
 from .text import stored_time
 
@@ -39,7 +38,7 @@ def _find(ctx: Context, ident: Optional[str]) -> Optional[int]:
 
 def return_lines(ctx: Context, progress: Progress) -> List[str]:
     """How to put the system back as it was before the restore: said before the first write, and again at the end."""
-    pool = ctx.cfg.pool
+    pool = os.path.dirname(progress.directory)  # the pool of the record (there is no configuration on a fresh system)
     copy = (progress.state.get(KEY) or {}).get("copy")
     number = _find(ctx, copy) if copy else None
     entry = ("the entry that ends in (ostree:%d), the pinned copy" % number if number is not None
@@ -126,31 +125,41 @@ def keep_current(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -
     run_phase(ctx, progress, "Before the restore, the way back", [step(ctx, progress)], lambda _: ask("Make the copy?"))
 
 
-def _tool_directory() -> str:
-    """The directory of the running tool when it is the copy in the pool (the continuation runs it), else ''."""
-    here = os.path.dirname(os.path.realpath(sys.argv[0])) if sys.argv and sys.argv[0] else ""
-    return here if os.path.basename(here) == STATE_DIR else ""
-
-
 def finished_restore(ctx: Context) -> Optional[str]:
     """The line to say when the recorded restore is finished (its `outcome.json` is there), else None. It needs no
-    disk and no passphrase (ADR-0118), so the record is looked for where it is known before the disk is read: in the
-    pool of the configuration when there is one (on a fresh system the pool is named by the disk, so there is none),
-    and next to the running tool when that is the copy the continuation runs."""
-    here = _tool_directory()
-    found = [(ctx.host.path(os.path.join(ctx.cfg.pool, STATE_DIR)), os.path.join(ctx.cfg.pool, STATE_DIR))] \
-        if ctx.cfg is not None else []
-    found += [(here, here)] if here else []
-    for real, shown in found:
-        if os.path.exists(os.path.join(real, OUTCOME)):
-            try:
-                with open(os.path.join(real, "state.json"), encoding="utf-8") as fh:
-                    date = " of %s" % str(json.load(fh).get("started", ""))[:10]
-            except (OSError, ValueError, AttributeError):
-                date = ""
-            return "the restore%s is finished; nothing to continue (its record is in %s; move it away to restore again)" \
-                % (date, shown)
-    return None
+    disk and no passphrase (ADR-0118), so the record is looked for where it is known before the disk is read
+    (`record_directory`)."""
+    found = record_directory(ctx, OUTCOME)
+    if found is None:
+        return None
+    real, shown = found
+    try:
+        with open(os.path.join(real, "state.json"), encoding="utf-8") as fh:
+            date = " of %s" % str(json.load(fh).get("started", ""))[:10]
+    except (OSError, ValueError, AttributeError):
+        date = ""
+    return "the restore%s is finished; nothing to continue (its record is in %s; move it away to restore again)" \
+        % (date, shown)
+
+
+def unrecorded_copies(ctx: Context, progress: Progress) -> List[str]:
+    """The ids of deployments of the commit A0 copied that were not there before it and are not its recorded copy and
+    not pinned: what a crash between `ostree admin deploy` and its record can leave (ADR-0121). They are said, not
+    removed."""
+    state = progress.state.get(KEY) or {}
+    if "known" not in state:
+        return []
+    return [d["id"] for d in deployments(ctx)
+            if d.get("id") not in state["known"] + [state.get("copy")] and not d.get("pinned")
+            and d.get("osname") == state.get("osname") and d.get("checksum") == state.get("checksum")]
+
+
+def say_unrecorded_copies(ctx: Context, progress: Progress, indent: str = "") -> None:
+    found = unrecorded_copies(ctx, progress)
+    if found:
+        print("%sA copy of the system that this restore did not record and that is not pinned stays in the boot menu: %s; "
+              "remove it with `sudo ostree admin undeploy <its number>` once you are sure it is not needed."
+              % (indent, ", ".join(found)))
 
 
 def say_if_booted_copy(ctx: Context, progress: Progress) -> None:
@@ -223,6 +232,7 @@ def outcome(ctx: Context, progress: Progress) -> None:
     for c in found:
         print("  %s: %s, %s" % (c["name"], {True: "ok", False: "NOT OK", None: "not checked"}[c["passed"]], c["detail"]))
     print("  " + NOT_CHECKED)
+    say_unrecorded_copies(ctx, progress, "  ")
     if state.get("copy"):
         for line in return_lines(ctx, progress):
             print("  " + line)

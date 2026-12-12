@@ -344,11 +344,14 @@ def build_parser() -> argparse.ArgumentParser:
                  examples=(f"sudo /run/media/$USER/backup/{NAME}/{NAME} restore system "
                            "--backup-root /run/media/$USER/backup",
                            f"sudo ./{NAME} restore system --device /dev/sdb --reboot"))
-    where = rs.add_mutually_exclusive_group(required=True)
+    where = rs.add_mutually_exclusive_group()  # one of the two, unless --abandon (the command says so itself)
     where.add_argument("--backup-root", metavar="DIR", help="the backup disk, opened and mounted by hand at DIR")
     where.add_argument("--device", metavar="DEV", help="the backup disk (such as /dev/sdb): the tool opens and mounts it")
     rs.add_argument("--passphrase-file", metavar="FILE", help="with --device: read the passphrase from this private file")
     rs.add_argument("--reboot", action="store_true", help="reboot without asking whenever the restore needs it")
+    rs.add_argument("--abandon", action="store_true",
+                    help="end a restore that will not be continued: remove its continuation and move its record aside "
+                    "(no disk, no passphrase; what was changed stays)")
     rs.add_argument("--date", help="the backup at or before this time, in the forms of `restore path --date`")
     rs.add_argument("--identity", choices=("backup", "new"),
                     help="keep the identity of the backed-up computer (it moved here), or give this one its own "

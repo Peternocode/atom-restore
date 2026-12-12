@@ -537,6 +537,24 @@
    ],
    "why": "supporting"
   },
+  "restore_abandon": {
+   "decisions": [
+    "ADR-0119"
+   ],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "a named command that ends an operation recorded on disk and clears its state",
+     "source": "`git rebase --abort` (the state directory is removed; ours is moved aside, and nothing is undone)"
+    },
+    {
+     "how": "prior art",
+     "part": "a command that does not depend on the whole state being readable",
+     "source": "the failure of `git rebase --abort` when its state is damaged (git mailing list, 2020): an unreadable record is said and does not keep the restore alive"
+    }
+   ],
+   "why": "core"
+  },
   "restore_accounts": {
    "decisions": [
     "ADR-0063"
