@@ -3,6 +3,7 @@
 of the other modules through the command are in their own files: test_restore_os, _etc, _var, _after."""
 import argparse
 import os
+from unittest import mock
 
 import helpers
 from fresh_system import POOL_LINE, Fresh, RestoreWorld
@@ -13,7 +14,7 @@ from fresh_system import RESTORE_STAMP as STAMP
 from fresh_system import TESTER_GID as GID
 from fresh_system import TESTER_UID as UID
 
-from smartsnap import errors, restore_system
+from smartsnap import errors, progress, restore_system
 
 POOL = helpers.POOL
 
@@ -377,3 +378,26 @@ class WhereTheDiskIsTests(RestoreWorld):
         out = self.call(backup_root=DISK, passphrase_file="/root/pass")
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("--passphrase-file goes with --device", str(out.code))
+
+
+class HintOfTheDiskThatCannotBeOpenedTests(RestoreWorld):
+    """ADR-0119 item 2: when the continuation cannot open the backup disk and a restore is recorded, the last line says
+    how to stop it; with nothing recorded it says nothing of the kind."""
+
+    def call(self):
+        args = argparse.Namespace(backup_root=None, device=DEVICE, passphrase_file=None, date=None)
+        failing = mock.patch.object(restore_system.restore_disk, "opened", side_effect=errors.PreconditionError("no such disk"))
+        with failing:
+            return helpers.call(restore_system.cmd_restore_system, self.make_ctx(Fresh(self, pool_mounted=True)), args,
+                                line=lambda q: None)
+
+    def test_a_recorded_restore_gets_the_hint(self):
+        self.put(POOL + "/.atom-restore-restore/state.json", "{}")
+        out = self.call()
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertEqual(str(out.code).splitlines(), ["no such disk", progress.ABANDON_HINT])
+
+    def test_without_a_record_the_error_is_as_it_was(self):
+        out = self.call()
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertEqual(str(out.code), "no such disk")
