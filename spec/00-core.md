@@ -1,6 +1,6 @@
 # atom-restore: design specification
 
-**Status:** draft 1, 2026-11-15. Supersedes the design sections of `smart-snap-report.en.md`, which remains as the discussion journal.
+**Status:** draft 1, 2026-11-15. Supersedes the design sections of `history/smart-snap-report.en.md`, which remains as the discussion journal.
 **Target system:** Bazzite (Fedora Atomic, ostree/bootc) on btrfs inside LUKS; the other Fedora Atomic Desktops are a secondary goal (2.1).
 
 Every factual claim below carries one of three marks:
