@@ -37,7 +37,8 @@ Decided by the user on 2026-12-12 ("да"). Item 1 of ADR-0121 reads, from now:
 
 ### Confirmation
 
-Pending: the code and the case in the sweep.
+`tests/test_wayback.py::WayBackTests`, the test of two candidates (done 2026-12-12). The case is a test of
+A0, not a point of the sweep: the sweep's runs know of no second deployment.
 
 ## What it assumes of the system
 
