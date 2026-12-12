@@ -75,6 +75,7 @@ Decisions that shape everything else:
 - Installing Bazzite itself, partitioning, or dual-boot setup. A restore starts on an already installed system. The development machine dual-boots Windows [host]; reinstalling next to Windows follows the Bazzite dual-boot guide and is outside the tool.
 - Remote (ssh) targets, cloud targets, multiple simultaneous targets.
 - Application-consistent snapshots. Snapshots are crash-consistent, which is the same guarantee as a power cut.
+- Support for what an earlier build wrote or did (ADR-0124): while no system or backup disk that matters carries it, what the spec replaced is not read, migrated or kept; the unrecognised is refused with a line, not guessed (ADR-0096, `format` of `config.json`).
 
 ### 2.3 Supported configuration
 

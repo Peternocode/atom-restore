@@ -141,3 +141,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0120](adr/0120-dead-ends-of-the-restore-are-found-by-sweeps-on-the-doubles.md) | The dead ends of a restore are found by sweeps on the doubles, and its graph is made from them | decision | accepted |
 | [0121](adr/0121-a-step-whose-result-the-system-names-records-what-it-knew-first.md) | A step whose result the system names records what it knew before the command, and finds its result in the world | decision | accepted |
 | [0122](adr/0122-a-copy-is-adopted-only-when-it-is-the-one-candidate.md) | A copy found after a crash is adopted only when it is the one candidate | decision | accepted |
+| [0123](adr/0123-a-failed-read-is-not-an-empty-answer.md) | A failed read is not an empty answer: absence is told from failure, and a failure stops the step | decision | accepted |
+| [0124](adr/0124-an-earlier-build-of-the-program-is-not-supported.md) | What an earlier build of the program wrote or did is not supported | decision | accepted |
