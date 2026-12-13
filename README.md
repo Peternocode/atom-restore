@@ -15,11 +15,11 @@ The project is not released. Read what a command does before you run it:
     ./atom-restore --help
     ./atom-restore help restore
 
-## Try it only in a VM
+## Try it in a VM first
 
 `restore system` replaces `home` and `var` of the machine it runs on (the old ones are kept beside, and the way back is
-printed), reboots it and changes its boot entries. `disk enroll` formats a disk. **Do not try them on a computer you
-use.** The development tools run them in a virtual machine for this reason; the unit tests run them against doubles.
+printed), reboots it and changes its boot entries. `disk enroll` formats a disk. **Do not run them on a computer you
+use unless you understand the risk.** The development tools run them in a virtual machine for this reason; the unit tests run them against doubles.
 
 `--dry-run` shows the plan of a command and changes nothing, by design (spec E.4); the commands that change the system
 need root and refuse to run without it. `help` and `list` run without root.
