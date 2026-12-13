@@ -1,8 +1,8 @@
 ---
 id: ADR-0138
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [safety, space, testing]
 revisit-when: a write of data fails for want of space and the person is told something else
 ---
@@ -23,7 +23,7 @@ the same (the architecture pass of 2026-12-13, finding 2 and rule 2).
 
 ## Decision Outcome
 
-Proposed: option 2. `big_writes` of `spec/data/policies.json` names each command that writes much, its modules and who
+Option 2. `big_writes` of `spec/data/policies.json` names each command that writes much, its modules and who
 tells of a full disk: the runner (a checked call) or the module's own note (`runner.full_disk_note`). A write with
 `check=False` outside a module that calls the note is a failing test, with named exceptions. The message is that of
 `full_disk_note` (E.21). Flatpak's and ostree's own words are recognised beside the kernel's.
@@ -32,6 +32,11 @@ tells of a full disk: the runner (a checked call) or the module's own note (`run
 
 - Good: a new big write cannot appear without saying how a full disk is told.
 - Bad: the table is built from the first words of a command; a write built another way is not seen.
+
+### Confirmation
+
+`tests/test_architecture.py::BigWrites` (a big write is built only where the table names it; one the runner does
+not tell of carries its own note), `tests/test_runner.py` (the note of a full disk).
 
 ## What it assumes of the system
 

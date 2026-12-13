@@ -1,8 +1,8 @@
 ---
 id: ADR-0140
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [testing, safety, restore]
 revisit-when: a command that changes the deployments or the boot entries is added
 ---
@@ -22,13 +22,17 @@ architecture pass of 2026-12-13, finding 1).
 
 ## Decision Outcome
 
-Proposed: option 2. `boot_commands` of `spec/data/policies.json` names the commands; a module that builds one is in
+Option 2. `boot_commands` of `spec/data/policies.json` names the commands; a module that builds one is in
 `[tool.mutmut]`, checked by `tests/test_measure.py`.
 
 ### Consequences
 
 - Good: a new module that deploys or changes kernel arguments joins by itself.
 - Bad: a longer mutation run; a command built another way than the words named is not seen.
+
+### Confirmation
+
+`tests/test_measure.py` (a module that builds a command of `boot_commands` is in `[tool.mutmut]`).
 
 ## What it assumes of the system
 

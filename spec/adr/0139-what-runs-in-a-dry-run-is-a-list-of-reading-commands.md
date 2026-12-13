@@ -1,8 +1,8 @@
 ---
 id: ADR-0139
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [safety, testing, cli]
 revisit-when: a dry run changes something, or the list of reading commands grows with a command that can change
 ---
@@ -21,7 +21,7 @@ so a new `cp` or `chown` without it went unseen (the architecture pass of 2026-1
 
 ## Decision Outcome
 
-Proposed: option 2. `reading_commands` of `spec/data/policies.json` names the commands that only read; a `$` allows no
+Option 2. `reading_commands` of `spec/data/policies.json` names the commands that only read; a `$` allows no
 further argument. A call whose argv is computed is named one by one in `computed_commands` with why. A test fails on
 any other call without `mutating=True`.
 
@@ -29,6 +29,10 @@ any other call without `mutating=True`.
 
 - Good: forgetting the flag is a failing test, not a dry run that changes the system.
 - Bad: a new reading command needs a line in the list; a computed argv is trusted by its reason.
+
+### Confirmation
+
+`tests/test_architecture.py::DryRun` (a call that runs in a dry run only reads).
 
 ## What it assumes of the system
 
