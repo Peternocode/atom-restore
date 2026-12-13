@@ -339,7 +339,7 @@ class RestoreWorld(World):
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_keep=None,
                 flatpak_skip=None, reboot=False, identity="new"):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
-        None answers every question with "y". `asked` holds the questions without their `[y/N]` hints. `identity`
+        None answers every question with "y". `asked` holds the questions without their `[y/n]` hints. `identity`
         answers the identity of the computer as `--identity` does (None: it is asked)."""
         answers = None if answers is None else list(answers)
         asked = []

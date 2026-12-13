@@ -25,7 +25,8 @@ class ConfirmTests(helpers.TestCase):
         self.assertTrue(self.ask(FakeStdin(True, "y\n")))
         self.assertTrue(self.ask(FakeStdin(True, "YES\n")))
         self.assertFalse(self.ask(FakeStdin(True, "n\n")))
-        self.assertFalse(self.ask(FakeStdin(True, "\n")))
+        self.assertTrue(self.ask(FakeStdin(True, "\ny\n")))  # an empty line asks again (ADR-0134)
+        self.assertFalse(self.ask(FakeStdin(True, "\n\nn\n")))
         self.assertFalse(self.ask(FakeStdin(True, "")))  # end of input
         self.assertFalse(self.ask(None))
 
@@ -91,10 +92,10 @@ class ChooseTests(helpers.TestCase):
         self.assertEqual((out.code, asked), (True, ["Apply? [y/n/q]"]))
         self.assertIn("(the answers of an earlier run)", out.out)
 
-    def test_nothing_to_choose_asks_only_apply_with_the_default_no(self):
-        for typed, result in ((["y"], True), ([""], False)):
+    def test_nothing_to_choose_asks_only_apply_with_no_default(self):
+        for typed, result, count in ((["y"], True, 1), (["n"], False, 1), ([""], False, 2)):  # an empty line asks again
             out, asked, _ = self.choose(typed, count=0)
-            self.assertEqual((out.code, asked), (result, ["Apply? [y/N]"]))
+            self.assertEqual((out.code, asked[:1], len(asked)), (result, ["Apply? [y/n]"], count))
 
 
 if __name__ == "__main__":

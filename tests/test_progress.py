@@ -226,7 +226,7 @@ class ExchangeStepTests(helpers.World):
 
 
 class ContinuationTests(helpers.World):
-    """E.21: the reboot is asked ([y/N], `--reboot` answers in advance); before it the tool is copied to the pool and an
+    """E.21: the reboot is asked ([y/n], `--reboot` answers in advance); before it the tool is copied to the pool and an
     autostart entry runs it after the next login; the end of the restore removes both."""
     DEVICE = "/dev/disk/by-uuid/dc7b0513-914e-43a1-8fdc-afabbdac2189"
 

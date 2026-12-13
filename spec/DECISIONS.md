@@ -152,3 +152,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0131](adr/0131-removing-the-last-disk-offers-to-stop-the-timers.md) | Removing the last disk offers to stop the timers | decision | accepted |
 | [0132](adr/0132-one-apply-and-the-scenario-chosen-at-the-start-of-a-restore.md) | One `Apply?` and the scenario chosen at the start of a restore | decision | accepted |
 | [0133](adr/0133-the-first-question-of-a-restore-is-the-go-ahead-and-the-reboots-follow.md) | The first question of a restore is the go-ahead, and the reboots follow it | decision | proposed |
+| [0134](adr/0134-a-yes-no-question-shows-y-n-with-no-default.md) | A yes/no question shows `[y/n]` and has no default | decision | proposed |

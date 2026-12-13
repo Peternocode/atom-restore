@@ -53,7 +53,7 @@ class Missing(helpers.TestCase):
 ASKER = """
 import sys
 for text in sys.argv[1:]:
-    sys.stdout.write(text + " [y/N] ")
+    sys.stdout.write(text + " [y/n] ")
     sys.stdout.flush()
     print("typed:" + sys.stdin.readline().strip())
 """
@@ -74,8 +74,8 @@ class Terminal(helpers.TestCase):
     def test_each_answer_goes_to_the_question_that_has_its_text(self):
         code, out = self.run_asker([["pool", "y"], ["copy", "n"]], "The pool, Do this?", "Make the copy?")
         self.assertEqual(code, 0, out)
-        self.assertRegex(out, r"Do this\? \[y/N\] y\s+typed:y")
-        self.assertRegex(out, r"copy\? \[y/N\] n\s+typed:n")
+        self.assertRegex(out, r"Do this\? \[y/n\] y\s+typed:y")
+        self.assertRegex(out, r"copy\? \[y/n\] n\s+typed:n")
 
     def test_a_question_with_no_pair_stops_the_run_and_is_named(self):
         code, out = self.run_asker([["pool", "y"]], "The pool?", "A new question?")

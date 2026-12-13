@@ -40,8 +40,8 @@ def answer(line: LineReader, question: str, answers: Dict[str, T], default: Opti
 
 
 def yes_no(line: LineReader, question: str) -> bool:
-    """A question whose default is no (`[y/N]`): every one that is not a template."""
-    return bool(answer(line, question + " [y/N]", YES_NO, False))
+    """A yes/no question with no default (ADR-0134): an empty line asks again; the end of input is no."""
+    return bool(answer(line, question + " [y/n]", YES_NO, None))
 
 
 def confirm(question: str, assume_yes: bool = False) -> bool:
