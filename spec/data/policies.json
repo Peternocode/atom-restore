@@ -219,5 +219,107 @@
  ],
  "unchecked_writes": {
   "blackbox": "`sync` and `umount` of the black box write no data of their own; its copy is an OSError or a run"
- }
+ },
+ "reading_commands": [
+  "blkid -U",
+  "bluetoothctl list",
+  "btrbk --version",
+  "btrfs filesystem du",
+  "btrfs inspect-internal rootid",
+  "btrfs subvolume list",
+  "btrfs subvolume show",
+  "cryptsetup luksDump",
+  "cryptsetup luksUUID",
+  "du -sb",
+  "findmnt",
+  "lsattr",
+  "lsblk",
+  "lslocks",
+  "matchpathcon",
+  "mv --help$",
+  "ostree admin config-diff$",
+  "podman ps",
+  "restorecon -n",
+  "rpm-ostree kargs$",
+  "rpm-ostree status",
+  "selinuxenabled$",
+  "semanage export$",
+  "snapper list-configs$",
+  "systemctl --failed",
+  "systemctl is-active",
+  "systemctl is-enabled",
+  "systemctl show"
+ ],
+ "computed_commands": [
+  {
+   "module": "blockdev",
+   "argv": "cmd",
+   "reason": "lsblk of one device"
+  },
+  {
+   "module": "capture",
+   "argv": "cmd",
+   "reason": "flatpak list, for the user through runuser"
+  },
+  {
+   "module": "capture",
+   "argv": "etc_tar_command(ctx.host.root)",
+   "reason": "tar -c of /etc into the output"
+  },
+  {
+   "module": "install",
+   "argv": "cmd",
+   "reason": "--version of the installed programs"
+  },
+  {
+   "module": "notify",
+   "argv": "['journalctl'] + match + ['-t', IDENTIFIER, '--no-pager', '-o', 'cat']",
+   "reason": "journalctl reads"
+  },
+  {
+   "module": "notify",
+   "argv": "cmd",
+   "reason": "a notification: nothing of the system changes"
+  },
+  {
+   "module": "restore_after",
+   "argv": "argv",
+   "reason": "the reads of phase C and its report (`_lines`, `REPORT`)"
+  },
+  {
+   "module": "restore_after",
+   "argv": "['restorecon', '-n', '-R', '-x', '-v'] + paths",
+   "reason": "restorecon -n changes nothing"
+  },
+  {
+   "module": "restore_etc",
+   "argv": "['tar', *ETC_TAR_ATTRIBUTES, *ETC_TAR_STABLE, '-C', host.root, '--no-recursion', '--null', '-T', '-', '-c', '-f', '-']",
+   "reason": "tar -c into the output"
+  },
+  {
+   "module": "restore_var",
+   "argv": "['find', path, '-printf', '%U %G %P\\\\0']",
+   "reason": "find that prints only"
+  },
+  {
+   "module": "target",
+   "argv": "argv",
+   "reason": "cryptsetup open --test-passphrase opens nothing"
+  },
+  {
+   "module": "target",
+   "argv": "cmd",
+   "reason": "releases what was opened: `mutating` of the caller"
+  },
+  {
+   "module": "target",
+   "argv": "['mount', '-o', options, source, mount]",
+   "reason": "the backup disk: `mutating` False where a dry run reads it"
+  },
+  {
+   "module": "target",
+   "argv": "argv + [device, mapping]",
+   "reason": "cryptsetup open: `mutating` of the caller"
+  }
+ ]
 }

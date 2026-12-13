@@ -538,6 +538,59 @@ class BigWrites(helpers.TestCase):
         self.assertEqual(unchecked_writes('r.run(["cp"], mutating=True, check=False)\nr.run(["x"], check=False)\n'), [1])
 
 
+def unflagged_runs(source):
+    """(line, argv) of every `run` or `pipe` of the runner that does not write `mutating=True`: it runs in a dry run
+    too."""
+    for n in ast.walk(ast.parse(source)):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("run", "pipe") \
+                and ast.unparse(n.func.value).split(".")[-1] in ("runner", "r"):
+            flag = next((k.value for k in n.keywords if k.arg == "mutating"), None)
+            if not (isinstance(flag, ast.Constant) and flag.value is True):
+                yield n.lineno, n.args[0]
+
+
+def reads_only(node, reading):
+    """Whether the argv written out at the call begins with a command of the list; an entry that ends in `$` allows
+    no argument after it."""
+    if not isinstance(node, ast.List):
+        return False
+    words = []
+    for elt in node.elts:
+        if not (isinstance(elt, ast.Constant) and isinstance(elt.value, str)):
+            break
+        words.append(elt.value)
+    for entry in reading:
+        command = entry.rstrip("$").split()
+        if words[:len(command)] == command and not (entry.endswith("$") and len(node.elts) > len(command)):
+            return True
+    return False
+
+
+class DryRun(helpers.TestCase):
+    """E.4: what runs in a dry run reads only. The list is of what may run, so a new command is refused until it is
+    shown to read (ADR-0139)."""
+
+    def test_a_call_that_runs_in_a_dry_run_only_reads(self):
+        reading = policies()["reading_commands"]
+        computed = {(e["module"], e["argv"]) for e in policies()["computed_commands"]}
+        seen, found = set(), []
+        for name in modules():
+            for line, argv in unflagged_runs(source_of(name)):
+                if reads_only(argv, reading):
+                    continue
+                key = (name, ast.unparse(argv))
+                seen.add(key)
+                if key not in computed:
+                    found.append("%s.py:%d %s" % (name, line, key[1]))
+        self.assertEqual(found, [])
+        self.assertEqual(computed - seen, set(), "an exception that no call needs")
+
+    def test_a_planted_change_without_the_flag_is_found(self):
+        planted = 'ctx.runner.run(["cp", "-a", a, b])\nr.run(["rpm-ostree", "kargs", "--append=x"])\n'
+        found = [line for line, argv in unflagged_runs(planted) if not reads_only(argv, ["rpm-ostree kargs$"])]
+        self.assertEqual(found, [1, 2])
+
+
 class BuildTests(helpers.TestCase):
     def test_zipapp_runs_and_is_reproducible(self):
         sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))
