@@ -4,7 +4,7 @@ The report of one read-only pass of the skill `architecture-health`. It was give
 written here on the word of the user ("write all this to a file"): the same report in English, the language of the files
 of the project. The pass changed nothing in the project and wrote no decision record. The findings are proposals of the
 assistant, not decisions: which of them to take, and in what order, is for the user to say, one finding at a time. If a
-line below disagrees with the spec, the spec is right. The tree was the commit `4aca555`, clean.
+line below disagrees with the spec, the spec is right. The tree was the commit `a8aa77b`, clean.
 
 Scope: the program `src/smartsnap` (50 modules, about 10 250 lines); the development zone `tests/`, `vmtests/`, `tools/`
 with the hooks (100 modules, about 20 400 lines); the formats on the backup disk, looked at only through E.2, E.22 and

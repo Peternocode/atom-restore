@@ -5,7 +5,7 @@ it**; the section numbers (`7.6`, `E.10`, `Q13`) are the same as before the spli
 reference in the code, the tests and the commit history still points to one place.
 
 Old versions of the spec are not in the tree: they were kept in `archive/` from
-commit `7255a13` and are read with `git show 7255a13:archive/<path>` (`git ls-tree -r --name-only 7255a13 archive`
+commit `93a5c5c` and are read with `git show 93a5c5c:archive/<path>` (`git ls-tree -r --name-only 93a5c5c archive`
 lists them).
 
 **Outside the spec:** `history/plan.md` holds what was taken out of `10-plan.md` (the chronicles of the milestones,
