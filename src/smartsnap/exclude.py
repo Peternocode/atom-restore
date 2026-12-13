@@ -13,7 +13,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from . import NAME
 from .activity import activity
 from .config import Exclude, update_config
-from .context import Context, is_subvolume, mv_has_exchange, shortage
+from .context import tree_bytes, Context, is_subvolume, mv_has_exchange, shortage
 from .errors import EXIT_OK, Declined, Failure, ProgramError, VerificationError
 from .fstree import compare_trees, walk_tree
 from .parsers import (nested_subvolumes, parse_findmnt, parse_lsattr_nocow, parse_lsattr_recursive,
@@ -216,11 +216,10 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     if nocow:
         # A no-CoW directory cannot share extents with CoW files (cloning into it fails with EINVAL,
         # measured 2026-11-15), so the data is copied for real and needs the space.
-        du = ctx.runner.run(["du", "-sb", "--", real], what="measuring %s" % real)
-        try:
-            copy_bytes = int(du.stdout.split()[0])
-        except (IndexError, ValueError):
-            raise Failure("cannot read the size of %s from du: %r" % (real, du.stdout[:60]))
+        size = tree_bytes(ctx, real, "measuring %s" % real)
+        if size is None:
+            raise Failure("cannot read the size of %s from du" % real)
+        copy_bytes = size
         short = shortage(ctx, real, "--nocow copies the data for real and", int(copy_bytes * 1.1), "the file system")
         if short:
             raise Failure(short)

@@ -92,6 +92,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `chcon` | `restore_system` |
   | `selinuxenabled` | `context` |
   | `semanage` | `capture`, `restore_selinux` |
+  | `du -sb` | `context` |
 
 - **Owners of the policies** (ADR-0084): a decision that holds for the whole program and is not a module (processes only in `runner`, no TOML, where Bazzite may be named, the deletes of the standard library) is a row of `spec/data/policies.json` with its owners and exceptions, each with why; `test_architecture::Policies` reads it. The commands that have owners are the table above.
 - **Readers of outside data are found by their name** (M10, ADR-0011). A function that parses what comes from

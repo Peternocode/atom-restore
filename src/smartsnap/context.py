@@ -155,6 +155,13 @@ def fs_usage(ctx: Context, path: str) -> Dict[str, int]:
     return {"used_bytes": (st.f_blocks - st.f_bfree) * st.f_frsize, "free_bytes": st.f_bavail * st.f_frsize}
 
 
+def tree_bytes(ctx: Context, path: str, what: str) -> Optional[int]:
+    """The apparent size of the tree at `path` (`du -sb`), the one way it is measured; None when `du` answers
+    nothing readable."""
+    out = ctx.runner.run(["du", "-sb", path], what=what).stdout.split()
+    return int(out[0]) if out and out[0].isdigit() else None
+
+
 RESERVE = 1 << 30  # ADR-0129: this much of a file system stays free, for the state, the log and a `subvolume delete`
 
 

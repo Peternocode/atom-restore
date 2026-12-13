@@ -12,7 +12,7 @@ import os
 from typing import List, Optional
 
 from . import NAME
-from .context import Context, selinux_enabled, shortage
+from .context import tree_bytes, Context, selinux_enabled, shortage
 from .errors import EXIT_OK, Failure, VerificationError
 from .snapshots import Snapshot, choose_snapshot, find_snapshots, parse_date, resolve_path
 from .text import aside_stamp, shown_time
@@ -83,8 +83,7 @@ def _require_room(ctx: Context, src: str, dest: str) -> None:
         where = os.path.dirname(where)
     if os.stat(host.path(src)).st_dev == os.stat(host.path(where or "/")).st_dev:
         return
-    out = ctx.runner.run(["du", "-sb", src], what="measuring %s" % src).stdout.split()
-    short = shortage(ctx, where or "/", "the copy of %s" % src, int(out[0]) if out and out[0].isdigit() else None,
+    short = shortage(ctx, where or "/", "the copy of %s" % src, tree_bytes(ctx, src, "measuring %s" % src),
                      "the file system of %s" % (where or "/"))
     if short:
         raise Failure("%s; free some space or choose --to another place, nothing was changed" % short)

@@ -20,7 +20,7 @@ from . import transfer
 from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, fs_usage, is_subvolume, pool_fstab, selinux_enabled, shortage, subvolume_info, system_device
+from .context import Context, fs_usage, is_subvolume, pool_fstab, selinux_enabled, shortage, subvolume_info, system_device, tree_bytes
 from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageError, VerificationError
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
@@ -164,8 +164,9 @@ class PhaseB:
             """The size of the backup's home against the free space of the pool (ADR-0129): a receive of hundreds of GB
             that cannot fit is refused here, before the yes, and not found out half way."""
             lines = ["receive %s into %s/ (btrfs send | btrfs receive)" % (self.home.path, self.snapdir)]
-            out = ctx.runner.run(["du", "-sb", self.home.path], what="measuring home of the backup").stdout.split()
-            size = int(out[0]) if out and out[0].isdigit() else None
+            size = (self.progress.state.get("space") or {}).get("home")  # measured by `check_space`
+            if size is None:
+                size = tree_bytes(ctx, self.home.path, "measuring home of the backup")
             left = unfinished_size(ctx, self.progress, self.received)
             if left is not None:
                 lines.append("the unfinished receive of an earlier run (%s) is deleted first" % human_size(left))
@@ -340,10 +341,10 @@ def check_space(ctx: Context, progress: Progress, home: Snapshot, var: Snapshot)
         return
     sizes = {}
     for name, snap in (("home", home), ("var", var)):
-        out = ctx.runner.run(["du", "-sb", snap.path], what="measuring %s of the backup" % name).stdout.split()
-        if not (out and out[0].isdigit()):
+        size = tree_bytes(ctx, snap.path, "measuring %s of the backup" % name)
+        if size is None:
             return  # not known: told when a write fails (ADR-0129)
-        sizes[name] = int(out[0])
+        sizes[name] = size
     snapdir = os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir)
     left = sum(unfinished_size(ctx, progress, os.path.join(snapdir, snap.name)) or 0 for snap in (home, var))
     total = sum(sizes.values())

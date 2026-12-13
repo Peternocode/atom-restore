@@ -268,6 +268,8 @@ class PhaseBTests(RestoreWorld):
         self.assertRegex(out.out, r"Space on the pool: home .* \+ var .* = .* at most; free ")
         self.assertEqual(set(self.state()["space"]), {"home", "var"})
         self.assertEqual(out.out.count("Space on the pool"), 1)
+        measured = [c[-1] for c, _ in runner.calls if c[:2] == ["du", "-sb"]]
+        self.assertEqual(len(measured), 2, measured)  # the backup's home and var, once each
 
     def test_a_home_that_does_not_fit_the_pool_is_refused_before_the_yes_and_nothing_is_changed(self):
         runner = Fresh(self, pool_mounted=True)

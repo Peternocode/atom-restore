@@ -17,7 +17,7 @@ from .activity import activity
 from .bundle import Bundle
 from . import bundle as names
 from .capture import DMI_FIELDS, machine_identity
-from .context import Context, fs_usage, short_text, subvolume_info
+from .context import tree_bytes, Context, fs_usage, short_text, subvolume_info
 from .differences import VAR_RULES, holds, var_never
 from .errors import PreconditionError
 from .fstree import compare_trees
@@ -240,7 +240,8 @@ def build_plan(ctx: Context, bundle: Bundle, source: str, switches: Dict[str, st
     ids = id_map(ctx, bundle)
     size, counts = None, {}
     if measure:
-        size = int(ctx.runner.run(["du", "-sb", source], what="measuring var of the backup").stdout.split()[0])
+        recorded = (progress.state.get("space") or {}) if progress is not None else {}  # measured once (ADR-0132)
+        size = recorded["var"] if "var" in recorded else tree_bytes(ctx, source, "measuring var of the backup")
         for uid, gid, _ in owners(ctx, source):
             for key in (("uid", uid), ("gid", gid)):
                 if key[1] in ids.old[key[0]]:

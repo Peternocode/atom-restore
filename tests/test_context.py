@@ -74,6 +74,13 @@ class ShortageTests(helpers.World):
             self.assertIsNone(context.shortage(ctx, "/p", "x", 7 * GIB, "the pool"))  # unreadable: told when it fails
 
 
+class TreeBytesTests(helpers.World):
+    def test_the_size_that_du_names_or_none(self):
+        for answer, expected in (("4096\t/p\n", 4096), ("0\t/p\n", 0), ("", None), ("du: cannot read\n", None)):
+            runner = FakeRunner([(["du", "-sb", "/p"], 0, answer, "")])
+            self.assertEqual(context.tree_bytes(self.make_ctx(runner), "/p", "measuring"), expected, answer)
+
+
 class UnitEnabledTests(helpers.World):
     def ask(self, rule=None, missing=()):
         runner = FakeRunner([(["systemctl", "is-enabled"], *rule)] if rule else [], missing=missing)

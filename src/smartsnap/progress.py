@@ -17,7 +17,7 @@ from . import NAME
 from . import store
 from .blackbox import BlackBox, open_box
 from .config import Config
-from .context import Context, mv_has_exchange, subvolume_info
+from .context import tree_bytes, Context, mv_has_exchange, subvolume_info
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
 from .ui import LineReader, choose
@@ -302,8 +302,7 @@ def unfinished_size(ctx: Context, progress: "Progress", path: str) -> Optional[i
     """The bytes of the program's own unfinished receive at `path`, or None when there is none."""
     if not own_unfinished(ctx, progress, path):
         return None
-    out = ctx.runner.run(["du", "-sb", path], what="measuring the unfinished receive").stdout.split()
-    return int(out[0]) if out and out[0].isdigit() else 0
+    return tree_bytes(ctx, path, "measuring the unfinished receive") or 0
 
 
 def clear_unfinished(ctx: Context, progress: "Progress", path: str) -> Optional[str]:
