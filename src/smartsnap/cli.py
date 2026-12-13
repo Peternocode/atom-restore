@@ -14,8 +14,8 @@ import textwrap
 import threading
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from . import NAME, __version__
-from . import lock as lockmod
+from . import NAME, version
+from . import blackbox, lock as lockmod
 from .capture import cmd_capture
 from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
@@ -137,7 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.overview = []
     p.groups = {}    # name: (parser, dest of its action), for `main` to print the help of a group without one
     p.commands = {}  # full name: parser, for `main` to report left-over words with the usage of their command
-    p.add_argument("--version", action="version", version=f"{NAME} " + __version__)
+    p.add_argument("--version", action="version", version=f"{NAME} " + version())
     p.add_argument("-v", "--verbose", action="store_true", help="log every external command")
     p.add_argument("--dry-run", action="store_true", help="show what would be done, change nothing")
     p.add_argument("--config", metavar="FILE", default=DEFAULT_CONFIG_PATH,
@@ -215,7 +215,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "machine's (no formatting)", "disk adopt",
                     description="For a new installation: the disk's passphrase opens it, its backups stay, and "
                     "this machine gets a new key file in place of the lost one. You are asked to type the disk's "
-                    "name to confirm, because a machine with the old key file can no longer open it.",
+                    "confirm, because a machine with the old key file can no longer open it.",
                     examples=(f"sudo {NAME} disk adopt /dev/sdb",))
     adopt.add_argument("device", help="the backup disk, as it was enrolled (such as /dev/sdb)")
     adopt.add_argument("--passphrase-file", metavar="FILE", help="read the disk's passphrase from this private file")
@@ -223,7 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
             "disk remove",
             description="This machine forgets the disk: its entry in config.json, its udev rule and its key file. "
                         "The disk and its backups stay and open with the passphrase; `disk adopt` takes it back. "
-                        "You are asked to type the name to confirm.",
+                        "You are asked to confirm.",
             examples=(f"sudo {NAME} disk remove usb-red",)).add_argument(
         "name", help="the name that `disk list` shows, or the LUKS UUID")
     command(disk, "list", cmd_disk_list, READS, "list enrolled disks", "disk list",
@@ -256,9 +256,14 @@ def build_parser() -> argparse.ArgumentParser:
     cs = command(conf, "set", cmd_config_set, CHANGES, "change a setting and apply it", "config set",
                  description="Check the value, record it, then write again the btrbk configuration and the timers "
                  "it changes and reload systemd. A value that is not valid is refused and nothing is changed. "
-                 "Settings: " + ", ".join(settable()) + ".",
+                 "Settings: " + ", ".join(settable()) + ". "
+                 "blackbox.volume is `off`, `on` or a folder: a restore copies its history (the steps done, the text "
+                 "of the run, the names of the files of the system) there, to a volume that is not the system's and "
+                 f"is not encrypted, so that it outlives a reinstall. `on` uses the volume labelled {blackbox.LABEL}; "
+                 "nothing is formatted here. A restore reads this from the backup disk: run `send` after the change.",
                  examples=(f'sudo {NAME} config set mirror.target_keep "7d 4w"',
-                           f"sudo {NAME} config set check.max_backup_age_days 14"))
+                           f"sudo {NAME} config set check.max_backup_age_days 14",
+                           f"sudo {NAME} config set blackbox.volume on"))
     cs.add_argument("key", help="the setting, as `config list` names it")
     cs.add_argument("value", help="its new value")
 

@@ -7,7 +7,7 @@ from unittest import mock
 
 import helpers
 from helpers import FIXED_NOW, FakeRunner
-from smartsnap import check, cli, config, errors, notify, state
+from smartsnap import check, cli, config, context, errors, notify, render, state
 
 
 LUKS = "b9b80d18-072c-45b0-b7c7-df942d5f3c1b"
@@ -194,5 +194,5 @@ class EnabledIsNotRunningTests(helpers.TestCase):
     def test_a_send_timer_that_is_enabled_and_does_not_run_is_a_problem(self):
         runner = FakeRunner([(["systemctl", "is-enabled", "atom-restore-send.timer"], 0, "enabled\n", ""),
                              (["systemctl", "is-active", "atom-restore-send.timer"], 3, "inactive\n", "")])
-        self.assertIn("is enabled but not running", check.timer_problem(types.SimpleNamespace(runner=runner)))
+        self.assertIn("is enabled but not running", context.timer_problem(types.SimpleNamespace(runner=runner), render.SEND_TIMER))
 

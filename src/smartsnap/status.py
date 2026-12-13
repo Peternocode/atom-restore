@@ -10,12 +10,12 @@ import datetime
 from typing import Any, Dict, List
 
 from .blockdev import luks_devices
-from .context import Context, unit_active, unit_enabled
+from .context import Context, timer_problem, unit_active, unit_enabled
 from .errors import EXIT_OK
 from .render import CHECK_TIMER, HANDS_ON, HOLD, SEND_TIMER
 from .snapshots import SAVEPOINT, local_snapshots
 from .state import STATE_PATH, load_state
-from .text import columns, human_size, parse_stored_time
+from .text import columns, human_size, parse_stored_time, warn
 
 TIMERS = (SEND_TIMER, CHECK_TIMER)
 
@@ -85,4 +85,7 @@ def cmd_status(ctx: Context, args: argparse.Namespace) -> int:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
         print("\n".join(render_report(report)))
+        off = timer_problem(ctx, SEND_TIMER) if ctx.cfg.targets else None
+        if off:
+            warn(off)
     return EXIT_OK

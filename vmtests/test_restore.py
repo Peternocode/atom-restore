@@ -98,7 +98,7 @@ class RestoreTest(unittest.TestCase):
             sc.sh(v, "umount %s && cryptsetup close %s" % (sc.MOUNT, sc.MAPPER))
             sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % sc.shlex.quote(sc.PASSPHRASE))
             out = sc.on_terminal(v, ["atom-restore", "disk", "adopt", "/dev/vdb", "--passphrase-file", "/root/backup-pass"],
-                                 [("type the name of the disk", "vm-disk")]).stdout
+                                 [("Replace the key of vm-disk?", "y")]).stdout
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("adopted vm-disk", out)
             slots = sc.sh(v, "cryptsetup luksDump /dev/vdb | sed -n '/^Keyslots:/,/^Tokens:/p' | grep -c '^  [0-9]*: luks2'").stdout

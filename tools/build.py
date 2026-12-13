@@ -8,10 +8,13 @@ the same bytes (and the same hash in the capture bundle and on the backup disk).
 packed; bytecode is never included. Standard library only.
 """
 import io
+import json
 import os
 import stat
+import subprocess
 import sys
 import zipfile
+from typing import Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -32,6 +35,21 @@ def sources(package: str):
                 yield full, os.path.relpath(full, os.path.dirname(package))
 
 
+def stamp(root: str = ROOT) -> Optional[bytes]:
+    """The commit of the sources and its date, and whether the tree differs from it (ADR-0143): the same commit gives
+    the same bytes. None outside a work tree of its own (an unpacked archive)."""
+    def git(*argv: str) -> str:
+        return subprocess.run(["git", "-C", root, *argv], capture_output=True, text=True, check=True).stdout.strip()
+    try:
+        if git("rev-parse", "--show-prefix"):
+            return None
+        commit, date = git("log", "-n1", "--format=%h %cs").split()
+        changes = bool(git("status", "--porcelain", "--", "src", "tools/build.py"))
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return None
+    return json.dumps({"commit": commit, "date": date, "changes": changes}, sort_keys=True).encode()
+
+
 def build(output: str) -> int:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -45,6 +63,9 @@ def build(output: str) -> int:
         for full, arcname in sources(PACKAGE):
             with open(full, "rb") as fh:
                 add(arcname, fh.read())
+        found = stamp()
+        if found:
+            add("%s/%s" % (smartsnap.__name__, smartsnap.BUILD_FILE), found)
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
     tmp = output + ".tmp"
     with open(tmp, "wb") as fh:

@@ -16,7 +16,7 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from . import NAME
 from .config import Config, Target, update_config
-from .context import Context, unit_enabled
+from .context import Context, timer_problem, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, ProgramError
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
@@ -24,7 +24,7 @@ from .render import CHECK_TIMER, SEND_TIMER, UDEV_RULE_PATH, render_udev_rules
 from .state import STATE_PATH, load_state, update_state
 from .target import (mounted_uuid, KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
                      key_opens, luks_opened, mounted, read_passphrase, readme_text)
-from .text import columns, human_size
+from .text import columns, human_size, warn
 from .ui import terminal_line, yes_no
 
 log = logging.getLogger(NAME)
@@ -266,7 +266,8 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
     print(f"%s holds the LUKS container %s of a {NAME} backup disk%s." % (
         plan.device, plan.luks_uuid, " enrolled here as %s" % plan.target.name if plan.target else ""))
     print("This adds a new key file for this machine in slot 1 of its LUKS header, in place of the key that was lost "
-          "with the old system; the passphrase in slot 0 and every backup on the disk stay.")
+          "with the old system; the passphrase in slot 0 and every backup on the disk stay. A system that still has "
+          "the old key file can no longer open the disk with it.")
     if ctx.runner.dry_run:
         print("dry run: nothing was changed")
         return EXIT_OK
@@ -277,8 +278,7 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
         raise Failure(f"a backup disk named %r is already enrolled here; remove it first (`sudo {NAME} disk remove %s`)"
                       % (name, name))
     print("the disk %s: %d snapshot(s), the newest %s" % (name, len(snaps), snaps[-1] if snaps else "none"))
-    typed = terminal_line("To go on, type the name of the disk (%s):" % name)
-    if typed != name:
+    if not yes_no(terminal_line, "Replace the key of %s?" % name):
         raise Declined("not confirmed; nothing was changed")
     r, host, key = ctx.runner, ctx.host, key_path(plan.luks_uuid)
     os.makedirs(host.path(KEYS_DIR), mode=0o700, exist_ok=True)
@@ -297,6 +297,9 @@ def cmd_disk_adopt(ctx: Context, args: argparse.Namespace) -> int:
     atomic_write(host.path(UDEV_RULE_PATH), render_udev_rules(cfg).encode("utf-8"), 0o644)
     r.run(["udevadm", "control", "--reload"], mutating=True)
     print(f"adopted %s (LUKS %s, key file %s). `{NAME} send` backs up to it now." % (name, plan.luks_uuid, key))
+    off = timer_problem(ctx, SEND_TIMER)
+    if off:
+        warn(off)
     return EXIT_OK
 
 
@@ -322,8 +325,7 @@ def cmd_disk_remove(ctx: Context, args: argparse.Namespace) -> int:
     if ctx.runner.dry_run:
         print("dry run: nothing was changed")
         return EXIT_OK
-    typed = terminal_line("To go on, type the name of the disk (%s):" % target.name)
-    if typed != target.name:
+    if not yes_no(terminal_line, "Remove %s from this system?" % target.name):
         raise Declined("not confirmed; nothing was changed")
     cfg = update_config(ctx.config_path, lambda c: dataclasses.replace(
         c, targets=[t for t in c.targets if t.luks_uuid.lower() != target.luks_uuid.lower()]))

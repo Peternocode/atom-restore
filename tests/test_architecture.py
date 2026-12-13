@@ -592,6 +592,26 @@ class DryRun(helpers.TestCase):
 
 
 class BuildTests(helpers.TestCase):
+    def test_the_stamp_names_the_commit_and_says_when_the_sources_differ_from_it(self):
+        """ADR-0143: none outside a work tree; the label is `commit, date`, with `+changes` for a changed tree."""
+        import build
+        from smartsnap import build_label
+        with tempfile.TemporaryDirectory() as tree:
+            self.assertIsNone(build.stamp(tree))
+            os.makedirs(os.path.join(tree, "src"))
+            os.makedirs(os.path.join(tree, "tools"))
+            env = dict(os.environ, GIT_AUTHOR_DATE="2026-12-14T10:00:00 +0000",
+                       GIT_COMMITTER_DATE="2026-12-14T10:00:00 +0000")
+            for argv in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                                          "commit", "-q", "--allow-empty", "-m", "c"]):
+                subprocess.run(["git", "-C", tree] + argv, check=True, env=env, capture_output=True)
+            self.assertRegex(build_label(build.stamp(tree)), r"^[0-9a-f]{7,}, 2026-12-14$")
+            with open(os.path.join(tree, "src", "x.py"), "w") as fh:
+                fh.write("")
+            self.assertRegex(build_label(build.stamp(tree)), r"^[0-9a-f]{7,}\+changes, 2026-12-14$")
+        for broken in (None, b"", b"[]", b"{}"):
+            self.assertEqual(build_label(broken), "build unknown", broken)
+
     def test_zipapp_runs_and_is_reproducible(self):
         sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))
         try:
@@ -606,7 +626,9 @@ class BuildTests(helpers.TestCase):
                 self.assertEqual(fa.read(), fb.read())
             self.assertTrue(os.access(a, os.X_OK))
             out = subprocess.run([sys.executable, a, "--version"], capture_output=True, text=True, check=True)
-            self.assertEqual(out.stdout.strip(), "atom-restore " + __version__)
+            # the version, then the commit of the sources and its date (ADR-0143)
+            self.assertRegex(out.stdout.strip(), r"^atom-restore %s \([0-9a-f]{7,}(\+changes)?, \d{4}-\d\d-\d\d\)$"
+                             % re.escape(__version__))
 
 
 if __name__ == "__main__":

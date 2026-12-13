@@ -21,14 +21,14 @@ from . import home_manifest as manifest, store
 from .blockdev import luks_devices, open_mappings
 from .bundle import DIFFERENCES
 from .config import Target
-from .context import Context, fs_usage
+from .context import Context, fs_usage, timer_problem
 from .differences import lines, read_last
 from .errors import EXIT_OK, Failure, PreconditionError, ProgramError
 from .files import atomic_write
 from .notify import notify_user
 from .parsers import SAVEPOINT_SUFFIX, parse_btrbk_summary, parse_snapshot_name
 from .render import (BTRBK_BIN, BTRBK_CONF, HANDS_OFF, HANDS_ON, INSTALL_BIN, MIRROR_GROUP, SAVEPOINT_GROUP, TARGET_MOUNT,
-                     render_all, target_dir)
+                     render_all, target_dir, SEND_TIMER)
 from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
@@ -331,4 +331,7 @@ def cmd_send(ctx: Context, args: argparse.Namespace) -> int:
     if failures:
         # A failed send fails its unit, and `OnFailure=` tells the person (E.16); no second notification here.
         raise Failure("%d of %d backup disk(s) failed:\n%s" % (len(failures), len(connected), "\n".join(failures)))
+    off = None if args.if_connected else timer_problem(ctx, SEND_TIMER)  # a person ran this: nothing else tells them
+    if off:
+        warn(off)
     return EXIT_OK

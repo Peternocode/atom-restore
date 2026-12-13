@@ -115,3 +115,23 @@ class LockWaitTests(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StoppedHolderTests(TestCase):
+    """ADR-0144: a holder that is stopped never finishes by itself, and the refusal says what to type."""
+
+    def hint(self, state, holder="pid 42: disk adopt"):
+        with tempfile.TemporaryDirectory() as proc:
+            os.mkdir(os.path.join(proc, "42"))
+            with open(os.path.join(proc, "42", "stat"), "w") as fh:
+                fh.write("42 (a (b) c) %s 1 42 42\n" % state)
+            return lock.stopped_hint(holder, proc)
+
+    def test_only_a_stopped_process_is_named_so(self):
+        self.assertIn("type `fg` in its terminal", self.hint("T"))
+        for state in ("S", "R", "D", "Z"):
+            self.assertEqual(self.hint(state), "", state)
+
+    def test_nothing_is_said_when_it_cannot_be_told(self):
+        self.assertEqual(self.hint("T", holder="unknown"), "")
+        self.assertEqual(self.hint("T", holder="pid 43: send"), "")

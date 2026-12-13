@@ -744,3 +744,28 @@ class CommandTests(World):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WhichBuildTests(World):
+    """ADR-0143: the plan says which build is put in place of which."""
+
+    def built(self, path, commit):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("__main__.py", "")
+            z.writestr("smartsnap/build.json", json.dumps({"commit": commit, "date": "2026-12-14", "changes": False}))
+        return path
+
+    def said(self, src, kind="modified"):
+        return install._which_build(self.ctx(), src, kind)
+
+    def test_each_of_the_four_cases(self):
+        installed = self.path(render.INSTALL_BIN)
+        new = self.built(self.path("/src/build/atom-restore"), "bbbbbbb")
+        self.assertEqual(self.said(new, "new"), "program: bbbbbbb, 2026-12-14, not installed yet")
+        self.built(installed, "aaaaaaa")
+        self.assertEqual(self.said(new), "program: the installed aaaaaaa, 2026-12-14 is replaced by bbbbbbb, 2026-12-14")
+        self.assertEqual(self.said(new, "unchanged"), "program: bbbbbbb, 2026-12-14, the same file as the installed one")
+        said = self.said(installed, "unchanged")
+        self.assertIn("this is the installed file itself (aaaaaaa, 2026-12-14)", said)
+        self.assertIn("sudo build/atom-restore install", said)

@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
-from typing import List, Optional
+from typing import List
 
-from . import NAME
-from .context import Context, pool_usage, unit_active, unit_enabled
+from .context import Context, pool_usage, timer_problem
 from .errors import EXIT_FAILED, EXIT_OK
 from .exclude import check_exclusions
 from .render import SEND_TIMER
@@ -26,17 +25,6 @@ def _age(delta: datetime.timedelta) -> str:
     return "%d day(s)" % (hours // 24) if hours >= 48 else "%d hour(s)" % hours
 
 
-def timer_problem(ctx: Context) -> Optional[str]:
-    """The send timer is not enabled, or not running: a backup disk that stays plugged in is never backed up (Q17)."""
-    state = unit_enabled(ctx, SEND_TIMER)
-    if state == "":  # None: no systemctl, cannot tell
-        return f"%s is not enabled, so a backup disk that stays plugged in is not backed up ({NAME} install " \
-            "--enable-timers)" % SEND_TIMER
-    if state and unit_active(ctx, SEND_TIMER) is False:
-        return "%s is enabled but not running: systemctl start %s" % (SEND_TIMER, SEND_TIMER)
-    return None
-
-
 def check_problems(ctx: Context) -> List[str]:
     cfg = ctx.cfg
     now = ctx.now()
@@ -44,7 +32,7 @@ def check_problems(ctx: Context) -> List[str]:
     problems: List[str] = []
 
     # A snapshot is taken only by `send` (D9), so its age is the age of the backup, judged per disk below.
-    timer = timer_problem(ctx)
+    timer = timer_problem(ctx, SEND_TIMER)
     if timer:
         problems.append(timer)
 

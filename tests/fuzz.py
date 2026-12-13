@@ -302,6 +302,7 @@ def targets():
 # Readers of outside data that have no row, and why (M10, ADR-0011): `test_architecture` finds every function named
 # parse_*/read_* or calling json.loads, tarfile.open, tomllib or configparser, and fails on one that is in neither.
 EXEMPT = {
+    "__init__.build_label": "answers \"build unknown\" on any error; only printed",
     "install.plan_config": "reads the keys of the config.json that `main` already loaded and validated (ctx.cfg)",
     "bundle.Bundle.read_bytes": "returns the bytes of a file that open_bundle verified; parses nothing",
     "bundle.Bundle.read_text": "returns the text of a file that open_bundle verified; parses nothing",

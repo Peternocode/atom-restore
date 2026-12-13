@@ -7,6 +7,7 @@ import os
 import stat as statmod
 from typing import Callable, Dict, List, Optional, Tuple
 
+from . import NAME
 from .config import DEFAULT_CONFIG_PATH, Config
 from .errors import Failure, PreconditionError
 from .parsers import PasswdEntry, parse_fstab, parse_subvolume_show
@@ -143,6 +144,17 @@ def unit_active(ctx: Context, unit: str) -> Optional[bool]:
     """Whether the unit runs now, which `enabled` does not say; None without systemctl."""
     state = unit_state(ctx, unit)
     return None if state is None else state == "active"
+
+
+def timer_problem(ctx: "Context", timer: str) -> Optional[str]:
+    """`timer`, the send timer, is not enabled, or not running: a backup disk that stays plugged in is never backed up (Q17)."""
+    state = unit_enabled(ctx, timer)
+    if state == "":  # None: no systemctl, cannot tell
+        return f"%s is not enabled, so a backup disk that stays plugged in is not backed up ({NAME} install " \
+            "--enable-timers)" % timer
+    if state and unit_active(ctx, timer) is False:
+        return "%s is enabled but not running: systemctl start %s" % (timer, timer)
+    return None
 
 
 def fs_usage(ctx: Context, path: str) -> Dict[str, int]:

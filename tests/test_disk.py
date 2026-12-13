@@ -54,6 +54,8 @@ def rules(**over):
         (["mount"], *r["mount"]),
         (["umount"], 0, "", ""),
         (["udevadm", "control", "--reload"], 0, "", ""),
+        (["systemctl", "is-enabled", render.SEND_TIMER], 0, "enabled\n", ""),
+        (["systemctl", "is-active", render.SEND_TIMER], 0, "active\n", ""),
     ]
 
 
@@ -496,7 +498,7 @@ class RemoveTests(World):
         return out, runner
 
     def test_everything_of_the_disk_here_goes_and_the_rest_stays(self):
-        out, runner = self.remove("old-part", "old-part")
+        out, runner = self.remove("old-part", "y")
         self.assertEqual(out.code, 0, out)
         cfg = config.load_config(self.config_path)
         self.assertEqual(([(t.luks_uuid, t.name) for t in cfg.targets], cfg.user), ([(self.OTHER, "new-part")], "pedro"))
@@ -511,21 +513,21 @@ class RemoveTests(World):
 
     def test_by_luks_uuid_and_the_last_disk(self):
         self.runner.rules += [(("systemctl", "is-enabled", t), 1, "disabled\n", "") for t in (render.SEND_TIMER, render.CHECK_TIMER)]
-        self.remove("new-part", "new-part")
-        out, _ = self.remove(LUKS.upper(), "old-part")
+        self.remove("new-part", "y")
+        out, _ = self.remove(LUKS.upper(), "y")
         self.assertEqual(out.code, 0, out)
         self.assertEqual(config.load_config(self.config_path).targets, [])
         self.assertIn("No backup disk is enrolled now", out.out)
         self.assertIn("# No backup disk is enrolled yet.", self.read(render.UDEV_RULE_PATH))
 
     def last_disk_removed(self, answer, enabled=True):
-        self.remove("new-part", "new-part")
+        self.remove("new-part", "y")
         self.runner.rules += [(("systemctl", "is-enabled", t), 0 if enabled else 1, "enabled\n" if enabled else "disabled\n", "")
                               for t in (render.SEND_TIMER, render.CHECK_TIMER)]
         self.runner.rules.append((("systemctl", "disable", "--now", render.SEND_TIMER, render.CHECK_TIMER), 0, "", ""))
         args = cli.build_parser().parse_args(["disk", "remove", "old-part"])
         return helpers.call(disk.cmd_disk_remove, self.ctx(config.load_config(self.config_path), self.runner), args,
-                            stdin=FakeStdin(True, "old-part\n%s\n" % answer))
+                            stdin=FakeStdin(True, "y\n%s\n" % answer))
 
     def test_with_the_last_disk_gone_the_timers_are_stopped_when_the_person_says_so(self):
         out = self.last_disk_removed("y")
@@ -540,12 +542,12 @@ class RemoveTests(World):
         self.last_disk_removed("y", enabled=False)
         self.assertEqual([c for c in self.runner.mutating_calls() if c[0] == "systemctl"], [])
         self.setUp()
-        out, runner = self.remove("old-part", "old-part")  # new-part is left
+        out, runner = self.remove("old-part", "y")  # new-part is left
         self.assertEqual([c for c in runner.mutating_calls() if c[0] == "systemctl"], [])
 
-    def test_a_wrong_name_typed_or_no_terminal_changes_nothing(self):
+    def test_no_an_empty_answer_or_no_terminal_changes_nothing(self):
         before = self.config_text()
-        for typed in ("old", "OLD-PART", "", None):
+        for typed in ("n", "old-part", "", None):
             out, runner = self.remove("old-part", typed)
             self.assertIsInstance(out.code, errors.Declined, typed)
             self.assertEqual(self.config_text(), before)
@@ -605,7 +607,7 @@ class AdoptTests(World):
         with open(self.config_path, "w") as fh:
             fh.write(helpers.config_json(user="pedro", target=[{"luks_uuid": LUKS, "btrfs_uuid": BTRFS, "name": "toshiba"}]))
 
-    def adopt(self, typed="toshiba", runner=None):
+    def adopt(self, typed="y", runner=None):
         runner = runner or self.runner
         args = cli.build_parser().parse_args(["disk", "adopt", DEVICE, "--passphrase-file", self.passphrase_file()])
         out = helpers.call(disk.cmd_disk_adopt, self.ctx(config.load_config(self.config_path), runner), args,
@@ -651,11 +653,18 @@ class AdoptTests(World):
         self.assertIn("does not open slot 0", str(out.code))
         self.assertEqual(self.runner.mutating_calls(), [])
 
-    def test_a_wrong_name_typed_leaves_the_header_alone(self):
-        out, runner = self.adopt(typed="tosh")
-        self.assertIsInstance(out.code, errors.Declined)
-        self.assertFalse(self.exists(target.key_path(LUKS)))
-        self.assertEqual([c[1] for c in runner.mutating_calls() if c[0] == "cryptsetup"], ["open", "close"])
+    def test_no_an_empty_answer_or_no_terminal_leaves_the_header_alone(self):
+        for typed in ("n", "", "toshiba", None):
+            self.setUp()
+            out, runner = self.adopt(typed=typed)
+            self.assertIsInstance(out.code, errors.Declined, typed)
+            self.assertFalse(self.exists(target.key_path(LUKS)))
+            self.assertEqual([c[1] for c in runner.mutating_calls() if c[0] == "cryptsetup"], ["open", "close"])
+
+    def test_what_the_old_system_loses_is_said_before_the_question(self):
+        out, _ = self.adopt(typed="n")
+        self.assertIn("A system that still has the old key file can no longer open the disk with it.", out.out)
+        self.assertIn("Replace the key of toshiba? [y/n]", out.err)
 
     def test_a_marker_of_another_disk_stops_after_closing(self):
         self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "atom-restore", "target_id": "other",
@@ -686,3 +695,22 @@ class AdoptTests(World):
             self.assertIsInstance(out.code, errors.PreconditionError)
             self.assertIn(message, str(out.code))
             self.assertEqual(r.mutating_calls(), [])
+
+
+class AdoptTimerOffTests(World):
+    """ADR-0142: `disk adopt` ends with the warning when nothing sends by itself."""
+
+    def setUp(self):
+        World.setUp(self)
+        self.put(disk.ADOPT_MOUNT + "/" + target.MARKER, json.dumps({"format": 1, "tool": "atom-restore", "luks_uuid": LUKS,
+                                                                   "target_id": LUKS, "btrfs_uuid": BTRFS, "name": "toshiba"}))
+        self.mkdir(disk.ADOPT_MOUNT + "/bazzite_home/home.20261120T1200")
+        self.mkdir(disk.ADOPT_MOUNT + "/bazzite_var/var.20261120T1200")
+
+    adopt = AdoptTests.adopt
+
+    def test_the_timer_that_is_off_is_said_after_the_adoption(self):
+        off = [(["systemctl", "is-enabled", render.SEND_TIMER], 1, "disabled\n", "")]
+        out, _ = self.adopt(runner=AdoptRunner(self, rules_=off))
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("atom-restore-send.timer is not enabled", out.err)

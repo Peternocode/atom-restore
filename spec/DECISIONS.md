@@ -159,3 +159,7 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0138](adr/0138-every-big-write-has-a-row-that-says-how-a-full-disk-is-told.md) | Every command that writes much has a row that says how a full disk is told | decision | accepted |
 | [0139](adr/0139-what-runs-in-a-dry-run-is-a-list-of-reading-commands.md) | What runs in a dry run is a list of reading commands | decision | accepted |
 | [0140](adr/0140-what-changes-what-the-system-boots-from-is-mutation-tested.md) | The modules that change what the system boots from are mutation tested | decision | accepted |
+| [0141](adr/0141-disk-adopt-and-disk-remove-ask-yes-or-no.md) | `disk adopt` and `disk remove` ask yes or no, and `disk adopt` says what another system loses | decision | accepted |
+| [0142](adr/0142-the-program-says-that-nothing-sends-by-itself.md) | The program says that nothing sends by itself | decision | accepted |
+| [0143](adr/0143-a-build-names-its-commit-and-install-says-which-replaces-which.md) | A build names its commit, and `install` says which replaces which | decision | accepted |
+| [0144](adr/0144-a-lock-held-by-a-stopped-command-says-so.md) | A lock held by a stopped command says so | decision | accepted |

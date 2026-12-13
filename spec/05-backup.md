@@ -41,6 +41,10 @@ of `mirror` or `check`). It is written whole, keys sorted (4.3, `store`), with e
 5. If the earlier `btrbk.timer` is enabled, offer `systemctl disable --now btrbk.timer` as a choice of the template (section 8), taken by default; its unit files and `/etc/btrbk/btrbk.conf` are left as they are. Two schedules must not run at once.
 6. List files larger than 1 GiB inside the configured subvolumes, largest first (on the development machine: the 8.6 GiB ISO, appendix A #5), and suggest `exclude add`, next to the choice of the template that enables the timers. The send timer is enabled only after the user confirms (the template, or `--yes`); `exclude add` is therefore implemented before `install` enables anything. `install` writes the timers but enables only on `--enable-timers`, and only those whose command is implemented (E.11; both are, since E.13).
 
+The plan of `install` says which build is put in place of which, and when the file run is the installed one itself, that nothing newer comes from it (ADR-0143).
+
+**Nothing sends by itself** (ADR-0142): with a disk enrolled and the send timer not enabled or not running, `status`, a `send` a person runs (not the timer's or udev's `--if-connected`) and `disk adopt` end with the warning of 5.6 on stderr.
+
 `disk enroll <device>`:
 
 1. Print what is on the device: partitions, filesystems, labels, used space. Refuse if anything on it is mounted.
@@ -57,13 +61,13 @@ A disk that was never enrolled is ignored, whatever it contains.
 1. Refuse unless the device is a LUKS container labelled `atom-restore-backup`, neither open nor mounted, and not part of the running system. Print what it holds: the marker's name and the snapshots on it, after step 3.
 2. The passphrase is typed once on a terminal or read from `--passphrase-file`. It must open slot 0, where `disk enroll` put it (`cryptsetup open --test-passphrase --key-slot 0`); otherwise stop, nothing changed.
 3. Open it with the passphrase, mount it read-only and read the marker by the same rule as `send` (E.14): its LUKS UUID is the device's, its btrfs UUID the mounted one's. A disk of that LUKS UUID in `config.json` (restored by B6) must have the same btrfs UUID; without one, the disk is recorded with the marker's name (another disk of that name stops the run). Unmount and close.
-4. Require the user to type the disk's name to confirm: the next step changes the LUKS header, and a machine that still had the old key file can no longer open the disk with it.
+4. Say that a system that still has the old key file can no longer open the disk with it (the next step changes the LUKS header), and ask a yes/no question (ADR-0141). There is no `--yes`.
 5. A new key file `/etc/atom-restore/keys/<luks-uuid>.key`; `cryptsetup luksKillSlot` of slot 1 (the lost key) when it is in use, then `luksAddKey --key-slot 1` of the new key file, both with the passphrase; check that the key file opens slot 1. Write the udev rule again and reload udev.
 
 `disk remove <name>` (decided 2026-11-22, user; found when a backup disk had to move to a larger partition): this machine stops using an enrolled disk. `<name>` is the name `disk list` shows, or the LUKS UUID.
 
 1. Print what goes and what stays. Goes: its entry in `config.json`, the disk's line of the udev rule, the key file `/etc/atom-restore/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
-2. Require the user to type the disk's name to confirm (an irreversible step, section 8: the key file is gone). There is no `--yes`.
+2. Ask a yes/no question (ADR-0141). There is no `--yes`.
 3. Remove the entry (validated, atomic), write the udev rule again and reload udev, delete the key file, remove the state entry. The disk need not be connected and is not touched when it is.
 4. With no enrolled disk left, `send` from the timer finds nothing to do (5.5); say so, and that `disk enroll` adds one. Then ask once to stop the timers (`systemctl disable --now` of the enabled ones of `send` and `check`; no terminal: they stay); `install` turns them on again (ADR-0131).
 

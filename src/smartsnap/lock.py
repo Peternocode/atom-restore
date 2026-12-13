@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import re
 import sys
 import time
 from typing import Callable, Iterator, Optional, TextIO
@@ -22,6 +23,20 @@ from .text import duration
 REPEAT_EVERY = 300  # seconds between two lines "still waiting", as the restore waits for the system (ADR-0112)
 
 LOCK_PATH = f"/run/lock/{NAME}.lock"
+
+
+def stopped_hint(holder: str, proc: str = "/proc") -> str:
+    """What to do when the holder ("pid N: command") is a stopped process, which never finishes by itself
+    (ADR-0144); empty otherwise, or when that cannot be told."""
+    found = re.match(r"pid (\d+):", holder)
+    if not found:
+        return ""
+    try:
+        with open("%s/%s/stat" % (proc, found.group(1)), encoding="utf-8", errors="replace") as fh:
+            state = fh.read().rsplit(")", 1)[-1].split()[0]
+    except (OSError, IndexError):
+        return ""
+    return "; it is stopped (Ctrl+Z) and will not finish by itself: type `fg` in its terminal" if state == "T" else ""
 
 
 @contextlib.contextmanager
@@ -51,7 +66,8 @@ def exclusive(path: str, what: str, wait: float = 0.0, _sleep: Callable[[float],
                     said = now
                 if now >= deadline:
                     raise PreconditionError(f"another {NAME} command is running (%s)%s; try again when it has "
-                                            "finished" % (holder, " and did not finish within %d s" % wait if wait else ""))
+                                            "finished%s" % (holder, " and did not finish within %d s" % wait if wait
+                                                            else "", stopped_hint(holder)))
                 _sleep(min(2.0, max(0.0, deadline - _clock())))
         os.ftruncate(fd, 0)
         os.pwrite(fd, ("pid %d: %s\n" % (os.getpid(), what)).encode(), 0)

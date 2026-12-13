@@ -127,3 +127,15 @@ class OutcomeTests(StatusWorld):
         self.assertIn("enabled, NOT running", text)
         self.assertIn("no backup starts by itself while /run/atom-restore.hands-off is there (sudo rm", text)
         self.assertIn("OLD: the last backup is more than 7 days ago", text)
+
+
+class TimerOffTests(StatusWorld):
+    """ADR-0142: `status` says in words that nothing sends by itself."""
+
+    status = TextTests.status
+
+    def test_the_warning_goes_with_a_send_timer_that_is_off_and_an_enrolled_disk(self):
+        for timers, cfg, told in ((("disabled", "enabled"), None, True), (("enabled", "enabled"), None, False),
+                                  (("disabled", "enabled"), config.Config(), False)):
+            out = self.status(runner=self.runner(timers=timers, connected=[("/dev/sdb2", LUKS)]), cfg=cfg)
+            self.assertEqual("atom-restore-send.timer is not enabled" in out.err, told, (timers, cfg))

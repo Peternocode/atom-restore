@@ -56,6 +56,8 @@ def rules(**over):
     }
     r.update(over)
     return capture_rules() + [
+        (["systemctl", "is-enabled"], 0, "enabled\n", ""),
+        (["systemctl", "is-active"], 0, "active\n", ""),
         (["lsblk", "-J", "-o", "NAME,PATH,UUID,FSTYPE"], *r["lsblk"]),
         (["lsblk", "-J", "-b", "-o"], *r["holders"]),
         (["findmnt", "-n", "-o", "UUID", "-M"], *r["fs"]),
@@ -535,3 +537,18 @@ class StaleTests(SendWorld):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimerOffTests(SendWorld):
+    """ADR-0142: a `send` a person runs says that nothing sends by itself; one the timer or udev runs does not."""
+
+    OFF = (["systemctl", "is-enabled"], 1, "disabled\n", "")
+
+    def test_a_person_is_told_and_the_timer_run_is_not(self):
+        for argv, told in (((), True), (("--if-connected",), False)):
+            code, _, err, _ = self.send(FakeRunner([self.OFF] + rules()), None, *argv)
+            self.assertEqual(code, 0)
+            self.assertEqual("atom-restore-send.timer is not enabled" in err, told, argv)
+
+    def test_nothing_is_said_when_the_timer_runs(self):
+        self.assertNotIn("atom-restore-send.timer is not", self.send()[2])

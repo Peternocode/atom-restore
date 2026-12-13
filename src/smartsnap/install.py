@@ -11,9 +11,10 @@ import json
 import logging
 import os
 import sys
+import zipfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import NAME
+from . import BUILD_FILE, NAME, build_label
 from . import store
 from .activity import activity
 from .config import Config, config_to_dict
@@ -217,6 +218,28 @@ def _not_restored(ctx: Context, warnings: List[str]) -> List[Dict[str, Any]]:
     return differences.rows(ctx.cfg, subvolumes, differences.measure(ctx, subvolumes))
 
 
+def _label_of(path: str) -> str:
+    """The build a built file says it is (ADR-0143)."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return build_label(z.read("%s/%s" % (__package__, BUILD_FILE)))
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return build_label(None)
+
+
+def _which_build(ctx: Context, src: str, kind: str) -> str:
+    """The line of the plan that says which program is put in place of which (ADR-0143)."""
+    installed, new = ctx.host.path(INSTALL_BIN), _label_of(src)
+    if os.path.realpath(src) == os.path.realpath(installed):
+        return ("program: this is the installed file itself (%s), so nothing newer comes from it; to install another "
+                f"build, run that file by its path, such as sudo build/{NAME} install" % new)
+    if kind == "unchanged":
+        return "program: %s, the same file as the installed one" % new
+    if not os.path.exists(installed):
+        return "program: %s, not installed yet" % new
+    return "program: the installed %s is replaced by %s" % (_label_of(installed), new)
+
+
 def plan_install(ctx: Context, argv0: str) -> InstallPlan:
     cfg = ctx.cfg
     warnings: List[str] = []
@@ -232,6 +255,7 @@ def plan_install(ctx: Context, argv0: str) -> InstallPlan:
         warnings.append(msg)
     else:
         binaries.append(_action(ctx, INSTALL_BIN, _read(src), 0o755))
+        notes.append(_which_build(ctx, src, binaries[-1].kind))
     next_to = os.path.join(os.path.dirname(src), "btrbk") if src else None
     if next_to and os.path.isfile(next_to):
         binaries.append(_action(ctx, BTRBK_BIN, _read(next_to), 0o755))

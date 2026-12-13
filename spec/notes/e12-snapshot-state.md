@@ -12,3 +12,4 @@
 
 **Tests** (`test_snapshot.py`, 22 new): order (capture before btrbk), the btrbk command and its `mutating` flag, what is recorded, an unchanged bundle, failures of capture and of btrbk (and that the last success survives), dry run (no bundle, no state, `dryrun` not marked mutating), a failure to record, the profile, the state file (damaged, wrong version, atomic, other entries kept), and the lock waiting with a fake clock.
 
+**A holder that is stopped** (ADR-0144): when the process that holds the lock is stopped (state `T` of `/proc/<pid>/stat`, a Ctrl+Z), the refusal says that it will not finish by itself and to type `fg` in its terminal. A state that cannot be read adds nothing.
