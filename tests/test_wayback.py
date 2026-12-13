@@ -198,3 +198,83 @@ class FollowedByTheVMTest(helpers.TestCase):
         self.assertEqual(scenario.way_back(printed + "\r\nuntil you unpin it: sudo ostree admin pin --unpin 2\r\n"), (
             ["ostree admin set-default 2", "mv -T --exchange /p/home /p/home.old",
              "mv -T --exchange /p/var /p/var.old"], 2))
+
+
+class Fixed:
+    """The record of a restore as C6 reads it: the state, where `outcome.json` goes, and nothing else."""
+
+    def __init__(self, **record):
+        self.state, self.directory = {"wayback": record}, STATE.rstrip("/")
+
+
+class HomeCheckTests(helpers.World):
+    """ADR-0108: after the last reboot the user's home is there and is the user's; `/home` is `/var/home` (3.1)."""
+
+    def ask(self, passwd, make=None):
+        self.put("/etc/passwd", passwd)
+        if make:
+            self.mkdir(make)
+        return wayback._home(self.make_ctx(helpers.FakeRunner([]), helpers.config.Config(user="tester")))
+
+    def line(self, uid=None, home="/home/tester"):
+        return "root:x:0:0::/root:/bin/bash\ntester:x:%d:%d::%s:/bin/bash\n" % (
+            os.getuid() if uid is None else uid, os.getgid(), home)
+
+    def test_a_home_that_is_there_and_the_users_passes(self):
+        found = self.ask(self.line(), make="/var/home/tester")
+        self.assertEqual((found["passed"], found["detail"]), (True, "/var/home/tester is the user's"))
+
+    def test_a_home_outside_of_home_is_taken_as_written(self):
+        self.assertIs(self.ask(self.line(home="/srv/tester"), make="/srv/tester")["passed"], True)
+
+    def test_no_directory_a_file_or_another_owner_does_not_pass(self):
+        self.assertIs(self.ask(self.line())["passed"], False)
+        self.put("/var/home/tester", "a file")
+        self.assertIs(self.ask(self.line())["passed"], False)
+        os.remove(self.path("/var/home/tester"))
+        self.assertIs(self.ask(self.line(uid=os.getuid() + 1), make="/var/home/tester")["passed"], False)
+
+    def test_a_user_that_is_not_there_or_a_short_line_does_not_pass(self):
+        for passwd in ("root:x:0:0::/root:/bin/bash\n", "tester:x:1000\n", ""):
+            found = self.ask(passwd, make="/var/home/tester")
+            self.assertEqual((found["passed"], found["detail"]), (False, "the user tester is not in /etc/passwd"), passwd)
+
+
+class OutcomeTests(helpers.World):
+    """C6 (ADR-0106 rule 3, ADR-0108): which deployment booted and whether that was expected."""
+
+    def say(self, booted, **record):
+        self.mkdir(STATE)
+        found = [{"id": i, "booted": i == booted} for i in ("new", "copy", "fresh")]
+        with mock.patch.object(wayback, "deployments", return_value=found), \
+                mock.patch.object(wayback, "checks", return_value=[]), \
+                mock.patch.object(wayback, "say_unrecorded_copies"), \
+                mock.patch.object(wayback, "return_lines", return_value=[]), \
+                mock.patch.object(wayback, "_find", return_value=1):
+            out = helpers.call(wayback.outcome, self.make_ctx(helpers.FakeRunner([])), Fixed(**record))
+        written = json.loads(self.read(STATE + "outcome.json"))
+        return out.out, written
+
+    def test_the_expected_one_is_named_alone(self):
+        out, written = self.say("new", copy="copy", expected="new")
+        self.assertIn("booted: new\n", out)
+        self.assertNotIn("was expected", out)
+        self.assertEqual((written["booted"], written["expected"], written["copy"]), ("new", "new", "copy"))
+
+    def test_another_entry_than_expected_is_said(self):
+        out, _ = self.say("fresh", copy="copy", expected="new")
+        self.assertIn("booted: fresh, but new was expected", out)
+
+    def test_the_copy_is_said_to_be_the_system_of_before(self):
+        out, _ = self.say("copy", copy="copy", expected="new")
+        self.assertIn("booted: the copy of before the restore", out)
+
+
+class BootedCopyTests(helpers.World):
+    def say(self, *found):
+        with mock.patch.object(wayback, "deployments", return_value=list(found)):
+            return helpers.call(wayback.say_if_booted_copy, self.make_ctx(helpers.FakeRunner([])), Fixed(copy="copy")).out
+
+    def test_only_the_booted_copy_is_said(self):
+        self.assertIn("This is the copy", self.say({"id": "new", "booted": False}, {"id": "copy", "booted": True}))
+        self.assertEqual(self.say({"id": "new", "booted": True}, {"id": "copy", "booted": False}), "")

@@ -283,3 +283,74 @@ class PhaseATests(RestoreWorld):
         self.assertIn("Go back to the version of the backup", asked[1])
         self.assertEqual([c for c in restore_calls(runner) if c[0] == "rpm-ostree"], [])
         self.assertEqual(self.state()["steps"]["A3"]["skipped"], "nothing to do")
+
+
+class VersionReferenceTests(helpers.TestCase):
+    """E.21, A3: the build is named by `<tag>-<version>` (3.5); a port of a registry is not a tag."""
+
+    def test_the_tag_gets_the_version(self):
+        for reference, expected in (
+                ("ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable",
+                 "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable-44.1"),
+                ("docker://host:5000/ns/image:latest", "docker://host:5000/ns/image:latest-44.1"),
+                ("docker://host:5000/ns/image", "docker://host:5000/ns/image:44.1")):
+            self.assertEqual(restore_os.version_reference(reference, "44.1"), expected, reference)
+
+
+class ChangeRetryTests(helpers.World):
+    """ADR-0112: a command that finds the system busy with a change of its own is run again, twice at most."""
+
+    def run_change(self, *failures):
+        ran = []
+        outcomes = list(failures)
+
+        def run(argv, **kwargs):
+            ran.append((argv, kwargs.get("mutating")))
+            failure = outcomes.pop(0) if outcomes else None
+            if failure:
+                raise errors.Failure(failure)
+        ctx = self.make_ctx(helpers.FakeRunner([]))
+        with mock.patch.object(ctx.runner, "run", run), mock.patch.object(restore_os, "wait_idle") as idle:
+            try:
+                restore_os.change(ctx, ["rpm-ostree", "rebase", "x"])
+                raised = None
+            except errors.Failure as exc:
+                raised = str(exc)
+        return len(ran), idle.call_count, raised
+
+    def test_it_runs_once_when_it_succeeds(self):
+        self.assertEqual(self.run_change(), (1, 1, None))
+
+    def test_a_busy_system_is_waited_for_and_the_command_run_again(self):
+        busy = "error: " + restore_os.BUSY_TEXT
+        self.assertEqual(self.run_change(busy), (2, 2, None))
+        self.assertEqual(self.run_change(busy, busy), (3, 3, None))
+        self.assertEqual(self.run_change(busy, busy, busy), (3, 3, busy))
+
+    def test_another_failure_is_not_tried_again(self):
+        self.assertEqual(self.run_change("no network"), (1, 1, "no network"))
+
+
+class VerifyA6Tests(helpers.World):
+    """7.3: after the reboot of phase A the booted deployment has the arguments, the packages and the image."""
+
+    def verify(self, cmdline="quiet a=1", layered=("vim",), reference="img:v2"):
+        data = {"A5": {"kargs": ["a=1"]}, "A4": {"packages": ["vim"]}, "A3": {"reference": "img:v2"}}
+        recorded = {}
+        progress = types.SimpleNamespace(data=lambda step: data.get(step, {}),
+                                         record=lambda step, **kw: recorded.update({step: kw}))
+        self.put("/proc/cmdline", cmdline + "\n")
+        with mock.patch.object(restore_os, "booted_deployment",
+                               return_value={"layered_requested": list(layered), "reference": reference}):
+            restore_os.verify_a6(self.make_ctx(helpers.FakeRunner([])), progress)
+        return recorded
+
+    def test_all_three_there_is_recorded(self):
+        self.assertEqual(list(self.verify()), ["A6"])
+
+    def test_each_one_missing_is_named_and_nothing_is_recorded(self):
+        for kwargs, named in ((dict(cmdline="quiet"), "a=1"), (dict(layered=()), "vim"),
+                              (dict(reference="img:v1"), "img:v2")):
+            with self.assertRaises(errors.VerificationError) as cm:
+                self.verify(**kwargs)
+            self.assertIn("phase A staged: %s;" % named, str(cm.exception))
