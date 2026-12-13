@@ -322,10 +322,9 @@
   },
   {
    "id": "Q50",
-   "status": "open",
-   "title": "**Can the choices of `/etc` be planned before the first reboot?**",
-   "closed_by": "the user",
-   "text": "**Can the choices of `/etc` be planned before the first reboot?** (asked 2026-12-13, the user, in the talk of ADR-0132). After A3 the new deployment is on disk with its `/usr/etc`, so the plan of B6 could be built before the reboot and one `Apply?` could cover it. Not known: whether ostree has merged `/etc` into the staged deployment before the shutdown, and what the first boot writes into `/etc` (`machine-id`, ssh host keys) that the staged copy lacks. Needs: a VM run that compares the staged deployment's `/etc` after A3 with `ostree admin config-diff` after the reboot. Prior art to check: `rpm-ostree` staged deployments and `ostree-finalize-staged`."
+   "status": "decided",
+   "title": "**Decided 2026-12-13, see ADR-0132:** no. A staged deployment's `/etc` is merged at shutdown (`ostree-finalize-staged`), so before the reboot there is no `/etc` to plan from; the choices of `/etc` stay after the reboot of A",
+   "closed_by": "the documentation of ostree"
   }
  ]
 }
