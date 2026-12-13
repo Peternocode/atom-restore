@@ -559,11 +559,15 @@ class VM:
         self.ssh("systemctl reboot", check=False, timeout=30)
         self.wait_boot(before, timeout)
 
-    def reboot_to_entry(self, number, hold=40, timeout=BOOT_TIMEOUT):
+    def reboot_to_entry(self, number, hold=40, timeout=BOOT_TIMEOUT, stuck=None):
         """Reboot and take entry `number` of the boot menu as a person does: the Up arrow all the while the machine
-        goes down and starts (the menu waits one second, then stays), Down `number` times, Enter."""
-        before = self.boot_id()
-        self.ssh("systemctl reboot", check=False, timeout=30)
+        goes down and starts (the menu waits one second, then stays), Down `number` times, Enter. `stuck`: the boot id
+        of the last system that answered, when the guest is in one that does not (the reset button is pressed)."""
+        before = stuck or self.boot_id()
+        if stuck:
+            self.qmp("system_reset")
+        else:
+            self.ssh("systemctl reboot", check=False, timeout=30)
         end = time.monotonic() + hold
         while time.monotonic() < end:
             self.keys("up")
