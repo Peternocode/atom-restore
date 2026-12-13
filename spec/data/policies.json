@@ -103,6 +103,7 @@
     "home_manifest": "a manifest that is not whole or whose savepoint is removed (ADR-0088)",
     "install": "generated files no longer written or moved (E.11)",
     "progress": "the continuation of a finished restore (E.21)",
+    "restore_system": "the Steam manifests of the writable copy of home, whose games are not in the backup (ADR-0136)",
     "send": "a manifest of a savepoint the disk no longer has (ADR-0088)"
    }
   }
@@ -116,7 +117,6 @@
  ],
  "mutated_besides": {
   "target": "opens, checks and releases the backup disk (4.2)",
-  "restore_system": "exchanges the subvolumes of the restored system (7.2)",
   "restore_etc": "writes /etc of the restored system (7.6, F2 of the review of M17)",
   "restore_accounts": "writes the account files of the restored system (7.6, F2)"
  }

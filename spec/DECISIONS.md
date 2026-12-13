@@ -154,3 +154,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0133](adr/0133-the-first-question-of-a-restore-is-the-go-ahead-and-the-reboots-follow.md) | The first question of a restore is the go-ahead, and the reboots follow it | decision | proposed |
 | [0134](adr/0134-a-yes-no-question-shows-y-n-with-no-default.md) | A yes/no question shows `[y/n]` and has no default | decision | proposed |
 | [0135](adr/0135-the-receive-of-home-says-about-how-much-is-left.md) | The receive of `home` says about how much is left | decision | proposed |
+| [0136](adr/0136-steam-manifests-of-excluded-games-are-dropped-at-the-restore.md) | The Steam manifests of excluded games are dropped at the restore | decision | accepted |

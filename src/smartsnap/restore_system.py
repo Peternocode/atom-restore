@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import glob
 import os
 import shutil
 import sys
@@ -109,6 +110,19 @@ Its earlier content was not in the backup and was not restored.
 """
 
 
+def steam_manifests(ctx: Context, restored: str, excluded: List[Dict[str, Any]]) -> List[str]:
+    """ADR-0136: the `appmanifest_*.acf` files of the Steam library whose `steamapps/common` is excluded: Steam lists
+    a game with such a file as installed, and its files are not in the backup. Paths as the program names them."""
+    found: List[str] = []
+    for entry in excluded:
+        parts = entry["path"].split("/")
+        if parts[-2:] == ["steamapps", "common"]:
+            library = os.path.join(restored, *parts[:-1])
+            names_ = glob.glob(os.path.join(glob.escape(ctx.host.path(library)), "appmanifest_*.acf"))
+            found += [os.path.join(library, os.path.basename(n)) for n in sorted(names_)]
+    return found
+
+
 class PhaseB:
     """B1-B5 for `home` and B8; B5 is `progress.exchange_step`, which `var` (B7) uses too. `var` (B7) and `/etc`
     (B6) are their own modules."""
@@ -182,17 +196,24 @@ class PhaseB:
         def b4_plan() -> List[str]:
             if not excluded:
                 return []
-            return ["recreate the excluded subvolumes empty, with %s in each: %s"
-                    % (NOT_BACKED_UP, ", ".join(e["path"] + (" (no-CoW)" if e.get("nocow") else "") for e in excluded))]
+            lines = ["recreate the excluded subvolumes empty, with %s in each: %s"
+                     % (NOT_BACKED_UP, ", ".join(e["path"] + (" (no-CoW)" if e.get("nocow") else "") for e in excluded))]
+            if any(e["path"].endswith("steamapps/common") for e in excluded):
+                lines.append("drop the Steam manifests (appmanifest_*.acf) of the games whose files are not in the backup, "
+                             "so that Steam does not list them as installed")
+            return lines
 
         def b4_ok() -> bool:
-            return all(is_subvolume(ctx.runner, os.path.join(self.restored, e["path"]))
-                       and os.path.exists(ctx.host.path(os.path.join(self.restored, e["path"], NOT_BACKED_UP)))
-                       for e in excluded)
+            return not steam_manifests(ctx, self.restored, excluded) and all(
+                is_subvolume(ctx.runner, os.path.join(self.restored, e["path"]))
+                and os.path.exists(ctx.host.path(os.path.join(self.restored, e["path"], NOT_BACKED_UP)))
+                for e in excluded)
 
         def b4_apply() -> None:
             for e in excluded:
                 self._recreate(e)
+            for manifest in steam_manifests(ctx, self.restored, excluded):
+                os.remove(ctx.host.path(manifest))  # a file of the writable copy, not of the backup
 
         b5 = exchange_step(ctx, self.progress, "B5", "home")
         return [Step("B1", b1_plan, b1_apply, received_ok),

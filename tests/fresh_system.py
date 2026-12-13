@@ -206,7 +206,8 @@ class Fresh(SubvolumeRunner):
             return (0 if self.selinux else 1), "", ""
         if argv[:2] == ["matchpathcon", "-n"]:  # the labels the fresh system's policy gives (recorded 2026-11-21)
             return 0, {"/var/home/tester/.cache": "system_u:object_r:cache_home_t:s0\n",
-                       "/var/home/tester/VMs": "system_u:object_r:user_home_t:s0\n"}[argv[2]], ""
+                       "/var/home/tester/VMs": "system_u:object_r:user_home_t:s0\n",
+                       "/var/home/tester/.local/share/Steam/steamapps/common": "system_u:object_r:user_home_t:s0\n"}[argv[2]], ""
         if argv[0] == "chcon":
             return 0, "", ""
         if argv[:3] == ["ostree", "admin", "config-diff"]:

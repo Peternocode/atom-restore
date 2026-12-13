@@ -51,7 +51,7 @@ Secure Boot key enrollment (`ujust enroll-secure-boot-key`) is printed as a manu
 | B1 | `btrfs send <target>/bazzite_home/home.<ts> \| btrfs receive <pool>/_btrbk_snap/` | received subvolume has a received UUID |
 | B2 | `btrfs subvolume snapshot` of it to `<pool>/home.restored` | writable subvolume exists |
 | B3 | Check the user's home inside it is owned by the current UID; if not, stop and explain | `stat` |
-| B4 | Recreate excluded nested subvolumes from `subvolumes.json` inside `home.restored`, empty, with flags and ownership; place `NOT-BACKED-UP.txt` in each (5.7) | `btrfs subvolume show` |
+| B4 | Recreate excluded nested subvolumes from `subvolumes.json` inside `home.restored`, empty, with flags and ownership; place `NOT-BACKED-UP.txt` in each (5.7); beside an excluded `steamapps/common` drop the `appmanifest_*.acf` files of the copy (ADR-0136) | `btrfs subvolume show` |
 | B5 | Exchange `home.restored` and `home` (`mv -T --exchange`), `syncfs`; rename the old one to `home.before-restore.<ts>` | names resolve to the expected subvolume ids |
 | B6 | The identity of the computer (below), then `/etc`: section 7.6 | listed files present, `restorecon` clean |
 | B7 | `var`: section 7.5 | as listed there |

@@ -301,8 +301,8 @@
   },
   {
    "id": "Q47",
-   "status": "open",
-   "title": "**Steam sees games as installed after a restore though their files are excluded**",
+   "status": "decided",
+   "title": "**Decided 2026-12-13, see ADR-0136:** the restore drops the `appmanifest_*.acf` files of games whose `steamapps/common` is excluded",
    "closed_by": "the user",
    "text": "**Steam sees games as installed after a restore though their files are excluded** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). `steamapps/common` is excluded (5.7), but the `appmanifest_*.acf` files of `steamapps/` are in the backup and restored, so Steam lists the games as installed with no files. The restore leaves `NOT-BACKED-UP.txt` in the excluded directory and says nothing of the manifests. Open: leave the manifests out of the backup when their game's directory is excluded, drop them at the restore, or tell the person. Not described in 5.7, the Steam rule of `exclude add` (E.9) or T-exclude-guard."
   },
