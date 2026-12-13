@@ -156,3 +156,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0135](adr/0135-the-receive-of-home-says-about-how-much-is-left.md) | The receive of `home` says about how much is left | decision | proposed |
 | [0136](adr/0136-steam-manifests-of-excluded-games-are-dropped-at-the-restore.md) | The Steam manifests of excluded games are dropped at the restore | decision | accepted |
 | [0137](adr/0137-the-stages-of-publication-and-testing.md) | The program goes out in stages, each with its exit written beforehand | decision | accepted |
+| [0138](adr/0138-every-big-write-has-a-row-that-says-how-a-full-disk-is-told.md) | Every command that writes much has a row that says how a full disk is told | decision | proposed |

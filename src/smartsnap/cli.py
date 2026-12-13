@@ -28,7 +28,7 @@ from .install import cmd_install
 from .notify import cmd_notify
 from .preflight import require_preflight
 from .render import BUNDLE_DIR
-from .runner import Runner
+from .runner import full_disk_note, Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
 from .restore_system import cmd_restore_system, hold_terminal
@@ -452,7 +452,8 @@ def _run(args: argparse.Namespace) -> int:
         # A file operation that no command anticipated. Commands that leave the system between two
         # states catch errors at those points themselves and say what state it is in (spec E.10).
         log.debug("unexpected error", exc_info=True)
-        print(f"{NAME}: error: %s" % exc, file=sys.stderr)
+        full = full_disk_note(str(exc), exc.filename)  # ENOSPC says so in its words
+        print(f"{NAME}: error: %s%s" % (exc, full), file=sys.stderr)
         return EXIT_FAILED
     except KeyboardInterrupt:
         print(f"{NAME}: interrupted", file=sys.stderr)

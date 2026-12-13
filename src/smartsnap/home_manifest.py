@@ -15,6 +15,7 @@ from typing import List
 from . import NAME
 from .context import Context
 from .errors import Failure
+from .runner import full_disk_note
 from .files import publish
 from .parsers import SAVEPOINT_SUFFIX
 
@@ -63,7 +64,8 @@ def make(ctx: Context, snapshot: str, out: str) -> None:
                             mutating=True, check=False, what="the manifest of %s" % snapshot)
     if result.returncode != 0:
         _remove(ctx, part)
-        raise Failure("the manifest of %s was not made: %s" % (snapshot, (result.stderr or "").strip()[-500:]))
+        raise Failure("the manifest of %s was not made: %s" % (snapshot, (result.stderr or "").strip()[-500:])
+                      + full_disk_note(result.stderr, os.path.dirname(ctx.host.path(out))))
     if os.path.exists(ctx.host.path(part)):
         publish(ctx.host.path(part), ctx.host.path(out))
 

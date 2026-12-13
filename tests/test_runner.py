@@ -89,6 +89,17 @@ class RunnerTests(helpers.TestCase):
             self.assertIn("No space left on device", str(cm.exception))
             self.assertIn(runner.FULL_DISK_HINT, str(cm.exception))
 
+    def test_the_note_names_the_place_and_what_is_free_there(self):
+        note = runner.full_disk_note("x: No space left on device", "/")
+        self.assertRegex(note, r"\nran out of space on / \(.+ free now\)\n")
+        self.assertIn(runner.FULL_DISK_HINT, note)
+        self.assertEqual(runner.full_disk_note("x: network unreachable", "/"), "")
+
+    def test_the_words_of_flatpak_and_ostree_for_a_full_disk_are_known(self):
+        for said in ("error: Not enough disk space to complete this operation",
+                     "error: min-free-space-percent '3%' would be exceeded"):
+            self.assertIn(runner.FULL_DISK_HINT, runner.full_disk_note(said), said)
+
     def test_another_failure_gets_no_hint_of_space(self):
         with self.assertRaises(errors.Failure) as cm:
             runner.Runner().run(["sh", "-c", "echo boom >&2; exit 3"])

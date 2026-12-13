@@ -132,6 +132,17 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(after["when"], "after")
         self.assertEqual(sorted(self.state()["difference"]), ["after", "before"])
 
+    def test_a_flatpak_that_finds_the_disk_full_is_not_blamed_on_the_network(self):
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        runner.flatpak_fails = {"com.example.App"}
+        runner.flatpak_error = "error: Not enough disk space to complete this operation"
+        out, _ = self.restore(runner)
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertIn("ran out of space on /var/lib/flatpak", str(out.code))
+        self.assertNotIn("network", str(out.code))
+
     def test_a_flatpak_that_fails_stops_and_a_rerun_retries(self):
         runner = self.runner()
         self.through_b(runner)

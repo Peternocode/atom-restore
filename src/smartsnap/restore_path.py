@@ -122,7 +122,7 @@ def execute_restore(ctx: Context, plan: RestorePlan) -> None:
         r.run(["mv", "--", host.path(plan.dest), host.path(plan.aside)], mutating=True)
     try:
         r.run(["cp", "-a", "--reflink=auto", "--", host.path(plan.source), host.path(plan.dest)], mutating=True,
-              what="copying %s" % plan.dest)
+              what="copying %s" % plan.dest, writes=os.path.dirname(host.path(plan.dest)))
     except Failure as exc:
         where = "the previous version is at %s" % plan.aside if plan.aside else "nothing was in the way"
         raise Failure("%s\nState: the copy did not finish; %s. Remove what is left at %s before trying again%s."

@@ -503,6 +503,41 @@ class Policies(helpers.TestCase):
         self.assertEqual([line for line, _ in uses(planted, by_id["time"])], [7])
 
 
+def builds(name, command):
+    """Whether the module builds `command`; the last word may follow other arguments (`tar -x` does)."""
+    return any(words[:len(command)] == tuple(command) for _, words in command_literals(name))
+
+
+def unchecked_writes(source):
+    """The lines of `run(..., mutating=True, check=False)`: a write whose failure the runner does not tell."""
+    def flag(call, name):
+        return next((k.value.value for k in call.keywords if k.arg == name and isinstance(k.value, ast.Constant)), None)
+    return [n.lineno for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call) and flag(n, "mutating") is True
+            and flag(n, "check") is False]
+
+
+class BigWrites(helpers.TestCase):
+    """ADR-0138: every command that writes much has a row that says how a full disk is told, and no write goes by
+    without it."""
+
+    def test_a_big_write_is_built_only_where_the_table_names_it(self):
+        for row in policies()["big_writes"]:
+            built = {name for name in modules() if builds(name, row["command"])}
+            self.assertEqual(built, set(row["modules"]), row["command"])
+
+    def test_a_write_the_runner_does_not_tell_of_says_it_itself(self):
+        noted = {name for name in modules() if "full_disk_note(" in source_of(name)}
+        told = {name for row in policies()["big_writes"] if row["told"] == "note" for name in row["modules"]}
+        unchecked = {name for name in modules() if name != "runner" and unchecked_writes(source_of(name))}
+        exempt = set(policies()["unchecked_writes"])
+        self.assertLessEqual(told, noted)
+        self.assertLessEqual(unchecked - exempt, noted)
+        self.assertLessEqual(exempt, unchecked)
+
+    def test_a_planted_unchecked_write_is_found(self):
+        self.assertEqual(unchecked_writes('r.run(["cp"], mutating=True, check=False)\nr.run(["x"], check=False)\n'), [1])
+
+
 class BuildTests(helpers.TestCase):
     def test_zipapp_runs_and_is_reproducible(self):
         sys.path.insert(0, os.path.join(helpers.ROOT, "tools"))

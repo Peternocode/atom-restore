@@ -59,7 +59,7 @@ def change(ctx: Context, argv: List[str], what: Optional[str] = None) -> None:
     for last in (False, False, True):
         wait_idle(ctx)
         try:
-            ctx.runner.run(argv, mutating=True, what=what)
+            ctx.runner.run(argv, mutating=True, what=what, writes="/sysroot")
             return
         except Failure as exc:
             if last or BUSY_TEXT not in str(exc):

@@ -292,7 +292,8 @@ def receive_step(ctx: Context, progress: Progress, plan: VarPlan) -> Step:
         aside = clear_unfinished(ctx, progress, received)  # an interrupted receive leaves a subvolume without it
         begin_receive(progress, received)
         with transfer.watch("B7 receiving var", plan.size):
-            ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True)
+            ctx.runner.pipe(["btrfs", "send", plan.source], ["btrfs", "receive", snapdir], mutating=True,
+                            writes=ctx.cfg.pool)
         return {"subvolume": received, "interrupted_moved_to": aside}
 
     def verify() -> bool:
@@ -323,7 +324,7 @@ def copy_step(ctx: Context, plan: VarPlan) -> Step:
             if os.path.lexists(ctx.host.path(src)):
                 ctx.runner.run(["mkdir", "-p", os.path.dirname(dst)], mutating=True)
                 ctx.runner.run(["cp", "-a", "--reflink=auto", "--no-target-directory", src, dst], mutating=True,
-                               what="copying %s of this system" % path)
+                               what="copying %s of this system" % path, writes=ctx.cfg.pool)
         remapped = _remap(ctx, plan.ids, restored, set(back))
         flatpak = FLATPAK not in back and os.path.isdir(ctx.host.path(os.path.join(received, FLATPAK)))
         return {"kept": back, "remapped": remapped, "flatpak_from_backup": flatpak}

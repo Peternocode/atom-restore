@@ -13,10 +13,13 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from . import NAME
 from .activity import activity
 from .errors import Failure
+from .text import human_size
 
 log = logging.getLogger(NAME)
 
-NO_SPACE = "No space left on device"  # the text of ENOSPC under the fixed locale (E.4); the one place that knows it
+NO_SPACE = "No space left on device"  # the text of ENOSPC under the fixed locale (E.4)
+# What the tools say for a full disk (ADR-0129, prior art): the kernel's words, flatpak's and ostree's own floor
+FULL_DISK_TEXTS = (NO_SPACE, "Not enough disk space", "min-free-space-")
 FULL_DISK_HINT = ("That is a lack of space, not a fault of the command: free some and run the same command again "
                   "(a step that did not finish is repeated).")
 
@@ -48,9 +51,10 @@ class Runner:
         text: bool = True,
         timeout: Optional[float] = None,
         what: Optional[str] = None,
+        writes: Optional[str] = None,
     ) -> CommandResult:
         """`what`: the step this command is, when its length grows with the person's data (ADR-0115); it is shown
-        while the command runs."""
+        while the command runs. `writes`: the place the command puts data, named when the disk is full (ADR-0129)."""
         if isinstance(argv, (str, bytes)) or not all(isinstance(a, str) for a in argv):
             raise TypeError("argv must be a list of str; shell strings are not accepted")
         argv = list(argv)
@@ -69,11 +73,11 @@ class Runner:
             raise Failure("command timed out after %ss: %s" % (timeout, line))
         result = CommandResult(argv, returncode, stdout, stderr)
         if check and returncode != 0:
-            raise Failure(_failed(returncode, line, stderr))
+            raise Failure(_failed(returncode, line, stderr, writes))
         return result
 
     def pipe(self, first: Sequence[str], second: Sequence[str], *, mutating: bool = False,
-             timeout: Optional[float] = None) -> CommandResult:
+             timeout: Optional[float] = None, writes: Optional[str] = None) -> CommandResult:
         """`first | second` without a shell (`btrfs send | btrfs receive`, spec 7.4): the exit status is the first
         that is not 0, stdout is that of `second`, stderr is both. Fails like `run` when either fails."""
         for argv in (first, second):
@@ -92,7 +96,7 @@ class Runner:
         except subprocess.TimeoutExpired:
             raise Failure("command timed out after %ss: %s" % (timeout, line))
         if returncode != 0:
-            raise Failure(_failed(returncode, line, stderr))
+            raise Failure(_failed(returncode, line, stderr, writes))
         return CommandResult(first + ["|"] + second, returncode, stdout, stderr)
 
     def _spawn_pipe(self, first: List[str], second: List[str], *, timeout: Optional[float]) -> Tuple[int, str, str]:
@@ -156,12 +160,26 @@ def not_found(program: str) -> str:
     return "command not found: %s" % program
 
 
-def _failed(returncode: int, line: str, stderr: Any) -> str:
-    """The message of a failed command: its exit status, the end of its stderr, and the hint of ADR-0129 when the
-    stderr says the disk is full."""
-    end = tail(stderr)
-    text = "command failed (exit %d): %s\n%s" % (returncode, line, end)
-    return text + "\n" + FULL_DISK_HINT if NO_SPACE in end else text
+def full_disk_note(output: Any, writes: Optional[str] = None) -> str:
+    """The lines a failure message gets when the end of `output` says the disk is full (ADR-0129), else "": where
+    it ran out, what is free there now, and what to do."""
+    end = tail(output, 8)
+    if not any(text in end for text in FULL_DISK_TEXTS):
+        return ""
+    line = "ran out of space"
+    if writes:
+        line += " on %s" % writes
+        try:
+            st = os.statvfs(writes)
+            line += " (%s free now)" % human_size(st.f_bavail * st.f_frsize)
+        except OSError:
+            pass
+    return "\n%s\n%s" % (line, FULL_DISK_HINT)
+
+
+def _failed(returncode: int, line: str, stderr: Any, writes: Optional[str]) -> str:
+    """The message of a failed command: its exit status and the end of its stderr, with `full_disk_note`."""
+    return "command failed (exit %d): %s\n%s%s" % (returncode, line, tail(stderr), full_disk_note(stderr, writes))
 
 
 def tail(data: Any, lines: int = 5) -> str:

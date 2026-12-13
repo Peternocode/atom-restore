@@ -119,5 +119,105 @@
   "target": "opens, checks and releases the backup disk (4.2)",
   "restore_etc": "writes /etc of the restored system (7.6, F2 of the review of M17)",
   "restore_accounts": "writes the account files of the restored system (7.6, F2)"
+ },
+ "big_writes": [
+  {
+   "command": [
+    "btrfs",
+    "receive"
+   ],
+   "told": "runner",
+   "modules": {
+    "restore_system": "B1; the size is checked before (ADR-0129, ADR-0132)",
+    "restore_var": "B7; checked before"
+   }
+  },
+  {
+   "command": [
+    "btrbk",
+    "-c"
+   ],
+   "told": "note",
+   "modules": {
+    "snapshot": "the backup; btrbk counts by itself"
+   }
+  },
+  {
+   "command": [
+    "cp",
+    "-a"
+   ],
+   "told": "runner",
+   "modules": {
+    "exclude": "checked before with --nocow",
+    "restore_var": "directories of this system, held by the reserve",
+    "restore_etc": "/etc, MB",
+    "restore_path": "one path back; the size is checked before across file systems"
+   }
+  },
+  {
+   "command": [
+    "tar"
+   ],
+   "told": "runner",
+   "modules": {
+    "capture": "/etc of the bundle, MB",
+    "restore_etc": "/etc, MB"
+   }
+  },
+  {
+   "command": [
+    "rpm-ostree",
+    "rebase"
+   ],
+   "told": "runner",
+   "modules": {
+    "restore_os": "rpm-ostree refuses by itself"
+   }
+  },
+  {
+   "command": [
+    "rpm-ostree",
+    "install"
+   ],
+   "told": "runner",
+   "modules": {
+    "restore_os": "rpm-ostree refuses by itself"
+   }
+  },
+  {
+   "command": [
+    "ostree",
+    "admin",
+    "deploy"
+   ],
+   "told": "runner",
+   "modules": {
+    "wayback": "/boot; not measured (ADR-0129)"
+   }
+  },
+  {
+   "command": [
+    "flatpak",
+    "install"
+   ],
+   "told": "note",
+   "modules": {
+    "restore_after": "flatpak refuses by itself"
+   }
+  },
+  {
+   "command": [
+    "sh",
+    "-c"
+   ],
+   "told": "note",
+   "modules": {
+    "home_manifest": "the manifest of home"
+   }
+  }
+ ],
+ "unchecked_writes": {
+  "blackbox": "`sync` and `umount` of the black box write no data of their own; its copy is an OSError or a run"
  }
 }

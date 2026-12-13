@@ -14,7 +14,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | Module | Content | Uses |
   |---|---|---|
   | `errors` | exit codes, exception classes | — |
-  | `runner` | `Runner`, `CommandResult`, `tail`; a command that is a long step names it (`what=`, ADR-0115) | errors, activity |
+  | `runner` | `Runner`, `CommandResult`, `tail`; a command that is a long step names it (`what=`, ADR-0115) | errors, activity, text |
   | `activity` | what a step whose length grows with the person's data shows while it runs: a line on a terminal after a second, a line at its end (ADR-0115) | text |
   | `parsers` | parsers of command output and system files | errors |
   | `files` | `atomic_write`, `fsync_dir`, `built_file` (the single file this run was started from) | — |

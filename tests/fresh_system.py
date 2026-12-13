@@ -77,6 +77,7 @@ class Fresh(SubvolumeRunner):
         self.restorecon = []
         self.flatpaks = ["org.mozilla.firefox"]  # system Flatpaks of the fresh system
         self.flatpak_fails = set()
+        self.flatpak_error = "error: Unable to connect"  # what a failing `flatpak install` says
         self.owners = {}  # path: (uid, gid) where it is not the test's own: what `find` reports and `chown -h` sets
         self.unlabeled = ""  # what `restorecon -n -v` would still relabel
         self.relabel_fixes = True  # a `restorecon -R` relabels it; False: the policy cannot (the step must fail)
@@ -241,7 +242,7 @@ class Fresh(SubvolumeRunner):
         if argv[:2] == ["flatpak", "install"]:
             app = argv[-1].split("//")[0]
             if app in self.flatpak_fails:
-                return 1, "", "error: Unable to connect"
+                return 1, "", self.flatpak_error
             self.flatpaks.append(app)
             return 0, "", ""
         if argv[:2] == ["systemctl", "is-active"]:

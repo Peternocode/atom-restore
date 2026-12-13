@@ -14,7 +14,7 @@ from .capture import capture_bundle
 from .context import Context, pool_usage
 from .errors import Failure, PreconditionError
 from .render import BTRBK_CONF, BUNDLE_DIR
-from .runner import tail
+from .runner import full_disk_note, tail
 from .state import STATE_PATH, update_state
 
 log = logging.getLogger(NAME)
@@ -44,7 +44,8 @@ def btrbk(ctx: Context, verb: str, *filters: str, options: Tuple[str, ...] = ())
         print(res.stdout.rstrip())
     if res.returncode != 0:
         raise Failure("btrbk %s failed (exit %d):\n%s" % (" ".join([verb] + list(filters)), res.returncode,
-                                                         tail(res.stderr or res.stdout, 8)))
+                                                         tail(res.stderr or res.stdout, 8))
+                      + full_disk_note(res.stderr or res.stdout))
     return res.stdout
 
 

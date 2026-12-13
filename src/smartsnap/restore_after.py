@@ -12,6 +12,7 @@ from .bundle import Bundle
 from . import bundle as names
 from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
+from .runner import full_disk_note
 from .progress import Progress, Step, confirm_choices, run_phase
 from .restore_var import flatpak_from_backup, var_restored
 from .ui import LineReader
@@ -118,6 +119,9 @@ def format_c2(plan: FlatpakPlan, here: Set[str]) -> List[str]:
     return lines
 
 
+FLATPAK_DIR = "/var/lib/flatpak"  # where `flatpak install --system` writes
+
+
 def c2_step(ctx: Context, plan: FlatpakPlan) -> Step:
     """C2: install the Flatpaks of the plan that are not skipped."""
 
@@ -129,6 +133,9 @@ def c2_step(ctx: Context, plan: FlatpakPlan) -> Step:
                                  what="installing %s" % f.app)
             if res.returncode != 0:
                 failed.append(f.app)
+                full = full_disk_note(res.stderr, FLATPAK_DIR)
+                if full:  # the others would fail the same way
+                    raise Failure("flatpak could not install %s%s" % (f.app, full))
         if failed:
             raise Failure("flatpak could not install %s (it needs the network); run the command again to retry"
                           % ", ".join(failed))
