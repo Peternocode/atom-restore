@@ -52,6 +52,16 @@ installer ISO of it, which you download yourself:
 How the base image is made and what each VM test shows are in `spec/notes/e19-vm-harness.md` and
 `spec/notes/e20-vm-scenarios.md`.
 
+## About and contributions
+
+Started by Peternocode and built together with an AI agent (Claude): the agent writes the code, the author decides, and
+every decision is recorded in `spec/adr/`. It is not finished, and there is no release.
+
+I would be glad if people who know this ground better (btrfs, ostree, the Fedora Atomic Desktops) took it further,
+forked it, or told me where it is wrong. Take what is useful. You do not have to ask, but I would be glad to hear about
+it: a short note in Discussions is enough. Defects go to Issues, questions and ideas to Discussions, changes to pull
+requests (see `CONTRIBUTING.md`). The licence is MIT.
+
 ## Where the decisions are
 
 The specification is the directory `spec/`: start with `spec/README.md`. Why something is the way it is, and who decided,

@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 build/
 /mutants/
+
+.claude/settings.local.json
+CLAUDE.local.md
