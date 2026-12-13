@@ -50,7 +50,7 @@ class FullTest(unittest.TestCase):
             v.reboot()
             sc.local_flatpak(v)  # the remote of the backup's list, configured here as Flathub is on a real system
             sc.open_disk(v)
-            out = sc.restore(v, [(sc.Q_FLATPAK, "y")]).stdout.replace("\r", "")  # phase C: C1, C2
+            out = sc.restore(v, []).stdout.replace("\r", "")  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C2", out)
             t.lap("phase C")

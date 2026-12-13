@@ -218,11 +218,22 @@ class Step(NamedTuple):
     why: Callable[[], str] = lambda: ""
 
 
+APPLIED = "applied"  # in the state: the `Apply?` of the first run was answered yes (ADR-0132)
+
+
 def confirm_choices(progress: Progress, key: str, line: LineReader, count: int, show: Callable[[], List[str]],
                     toggle: Callable[[int], None], preset: bool, what: str, flags: str) -> None:
     """The template of section 8 for a step of `restore system`, which can be resumed: when an earlier run stored its
     answers under `key` and the flags of this run (`preset`) change none, only `Apply?` is asked again. Declined
-    when the person stops; storing the answers is the caller's, after its own checks."""
+    when the person stops; storing the answers is the caller's, after its own checks. After the go-ahead of the first run
+    (`applied`) the rules settle the choices: the table is printed, with how to change it, and nothing is asked
+    (ADR-0132)."""
+    if progress.state.get(APPLIED):
+        for text in show():
+            print(text)
+        print("These are applied as printed (the rules of the spec settled them). To change one, stop now (Ctrl-C), "
+              "nothing of %s is done yet, and run the same command with %s." % (what, flags))
+        return
     if not choose(line, count, show, toggle, key in progress.state and not preset):
         raise Declined("nothing of %s was done; the choices can also be given with %s" % (what, flags))
 

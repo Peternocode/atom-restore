@@ -125,7 +125,7 @@ Steps with no open decision (8 says how), not done:
 
 7. **The plan of A0 shows the size of the difference** that `difference-before` measures. Done 2026-12-12 (E.21).
 8. **A refusal ends with words, not a closed terminal:** what stopped, that the same command continues, Enter to close. Done 2026-12-12 (E.21).
-9. **One `Apply?` and the scenario at the start** (ADR-0132; closes most of Q44): one screen and one gate in the first run, no yes/no after; the sum of space in it; the choices after reboots only where the rules do not settle. Done: the gate and the scenario question (ADR-0132, ADR-0133; VM: restore, continue, resume, other machine, black box, busy, full pool, abandon). Also done: the one sum of space for `home` and `var` before the copy (9c). Not done: the choices after the reboots printed instead of asked (9d).
+9. **One `Apply?` and the scenario at the start** (ADR-0132; closes most of Q44): one screen and one gate in the first run, no yes/no after; the sum of space in it; the choices after reboots only where the rules do not settle. Done: the gate and the scenario question (ADR-0132, ADR-0133; VM: restore, continue, resume, other machine, black box, busy, full pool, abandon). Also done: the one sum of space for `home` and `var` before the copy (9c). The choices of `/etc` and Flatpak are printed after the gate, not asked (9d).
 
 ### 10.5 M13: steps
 

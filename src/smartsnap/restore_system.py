@@ -24,7 +24,7 @@ from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageErr
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
-from .progress import (ABANDON_HINT, Progress, RunLog, Step, attach_run_log, begin_receive, clear_unfinished, confirm_choices,
+from .progress import (ABANDON_HINT, APPLIED, Progress, RunLog, Step, attach_run_log, begin_receive, clear_unfinished, confirm_choices,
                        continued_line, exchange_step, record_directory, remove_continuation, run_phase, unfinished_size,
                        waiting_for_reboot, want_reboot)
 from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
@@ -507,7 +507,6 @@ def run_b9(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -> Opti
     return None
 
 
-APPLIED = "applied"  # in the state: the `Apply?` of the first run was answered yes (ADR-0132)
 DIFFERENCE = "difference"  # in the state: {"before": [txt, json], "after": [...]} once written (ADR-0071)
 
 

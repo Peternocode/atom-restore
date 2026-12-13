@@ -48,7 +48,7 @@ class OtherMachineTest(unittest.TestCase):
             v.reboot()
             sc.local_flatpak(v)  # C2 installs the backup's list, lib/flatpak was kept
             sc.open_disk(v)
-            out = sc.restore(v, [(sc.Q_FLATPAK, "y")]).stdout  # phase C: C1, C2
+            out = sc.restore(v, []).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             # nothing of the source's adapter came (bluez's own `mesh` is in the fresh system)
             self.assertNotIn("AA:BB:CC:DD:EE:FF", sc.sh(v, "ls /var/lib/bluetooth").stdout)

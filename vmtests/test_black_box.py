@@ -110,7 +110,7 @@ class BlackBoxTest(unittest.TestCase):
             self.assertEqual(json.loads(self.read(v, run, "state.json"))["reboot"]["after"], "B")
 
             sc.local_flatpak(v)
-            out = sc.on_terminal(v, self.entry_command(v) + PASS, [(sc.Q_FLATPAK, "y")]).stdout
+            out = sc.on_terminal(v, self.entry_command(v) + PASS, []).stdout
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             t.lap("phase C")
             self.unmounted(v)

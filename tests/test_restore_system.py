@@ -367,7 +367,7 @@ class IdentityTests(RestoreWorld):
 
     def test_the_flag_answers_it_over_an_earlier_answer_until_b6(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=("r", True), identity=None)  # /etc: the end of input stops
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=("r", False), identity=None)  # scenario kept, gate no
         self.assertIsInstance(out.code, errors.Declined)
         self.assertEqual(self.state()["identity"]["answer"], "backup")
         out, _ = self.restore(Fresh(self, pool_mounted=True), identity="new")

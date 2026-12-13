@@ -218,11 +218,9 @@ sys.exit(code or os.waitstatus_to_exitcode(status))
 # The texts that identify the questions of `restore system` (what is printed since the last answer, ADR-0114)
 Q_SCENARIO = "restore or copy?"  # what this restore is (ADR-0132); `--identity backup|new` answers it in advance
 Q_GATE = "Apply?"  # the one go-ahead of the restore; the pool, the copy and the phases ask nothing after it
-Q_ETC = "Phase B, /etc"
 A_ANSWERS = [(Q_GATE, "y"), (Q_SCENARIO, "r")]  # phase A, up to the reboot (`--no-reboot` holds it); the gate is first
 A_ANSWERS_COPY = [(Q_GATE, "y"), (Q_SCENARIO, "c")]  # the same for a computer that is not the backed-up one
-Q_FLATPAK = "Take these?"  # the template of phase C when the backup has Flatpaks this system lacks (7.7)
-B_ANSWERS = [(Q_ETC, "y")]  # the template that stays (ADR-0132, work of 9d)
+B_ANSWERS = []  # nothing: the template of /etc is printed, not asked (ADR-0132)
 
 
 def on_terminal(v, command, answers, check=False):

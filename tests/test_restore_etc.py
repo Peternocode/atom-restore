@@ -281,7 +281,7 @@ class EtcTests(RestoreWorld):
         self.assertEqual(sorted(self.state()["steps"]["B6"]["taken"]), ["foo/a.conf", "sudoers.d/90-tester"])
 
     def test_a_declined_plan_then_a_switch_takes_the_file(self):
-        out, _ = self.restore(self.runner(), answers=(True, False))  # phase B for home yes, /etc no
+        out, _ = self.restore(self.runner(), answers=(False,))  # the gate no: nothing is done
         self.assertIsInstance(out.code, errors.Declined)
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         out, _ = self.restore(self.runner(), etc_take=["/etc/chrony.conf"])
@@ -292,19 +292,20 @@ class EtcTests(RestoreWorld):
         self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take"})
 
     def test_the_template_is_accepted_with_enter(self):
-        """Section 8: Enter takes the defaults; nothing else is asked."""
-        out, asked = self.restore(self.runner(), answers=(True, ""))  # Apply, the template of /etc
+        """ADR-0132: after the go-ahead the rules settle /etc: the table is printed with how to change it, nothing asked."""
+        out, asked = self.restore(self.runner(), answers=(True,))
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Apply?", "Take these?"])  # the rest is part of `Apply?` (ADR-0132)
+        self.assertEqual(asked, ["Apply?"])  # the rest is part of `Apply?`
+        self.assertIn("These are applied as printed", out.out)
+        self.assertIn("--etc-take PATH and --etc-keep PATH", out.out)
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
-    def test_numbers_switch_items_then_apply(self):
-        out, asked = self.restore(self.runner(), answers=(True, "n", "1 4", "", "y"))
+    def test_the_flags_switch_items_and_nothing_is_asked(self):
+        out, asked = self.restore(self.runner(), answers=(True,), etc_take=["/etc/chrony.conf"], etc_keep=["/etc/sudoers.d/90-tester"])
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Apply?", "Take these?", "Numbers to switch (1-4), an empty line ends:",
-                                 "Numbers to switch (1-4), an empty line ends:", "Apply?"])  # the gate, then the template's
-        self.assertIn("1 take  chrony.conf: %s (switched)" % etc.BOTH_WRITTEN, out.out)
+        self.assertEqual(asked, ["Apply?"])
+        self.assertIn("take  chrony.conf: %s (switched)" % etc.BOTH_WRITTEN, out.out)
         self.assertEqual(self.read("/etc/chrony.conf"), "server old.example\n")
         self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
         self.assertEqual(self.state()["etc_switches"], {"chrony.conf": "take", "sudoers.d/90-tester": "keep"})
@@ -315,19 +316,11 @@ class EtcTests(RestoreWorld):
         self.assertEqual(self.read("/etc/chrony.conf"), "server fresh.example\n")
         self.assertEqual(self.state()["etc_switches"], {})
 
-    def test_an_answer_not_offered_is_asked_again(self):
-        out, asked = self.restore(self.runner(), answers=(True, "maybe", "n", "9", "x", "", "y"))
-        self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked.count("Take these?"), 2)
-        self.assertIn("Please answer n or y.", out.err)
-        self.assertEqual(out.err.count("Please give numbers from 1 to 4."), 2)
-
     def test_q_and_the_end_of_input_stop_without_a_change(self):
-        """`q`, Ctrl-C and no terminal (the end of input here) stop at the template: nothing written, nothing kept."""
-        for answers in ((True, "n", "1", "", "q"), ("n", "1"), ()):  # `Apply?` is asked in the first run only (it is kept)
+        """`n` and no terminal (the end of input here) stop at the gate: nothing written, nothing kept."""
+        for answers in (("n",), ()):
             out, _ = self.restore(self.runner(), answers=answers)
             self.assertIsInstance(out.code, errors.Declined, answers)
-            self.assertIn("--etc-take PATH and --etc-keep PATH", str(out.code))
             self.assertFalse(self.exists("/etc/sudoers.d/90-tester"))
             self.assertNotIn("etc_switches", self.state())
 
@@ -336,8 +329,8 @@ class EtcTests(RestoreWorld):
         out, _ = self.restore(self.runner(fail=["restorecon", "-R", "/etc"]), etc_keep=["locale.conf"])
         self.assertIsInstance(out.code, errors.Failure)
         out, asked = self.restore(self.runner())
-        self.assertEqual(asked, ["Apply?"])  # the template's, over the kept answers; var and the reboot ask nothing
-        self.assertIn("(the answers of an earlier run)", out.out)
+        self.assertEqual(asked, [])  # the go-ahead of the first run holds; the kept answers are printed
+        self.assertIn("These are applied as printed", out.out)
         self.assertEqual(out.code, 0, out)
         self.assertEqual(self.read("/etc/locale.conf"), "LANG=en_US.UTF-8\n")
 

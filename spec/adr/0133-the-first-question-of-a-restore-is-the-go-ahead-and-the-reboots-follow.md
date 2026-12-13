@@ -26,8 +26,9 @@ plan of A0 and of phase A comes after the pool question. The assistant chose how
    reboot (the VM tests use it to look at a state before the reboot); `--reboot` stays, as the spelling of the default,
    so the disk's README and scripts need no change.
 3. The scenario question (`restore or copy? [r/c]`, ADR-0132) follows `Apply?` when the pool is unmounted (the pool's question is the first), and precedes it otherwise; the answer is asked before A0 changes anything.
-4. A choice that is not a go-ahead is still asked: the version of the backup to go back to (A3, a download), and, until
-   the work of 9b and 9d is done, the templates of the identity, `/etc` and Flatpak.
+4. A choice that is not a go-ahead is still asked: the version of the backup to go back to (A3, a download). The
+   templates of `/etc` and Flatpak are not: after `Apply?` they are printed with how to change them (`--etc-take`,
+   `--etc-keep`, `--flatpak-skip`), since the rules of the spec settle every item (9d).
 
 ### Confirmation
 

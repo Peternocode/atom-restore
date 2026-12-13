@@ -109,7 +109,8 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(self.state()["steps"]["C2"]["installed"], ["com.example.App"])
         self.assertEqual(self.state()["steps"]["C1"]["found"], "already in place")  # the labels came right
         self.assertIn("Report (7.7, C5):\n  failed units:\n    systemctl output", out.out)
-        self.assertEqual(asked, ["Take these?"])  # the template of C2: com.example.App is its one item
+        self.assertEqual(asked, [])  # the template of C2 is printed, not asked (ADR-0132)
+        self.assertIn("These are applied as printed", out.out)
         self.assertIn("        1 install  com.example.App from flathub, branch stable", out.out)
         self.assertIn("  sudo /run/media/backup/atom-restore/atom-restore install --enable-timers\n"
                       "  sudo umount /run/media/backup && sudo cryptsetup close atom-restore-backup\n"
@@ -142,7 +143,7 @@ class PhaseCTests(RestoreWorld):
         runner.flatpak_fails = set()
         out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Apply?"])  # the template was answered by the run that failed (section 8)
+        self.assertEqual(asked, [])  # the go-ahead of the first run holds
         self.assertIn("C2", self.state()["steps"])
 
     def install_calls(self, runner):
@@ -154,33 +155,11 @@ class PhaseCTests(RestoreWorld):
         self.reboot(2)
         out, asked = self.restore(runner, flatpak_skip=["com.example.App"])
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Take these?"])
+        self.assertEqual(asked, [])
         self.assertIn("        1 skip     com.example.App from flathub, branch stable", out.out)
         self.assertEqual(self.install_calls(runner), [])
         self.assertIn("C2", self.state()["steps"])
         self.assertEqual(self.state()["flatpak_switches"], ["com.example.App"])
-
-    def test_an_item_switched_at_the_question(self):
-        runner = self.runner()
-        self.through_b(runner)
-        self.reboot(2)
-        out, asked = self.restore(runner, answers=["n", "1", "", True])
-        self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Take these?", "Numbers to switch (1-1), an empty line ends:",
-                                 "Numbers to switch (1-1), an empty line ends:", "Apply?"])
-        self.assertEqual(self.install_calls(runner), [])
-        self.assertEqual(self.state()["flatpak_switches"], ["com.example.App"])
-
-    def test_q_stops_phase_c_without_a_change(self):
-        runner = self.runner()
-        self.through_b(runner)
-        self.reboot(2)
-        out, _ = self.restore(runner, answers=["n", "", "q"])
-        self.assertIsInstance(out.code, errors.Declined)
-        self.assertIn("--flatpak-skip APP", str(out.code))
-        self.assertNotIn("C2", self.state()["steps"])
-        self.assertNotIn("flatpak_switches", self.state())
-        self.assertEqual(self.install_calls(runner), [])
 
     def test_flatpak_skip_of_an_application_the_backup_lacks_stops(self):
         runner = self.runner()

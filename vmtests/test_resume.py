@@ -106,7 +106,7 @@ class ResumeTest(unittest.TestCase):
             v.reboot()
             sc.local_flatpak(v)  # C2 installs the backup's list, lib/flatpak was kept
             sc.open_disk(v)
-            out = sc.restore(v, [(sc.Q_FLATPAK, "y")]).stdout  # phase C: C1, C2
+            out = sc.restore(v, []).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertEqual(sc.compare(self.source, sc.manifest(v, sc.HOME), skip=(".cache", "VMs")), [])
             self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")
