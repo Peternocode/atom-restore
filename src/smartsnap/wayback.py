@@ -9,7 +9,7 @@ import stat
 from typing import Any, Callable, Dict, List, Optional
 
 from . import store
-from .context import Context
+from .context import Context, unit_state
 from .errors import PreconditionError
 from .files import atomic_write
 from .progress import Progress, Step, prepare_continuation, record_directory, run_phase
@@ -206,8 +206,7 @@ def _home(ctx: Context) -> Dict[str, Any]:
 
 def checks(ctx: Context, progress: Progress) -> List[Dict[str, Any]]:
     """The checks accepted by the user (ADR-0108); `passed` None: it cannot be said."""
-    active = {unit: ctx.runner.run(["systemctl", "is-active", unit], check=False).stdout.strip()
-              for unit in ("graphical.target", "display-manager.service")}
+    active = {unit: unit_state(ctx, unit) for unit in ("graphical.target", "display-manager.service")}
     down = ["%s is %s" % (u, s or "unknown") for u, s in active.items() if s != "active"]
     out = [{"name": "graphical login", "passed": not down, "detail": "; ".join(down) or "reached"}]
     before = (progress.state.get(KEY) or {}).get("failed_before")

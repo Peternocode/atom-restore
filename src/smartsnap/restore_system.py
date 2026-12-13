@@ -237,8 +237,7 @@ class PhaseB:
         ctx.runner.run(["chmod", "%o" % entry["mode"], path], mutating=True)
         if not ctx.runner.dry_run:
             note = ctx.host.path(os.path.join(path, NOT_BACKED_UP))
-            with open(note, "w") as fh:
-                fh.write(NOT_BACKED_UP_TEXT % shown_day(ctx.now()))
+            atomic_write(note, (NOT_BACKED_UP_TEXT % shown_day(ctx.now())).encode(), 0o644)
             os.chown(note, entry["uid"], entry["gid"])
         # A new subvolume is unlabeled_t, and restorecon here would label by the pool path: ask the policy for the
         # label of the place it will have, /var/home/<path> (E.21)

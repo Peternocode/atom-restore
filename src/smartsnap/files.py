@@ -40,6 +40,18 @@ def write_new(path: str, data: bytes, mode: int = 0o600) -> None:
     _write_and_sync(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), data)
 
 
+def publish(part: str, path: str) -> None:
+    """Put the finished file `part`, written by another program, in place of `path`, as durably as
+    `atomic_write` does."""
+    fd = os.open(part, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(part, path)
+    fsync_dir(os.path.dirname(os.path.abspath(path)))
+
+
 def atomic_write(path: str, data: bytes, mode: Optional[int] = None) -> None:
     """Replace `path` with `data`: write a temporary file next to it, fsync, rename, fsync the directory.
 

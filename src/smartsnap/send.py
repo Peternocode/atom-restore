@@ -19,6 +19,7 @@ from . import NAME
 from . import transfer
 from . import home_manifest as manifest, store
 from .blockdev import luks_devices, open_mappings
+from .bundle import DIFFERENCES
 from .config import Target
 from .context import Context, fs_usage
 from .differences import lines, read_last
@@ -31,7 +32,7 @@ from .render import (BTRBK_BIN, BTRBK_CONF, HANDS_OFF, HANDS_ON, INSTALL_BIN, MI
 from .snapshot import btrbk, capture_now, record_local, require_btrbk_conf
 from .snapshots import SAVEPOINTS_ON_DISK, SAVEPOINTS_PATH
 from .state import STATE_PATH, load_state, update_state
-from .target import (DIFFERENCES_NAME, MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
+from .target import (mounted_uuid, MARKER, MOUNT_OPTIONS, README_NAME, TOOL_DIR, check_marker, close_mapping, directories, key_path,
                      luks_opened, mounted, readme_text, unmount)
 from .text import human_size, stored_time, warn
 
@@ -105,7 +106,7 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
                          lines(found, reasons=True) if found is not None else None)
     _put(os.path.join(mount_dir, README_NAME), readme.encode("utf-8"), 0o644)
     if found is not None:
-        _put(os.path.join(dest, DIFFERENCES_NAME), store.dumps({"rules": found}),
+        _put(os.path.join(dest, DIFFERENCES), store.dumps({"rules": found}),
              0o644)
     warnings: List[str] = []
     for src, name, mode in ((INSTALL_BIN, NAME, 0o755), (BTRBK_BIN, "btrbk", 0o755), (ctx.config_path, "config.json", 0o644)):
@@ -208,7 +209,7 @@ def send_one(ctx: Context, target: Target, device: str) -> Sent:
     mount_dir = host.path(TARGET_MOUNT)
     # Read-only first: nothing is written to a disk until it has proved to be the enrolled one (D6, T-foreign).
     with luks_opened(ctx, device, MAPPING, key=key) as mapper, mounted(ctx, mapper, TARGET_MOUNT, "ro," + MOUNT_OPTIONS):
-        fs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", TARGET_MOUNT]).stdout.strip()
+        fs_uuid = mounted_uuid(ctx, TARGET_MOUNT)
         check_marker(host.read_text(os.path.join(TARGET_MOUNT, MARKER)), target, fs_uuid)
         missing = [d for d in directories(cfg.subvolumes) if not host.exists(os.path.join(TARGET_MOUNT, d))]
         if missing:

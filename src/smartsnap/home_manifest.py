@@ -15,6 +15,7 @@ from typing import List
 from . import NAME
 from .context import Context
 from .errors import Failure
+from .files import publish
 from .parsers import SAVEPOINT_SUFFIX
 
 RECIPE_NAME = "manifest.sh"
@@ -64,7 +65,7 @@ def make(ctx: Context, snapshot: str, out: str) -> None:
         _remove(ctx, part)
         raise Failure("the manifest of %s was not made: %s" % (snapshot, (result.stderr or "").strip()[-500:]))
     if os.path.exists(ctx.host.path(part)):
-        os.replace(ctx.host.path(part), ctx.host.path(out))
+        publish(ctx.host.path(part), ctx.host.path(out))
 
 
 def _remove(ctx: Context, path: str) -> None:

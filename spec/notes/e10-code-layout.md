@@ -45,7 +45,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
   | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, blackbox, install, render |
-  | `send` | 5.5, E.16 | core, blockdev, differences, home_manifest, notify, render, snapshot, snapshots, state, target, transfer, ui |
+  | `send` | 5.5, E.16 | core, blockdev, bundle, differences, home_manifest, notify, render, snapshot, snapshots, state, target, transfer, ui |
   | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, home_manifest, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, the reboots, and the template of section 8 for its resumable steps (7.2, E.21) | core, blackbox, ui |

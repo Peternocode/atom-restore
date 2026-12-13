@@ -22,7 +22,7 @@ from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
 from .render import CHECK_TIMER, SEND_TIMER, UDEV_RULE_PATH, render_udev_rules
 from .state import STATE_PATH, load_state, update_state
-from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
+from .target import (mounted_uuid, KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
                      key_opens, luks_opened, mounted, read_passphrase, readme_text)
 from .text import columns, human_size
 from .ui import terminal_line, yes_no
@@ -135,7 +135,7 @@ def execute_enroll(ctx: Context, plan: EnrollPlan, passphrase: str) -> Dict[str,
         with luks_opened(ctx, plan.device, ENROLL_MAPPING, key=key) as mapper:
             r.run(["mkfs.btrfs", "-q", "-L", LABEL, mapper], mutating=True)
             with mounted(ctx, mapper, ENROLL_MOUNT, MOUNT_OPTIONS):
-                btrfs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ENROLL_MOUNT]).stdout.strip().lower()
+                btrfs_uuid = mounted_uuid(ctx, ENROLL_MOUNT)
                 if not _UUID_RE.match(btrfs_uuid):
                     raise Failure("no usable UUID for the new file system: %r" % btrfs_uuid)
                 for d in directories(ctx.cfg.subvolumes):
@@ -235,13 +235,12 @@ def plan_adopt(ctx: Context, device: str) -> AdoptPlan:
 
 def read_adopted(ctx: Context, plan: AdoptPlan, passphrase: str) -> Tuple[str, str, List[str]]:
     """Open with the passphrase, read-only: (name, btrfs UUID, snapshots) from the marker and the disk."""
-    r = ctx.runner
     if not key_opens(ctx, plan.device, 0, passphrase=passphrase):
         raise Failure("the passphrase does not open slot 0 of %s, where `disk enroll` put it; nothing was changed"
                       % plan.device)
     with luks_opened(ctx, plan.device, ADOPT_MAPPING, passphrase=passphrase, readonly=True) as mapper, \
             mounted(ctx, mapper, ADOPT_MOUNT, "ro," + MOUNT_OPTIONS):
-        fs_uuid = r.run(["findmnt", "-n", "-o", "UUID", "-M", ADOPT_MOUNT]).stdout.strip().lower()
+        fs_uuid = mounted_uuid(ctx, ADOPT_MOUNT)
         marker = parse_marker(ctx.host.read_text(os.path.join(ADOPT_MOUNT, MARKER)), plan.device)
         name = marker.name
         if marker.luks_uuid != plan.luks_uuid or marker.btrfs_uuid != fs_uuid:

@@ -92,6 +92,11 @@ def luks_opened(ctx: Context, device: str, mapping: str, key: Optional[str] = No
         close_mapping(ctx, mapping, mutating)
 
 
+def mounted_uuid(ctx: Context, mount: str) -> str:
+    """The UUID of the file system mounted at `mount`, as markers and the configuration write it."""
+    return ctx.runner.run(["findmnt", "-n", "-o", "UUID", "-M", mount]).stdout.strip().lower()
+
+
 @contextlib.contextmanager
 def mounted(ctx: Context, source: str, mount: str, options: str, mutating: bool = True) -> Iterator[str]:
     """`source` mounted at `mount` (made if missing) while the block runs; yields `mount`."""
@@ -113,7 +118,6 @@ def directories(subvolumes: List[str]) -> List[str]:
 
 
 README_NAME = "README.txt"
-DIFFERENCES_NAME = "differences.json"  # in TOOL_DIR: the list of the last capture (E.23), for the README
 
 
 def readme_text(cfg: Config, luks_uuid: str, name: str, newest: Optional[str] = None,

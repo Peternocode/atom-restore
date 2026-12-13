@@ -17,7 +17,7 @@ from . import NAME
 from . import store
 from .activity import activity
 from .config import Config, config_to_dict
-from .context import Context, pool_fstab, resolve_user, system_device, unit_active, unit_enabled
+from .context import Context, pool_fstab, resolve_user, system_device, unit_active, unit_enabled, unit_state
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
 from .files import atomic_write, built_file
 from .fstree import walk_device
@@ -90,7 +90,7 @@ def old_timer_state(ctx: Context) -> Optional[str]:
     state = unit_enabled(ctx, OLD_TIMER)
     if not state:  # not enabled, or no systemctl
         return None
-    active = ctx.runner.run(["systemctl", "is-active", OLD_TIMER], check=False).stdout.strip() or "unknown"
+    active = unit_state(ctx, OLD_TIMER) or "unknown"
     return "%s, %s" % (state, active)
 
 

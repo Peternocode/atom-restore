@@ -131,12 +131,18 @@ def unit_enabled(ctx: Context, unit: str) -> Optional[str]:
     return state if res.returncode == 0 and state.startswith("enabled") else ""
 
 
-def unit_active(ctx: Context, unit: str) -> Optional[bool]:
-    """Whether the unit runs now (`systemctl is-active`), which `enabled` does not say; None without systemctl."""
+def unit_state(ctx: Context, unit: str) -> Optional[str]:
+    """The word `systemctl is-active` answers ("active", "inactive", "failed"); None without systemctl."""
     try:
-        return ctx.runner.run(["systemctl", "is-active", unit], check=False).stdout.strip() == "active"
+        return ctx.runner.run(["systemctl", "is-active", unit], check=False).stdout.strip()
     except Failure:
         return None
+
+
+def unit_active(ctx: Context, unit: str) -> Optional[bool]:
+    """Whether the unit runs now, which `enabled` does not say; None without systemctl."""
+    state = unit_state(ctx, unit)
+    return None if state is None else state == "active"
 
 
 def fs_usage(ctx: Context, path: str) -> Dict[str, int]:
