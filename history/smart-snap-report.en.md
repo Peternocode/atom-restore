@@ -2,7 +2,7 @@
 
 **Date:** 14–15 November 2026
 **System:** Bazzite `bazzite-nvidia-open:stable`, version `44.20261012.1`, Lenovo laptop (`LNVNB161216`), btrfs on top of LUKS on `nvme0n1p6`
-**Source materials:** `Btrfs авто снапшоты` (btrbk guide), `../Amnezia+distrobox/distrobox assemble.txt` (rootful container for AmneziaVPN)
+**Source materials:** `Btrfs auto snapshots` (btrbk guide), a local note on a rootful container
 
 ---
 
