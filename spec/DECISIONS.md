@@ -158,3 +158,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0137](adr/0137-the-stages-of-publication-and-testing.md) | The program goes out in stages, each with its exit written beforehand | decision | accepted |
 | [0138](adr/0138-every-big-write-has-a-row-that-says-how-a-full-disk-is-told.md) | Every command that writes much has a row that says how a full disk is told | decision | proposed |
 | [0139](adr/0139-what-runs-in-a-dry-run-is-a-list-of-reading-commands.md) | What runs in a dry run is a list of reading commands | decision | proposed |
+| [0140](adr/0140-what-changes-what-the-system-boots-from-is-mutation-tested.md) | The modules that change what the system boots from are mutation tested | decision | proposed |

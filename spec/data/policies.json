@@ -115,6 +115,13 @@
   "btrfs subvolume delete",
   "rm"
  ],
+ "boot_commands": [
+  "ostree admin deploy",
+  "ostree admin pin",
+  "ostree admin set-default",
+  "rpm-ostree rebase",
+  "rpm-ostree install"
+ ],
  "mutated_besides": {
   "target": "opens, checks and releases the backup disk (4.2)",
   "restore_etc": "writes /etc of the restored system (7.6, F2 of the review of M17)",

@@ -52,6 +52,8 @@ only_mutate = [
     "src/smartsnap/receive.py",
     "src/smartsnap/continuation.py",
     "src/smartsnap/restore_home.py",
+    "src/smartsnap/wayback.py",
+    "src/smartsnap/restore_os.py",
     "src/smartsnap/capture.py",
     "src/smartsnap/files.py",
     "src/smartsnap/home_manifest.py",

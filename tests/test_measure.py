@@ -6,6 +6,7 @@ import re
 
 import helpers
 from helpers import spec_section
+from test_architecture import builds, modules
 
 try:
     import tomllib
@@ -23,6 +24,10 @@ class MutatedModules(helpers.TestCase):
         rows = dict(re.findall(r"^\s*\| `([^`]+)` \| (`\w+`(?:, `\w+`)*) \|$", spec_section("### E.10"), re.M))
         owners = {m for command in data["destructive_commands"] for m in re.findall(r"`(\w+)`", rows[command])}
         owners |= {m for p in data["policies"] if p["id"] == "deletes" for m in p["owners"]}
+        booting = {name for command in data["boot_commands"] for name in modules()
+                   if builds(name, command.split())}  # ADR-0140: what changes what the system boots from
+        self.assertIn("wayback", booting)
+        owners |= booting
         self.assertTrue(all(data["mutated_besides"].values()))
         self.assertEqual(set(data["mutated_besides"]) & owners, set(), "a reason for what the rule already takes")
         with open(os.path.join(helpers.ROOT, "pyproject.toml"), "rb") as fh:
