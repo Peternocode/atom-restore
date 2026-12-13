@@ -279,6 +279,20 @@ class PhaseBTests(RestoreWorld):
         self.assertIn("nothing was changed", str(out.code))
         self.assertFalse([c for c in runner.mutating_calls() if "receive" in c])
 
+    def test_the_receive_of_home_knows_its_size_from_the_sum_of_the_start(self):
+        """Q46, ADR-0135: the line of B1 says "about" a share and a time left, from the size measured at the start."""
+        seen = []
+        real = restore_system.transfer.watch
+
+        def spy(what, total=None, **kw):
+            seen.append((what, total))
+            return real(what, total, **kw)
+        with mock.patch.object(restore_system.transfer, "watch", spy):
+            out, _ = self.restore(Fresh(self, pool_mounted=True))
+        self.assertEqual(out.code, 0, out)
+        sizes = self.state()["space"]
+        self.assertIn(("B1 receiving home", sizes["home"]), seen)
+
     def test_a_received_snapshot_from_an_earlier_run_is_not_received_again(self):
         first = Fresh(self, pool_mounted=True, fail=["btrfs", "subvolume", "snapshot"])
         self.restore(first)

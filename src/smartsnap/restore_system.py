@@ -166,7 +166,7 @@ class PhaseB:
             ctx.runner.run(["mkdir", "-p", self.snapdir], mutating=True)
             aside = clear_unfinished(ctx, self.progress, self.received)  # an interrupted receive leaves a subvolume
             begin_receive(self.progress, self.received)
-            with transfer.watch("B1 receiving home"):
+            with transfer.watch("B1 receiving home", (self.progress.state.get("space") or {}).get("home")):
                 ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True)
             return {"subvolume": self.received, "interrupted_moved_to": aside}
 
