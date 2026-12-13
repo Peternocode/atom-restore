@@ -407,7 +407,7 @@ def continuation_command(progress: Progress) -> Optional[List[str]]:
     if not device:
         return None
     return (["sudo", os.path.join(progress.directory, NAME), "restore", "system", "--device", device]
-            + (["--reboot"] if progress.state.get("auto_reboot") else []))
+            + (["--reboot"] if progress.state.get("auto_reboot") else []) + ["--hold-terminal"])
 
 
 def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:

@@ -24,7 +24,7 @@ from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageErr
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
-from .progress import (ABANDON_HINT, STATE_DIR, Progress, RunLog, Step, attach_run_log, begin_receive, clear_unfinished, confirm_choices,
+from .progress import (ABANDON_HINT, Progress, RunLog, Step, attach_run_log, begin_receive, clear_unfinished, confirm_choices,
                        continued_line, exchange_step, record_directory, remove_continuation, run_phase, unfinished_size,
                        waiting_for_reboot, want_reboot)
 from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
@@ -498,14 +498,11 @@ def show_difference(ctx: Context, progress: Progress, bundle: Bundle, home: Snap
 
 
 def hold_terminal(args: argparse.Namespace, code: int, line: LineReader = terminal_line) -> None:
-    """Step 8 of 10.4: the terminal the continuation opens at the login closes when the command ends, so a refusal or
-    a failure is read only by the one who was quick. When `restore system` ends with a code other than 0 in the copy
-    of the tool that the entry runs (the copy in the record's directory) on a terminal, say what that means and wait
-    for Enter. Without a terminal nothing is asked (section 8)."""
-    if code == EXIT_OK or getattr(args, "command_name", None) != "restore system" or getattr(args, "abandon", False):
-        return
-    here = os.path.basename(os.path.dirname(os.path.realpath(sys.argv[0]))) if sys.argv and sys.argv[0] else ""
-    if here != STATE_DIR:
+    """Step 8 of 10.4 (ADR-0130): the terminal the continuation opens at the login closes when the command ends, so a
+    refusal or a failure is read only by the one who was quick. When the entry that opens it asked for it
+    (`--hold-terminal`) and `restore system` ends with a code other than 0, say what that means and wait for Enter.
+    Without a terminal nothing is asked (section 8)."""
+    if code == EXIT_OK or not getattr(args, "hold_terminal", False) or getattr(args, "abandon", False):
         return
     print("The restore stopped here: the lines above say why. Nothing is lost: it goes on from this step when the same "
           "command is run again, and the next login opens it by itself. To stop it for good: sudo %s restore system "

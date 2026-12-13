@@ -269,7 +269,7 @@ class ContinuationTests(helpers.World):
         self.assertEqual(stat.S_IMODE(os.stat(self.path(self.copy())).st_mode), 0o700)
         with open(self.tool, "rb") as a, open(self.path(self.copy()), "rb") as b:
             self.assertEqual(a.read(), b.read())  # the version that started the restore finishes it
-        self.assertIn("Exec=konsole -e sudo %s restore system --device %s\n" % (self.copy(), self.DEVICE), self.entry())
+        self.assertIn("Exec=konsole -e sudo %s restore system --device %s --hold-terminal\n" % (self.copy(), self.DEVICE), self.entry())
         self.assertIn("After the reboot and the login a terminal opens with: sudo", out.out)
 
     def test_yes_reboots(self):
@@ -283,7 +283,7 @@ class ContinuationTests(helpers.World):
         out, asked, runner, _ = self.reboot(auto=True)
         self.assertEqual(asked, [])
         self.assertEqual(runner.mutating_calls(), [["systemctl", "reboot"]])
-        self.assertIn("--device %s --reboot\n" % self.DEVICE, self.entry())
+        self.assertIn("--device %s --reboot --hold-terminal\n" % self.DEVICE, self.entry())
 
     def test_the_desktop_s_default_terminal_when_the_system_has_its_launcher(self):
         self.put("/usr/bin/xdg-terminal-exec", "")

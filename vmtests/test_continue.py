@@ -76,7 +76,7 @@ class ContinueTest(unittest.TestCase):
             command = self.entry_command(v)
             self.assertEqual(command[:5], ["sudo", COPY, "restore", "system", "--device"])
             self.assertTrue(command[5].startswith("/dev/disk/by-uuid/"), command)
-            self.assertEqual(command[6:], ["--reboot"])
+            self.assertEqual(command[6:], ["--reboot", "--hold-terminal"])
             self.assertEqual(sc.sh(v, "stat -c %%a %s" % COPY).stdout.strip(), "700")
             self.closed(v)
 

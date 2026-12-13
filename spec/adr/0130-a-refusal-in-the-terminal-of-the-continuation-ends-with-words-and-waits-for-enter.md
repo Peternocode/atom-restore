@@ -1,8 +1,8 @@
 ---
 id: ADR-0130
 type: decision
-status: proposed
-decision-makers: [assistant]
+status: accepted
+decision-makers: [user]
 tags: [restore, terminal, ux]
 revisit-when: a terminal emulator or `xdg-terminal-exec` is found that keeps the window by itself, or a person reports the held window as in the way
 ---
@@ -20,8 +20,9 @@ that the same command continues, Enter to close); the details below were chosen 
 
 `restore_system.hold_terminal`, called by `cli.main` after the error is printed:
 
-- only for `restore system`, not `--abandon`, and only when the program runs from the copy in the record's directory
-  (what the entry runs); a command typed by hand keeps its shell;
+- only when the entry asks for it with the hidden flag `--hold-terminal` (added by `progress.continuation_command`;
+  accepted by the user 2026-12-13 over a guess from the path of the program); a command typed by hand keeps its shell;
+  not with `--abandon`;
 - only for a code other than 0, and only with a terminal (nothing is asked without one, section 8);
 - the text says that nothing is lost, that the same command goes on from this step and that the next login opens it,
   names `--abandon`, then asks `Press Enter to close this window.`
@@ -32,7 +33,7 @@ that the same command continues, Enter to close); the details below were chosen 
 
 ## What it assumes of the system
 
-The entry runs the copy of the tool in the record's directory (ADR-0118, checked by `test_continue` on the VM, 2026-12-13).
+The entry runs the command that `continuation_command` builds (ADR-0118; `test_continue` reads it on the VM, 2026-12-13).
 Not checked: the behaviour on a terminal emulator other than the one of the VM base.
 
 ## Prior art
