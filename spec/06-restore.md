@@ -86,7 +86,10 @@ Method: `btrfs send <target>/bazzite_var/var.<ts> | btrfs receive <pool>/<snapsh
 writable snapshot of it as `<pool>/var.restored`; each row and kept path there replaced by this system's, copied from
 the live `var` with `cp -a --reflink=auto` (the same file system, so the copy shares extents); then `var.restored`
 and `var` exchanged as in B5. The running system is not modified. Room: the pool must have free the size of the
-backup's `var`, checked in the plan before anything is received.
+backup's `var`, checked in the plan before anything is received. The first run also checks the sum of `home` and `var`
+against the free space of the pool (the reserve of ADR-0129 kept; an unfinished receive of an earlier run counts as free)
+before the copy of A0 and before the first question after the scenario (ADR-0132): a restore that cannot finish
+changes nothing, and the sum is recorded as `space` in `state.json`.
 
 Ownership: compare the captured `passwd`/`group` with the current system (after the accounts of B6, 7.6). For every
 numeric id that maps to a different name here, the entries of `var.restored` outside the rows are remapped by name.

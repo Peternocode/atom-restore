@@ -19,7 +19,7 @@ from . import transfer
 from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, is_subvolume, pool_fstab, selinux_enabled, shortage, subvolume_info, system_device
+from .context import Context, fs_usage, is_subvolume, pool_fstab, selinux_enabled, shortage, subvolume_info, system_device
 from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageError, VerificationError
 from .files import atomic_write
 from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
@@ -310,6 +310,31 @@ def prepare(ctx: Context, args: argparse.Namespace,
 
 SCENARIOS = {"r": restore_var.KEEP_IDENTITY, "restore": restore_var.KEEP_IDENTITY,
              "c": restore_var.NEW_IDENTITY, "copy": restore_var.NEW_IDENTITY}
+
+
+def check_space(ctx: Context, progress: Progress, home: Snapshot, var: Snapshot) -> None:
+    """ADR-0132: one sum for the two receives, home and var, against the free space of the pool, before the first
+    write; what each step checks alone later (ADR-0129) stays. An unfinished receive of an earlier run is deleted
+    first, so it counts as free. The sum is recorded when it fits, so that a rerun does not measure again."""
+    if progress.state.get("space") or ctx.runner.dry_run:
+        return
+    sizes = {}
+    for name, snap in (("home", home), ("var", var)):
+        out = ctx.runner.run(["du", "-sb", snap.path], what="measuring %s of the backup" % name).stdout.split()
+        if not (out and out[0].isdigit()):
+            return  # not known: told when a write fails (ADR-0129)
+        sizes[name] = int(out[0])
+    snapdir = os.path.join(ctx.cfg.pool, ctx.cfg.snapshot_dir)
+    left = sum(unfinished_size(ctx, progress, os.path.join(snapdir, snap.name)) or 0 for snap in (home, var))
+    total = sum(sizes.values())
+    short = shortage(ctx, ctx.cfg.pool, "home and var of the backup together", total, "the pool", regained=left)
+    if short:
+        raise PreconditionError("%s; free some space and run the same command again, nothing was changed" % short)
+    print("Space on the pool: home %s + var %s = %s at most; free %s" % (
+        human_size(sizes["home"]), human_size(sizes["var"]), human_size(total),
+        human_size((fs_usage(ctx, ctx.cfg.pool).get("free_bytes") or 0) + left)))
+    progress.state["space"] = sizes
+    progress.save()
 
 
 def run_scenario(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, line: LineReader) -> None:
@@ -628,6 +653,7 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
         return want_reboot(ctx, progress, waiting, ask)
     OsPhase(ctx, bundle).check_image()  # A2 first: a backup of another image changes nothing
     run_scenario(ctx, progress, bundle, args, line)
+    check_space(ctx, progress, home, var)
     wayback.keep_current(ctx, progress, ask)
     try:
         code = run_phase_a(ctx, progress, bundle, ask, lambda: wayback.remind(ctx, progress))

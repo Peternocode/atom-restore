@@ -250,9 +250,29 @@ class PhaseBTests(RestoreWorld):
         self.assertEqual(self.read(aside + "/half"), "partial\n")
         self.assertIn("sudo btrfs subvolume delete %s" % aside, out.err)
 
-    def test_a_home_that_does_not_fit_the_pool_is_refused_before_the_yes_and_nothing_is_changed(self):
+    def test_the_sum_of_home_and_var_that_does_not_fit_the_pool_is_refused_at_the_start(self):
+        """ADR-0132: one sum before the copy of A0, so a restore that cannot finish changes nothing."""
         runner = Fresh(self, pool_mounted=True)
         with mock.patch("smartsnap.context.fs_usage", return_value={"free_bytes": context.RESERVE + 10, "used_bytes": 0}):
+            out, asked = self.restore(runner)
+        self.assertIsInstance(out.code, errors.PreconditionError)
+        self.assertIn("home and var of the backup together needs", str(out.code))
+        self.assertIn("nothing was changed", str(out.code))
+        self.assertFalse(runner.mutating_calls())
+        self.assertNotIn("Apply?", asked)
+
+    def test_a_sum_that_fits_is_said_and_recorded_once(self):
+        runner = Fresh(self, pool_mounted=True)
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertRegex(out.out, r"Space on the pool: home .* \+ var .* = .* at most; free ")
+        self.assertEqual(set(self.state()["space"]), {"home", "var"})
+        self.assertEqual(out.out.count("Space on the pool"), 1)
+
+    def test_a_home_that_does_not_fit_the_pool_is_refused_before_the_yes_and_nothing_is_changed(self):
+        runner = Fresh(self, pool_mounted=True)
+        with mock.patch.object(restore_system, "check_space"), \
+                mock.patch("smartsnap.context.fs_usage", return_value={"free_bytes": context.RESERVE + 10, "used_bytes": 0}):
             out, asked = self.restore(runner)
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("the home of the backup needs", str(out.code))
