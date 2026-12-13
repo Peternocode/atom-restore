@@ -253,7 +253,7 @@ def run_phase_a(ctx: Context, progress: Progress, bundle: Bundle, ask: Callable[
         rebase = False
         if phase_a.versions_differ():
             print("The backup ran %s, this system runs %s." % (phase_a.recorded.get("version"), phase_a.booted.get("version")))
-            rebase = not ctx.runner.dry_run and ask(
+            rebase = not ctx.runner.dry_run and getattr(ask, "choice", ask)(  # a choice, not a go-ahead (ADR-0132)
                 "Go back to the version of the backup (a download of what this system lacks, up to the whole image)?")
         progress.state["rebase"] = rebase
     after = progress.state.get("reboot", {})

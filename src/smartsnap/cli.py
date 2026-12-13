@@ -351,7 +351,9 @@ def build_parser() -> argparse.ArgumentParser:
     where.add_argument("--backup-root", metavar="DIR", help="the backup disk, opened and mounted by hand at DIR")
     where.add_argument("--device", metavar="DEV", help="the backup disk (such as /dev/sdb): the tool opens and mounts it")
     rs.add_argument("--passphrase-file", metavar="FILE", help="with --device: read the passphrase from this private file")
-    rs.add_argument("--reboot", action="store_true", help="reboot without asking whenever the restore needs it")
+    rs.add_argument("--reboot", action="store_true", help="reboot without asking whenever the restore needs it (after "
+                    "`Apply?` this is the default; the flag stays for scripts)")
+    rs.add_argument("--no-reboot", action="store_true", help="do not reboot by itself: say when to, and stop")
     rs.add_argument("--hold-terminal", action="store_true", help=argparse.SUPPRESS)  # written by the autostart entry (ADR-0130)
     rs.add_argument("--abandon", action="store_true",
                     help="end a restore that will not be continued: remove its continuation and move its record aside "

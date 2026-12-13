@@ -337,8 +337,7 @@ class RestoreWorld(World):
         write_bundle(self, home, files)
 
     def restore(self, runner, answers=None, date=None, etc_take=None, etc_keep=None, var_keep=None,
-                flatpak_skip=None, reboot=False, identity="new",
-                way_back=True):
+                flatpak_skip=None, reboot=False, identity="new"):
         """`answers` are the lines typed, in order (True and False stand for "y" and "n"), then the end of input;
         None answers every question with "y". `asked` holds the questions without their `[y/N]` hints. `identity`
         answers the identity of the computer as `--identity` does (None: it is asked)."""
@@ -346,11 +345,9 @@ class RestoreWorld(World):
         asked = []
 
         def ask(question):
-            if question.startswith("Make the copy?") and way_back:
-                return "y"  # step A0, asked before everything else: its own tests answer it (test_wayback)
             asked.append(question.split(" [")[0])
             if answers is None:
-                return "y"
+                return "r" if question.startswith("restore or copy?") else "y"
             if not answers:
                 return None
             typed = answers.pop(0)

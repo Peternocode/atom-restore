@@ -32,7 +32,7 @@ from .restore_after import run_phase_c
 from .restore_os import PhaseA as OsPhase, booted_deployment, moving_tag_lines, run_phase_a
 from .render import pool_fstab_line
 from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
-from .ui import LineReader, terminal_line, yes_no
+from .ui import LineReader, answer, terminal_line, yes_no
 
 DISK_CONFIG = f"{NAME}/config.json"  # copied to the disk by every send (E.16)
 
@@ -251,6 +251,8 @@ def _command_line(args: argparse.Namespace) -> str:
         parts += ["--date", args.date]
     if getattr(args, "reboot", False):
         parts.append("--reboot")
+    if getattr(args, "no_reboot", False):
+        parts.append("--no-reboot")
     return " ".join(parts)
 
 
@@ -295,6 +297,7 @@ def prepare(ctx: Context, args: argparse.Namespace,
         progress.start(backup, stored_time(ctx.now()))
     progress.state["command"] = _command_line(args)
     progress.state["auto_reboot"] = bool(getattr(args, "reboot", False))
+    progress.state["no_reboot"] = bool(getattr(args, "no_reboot", False))
     uuid = restore_disk.luks_uuid(ctx, backup_root)
     progress.state["continue_device"] = "/dev/disk/by-uuid/%s" % uuid if uuid else None
     attach_run_log(progress)
@@ -303,6 +306,33 @@ def prepare(ctx: Context, args: argparse.Namespace,
     if first:
         print(first)
     return progress, bundle, home, var
+
+
+SCENARIOS = {"r": restore_var.KEEP_IDENTITY, "restore": restore_var.KEEP_IDENTITY,
+             "c": restore_var.NEW_IDENTITY, "copy": restore_var.NEW_IDENTITY}
+
+
+def run_scenario(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace, line: LineReader) -> None:
+    """ADR-0132: what this restore is, asked once at the start and kept as the identity of the computer (ADR-0061): a
+    restore of the backed-up computer (`backup`; it is this one, or it is gone for good) or a copy (`new`; it stays in
+    use). The DMI fields are a hint, not the answer. `--identity backup|new` answers it; a dry run and a restore that
+    has the answer already ask nothing."""
+    if (progress.state.get(restore_var.IDENTITY) or {}).get("answer") or ctx.runner.dry_run:
+        return
+    item = restore_var.identity(ctx, bundle, getattr(args, "identity", None))
+    if getattr(args, "identity", None):
+        restore_var.save_identity(progress, item)
+        return
+    print("What is this restore?")
+    print("  restore: the computer of the backup is this one, or it is gone for good (it moved here)")
+    print("  copy:    the computer of the backup stays in use; this one gets an identity of its own")
+    print("  the machine looks like %s: %s" % ("the same one" if item.default == restore_var.KEEP_IDENTITY else "another one",
+                                              "; ".join(item.evidence)))
+    chosen = answer(line, "restore or copy? [r/c]", SCENARIOS, None)
+    if chosen is None:
+        raise Declined("nothing was done; answer the question, or give --identity backup|new")
+    item.answer = chosen
+    restore_var.save_identity(progress, item)
 
 
 def run_identity(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Namespace,
@@ -353,7 +383,8 @@ def run_b6(ctx: Context, progress: Progress, bundle: Bundle, args: argparse.Name
     steps = [restore_accounts.step(ctx, progress, accounts), restore_selinux.step(ctx, progress, bundle),
              restore_etc.etc_step(ctx, progress, bundle, plan, old_files)]
     if ctx.runner.dry_run or not steps[-1].plan():
-        run_phase(ctx, progress, "Phase B, /etc", steps, (lambda _: False) if ctx.runner.dry_run else _asker(line))
+        asker = (lambda _: False) if ctx.runner.dry_run else Asker(line, progress.state.get(APPLIED))
+        run_phase(ctx, progress, "Phase B, /etc", steps, asker)
         return
     items = restore_etc.choices(plan)
 
@@ -384,7 +415,7 @@ def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args
         if problems:
             raise PreconditionError("; ".join(problems))
     steps = restore_var.steps(ctx, progress, plan)
-    ask = _asker(line)
+    ask = Asker(line, progress.state.get(APPLIED))
 
     def confirm(question: str) -> bool:  # the answers are kept once confirmed, before the receive (section 8)
         yes = ask(question)
@@ -397,7 +428,7 @@ def run_b7(ctx: Context, progress: Progress, bundle: Bundle, var: Snapshot, args
 
 def run_phase_b(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, var: Snapshot,
                 args: argparse.Namespace, line: LineReader) -> int:
-    ask = _asker(line)
+    ask = Asker(line, progress.state.get(APPLIED))
     phase = PhaseB(ctx, progress, bundle, home)
     if not progress.done("B1"):
         phase.check_user()
@@ -451,6 +482,7 @@ def run_b9(ctx: Context, progress: Progress, ask: Callable[[str], bool]) -> Opti
     return None
 
 
+APPLIED = "applied"  # in the state: the `Apply?` of the first run was answered yes (ADR-0132)
 DIFFERENCE = "difference"  # in the state: {"before": [txt, json], "after": [...]} once written (ADR-0071)
 
 
@@ -514,6 +546,43 @@ def _asker(line: LineReader) -> Callable[[str], bool]:
     return lambda question: yes_no(line, question)
 
 
+GATE_NOTE = ("This is the one question of the restore that wants a yes: after it the phases go on by themselves, the "
+             "computer restarts when a phase needs it, and what is chosen on the way is printed, not asked.")
+
+
+class Asker:
+    """ADR-0132: the first yes/no of a restore is `Apply?`; once it is answered yes, nothing is asked again, in this run
+    and in the runs after the reboots (the state key `applied`). `choice` is for a question that is a choice and not
+    a go-ahead: it is always asked."""
+
+    def __init__(self, line: LineReader, applied: bool = False) -> None:
+        self.line, self.applied, self.progress = line, bool(applied), None
+
+    def __call__(self, question: str) -> bool:
+        if self.applied:
+            return True
+        print(GATE_NOTE)
+        if not yes_no(self.line, "Apply?"):
+            return False
+        self.applied = True
+        self.attach(self.progress)
+        return True
+
+    def choice(self, question: str) -> bool:
+        return yes_no(self.line, question)
+
+    def attach(self, progress: Optional[Progress]) -> None:
+        """The record of the restore, once there is one: it holds the answer over the reboots."""
+        self.progress = progress
+        if progress is None:
+            return
+        if progress.state.get(APPLIED):
+            self.applied = True
+        elif self.applied:
+            progress.state[APPLIED] = True
+            progress.save()
+
+
 def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader = terminal_line) -> int:
     """`--backup-root`: the disk was opened by hand; `--device`: the tool opens it for this run (7.1, E.21)."""
     device = getattr(args, "device", None)
@@ -544,11 +613,12 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
 
 
 def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
-    ask = _asker(line)
+    ask = Asker(line)
     prepared = prepare(ctx, args, ask)
     if prepared is None:
         return EXIT_OK
     progress, bundle, home, var = prepared
+    ask.attach(progress)
     wayback.say_if_booted_copy(ctx, progress)
     show_difference(ctx, progress, bundle, home, var, args, compare.BEFORE)
     waiting = waiting_for_reboot(ctx, progress)
@@ -557,6 +627,7 @@ def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:
         wayback.remind(ctx, progress)
         return want_reboot(ctx, progress, waiting, ask)
     OsPhase(ctx, bundle).check_image()  # A2 first: a backup of another image changes nothing
+    run_scenario(ctx, progress, bundle, args, line)
     wayback.keep_current(ctx, progress, ask)
     try:
         code = run_phase_a(ctx, progress, bundle, ask, lambda: wayback.remind(ctx, progress))

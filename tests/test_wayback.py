@@ -25,9 +25,9 @@ ORIGIN = "/sysroot/ostree/deploy/default/deploy/%s.1.origin" % COMMIT
 class WayBackTests(RestoreWorld):
     def test_the_copy_is_made_and_pinned_before_anything_else_of_the_restore_is_written(self):
         runner = Fresh(self, pool_mounted=True)
-        out, asked = self.restore(runner, way_back=False)
+        out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked[:2], ["Do this?", "Make the copy?"])  # the line of the pool in fstab comes first
+        self.assertEqual(asked, ["Apply?"])  # the pool, the copy and phase A are one question (ADR-0132)
         self.assertEqual([c for c in runner.mutating_calls() if c[0] != "mkdir"][:2], [
             ["ostree", "admin", "deploy", "--os=default", "--origin-file=" + ORIGIN, "--karg-proc-cmdline",
              "--retain", "--not-as-default", COMMIT],
@@ -36,7 +36,7 @@ class WayBackTests(RestoreWorld):
 
     def test_the_plan_of_the_copy_names_the_size_of_the_difference_that_was_measured(self):
         runner = Fresh(self, pool_mounted=True)
-        out, _ = self.restore(runner, way_back=False)
+        out, _ = self.restore(runner)
         self.assertEqual(out.code, 0, out)
         size = self.state()["difference_size"]
         self.assertEqual(sorted(size), ["aside", "taken"])
@@ -143,14 +143,14 @@ class WayBackTests(RestoreWorld):
 
     def test_declining_the_copy_stops_the_restore(self):
         runner = Fresh(self, pool_mounted=True)
-        out, _ = self.restore(runner, answers=(False,), way_back=False)
+        out, _ = self.restore(runner, answers=(False,))
         self.assertIsInstance(out.code, errors.Declined)
         self.assertEqual(runner.mutating_calls(), [])
 
     def test_a_deployment_that_waits_for_the_next_boot_stops_before_the_copy(self):
         runner = Fresh(self, pool_mounted=True)
         runner.staged = "ostree-image-signed:docker://ghcr.io/ublue-os/bazzite-nvidia-open:stable"
-        out, _ = self.restore(runner, way_back=False)
+        out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.PreconditionError)
         self.assertIn("restart first", str(out.code))
         self.assertEqual(runner.mutating_calls(), [])

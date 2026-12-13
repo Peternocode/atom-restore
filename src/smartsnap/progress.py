@@ -384,7 +384,7 @@ def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str
         progress.copy_to_box()  # what a failure inside the boot leaves is this copy (Q41)
     for line in prepare_continuation(ctx, progress):
         print(line)
-    if not ctx.runner.dry_run and (progress.state.get("auto_reboot") or ask("Reboot now?")):
+    if not ctx.runner.dry_run and not progress.state.get("no_reboot") and (progress.state.get("auto_reboot") or ask("Reboot now?")):
         print("Rebooting.")
         sys.stdout.flush()
         ctx.runner.run(["systemctl", "reboot"], mutating=True)
@@ -407,7 +407,8 @@ def continuation_command(progress: Progress) -> Optional[List[str]]:
     if not device:
         return None
     return (["sudo", os.path.join(progress.directory, NAME), "restore", "system", "--device", device]
-            + (["--reboot"] if progress.state.get("auto_reboot") else []) + ["--hold-terminal"])
+            + (["--reboot"] if progress.state.get("auto_reboot") else [])
+            + (["--no-reboot"] if progress.state.get("no_reboot") else []) + ["--hold-terminal"])
 
 
 def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:

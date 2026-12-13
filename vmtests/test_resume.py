@@ -38,7 +38,7 @@ class ResumeTest(unittest.TestCase):
         with vm.VM(name="resume-dst", backup=DISK) as v:
             sc.prepare_target(v)
             sc.open_disk(v)
-            out = sc.restore(v, sc.A_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout  # the pool, the copy (A0), phase A, no reboot yet
+            out = sc.restore(v, sc.A_ANSWERS, extra=["--no-reboot"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
             self.assertIn("Reboot now, then run the same command again", out)
             v.reboot()
             sc.open_disk(v)
@@ -62,9 +62,9 @@ class ResumeTest(unittest.TestCase):
                                ["%s/atom-restore/atom-restore" % sc.MOUNT, "restore", "system", "--backup-root", sc.MOUNT,
                                 # the copy of a row of this system's (lib/systemd) is killed (7.5)
                                 "--var-keep", "lib/flatpak"])
-            sc.sh(v, "printf 'y\\ny\\ny\\ny\\n' > /root/answers && setsid -f sh -c %s </dev/null >/dev/null 2>&1"
-                  % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s < /root/answers > /root/first.log 2>&1"
-                                % (shlex.quote(sc.PTY), command)))
+            sc.sh(v, "setsid -f sh -c %s </dev/null >/dev/null 2>&1"
+                  % shlex.quote("PATH=/root/shim:$PATH python3 -I -c %s %s %s > /root/first.log 2>&1"
+                                % (shlex.quote(sc.PTY), shlex.quote(json.dumps(sc.B_ANSWERS)), command)))
             # phase B up to the kill; since M13 it includes the receive of the backup's var whole (6.8 GiB), which
             # outgrew 600 s (2026-11-30: every question answered, still receiving)
             deadline = time.time() + 1800
@@ -85,7 +85,7 @@ class ResumeTest(unittest.TestCase):
             before = {s: killed[s]["done"] for s in killed}
             home_snapshots = sc.sh(v, "ls %s/_btrbk_snap" % sc.POOL).stdout
 
-            out = sc.restore(v, [(sc.Q_REBOOT, "n")]).stdout.replace("\r", "")  # B7 was confirmed before; no reboot yet
+            out = sc.restore(v, [], extra=["--no-reboot"]).stdout.replace("\r", "")  # B7 was confirmed before; no reboot yet
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             for step in ("B1", "B2", "B4", "B5", "B6"):  # none of the finished steps is planned again
                 self.assertNotRegex(out, r"\n\s+%s\s" % step)
@@ -106,7 +106,7 @@ class ResumeTest(unittest.TestCase):
             v.reboot()
             sc.local_flatpak(v)  # C2 installs the backup's list, lib/flatpak was kept
             sc.open_disk(v)
-            out = sc.restore(v, [(sc.Q_PHASE_C, "y")]).stdout  # phase C: C1, C2
+            out = sc.restore(v, [(sc.Q_FLATPAK, "y")]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertEqual(sc.compare(self.source, sc.manifest(v, sc.HOME), skip=(".cache", "VMs")), [])
             self.assertEqual(sc.sh(v, "/var/usrlocal/bin/hello.sh").stdout.strip(), "hello from the backup")

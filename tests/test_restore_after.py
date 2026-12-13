@@ -90,7 +90,8 @@ class PhaseCTests(RestoreWorld):
         runner = self.runner()
         self.through_b(runner)
         out, asked = self.restore(runner)
-        self.assertEqual((out.code, asked), (0, ["Reboot now?"]))  # the question again, nothing else (E.21)
+        self.assertEqual((out.code, asked), (0, []))  # nothing is asked again: the reboot is part of `Apply?` (ADR-0132)
+        self.assertIn("Rebooting.", out.out)
         self.assertIn("Phase B asked for a reboot, and this is still the same boot.", out.out)
         self.assertNotIn("B9", self.state()["steps"])
 

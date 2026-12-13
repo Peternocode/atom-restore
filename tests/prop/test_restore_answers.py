@@ -31,7 +31,7 @@ class Answers(helpers.TestCase):
                     if run_no:
                         go(world, runner, until=run_no, **ASKING)
                     typed = ["y"] * pos + ([] if answer is None else [answer])
-                    world.restore(runner, answers=typed, way_back=False, identity=None)  # no exception escapes
+                    world.restore(runner, answers=typed, identity=None)  # no exception escapes
                     world.put(BOOT_ID, "boot-%d\n" % (50 + k))
                     go(world, runner, **ASKING)  # every answer yes
                     self.assertEqual(self.ref.reached_by(world, runner), [])
@@ -43,7 +43,7 @@ class Answers(helpers.TestCase):
                 self.addCleanup(world.doCleanups)
                 runner = Fresh(world, pool_mounted=True)
                 before = tree(world)
-                out, _ = world.restore(runner, answers=[] if answer is None else [answer] * 20, way_back=False,
+                out, _ = world.restore(runner, answers=[] if answer is None else [answer] * 20,
                                        identity=None)
                 self.assertNotEqual(out.code, 0)
                 self.assertEqual(runner.mutating_calls(), [])

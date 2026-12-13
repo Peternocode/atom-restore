@@ -321,37 +321,33 @@ class IdentityTests(RestoreWorld):
 
     def test_on_another_computer_the_default_is_new_and_hostname_stays(self):
         self.put("/sys/class/dmi/id/sys_vendor", "OtherMaker\n")
-        out, asked = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", True), identity=None)  # B7: yes
+        out, asked = self.restore(Fresh(self, pool_mounted=True), answers=("c", True), identity=None)  # a copy; Apply
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked[:3], ["Do this?", "Take these?", "Do this?"])
-        self.assertIn("1 new    the identity of this computer: give this computer an identity of its own", out.out)
-        # ADR-0072: the circumstance of each answer, and `new` when the person is not sure (VMware's "I copied it")
-        self.assertIn("backup: this is the computer of the backup, or that one is gone for good (it moved here)", out.out)
-        self.assertIn("new: that computer is still in use (this is a copy), or you are not sure;", out.out)
-        self.assertIn("default new, because: sys_vendor: OtherMaker here, LENOVO in the backup", out.out)
+        self.assertEqual(asked[:2], ["restore or copy?", "Apply?"])  # the scenario first (ADR-0132)
+        self.assertIn("restore: the computer of the backup is this one, or it is gone for good (it moved here)", out.out)
+        self.assertIn("copy:    the computer of the backup stays in use; this one gets an identity of its own", out.out)
+        self.assertIn("the machine looks like another one: sys_vendor: OtherMaker here, LENOVO in the backup", out.out)
         self.assertEqual(self.read("/etc/hostname"), "fresh-name\n")
         self.assertEqual(self.state()["identity"], {"answer": "new", "default": "new"})
 
     def test_on_the_same_computer_the_default_keeps_the_identity(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", "", True), identity=None)  # home, it, /etc, var
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=("r", True, ""), identity=None)  # restore, Apply, /etc
         self.assertEqual(out.code, 0, out)
-        self.assertIn("1 backup the identity of this computer: keep the identity of the backed-up computer", out.out)
-        self.assertIn("sys_vendor: the same; board_name: the same; product_name: the same", out.out)
+        self.assertIn("the machine looks like the same one: sys_vendor: the same; board_name: the same; product_name: the same",
+                      out.out)
         self.assertEqual(self.read("/etc/hostname"), "old-name\n")
 
-    def test_the_person_switches_it(self):
+    def test_the_answer_of_the_person_is_kept_whatever_the_default(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "n", "1", "", "y", True), identity=None)
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=("c", True, ""), identity=None)  # the default is restore
         self.assertEqual(out.code, 0, out)
-        self.assertIn("1 new    the identity of this computer: give this computer an identity of its own (switched)",
-                      out.out)
         self.assertEqual(self.read("/etc/hostname"), "fresh-name\n")
         self.assertEqual(self.state()["identity"], {"answer": "new", "default": "backup"})
 
     def test_the_flag_answers_it_over_an_earlier_answer_until_b6(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", False), identity=None)  # /etc: stop
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=("r", True), identity=None)  # /etc: the end of input stops
         self.assertIsInstance(out.code, errors.Declined)
         self.assertEqual(self.state()["identity"]["answer"], "backup")
         out, _ = self.restore(Fresh(self, pool_mounted=True), identity="new")
@@ -381,12 +377,12 @@ class RunLogTests(RestoreWorld):
 
     def test_the_text_of_the_run_is_kept_under_a_header_with_the_command(self):
         self.this_machine()
-        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(True, "", "", True), identity=None)
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=("r", True, ""), identity=None)
         self.assertEqual(out.code, 0, out)
         text = self.log()
         self.assertRegex(text, r"^\n=== \S+  atom-restore restore system --backup-root ")
         self.assertIn("Backup: ", text)
-        self.assertIn("the identity of this computer", text)
+        self.assertIn("What is this restore?", text)
 
     def test_a_run_after_the_reboot_of_phase_b_says_which_phase_it_continues_and_adds_to_the_log(self):
         self.this_machine()

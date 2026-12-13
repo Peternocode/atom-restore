@@ -121,7 +121,7 @@ class PlanTests(helpers.TestCase):
 # --- B7 through the command (7.5, T-var, T-ids), on the fresh system of fresh_system.Fresh ----------
 
 class VarWorld(RestoreWorld):
-    """A restore stopped at the question of B7; `IDENTITY` is the answer of the identity of the computer."""
+    """A restore that goes through to B7 (one `Apply?`, ADR-0132); `IDENTITY` is the answer of the identity of the computer."""
     IDENTITY = "new"
     VAR = DISK + "/bazzite_var/var." + STAMP
     MACHINE = {"sys_vendor": "LENOVO", "board_name": "LNVNB161216", "product_name": "82B5", "product_uuid": None,
@@ -142,13 +142,13 @@ class VarWorld(RestoreWorld):
         self.backup(machine=self.MACHINE)
         if self.IDENTITY == "backup":
             self.this_machine()
-        out, asked = self.restore(self.runner(), answers=("y", "y", "n"), identity=self.IDENTITY)  # B7: no
-        self.assertIsInstance(out.code, errors.Declined, out)
-        self.assertEqual(asked[-1], "Do this?")
-        self.assertNotIn("var_switches", self.state())
 
     def runner(self, **kw):
         return Fresh(self, pool_mounted=True, **kw)
+
+    def restore(self, runner, **kw):
+        kw.setdefault("identity", self.IDENTITY)
+        return super().restore(runner, **kw)
 
     def this_machine(self):
         for field in ("sys_vendor", "board_name", "product_name"):
@@ -190,7 +190,7 @@ class VarTests(VarWorld):
     def test_the_backups_var_with_this_systems_rows(self):
         out, asked = self.restore(self.runner(), answers=("y",))
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Do this?", "Reboot now?"])
+        self.assertEqual(asked, ["Apply?"])
         self.assertRegex(out.out, r"the backup's var, whole \(\d+ B\), except what this system keeps:")
         self.assertIn("the state of systemd: lib/systemd", out.out)
         self.assertIn("network leases: lib/NetworkManager/internal-new.lease, lib/NetworkManager/internal-old.lease",
@@ -283,22 +283,24 @@ class VarTests(VarWorld):
         self.assertTrue(self.exists(POOL + "/var.restored"))
         out, asked = self.restore(self.rerun_runner(), answers=())
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Reboot now?"])  # confirmed before the receive
+        self.assertEqual(asked, [])  # confirmed before the receive, with `Apply?` (ADR-0132)
         self.assertEqual(self.var("lib/systemd/random-seed"), "fresh seed")
 
     def test_after_the_copy_only_the_exchange_is_left(self):
-        out, _ = self.restore(self.runner(fail=["mv", "-T", "--exchange"]), answers=("y",))
+        out, _ = self.restore(self.runner(fail=["mv", "-T", "--exchange", POOL + "/var.restored"]), answers=("y",))
         self.assertIsInstance(out.code, errors.Failure)
         self.assertIn(restore_var.COPY_STEP, self.state()["steps"])
         runner = self.rerun_runner()
         out, asked = self.restore(runner, answers=())
         self.assertEqual(out.code, 0, out)
-        self.assertEqual(asked, ["Reboot now?"])
+        self.assertEqual(asked, [])
         self.assertNotIn(["cp", "-a"], [c[:2] for c, _ in runner.calls])
         self.assertNotIn(["du", "-sb"], [c[:2] for c, _ in runner.calls])  # nothing is measured again
         self.assertEqual(self.var("usrlocal/bin/hello.sh"), "echo hello\n")
 
     def test_a_dry_run_shows_the_plan_and_changes_nothing(self):
+        out, _ = self.restore(self.runner(fail=["du", "-sb", self.VAR]))  # a state with B7 not begun
+        self.assertIsInstance(out.code, errors.Failure)
         runner = self.runner(dry_run=True)
         out, asked = self.restore(runner)
         self.assertEqual(out.code, 0, out)

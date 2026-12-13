@@ -45,7 +45,7 @@ class RestoreTest(unittest.TestCase):
             fresh_labels = mislabelled(v)  # an image has its own: Bazzite 45 in Steam's fonts, crypto-policies
             sc.open_disk(v)
             t.lap("prepare the target, its manifests, open the disk")
-            out = sc.restore(v, sc.A_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout  # the pool, the copy (A0), phase A, no reboot yet
+            out = sc.restore(v, sc.A_ANSWERS, extra=["--no-reboot"]).stdout  # the pool, the copy (A0), phase A, no reboot yet
             t.lap("restore: pool and phase A")
             self.assertIn("A0  keep the system as it is now", out)
             self.assertIn("A5  add kernel arguments: vmtest.test=1", out)
@@ -56,7 +56,7 @@ class RestoreTest(unittest.TestCase):
             sc.open_disk(v)
             t.lap("reboot after A")
             # home, the identity (the same hardware: kept by default, ADR-0061), /etc, var
-            out = sc.restore(v, sc.B_ANSWERS + [(sc.Q_REBOOT, "n")]).stdout
+            out = sc.restore(v, sc.B_ANSWERS, extra=["--no-reboot"]).stdout
             t.lap("restore: phase B (home, /etc, var)")
             self.assertIn("B5  exchange", out)
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
@@ -71,7 +71,7 @@ class RestoreTest(unittest.TestCase):
             v.reboot()
             sc.open_disk(v)
             t.lap("reboot after B9")
-            out = sc.restore(v, [(sc.Q_PHASE_C, "y")]).stdout  # phase C: C1 (C2 has nothing to do: the backup's lib/flatpak came)
+            out = sc.restore(v, []).stdout  # phase C: C1 (C2 has nothing to do: the backup's lib/flatpak came)
             t.lap("restore: phase C")
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("C1  relabel the var of the backup: restorecon -R -x /var", out)
@@ -148,7 +148,8 @@ class RestoreTest(unittest.TestCase):
         # /etc as before the restore, but for the line of the pool and the file it replaced: written before the copy
         now = set(sc.sh(v, "ostree admin config-diff").stdout.split("\n"))
         other = now ^ set(fresh_diff.split("\n"))
-        self.assertEqual([x for x in sorted(other) if x != "M    fstab" and "fstab.before-restore." not in x], [])
+        self.assertEqual([x for x in sorted(other) if x != "M    fstab" and "fstab.before-restore." not in x
+                          and "atom-restore-restore.desktop" not in x], [])  # the copy of A0 inherits the entry (ADR-0118)
         failed = sc.sh(v, "systemctl --failed --no-legend --plain").stdout
         self.assertEqual(sorted(line.split()[0] for line in failed.splitlines() if line.strip()), FRESH_FAILED)
         self.assertEqual(sc.sh(v, "systemctl is-active graphical.target").stdout.strip(), "active")
@@ -221,7 +222,7 @@ class RestoreTest(unittest.TestCase):
         """T-etc, the plan (7.6): what is taken, the profile of both systems kept with its DNS shown and the psk
         hidden (ADR-0065), the rules and D; the identity kept by default on the same hardware (ADR-0061)."""
         text = out.replace("\r", "")
-        self.assertRegex(text, r"1 backup +the identity of this computer: keep the identity of the backed-up computer")
+        self.assertRegex(text, r"take  hostname: the identity of the backup is kept")
         for path in ("sudoers.d/90-vmtest-test", "sysctl.d/90-vmtest-test.conf",
                      "udev/rules.d/90-vmtest-test.rules", "vmtest-test.d/a.conf", "vmtest-test.d/sub/b.conf"):
             self.assertIn("take  %s: the old system changed it" % path, text)

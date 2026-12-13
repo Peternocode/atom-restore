@@ -60,7 +60,7 @@ class Chain:
         self.boot += 1
         self.world.put(BOOT_ID, "boot-%d\n" % self.boot)
         try:
-            out, _ = self.world.restore(self.runner, answers=answers, way_back=False, **{"identity": None})
+            out, _ = self.world.restore(self.runner, answers=answers, **{"identity": None})
             return out.code
         except PowerCut:
             return "crash"

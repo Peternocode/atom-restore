@@ -91,7 +91,7 @@ class ContinueTest(unittest.TestCase):
             self.closed(v)
 
             sc.local_flatpak(v)  # the remote of the backup's list, as Flathub is on a real system
-            out = sc.on_terminal(v, self.entry_command(v) + PASS, [(sc.Q_PHASE_C, "y")]).stdout  # phase C: C1, C2
+            out = sc.on_terminal(v, self.entry_command(v) + PASS, [(sc.Q_FLATPAK, "y")]).stdout  # phase C: C1, C2
             self.assertTrue(out.rstrip().endswith("exit=0"), out)
             self.assertIn("Report (7.7, C5):", out)
             self.assertIn("sudo cryptsetup open /dev/vdb atom-restore-backup", out)  # C4 opens the disk the run closed

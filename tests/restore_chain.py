@@ -74,7 +74,7 @@ def finished(world):
     return os.path.exists(world.path(PROGRESS + "/outcome.json"))
 
 
-def go(world, runner, answers=None, until=None, limit=12, copy_asked=False, **kw):
+def go(world, runner, answers=None, until=None, limit=12, **kw):
     """Run `restore system` again and again until the outcome of phase C is written, each run after the first on a
     new boot (a reboot and a power cut both give one). `answers`: the lines of the first run, as `world.restore` takes
     them (every run after it, and the lines it does not use, say yes); `copy_asked`: the question of A0 is one of
@@ -84,7 +84,7 @@ def go(world, runner, answers=None, until=None, limit=12, copy_asked=False, **kw
     for boot in range(2, 2 + limit):
         typed = None if answers is None or runs else list(answers) + ["y"] * 50
         try:
-            out, asked = world.restore(runner, answers=typed, way_back=not copy_asked, **kw)
+            out, asked = world.restore(runner, answers=typed, **kw)
             runs.append((out.code, asked))
         except PowerCut:
             runs.append(("crash", []))
@@ -102,7 +102,7 @@ def run(at=None, after=False):
     return world, runner, [code for code, _ in go(world, runner)]
 
 
-ASKING = dict(copy_asked=True, identity=None)  # every question of the run is a typed line, the identity included
+ASKING = dict(identity=None)  # every question of the run is a typed line, the identity included
 
 
 class Reference:

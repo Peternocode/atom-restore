@@ -31,8 +31,8 @@ class AbandonTests(RestoreWorld):
         return out, asked, runner
 
     def through_a(self):
-        """A run that the person stopped at its first plan after A0: a record, the copy of A0, and the entry of the
-        continuation."""
+        """A run that went through phase A to its reboot (the one `Apply?` of ADR-0132): a record, the copy of A0, and
+        the entry of the continuation."""
         tool = self.put("/run/media/backup/atom-restore/atom-restore", "")
         with zipfile.ZipFile(tool, "w") as z:
             z.writestr("__main__.py", "")
@@ -40,8 +40,8 @@ class AbandonTests(RestoreWorld):
         runner = Fresh(self, pool_mounted=True)
         runner.disk_source = "/dev/mapper/atom-restore-backup"
         with mock.patch.object(progress, "built_file", return_value=tool):
-            out, _ = self.restore(runner, answers=(True, False))  # the pool line yes, the first plan no
-        self.assertIsInstance(out.code, errors.Declined)
+            out, _ = self.restore(runner, answers=(True,))  # `Apply?` yes; the reboot of A6 is part of it
+        self.assertEqual(out.code, 0, out)
         return out, runner
 
     def test_without_a_restore_there_is_nothing_to_abandon(self):
@@ -111,8 +111,8 @@ class AbandonTests(RestoreWorld):
     def test_a_new_restore_starts_clean_after_it(self):
         self.through_a()
         self.abandon()
-        out, _ = self.restore(Fresh(self, pool_mounted=True))
-        self.assertEqual(out.code, 0, out)
+        out, _ = self.restore(Fresh(self, pool_mounted=True), answers=(False,))  # a new run: `Apply?` is asked again
+        self.assertIsInstance(out.code, errors.Declined)
         self.assertNotIn("in progress", out.out)
 
 

@@ -58,7 +58,7 @@ Secure Boot key enrollment (`ujust enroll-secure-boot-key`) is printed as a manu
 | B8 | Check every fstab line resolves and each `subvol=` exists | — |
 | B9 | Reboot | — |
 
-**The identity of the computer** (ADR-0061), asked once before B6 as one item of the template of section 8:
+**The identity of the computer** (ADR-0061, ADR-0132), asked once at the start as `restore or copy? [r/c]`, with the hardware as a hint and no default (before it was one item of the template of section 8, before B6):
 keep the identity of the backed-up computer (`backup`) or give this one its own (`new`). It decides every rule with
 `unless: same machine` of the list of differences (E.23): `machine-id`, `hostname` and the ssh host keys in B6, the
 secret of NetworkManager, the drift of the clock and the directories of the same machine in B7. Its default is
