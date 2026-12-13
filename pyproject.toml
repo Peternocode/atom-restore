@@ -63,5 +63,8 @@ only_mutate = [
 ]
 also_copy = ["spec/", "tools/", "vmtests/", "atom-restore", "CLAUDE.md"]  # test_decisions reads CLAUDE.md
 pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
-# test_architecture reads the source, which mutmut rewrites (its trampolines import outside the standard library)
-pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/test_architecture.py"]
+# test_architecture and test_environment read the source, which mutmut rewrites (its trampolines import outside the
+# standard library and build commands the reader cannot follow); test_lint lists the files git tracks, not a copy;
+# Hypothesis refuses a test that mutmut runs twice in one process
+pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/test_architecture.py", "--ignore=tests/test_environment.py",
+                                       "--ignore=tests/test_lint.py", "--ignore=tests/prop"]

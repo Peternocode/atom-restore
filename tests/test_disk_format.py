@@ -129,6 +129,8 @@ class Frozen(helpers.TestCase):
 
     def test_every_golden_file_is_as_it_was_added(self):
         """ADR-0098: counted from the last commit that set `NAME`, since a rename records the files again (E.10)."""
+        if self.git("rev-parse", "--show-prefix").strip():
+            self.skipTest("a copy of the tree inside the work tree (tools/measure.py mutants): git knows no file of it")
         golden = os.path.join(os.path.relpath(helpers.FIXTURES, helpers.ROOT), "disk-format-*")
         init = os.path.relpath(os.path.join(helpers.SRC, "smartsnap", "__init__.py"), helpers.ROOT)
         line = 'NAME = "%s"' % NAME
