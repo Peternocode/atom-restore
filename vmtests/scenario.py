@@ -172,6 +172,15 @@ def open_disk(v):
        % (shlex.quote(PASSPHRASE), MAPPER, MOUNT, MAPPER, MOUNT))
 
 
+def take_tool(v):
+    """What a test that runs `restore system` by hand takes first: the passphrase in a file and the tool from the disk,
+    which is left closed."""
+    sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(PASSPHRASE))
+    open_disk(v)
+    sh(v, "install -m 0755 %s/atom-restore/atom-restore /root/atom-restore && umount %s && cryptsetup close %s"
+       % (MOUNT, MOUNT, MAPPER))
+
+
 # A terminal for a command, answered by the text of its questions (ADR-0114): `script` is not in the image, Python's
 # pty is. argv: the pairs [[text, answer], ...] as JSON, then the command. A question is a prompt that ends the output
 # so far and is quiet for a moment; it takes the next pair when the text of the pair is in what was printed since the

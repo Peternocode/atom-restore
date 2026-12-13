@@ -37,10 +37,7 @@ class FullPoolTest(unittest.TestCase):
         t = sc.Timer()
         with vm.VM(name="fullpool-dst", backup=DISK) as v:
             sc.prepare_target(v)
-            sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(sc.PASSPHRASE))
-            sc.open_disk(v)
-            sc.sh(v, "install -m 0755 %s/atom-restore/atom-restore /root/atom-restore && umount %s && cryptsetup close %s"
-                  % (sc.MOUNT, sc.MOUNT, sc.MAPPER))
+            sc.take_tool(v)
             before = v.boot_id()
             sc.on_terminal(v, ["/root/atom-restore", "restore", "system", "--device", "/dev/vdb"] + PASS + ["--reboot"],
                            sc.A_ANSWERS)

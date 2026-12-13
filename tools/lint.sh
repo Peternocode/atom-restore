@@ -29,7 +29,7 @@ if [ "${1:-}" != "--report" ]; then
 
     step "pylint: duplicated code, 5 lines or more (imports and signatures ignored)"
     "$bin/pylint" --disable=all --enable=duplicate-code --min-similarity-lines=5 \
-        --ignore-imports=y --ignore-signatures=y --score=n src/smartsnap tests || failed=1
+        --ignore-imports=y --ignore-signatures=y --score=n src/smartsnap tests tools vmtests || failed=1
 
     step "vermin: the program against the minimum Python of spec/data/languages.json, standard library included (ADR-0092)"
     minimum="$(python3 -c 'import json; print({r["name"]: r for r in json.load(open("spec/data/languages.json"))["languages"]}["python3"]["minimum"])')"
@@ -52,6 +52,10 @@ step "report: complexity, functions of grade C or worse (the limit to watch is D
 
 step "report: maintainability index below A"
 "$bin/radon" mi src/smartsnap -n B -s
+
+step "report: the development zone (tools, vmtests, tests): complexity of grade D or worse, maintainability below A"
+"$bin/radon" cc tools vmtests tests -n D -s | grep -vE "^$|blocks"
+"$bin/radon" mi tools vmtests tests -n B -s
 
 if [ "$failed" -ne 0 ]; then
     printf '\nlint: FAILED\n' >&2
