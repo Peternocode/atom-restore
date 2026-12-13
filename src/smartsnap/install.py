@@ -288,6 +288,47 @@ def old_config_problem(ctx: Context) -> Optional[str]:
             f"and its exclusions with `sudo {NAME} exclude add PATH`, then remove it" % OLD_CONFIG)
 
 
+def _replaced_lines(plan: InstallPlan) -> List[str]:
+    """What an earlier install left that is removed or moved."""
+    out: List[str] = []
+    if plan.obsolete or plan.obsolete_timer:
+        out.append("from before the mirror model (spec D9), removed:")
+        if plan.obsolete_timer:
+            out.append("  %s is enabled; it is disabled (snapshots are taken by send now)" % OBSOLETE_TIMER)
+        for p in plan.obsolete:
+            out.append("  %s" % p)
+    if plan.moved:
+        out.append("units of an earlier install, moved to %s (spec E.8), removed here:" % UNIT_DIR)
+        out += ["  %s" % p for p in plan.moved]
+    return out
+
+
+def _large_file_lines(plan: InstallPlan) -> List[str]:
+    if not plan.large_files:
+        return []
+    out = [""]  # the advice on what to exclude stands apart from the plan, and from the next list
+    out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
+               f"`sudo {NAME} exclude add` on the directory that holds them):")
+    out += columns([(human_size(size), path) for path, size in plan.large_files[:LARGE_FILES_SHOWN]], "  ", right=(0,))
+    if len(plan.large_files) > LARGE_FILES_SHOWN:
+        out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
+    return out
+
+
+def _not_restored_lines(plan: InstallPlan) -> List[str]:
+    shown = [r for r in plan.not_restored if r["what"] in (differences.SUBVOLUME, differences.VAR)]
+    if not shown:
+        return []
+    out = [""]  # found 2026-12-08: read as the heading of the large files above it
+    out.append(f"not in the backups, so a restore does not bring them back (`sudo {NAME} differences` after the "
+               "first send says why):")
+    out += ["  " + text for text in differences.lines(shown)]
+    rest = len(plan.not_restored) - len(shown)
+    if rest:
+        out.append("  and %d rule(s) of /etc and of the kernel arguments" % rest)
+    return out
+
+
 def format_plan(plan: InstallPlan) -> str:
     out: List[str] = []
     out.append("programs:")
@@ -305,32 +346,7 @@ def format_plan(plan: InstallPlan) -> str:
     out += columns([(a.path, a.kind) for a in plan.files], "  ")
     if plan.snapshot_dir:
         out += ["snapshot directory:"] + columns([(plan.snapshot_dir, "new")], "  ")
-    if plan.obsolete or plan.obsolete_timer:
-        out.append("from before the mirror model (spec D9), removed:")
-        if plan.obsolete_timer:
-            out.append("  %s is enabled; it is disabled (snapshots are taken by send now)" % OBSOLETE_TIMER)
-        for p in plan.obsolete:
-            out.append("  %s" % p)
-    if plan.moved:
-        out.append("units of an earlier install, moved to %s (spec E.8), removed here:" % UNIT_DIR)
-        out += ["  %s" % p for p in plan.moved]
-    if plan.large_files:
-        out.append("")  # the advice on what to exclude stands apart from the plan, and from the next list
-        out.append("files of 1 GiB or more in the backed-up subvolumes (they enter every snapshot; consider "
-                   f"`sudo {NAME} exclude add` on the directory that holds them):")
-        out += columns([(human_size(size), path) for path, size in plan.large_files[:LARGE_FILES_SHOWN]], "  ",
-                       right=(0,))
-        if len(plan.large_files) > LARGE_FILES_SHOWN:
-            out.append("  ... and %d more" % (len(plan.large_files) - LARGE_FILES_SHOWN))
-    shown = [r for r in plan.not_restored if r["what"] in (differences.SUBVOLUME, differences.VAR)]
-    if shown:
-        out.append("")  # found 2026-12-08: read as the heading of the large files above it
-        out.append(f"not in the backups, so a restore does not bring them back (`sudo {NAME} differences` after the "
-                   "first send says why):")
-        out += ["  " + text for text in differences.lines(shown)]
-        rest = len(plan.not_restored) - len(shown)
-        if rest:
-            out.append("  and %d rule(s) of /etc and of the kernel arguments" % rest)
+    out += _replaced_lines(plan) + _large_file_lines(plan) + _not_restored_lines(plan)
     for w in plan.warnings:
         out.append("warning: " + w)
     pending = [t for t in TIMERS if t not in READY_TIMERS]
@@ -361,8 +377,8 @@ def _write(ctx: Context, action: FileAction) -> None:
     print("  wrote %s" % action.path)
 
 
-def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
-    r = ctx.runner
+def _write_files(ctx: Context, plan: InstallPlan) -> List[FileAction]:
+    """The programs, the configuration and the generated files; returns the generated files that changed."""
     for a in plan.binaries:
         if a.kind != "unchanged":
             _write(ctx, a)
@@ -377,6 +393,12 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
     if plan.snapshot_dir:
         os.makedirs(ctx.host.path(plan.snapshot_dir), mode=0o755, exist_ok=True)
         print("  created %s" % plan.snapshot_dir)
+    return changed
+
+
+def _remove_replaced(ctx: Context, plan: InstallPlan, changed: List[FileAction]) -> None:
+    """What the new files replace goes, and systemd and udev read what is there now."""
+    r = ctx.runner
     if plan.obsolete_timer:
         r.run(["systemctl", "disable", "--now", OBSOLETE_TIMER], mutating=True)
         print("  disabled %s" % OBSOLETE_TIMER)
@@ -394,6 +416,9 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
         r.run(["systemctl", "reenable"] + moved_timers, mutating=True)
         print("  re-enabled %s from %s" % (", ".join(moved_timers), UNIT_DIR))
 
+
+def _set_timers(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
+    r = ctx.runner
     disabled_old = False
     if plan.old_timer:
         if choices.disable_old:
@@ -413,6 +438,9 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
               f"backs up now. Enable the timers with `sudo {NAME} install --enable-timers`, or run `sudo {NAME} send` "
               "yourself.")
 
+
+def _verify_running(ctx: Context) -> None:
+    r = ctx.runner
     # What was installed has to run: an enabled timer that does not run is started, then looked at (ADR-0109).
     for t in [t for t in TIMERS if unit_enabled(ctx, t)]:
         if unit_active(ctx, t) is False:
@@ -423,6 +451,12 @@ def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
         res = r.run(cmd, check=False)
         if res.returncode != 0:
             raise VerificationError("the installed program does not run: %s\n%s" % (" ".join(cmd), tail(res.stderr)))
+
+
+def apply_install(ctx: Context, plan: InstallPlan, choices: Choices) -> None:
+    _remove_replaced(ctx, plan, _write_files(ctx, plan))
+    _set_timers(ctx, plan, choices)
+    _verify_running(ctx)
 
 
 def cmd_install(ctx: Context, args, line=terminal_line) -> int:
