@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import contextlib
-import shlex
 import sys
 from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
@@ -17,14 +16,13 @@ from . import NAME
 from . import store
 from .blackbox import BlackBox, open_box
 from .config import Config
-from .context import tree_bytes, Context, mv_has_exchange, subvolume_info
-from .errors import EXIT_OK, Declined, Failure, PreconditionError, VerificationError
-from .files import atomic_write, built_file
+from .context import Context, mv_has_exchange, subvolume_info
+from .errors import Declined, Failure, PreconditionError, VerificationError
+from .files import atomic_write
 from .ui import LineReader, choose
 from .text import aside_stamp, stored_time, warn
 
 STATE_DIR = f".{NAME}-restore"
-BOOT_ID = "/proc/sys/kernel/random/boot_id"
 FORMAT = 1
 
 
@@ -193,20 +191,6 @@ def attach_run_log(progress: "Progress") -> None:
         sys.stdout.log.attach(progress.directory, progress.state.get("command", ""))
 
 
-def continued_line(ctx: Context, progress: "Progress") -> Optional[str]:
-    """The first line of a run that continues over a reboot: which phase it continues, what is left, and where the
-    text of the earlier runs is (ADR-0116). Only the run that comes after the reboot and before the next phase has
-    begun; a rerun inside that phase continues nothing new."""
-    after = progress.state.get("reboot", {}).get("after")
-    left = {"A": "phases B and C are left", "B": "phase C is left; when it ends this terminal does not open again"}
-    nextphase = {"A": "B", "B": "C"}.get(after)
-    if after not in left or waiting_for_reboot(ctx, progress) or any(
-            step.startswith(nextphase) for step in progress.state.get("steps", {})):
-        return None
-    return "Continuing after the reboot of phase %s: %s. The text of the earlier runs: %s" % (
-        after, left[after], os.path.join(progress.directory, RUN_LOG))
-
-
 class Step(NamedTuple):
     """One step of a phase. `plan` returns the lines to show, empty when there is nothing to do; `verify` looks at
     the system (not at the state) and says whether the result is there; `apply` returns what to record with it;
@@ -277,54 +261,6 @@ def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
     return True
 
 
-RECEIVING = "receiving"  # in the state: the paths a `btrfs receive` of this restore began into (ADR-0129)
-
-
-def begin_receive(progress: "Progress", path: str) -> None:
-    """Recorded before the stream starts, so that a later run knows an unfinished subvolume at `path` is this
-    program's own and not something of the person's."""
-    paths = progress.state.setdefault(RECEIVING, [])
-    if path not in paths:
-        paths.append(path)
-        progress.save()
-
-
-def own_unfinished(ctx: Context, progress: "Progress", path: str) -> bool:
-    """True when `path` is a subvolume this restore began to receive into and that has no `Received UUID`: its own
-    incomplete receive, which is cut in the middle of its files (ADR-0129, item 5)."""
-    if path not in progress.state.get(RECEIVING, []) or not os.path.lexists(ctx.host.path(path)):
-        return False
-    info = subvolume_info(ctx.runner, path)
-    return bool(info) and info.get("Received UUID", "-") == "-"
-
-
-def unfinished_size(ctx: Context, progress: "Progress", path: str) -> Optional[int]:
-    """The bytes of the program's own unfinished receive at `path`, or None when there is none."""
-    if not own_unfinished(ctx, progress, path):
-        return None
-    return tree_bytes(ctx, path, "measuring the unfinished receive") or 0
-
-
-def clear_unfinished(ctx: Context, progress: "Progress", path: str) -> Optional[str]:
-    """Whatever is at `path` before a receive begins: the program's own unfinished receive is deleted; anything else
-    that is there is moved aside (`.interrupted.<time>`), and so is the own one when the deletion fails (a full file
-    system may refuse it). Returns where it was moved to, or None."""
-    if not os.path.lexists(ctx.host.path(path)):
-        return None
-    if own_unfinished(ctx, progress, path):
-        try:
-            ctx.runner.run(["btrfs", "subvolume", "delete", path], mutating=True)
-            print("Deleted the unfinished receive of an earlier run: %s" % path)
-            return None
-        except Failure as exc:
-            warn("could not delete the unfinished receive %s (%s); it is moved aside" % (path, str(exc).splitlines()[0]))
-    aside = "%s.interrupted.%s" % (path, aside_stamp(ctx.now()))
-    ctx.runner.run(["mv", "-T", path, aside], mutating=True)
-    warn("the unfinished receive was moved aside to %s; it holds space, and `sudo btrfs subvolume delete %s` removes it"
-         % (aside, aside))
-    return aside
-
-
 def subvolume_id(ctx: Context, path: str) -> Optional[int]:
     """The id of the subvolume at `path`; None when nothing is there. A path that is there and cannot be read (the
     command fails, or it is not a subvolume) stops the run: a failed read is not an absence (ADR-0123)."""
@@ -377,88 +313,3 @@ def exchange_step(ctx: Context, progress: Progress, step: str, name: str) -> Ste
             ctx.runner.run(["sync", "-f", pool], mutating=True)
         return ex
     return Step(step, plan, apply, verify)
-
-
-# --- reboots (A6, B9; E.21) --------------------------------------------------------------------------------------------------
-
-def boot_id(ctx: Context) -> str:
-    return (ctx.host.read_text(BOOT_ID) or "").strip()
-
-
-def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str], bool]) -> int:
-    """A6 or B9: record the boot, prepare the continuation, then reboot when the person says so (`--reboot` says so
-    in advance, E.21); otherwise say what to run after the reboot."""
-    if not ctx.runner.dry_run:
-        progress.state["reboot"] = {"after": phase, "boot_id": boot_id(ctx)}
-        progress.save()
-        progress.copy_to_box()  # what a failure inside the boot leaves is this copy (Q41)
-    for line in prepare_continuation(ctx, progress):
-        print(line)
-    if not ctx.runner.dry_run and not progress.state.get("no_reboot") and (progress.state.get("auto_reboot") or ask("Reboot now?")):
-        print("Rebooting.")
-        sys.stdout.flush()
-        ctx.runner.run(["systemctl", "reboot"], mutating=True)
-        return EXIT_OK
-    print("Reboot now, then run the same command again to continue:\n  %s" % progress.state.get("command", ""))
-    return EXIT_OK
-
-
-# --- the continuation over a reboot (E.21) ----------------------------------------------------------------------------
-
-AUTOSTART = f"/etc/xdg/autostart/{NAME}-restore.desktop"
-# The first one present opens the continuation, with how it is told to run a command: the launcher of the desktop's
-# default terminal when the system has it (it asks the system, E.10), else the terminals of the image flavours
-TERMINALS = (("/usr/bin/xdg-terminal-exec", ["--"]), ("/usr/bin/konsole", ["-e"]), ("/usr/bin/ptyxis", ["--"]),
-             ("/usr/bin/gnome-terminal", ["--"]))
-
-
-def continuation_command(progress: Progress) -> Optional[List[str]]:
-    device = progress.state.get("continue_device")
-    if not device:
-        return None
-    return (["sudo", os.path.join(progress.directory, NAME), "restore", "system", "--device", device]
-            + (["--reboot"] if progress.state.get("auto_reboot") else [])
-            + (["--no-reboot"] if progress.state.get("no_reboot") else []) + ["--hold-terminal"])
-
-
-def prepare_continuation(ctx: Context, progress: Progress) -> List[str]:
-    """Copy the tool to the pool and write the autostart entry that runs it after the next login. Returns what to
-    tell the person."""
-    command = continuation_command(progress)
-    tool = built_file(sys.argv[0] if sys.argv else "")
-    if command is None:
-        return ["The backup disk is not a LUKS disk, so the restore does not continue by itself after the reboot."]
-    if tool is None:
-        return [f"This run is not from the built {NAME} file, so the restore does not continue by itself after the "
-                "reboot."]
-    terminal = next(((path, flag) for path, flag in TERMINALS if ctx.host.exists(path)), None)
-    if ctx.runner.dry_run:
-        return []
-    copy = ctx.host.path(command[1])
-    if os.path.realpath(tool) != os.path.realpath(copy):
-        with open(tool, "rb") as fh:
-            atomic_write(copy, fh.read(), 0o700)
-    if terminal is None:
-        return ["No terminal program was found to open after the reboot; then run: %s" % shlex.join(command)]
-    entry = (f"[Desktop Entry]\nType=Application\nName=Continue the {NAME} restore\nNoDisplay=true\n"
-             "Exec=%s\n" % shlex.join([os.path.basename(terminal[0])] + terminal[1] + command))
-    os.makedirs(ctx.host.path(os.path.dirname(AUTOSTART)), exist_ok=True)
-    atomic_write(ctx.host.path(AUTOSTART), entry.encode(), 0o644)
-    return ["After the reboot and the login a terminal opens with: %s" % shlex.join(command)]
-
-
-def remove_continuation(ctx: Context, progress: Progress) -> None:
-    """The restore is finished: the autostart entry and the copy of the tool go (E.21)."""
-    if ctx.runner.dry_run:
-        return
-    for path in (AUTOSTART, os.path.join(progress.directory, NAME)):
-        if ctx.host.exists(path):
-            os.remove(ctx.host.path(path))
-
-
-def waiting_for_reboot(ctx: Context, progress: Progress) -> Optional[str]:
-    """The phase whose reboot has not happened yet, or None."""
-    reboot = progress.state.get("reboot")
-    if reboot and reboot.get("boot_id") == boot_id(ctx):
-        return reboot.get("after")
-    return None

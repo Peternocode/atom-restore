@@ -29,7 +29,7 @@ that the same command continues, Enter to close); the details below were chosen 
 
 ### Confirmation
 
-`tests/test_restore_system.py::HoldTerminalTests`; `vmtests/test_full_pool.py` answers the Enter after a refusal.
+`tests/test_restore_gate.py::HoldTerminalTests`; `vmtests/test_full_pool.py` answers the Enter after a refusal.
 
 ## What it assumes of the system
 

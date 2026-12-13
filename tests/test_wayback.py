@@ -12,7 +12,7 @@ import helpers
 from fresh_system import Fresh, PowerCut, RestoreWorld
 
 from smartsnap.text import human_size
-from smartsnap import errors, progress, restore_system, wayback
+from smartsnap import continuation, errors, progress, restore_system, wayback
 
 sys.path.insert(0, os.path.join(helpers.ROOT, "vmtests"))
 import scenario  # noqa: E402
@@ -87,11 +87,11 @@ class WayBackTests(RestoreWorld):
         self.put("/usr/bin/konsole", "")
         runner = Fresh(self, pool_mounted=True, fail=["ostree", "admin", "deploy"])
         runner.disk_source = "/dev/mapper/atom-restore-backup"
-        with mock.patch.object(progress, "built_file", return_value=tool):
+        with mock.patch.object(continuation, "built_file", return_value=tool):
             out, _ = self.restore(runner)
         self.assertNotEqual(out.code, 0)
         self.assertEqual(runner.copies, [])  # no copy: the entry was there first
-        self.assertIn("restore system --device /dev/disk/by-uuid/", self.read(progress.AUTOSTART))
+        self.assertIn("restore system --device /dev/disk/by-uuid/", self.read(continuation.AUTOSTART))
         self.assertTrue(os.path.exists(self.path(STATE + "atom-restore")))
 
     def test_a_finished_restore_says_so_without_the_disk(self):

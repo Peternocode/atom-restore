@@ -14,7 +14,7 @@ from fresh_system import RESTORE_STAMP as STAMP
 from fresh_system import TESTER_GID as GID
 from fresh_system import TESTER_UID as UID
 
-from smartsnap import context, errors, progress, restore_system
+from smartsnap import context, errors, progress, restore_home, restore_system
 
 POOL = helpers.POOL
 
@@ -284,47 +284,16 @@ class PhaseBTests(RestoreWorld):
     def test_the_receive_of_home_knows_its_size_from_the_sum_of_the_start(self):
         """Q46, ADR-0135: the line of B1 says "about" a share and a time left, from the size measured at the start."""
         seen = []
-        real = restore_system.transfer.watch
+        real = restore_home.transfer.watch
 
         def spy(what, total=None, **kw):
             seen.append((what, total))
             return real(what, total, **kw)
-        with mock.patch.object(restore_system.transfer, "watch", spy):
+        with mock.patch.object(restore_home.transfer, "watch", spy):
             out, _ = self.restore(Fresh(self, pool_mounted=True))
         self.assertEqual(out.code, 0, out)
         sizes = self.state()["space"]
         self.assertIn(("B1 receiving home", sizes["home"]), seen)
-
-    def test_the_steam_manifests_of_an_excluded_common_are_found_and_nothing_else(self):
-        """ADR-0136 (Q47): only `appmanifest_*.acf` beside an excluded `steamapps/common`."""
-        lib = "tester/.local/share/Steam/steamapps"
-        for name in ("appmanifest_10.acf", "appmanifest_20.acf", "libraryfolders.vdf"):
-            self.put(POOL + "/home.restored/%s/%s" % (lib, name), "x")
-        self.put(POOL + "/home.restored/tester/other/appmanifest_30.acf", "x")
-        ctx = self.make_ctx(Fresh(self, pool_mounted=True))
-        entries = [{"path": lib + "/common"}, {"path": "tester/.cache"}]
-        base = POOL + "/home.restored/" + lib
-        self.assertEqual(restore_system.steam_manifests(ctx, POOL + "/home.restored", entries),
-                         [base + "/appmanifest_10.acf", base + "/appmanifest_20.acf"])
-        self.assertEqual(restore_system.steam_manifests(ctx, POOL + "/home.restored", entries[1:]), [])
-
-    def test_the_steam_manifests_of_games_that_are_not_in_the_backup_are_dropped_at_b4(self):
-        """ADR-0136 (Q47): the library is listed as installed by its manifests, so they go with the files that are not
-        backed up; the other files of `steamapps` stay."""
-        lib = "tester/.local/share/Steam/steamapps"
-        steam = {"subvolume": "home", "path": lib + "/common", "id": 280, "nocow": False, "uid": 1000, "gid": 1000,
-                 "mode": 0o755}
-        self.backup(subvolumes=[steam])
-        for name in ("appmanifest_10.acf", "libraryfolders.vdf"):
-            self.put(HOME + "/%s/%s" % (lib, name), "x")
-        runner = Fresh(self, pool_mounted=True)
-        out, _ = self.restore(runner)
-        self.assertEqual(out.code, 0, out)
-        self.assertIn("drop the Steam manifests (appmanifest_*.acf)", out.out)
-        self.assertFalse(self.exists(POOL + "/home/%s/appmanifest_10.acf" % lib))
-        self.assertTrue(self.exists(POOL + "/home/%s/libraryfolders.vdf" % lib))
-        self.assertTrue(self.exists(POOL + "/home/%s/common/NOT-BACKED-UP.txt" % lib))
-        self.assertTrue(self.exists(HOME + "/%s/appmanifest_10.acf" % lib))  # the backup itself is not changed
 
     def test_a_received_snapshot_from_an_earlier_run_is_not_received_again(self):
         first = Fresh(self, pool_mounted=True, fail=["btrfs", "subvolume", "snapshot"])
@@ -504,22 +473,3 @@ class HintOfTheDiskThatCannotBeOpenedTests(RestoreWorld):
         self.assertEqual(str(out.code), "no such disk")
 
 
-class HoldTerminalTests(helpers.TestCase):
-    """Step 8 of 10.4: the terminal of the continuation is held after a refusal until Enter (ADR-0130)."""
-
-    def hold(self, code, **flags):
-        asked = []
-        args = argparse.Namespace(**dict(dict(hold_terminal=True, abandon=False), **flags))
-        out = helpers.call(restore_system.hold_terminal, args, code, line=lambda q: asked.append(q))
-        return asked, out.err
-
-    def test_a_refusal_in_the_entry_that_asked_for_it_waits_for_enter_and_says_what_it_means(self):
-        asked, err = self.hold(3)
-        self.assertEqual(asked, ["Press Enter to close this window."])
-        self.assertIn("it goes on from this step when the same command is run again", err)
-        self.assertIn("restore system --abandon", err)
-
-    def test_nothing_is_held_for_a_success_an_abandon_or_a_run_the_entry_did_not_make(self):
-        self.assertEqual(self.hold(0)[0], [])
-        self.assertEqual(self.hold(3, abandon=True)[0], [])
-        self.assertEqual(self.hold(3, hold_terminal=False)[0], [])

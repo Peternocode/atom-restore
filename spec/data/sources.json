@@ -281,6 +281,17 @@
    ],
    "why": "supporting"
   },
+  "continuation": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the continuation after a reboot",
+     "source": "the XDG autostart entry of the desktop"
+    }
+   ],
+   "why": "supporting"
+  },
   "differences": {
    "decisions": [
     "ADR-0042"
@@ -530,14 +541,22 @@
      "how": "dependency",
      "part": "the exchange of a live subvolume",
      "source": "`mv -T --exchange` (`renameat2(RENAME_EXCHANGE)`)"
-    },
-    {
-     "how": "dependency",
-     "part": "the continuation after a reboot",
-     "source": "the XDG autostart entry of the desktop"
     }
    ],
    "why": "supporting"
+  },
+  "receive": {
+   "decisions": [
+    "D7"
+   ],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "an unfinished receive deleted, else moved aside",
+     "source": "btrbk deletes its partial target (searched, ADR-0129); taken for the program's own receive only"
+    }
+   ],
+   "why": "core"
   },
   "render": {
    "decisions": [],
@@ -639,6 +658,37 @@
      "own": "needs its own",
      "part": "the secrets hidden in a shown difference",
      "source": "which keys are secrets (7.6)"
+    }
+   ],
+   "why": "core"
+  },
+  "restore_gate": {
+   "decisions": [],
+   "parts": [
+    {
+     "how": "prior art",
+     "part": "one question with a yes before the changes",
+     "source": "package managers ask once for the whole transaction (ADR-0132)"
+    }
+   ],
+   "why": "supporting"
+  },
+  "restore_home": {
+   "decisions": [
+    "D7",
+    "ADR-0042"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "the receive and the writable copy",
+     "source": "`btrfs send`, `btrfs receive`, `btrfs subvolume snapshot`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "the excluded subvolumes recreated and the note in each",
+     "source": "section 7.4"
     }
    ],
    "why": "core"

@@ -10,7 +10,7 @@ from unittest import mock
 import helpers
 from fresh_system import Fresh, RestoreWorld
 
-from smartsnap import errors, progress, restore_system
+from smartsnap import continuation, errors, restore_system
 
 POOL = helpers.POOL
 STATE = POOL + "/.atom-restore-restore/"
@@ -39,7 +39,7 @@ class AbandonTests(RestoreWorld):
         self.put("/usr/bin/konsole", "")
         runner = Fresh(self, pool_mounted=True)
         runner.disk_source = "/dev/mapper/atom-restore-backup"
-        with mock.patch.object(progress, "built_file", return_value=tool):
+        with mock.patch.object(continuation, "built_file", return_value=tool):
             out, _ = self.restore(runner, answers=(True,))  # `Apply?` yes; the reboot of A6 is part of it
         self.assertEqual(out.code, 0, out)
         return out, runner
@@ -51,13 +51,13 @@ class AbandonTests(RestoreWorld):
 
     def test_it_says_what_stays_removes_the_entry_and_moves_the_record_aside(self):
         self.through_a()
-        self.assertTrue(os.path.exists(self.path(progress.AUTOSTART)))
+        self.assertTrue(os.path.exists(self.path(continuation.AUTOSTART)))
         out, asked, runner = self.abandon()
         self.assertEqual(out.code, 0, out)
         self.assertEqual(asked, ["Abandon this restore? The changes made stay."])
         self.assertIn("they stay as they are", out.out)
         self.assertIn("To go back to the system as it was before this restore:", out.out)
-        self.assertFalse(os.path.exists(self.path(progress.AUTOSTART)))
+        self.assertFalse(os.path.exists(self.path(continuation.AUTOSTART)))
         self.assertFalse(os.path.exists(self.path(STATE + "state.json")))
         moved = [n for n in os.listdir(self.path(POOL)) if n.startswith(".atom-restore-restore.abandoned-")]
         self.assertEqual(len(moved), 1)
@@ -69,7 +69,7 @@ class AbandonTests(RestoreWorld):
         self.through_a()
         out, _, _ = self.abandon(answers=(False,))
         self.assertIsInstance(out.code, errors.Declined)
-        self.assertTrue(os.path.exists(self.path(progress.AUTOSTART)))
+        self.assertTrue(os.path.exists(self.path(continuation.AUTOSTART)))
         self.assertTrue(os.path.exists(self.path(STATE + "state.json")))
 
     def test_it_is_refused_in_the_middle_of_an_exchange(self):

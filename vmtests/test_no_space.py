@@ -1,6 +1,6 @@
 """What the tools say and do when a file system fills during a write (ADR-0129, E.20 row "full pool"): a `btrfs send |
 btrfs receive` into a small file system, then the delete of the unfinished subvolume on the full file system, as
-`progress.clear_unfinished` does it. Only the tools of the system are used; the text is checked against
+`receive.clear_unfinished` does it. Only the tools of the system are used; the text is checked against
 `runner.NO_SPACE`, the one the program looks for.
 
     python3 -m unittest discover -s vmtests -p test_no_space.py -v      (about 3 minutes)

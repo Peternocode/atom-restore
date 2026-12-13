@@ -31,7 +31,8 @@ from .render import BUNDLE_DIR
 from .runner import full_disk_note, Runner
 from .send import cmd_send
 from .restore_path import cmd_restore_path
-from .restore_system import cmd_restore_system, hold_terminal
+from .restore_gate import hold_terminal
+from .restore_system import cmd_restore_system
 from .settings import cmd_config_list, cmd_config_set, settable
 from .savepoint import cmd_savepoint_create, cmd_savepoint_list, cmd_savepoint_remove, resolve_remove
 from .snapshots import cmd_list

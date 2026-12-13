@@ -13,7 +13,8 @@ from .differences import INSTALL_BOUND_KARGS
 from .errors import EXIT_OK, Failure, PreconditionError, VerificationError
 from .parsers import (image_name, parse_lock_holders, parse_rpm_ostree_deployments, parse_rpm_ostree_status,
                       parse_rpm_ostree_transaction)
-from .progress import ABANDON_HINT, Progress, Step, boot_id, run_phase, want_reboot
+from .continuation import boot_id, want_reboot
+from .progress import ABANDON_HINT, Progress, Step, run_phase
 
 
 

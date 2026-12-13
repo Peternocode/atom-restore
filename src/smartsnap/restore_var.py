@@ -22,7 +22,8 @@ from .differences import VAR_RULES, holds, var_never
 from .errors import PreconditionError
 from .fstree import compare_trees
 from .parsers import parse_group, parse_passwd
-from .progress import Progress, Step, begin_receive, clear_unfinished, exchange_step, unfinished_size
+from .progress import Progress, Step, exchange_step
+from .receive import begin_receive, clear_unfinished, unfinished_size
 from .text import human_size
 
 KEEP = "keep"

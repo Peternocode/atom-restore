@@ -13,7 +13,8 @@ from typing import Any, Callable, Dict, Optional
 
 from .context import Context
 from .errors import EXIT_OK, Declined, PreconditionError
-from .progress import Progress, record_directory, remove_continuation
+from .continuation import remove_continuation
+from .progress import Progress, record_directory
 from .text import aside_stamp
 from . import wayback
 

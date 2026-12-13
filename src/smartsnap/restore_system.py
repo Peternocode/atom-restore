@@ -8,32 +8,32 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import glob
 import os
 import shutil
-import sys
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import wayback, NAME
-from .text import aside_stamp, human_size, shown_day, shown_time, stored_time, warn
-from . import transfer
+from .text import aside_stamp, human_size, shown_time, stored_time, warn
 from . import bundle as names
 from .bundle import Bundle, open_bundle
 from .config import Config, load_config
-from .context import Context, fs_usage, is_subvolume, pool_fstab, selinux_enabled, shortage, subvolume_info, system_device, tree_bytes
+from .context import Context, fs_usage, pool_fstab, shortage, system_device, tree_bytes
 from .errors import EXIT_OK, Declined, PreconditionError, ProgramError, UsageError, VerificationError
 from .files import atomic_write
-from .parsers import parse_fstab, parse_passwd, parse_subvolume_list
+from .parsers import parse_fstab, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
-from .progress import (ABANDON_HINT, APPLIED, Progress, RunLog, Step, attach_run_log, begin_receive, clear_unfinished, confirm_choices,
-                       continued_line, exchange_step, record_directory, remove_continuation, run_phase, unfinished_size,
-                       waiting_for_reboot, want_reboot)
+from .continuation import continued_line, remove_continuation, waiting_for_reboot, want_reboot
+from .progress import (ABANDON_HINT, APPLIED, Progress, RunLog,
+                       attach_run_log, confirm_choices, record_directory, run_phase)
+from .receive import unfinished_size
 from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
 from .restore_os import PhaseA as OsPhase, booted_deployment, moving_tag_lines, run_phase_a
 from .render import pool_fstab_line
-from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, resolve_path, target_snapshots
-from .ui import LineReader, answer, terminal_line, yes_no
+from .snapshots import SAVEPOINT, SUBVOLUME_MOUNTS, Snapshot, choose_snapshot, parse_date, target_snapshots
+from .ui import LineReader, answer, terminal_line
+from .restore_gate import Asker, _asker
+from .restore_home import HOME_MOUNT, PhaseB
 
 DISK_CONFIG = f"{NAME}/config.json"  # copied to the disk by every send (E.16)
 
@@ -98,155 +98,6 @@ def describe_backup(home: Snapshot, var: Snapshot, bundle: Bundle) -> Dict[str, 
     image = bundle.read_json(names.IMAGE)
     return {"home": home.name, "var": var.name, "kind": home.kind, "taken": shown_time(home.taken),
             "reference": image.get("reference"), "version": image.get("version")}
-
-
-# --- phase B: the data (7.4), `home` -----------------------------------------------------------------------
-
-NOT_BACKED_UP = "NOT-BACKED-UP.txt"
-HOME_MOUNT = dict(SUBVOLUME_MOUNTS)["home"]  # where `home` is mounted (3.1, snapshots.SUBVOLUME_MOUNTS)
-NOT_BACKED_UP_TEXT = f"""This directory was excluded from the backups ({NAME}, spec 5.7): it is a subvolume of its own,
-which snapshots do not contain. `{NAME} restore system` recreated it empty on %s.
-Its earlier content was not in the backup and was not restored.
-"""
-
-
-def steam_manifests(ctx: Context, restored: str, excluded: List[Dict[str, Any]]) -> List[str]:
-    """ADR-0136: the `appmanifest_*.acf` files of the Steam library whose `steamapps/common` is excluded: Steam lists
-    a game with such a file as installed, and its files are not in the backup. Paths as the program names them."""
-    found: List[str] = []
-    for entry in excluded:
-        parts = entry["path"].split("/")
-        if parts[-2:] == ["steamapps", "common"]:
-            library = os.path.join(restored, *parts[:-1])
-            names_ = glob.glob(os.path.join(glob.escape(ctx.host.path(library)), "appmanifest_*.acf"))
-            found += [os.path.join(library, os.path.basename(n)) for n in sorted(names_)]
-    return found
-
-
-class PhaseB:
-    """B1-B5 for `home` and B8; B5 is `progress.exchange_step`, which `var` (B7) uses too. `var` (B7) and `/etc`
-    (B6) are their own modules."""
-
-    def __init__(self, ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot) -> None:
-        self.ctx, self.progress, self.bundle, self.home = ctx, progress, bundle, home
-        pool = ctx.cfg.pool
-        self.snapdir = os.path.join(pool, ctx.cfg.snapshot_dir)
-        self.received = os.path.join(self.snapdir, home.name)
-        self.restored = os.path.join(pool, "home.restored")
-
-    def check_user(self) -> None:
-        """B3, done before anything is received: the user's directory in the backup must belong to the user of
-        the same name here, by number (7.1: the same name; E.21: checked on the disk, before gigabytes move)."""
-        machine = self.bundle.read_json(names.MACHINE)
-        user = machine.get("user") or {}
-        name, old_home = user.get("name"), user.get("home") or ""
-        passwd = parse_passwd(self.ctx.host.read_text("/etc/passwd") or "")
-        if name not in passwd:
-            raise PreconditionError("the backup belongs to the user %r, who does not exist here; create the user with "
-                                    "that name first (spec 7.1)" % name)
-        rel = resolve_path(old_home)[1]  # /home/<user> of the old machine is <user> inside `home` (3.1)
-        uid = os.stat(self.ctx.host.path(os.path.join(self.home.path, rel))).st_uid
-        if uid != passwd[name].uid:
-            raise PreconditionError("%s/ in the backup belongs to uid %d, but %s here has uid %d; give the user the "
-                                    "uid %d (usermod -u) before the restore" % (rel, uid, name, passwd[name].uid, uid))
-
-    def excluded(self) -> List[Dict[str, Any]]:
-        return [e for e in self.bundle.read_json(names.SUBVOLUMES) if e.get("subvolume") == "home"]
-
-    def steps(self) -> List[Step]:
-        ctx = self.ctx
-
-        def received_ok() -> bool:
-            info = subvolume_info(ctx.runner, self.received)
-            return bool(info) and info.get("Received UUID", "-") != "-"
-
-        def b1_plan() -> List[str]:
-            """The size of the backup's home against the free space of the pool (ADR-0129): a receive of hundreds of GB
-            that cannot fit is refused here, before the yes, and not found out half way."""
-            lines = ["receive %s into %s/ (btrfs send | btrfs receive)" % (self.home.path, self.snapdir)]
-            size = (self.progress.state.get("space") or {}).get("home")  # measured by `check_space`
-            if size is None:
-                size = tree_bytes(ctx, self.home.path, "measuring home of the backup")
-            left = unfinished_size(ctx, self.progress, self.received)
-            if left is not None:
-                lines.append("the unfinished receive of an earlier run (%s) is deleted first" % human_size(left))
-            short = shortage(ctx, ctx.cfg.pool, "the home of the backup", size, "the pool", regained=left or 0)
-            if short:
-                raise PreconditionError("%s; free some space and run the same command again, nothing was changed" % short)
-            if size is not None:
-                lines.append("needs up to %s on the pool" % human_size(size))
-            return lines
-
-        def b1_apply() -> Dict[str, Any]:
-            ctx.runner.run(["mkdir", "-p", self.snapdir], mutating=True)
-            aside = clear_unfinished(ctx, self.progress, self.received)  # an interrupted receive leaves a subvolume
-            begin_receive(self.progress, self.received)
-            with transfer.watch("B1 receiving home", (self.progress.state.get("space") or {}).get("home")):
-                ctx.runner.pipe(["btrfs", "send", self.home.path], ["btrfs", "receive", self.snapdir], mutating=True,
-                                writes=ctx.cfg.pool)
-            return {"subvolume": self.received, "interrupted_moved_to": aside}
-
-        def restored_ok() -> bool:
-            info, src = subvolume_info(ctx.runner, self.restored), subvolume_info(ctx.runner, self.received)
-            return bool(info and src) and info.get("Parent UUID") == src.get("UUID") and "readonly" not in info.get("Flags", "")
-
-        def b2_apply() -> None:
-            ctx.runner.run(["btrfs", "subvolume", "snapshot", self.received, self.restored], mutating=True)
-
-        excluded = self.excluded()
-
-        def b4_plan() -> List[str]:
-            if not excluded:
-                return []
-            lines = ["recreate the excluded subvolumes empty, with %s in each: %s"
-                     % (NOT_BACKED_UP, ", ".join(e["path"] + (" (no-CoW)" if e.get("nocow") else "") for e in excluded))]
-            if any(e["path"].endswith("steamapps/common") for e in excluded):
-                lines.append("drop the Steam manifests (appmanifest_*.acf) of the games whose files are not in the backup, "
-                             "so that Steam does not list them as installed")
-            return lines
-
-        def b4_ok() -> bool:
-            return not steam_manifests(ctx, self.restored, excluded) and all(
-                is_subvolume(ctx.runner, os.path.join(self.restored, e["path"]))
-                and os.path.exists(ctx.host.path(os.path.join(self.restored, e["path"], NOT_BACKED_UP)))
-                for e in excluded)
-
-        def b4_apply() -> None:
-            for e in excluded:
-                self._recreate(e)
-            for manifest in steam_manifests(ctx, self.restored, excluded):
-                os.remove(ctx.host.path(manifest))  # a file of the writable copy, not of the backup
-
-        b5 = exchange_step(ctx, self.progress, "B5", "home")
-        return [Step("B1", b1_plan, b1_apply, received_ok),
-                Step("B2", lambda: ["a writable copy of it as %s" % self.restored], b2_apply, restored_ok),
-                Step("B4", b4_plan, b4_apply, b4_ok),
-                b5]
-
-    def _recreate(self, entry: Dict[str, Any]) -> None:
-        ctx = self.ctx
-        path = os.path.join(self.restored, entry["path"])
-        if os.path.lexists(ctx.host.path(path)) and not is_subvolume(ctx.runner, path):
-            if os.listdir(ctx.host.path(path)):
-                raise VerificationError("%s is in the backup with content, but was recorded as an excluded subvolume; "
-                                        "nothing was put in its place" % path)
-            ctx.runner.run(["rmdir", path], mutating=True)
-        if not is_subvolume(ctx.runner, path):
-            ctx.runner.run(["btrfs", "subvolume", "create", path], mutating=True)
-        if entry.get("nocow"):
-            ctx.runner.run(["chattr", "+C", path], mutating=True)
-        ctx.runner.run(["chown", "%d:%d" % (entry["uid"], entry["gid"]), path], mutating=True)
-        ctx.runner.run(["chmod", "%o" % entry["mode"], path], mutating=True)
-        if not ctx.runner.dry_run:
-            note = ctx.host.path(os.path.join(path, NOT_BACKED_UP))
-            atomic_write(note, (NOT_BACKED_UP_TEXT % shown_day(ctx.now())).encode(), 0o644)
-            os.chown(note, entry["uid"], entry["gid"])
-        # A new subvolume is unlabeled_t, and restorecon here would label by the pool path: ask the policy for the
-        # label of the place it will have, /var/home/<path> (E.21)
-        if selinux_enabled(ctx):
-            final = os.path.join(HOME_MOUNT, entry["path"])
-            label = ctx.runner.run(["matchpathcon", "-n", final]).stdout.strip()
-            ctx.runner.run(["chcon", "-R", label, path], mutating=True)
 
 
 def check_fstab(ctx: Context) -> List[str]:
@@ -573,60 +424,6 @@ def show_difference(ctx: Context, progress: Progress, bundle: Bundle, home: Snap
     written[when] = list(paths)
     progress.state[DIFFERENCE] = written
     progress.save()
-
-
-def hold_terminal(args: argparse.Namespace, code: int, line: LineReader = terminal_line) -> None:
-    """Step 8 of 10.4 (ADR-0130): the terminal the continuation opens at the login closes when the command ends, so a
-    refusal or a failure is read only by the one who was quick. When the entry that opens it asked for it
-    (`--hold-terminal`) and `restore system` ends with a code other than 0, say what that means and wait for Enter.
-    Without a terminal nothing is asked (section 8)."""
-    if code == EXIT_OK or not getattr(args, "hold_terminal", False) or getattr(args, "abandon", False):
-        return
-    print("The restore stopped here: the lines above say why. Nothing is lost: it goes on from this step when the same "
-          "command is run again, and the next login opens it by itself. To stop it for good: sudo %s restore system "
-          "--abandon" % NAME, file=sys.stderr)
-    line("Press Enter to close this window.")
-
-
-def _asker(line: LineReader) -> Callable[[str], bool]:
-    return lambda question: yes_no(line, question)
-
-
-GATE_NOTE = ("This is the one question of the restore that wants a yes: after it the phases go on by themselves, the "
-             "computer restarts when a phase needs it, and what is chosen on the way is printed, not asked.")
-
-
-class Asker:
-    """ADR-0132: the first yes/no of a restore is `Apply?`; once it is answered yes, nothing is asked again, in this run
-    and in the runs after the reboots (the state key `applied`). `choice` is for a question that is a choice and not
-    a go-ahead: it is always asked."""
-
-    def __init__(self, line: LineReader, applied: bool = False) -> None:
-        self.line, self.applied, self.progress = line, bool(applied), None
-
-    def __call__(self, question: str) -> bool:
-        if self.applied:
-            return True
-        print(GATE_NOTE)
-        if not yes_no(self.line, "Apply?"):
-            return False
-        self.applied = True
-        self.attach(self.progress)
-        return True
-
-    def choice(self, question: str) -> bool:
-        return yes_no(self.line, question)
-
-    def attach(self, progress: Optional[Progress]) -> None:
-        """The record of the restore, once there is one: it holds the answer over the reboots."""
-        self.progress = progress
-        if progress is None:
-            return
-        if progress.state.get(APPLIED):
-            self.applied = True
-        elif self.applied:
-            progress.state[APPLIED] = True
-            progress.save()
 
 
 def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader = terminal_line) -> int:

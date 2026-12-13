@@ -12,7 +12,8 @@ from . import store
 from .context import Context, unit_state
 from .errors import PreconditionError
 from .files import atomic_write
-from .progress import Progress, Step, prepare_continuation, record_directory, run_phase
+from .continuation import prepare_continuation
+from .progress import Progress, Step, record_directory, run_phase
 from .restore_os import change, rpm_ostree_status, wait_idle
 from .text import human_size, stored_time
 
