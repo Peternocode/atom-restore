@@ -4,6 +4,7 @@ type: decision
 status: accepted
 decision-makers: [user]
 tags: [restore, cli]
+amended_by: ADR-0132
 ---
 
 # ADR-0061: One definition of the same machine, and one question of the identity of the computer

@@ -65,7 +65,7 @@ A disk that was never enrolled is ignored, whatever it contains.
 1. Print what goes and what stays. Goes: its entry in `config.json`, the disk's line of the udev rule, the key file `/etc/atom-restore/keys/<luks-uuid>.key`, the disk's entry in `state.json`. Stays: the disk itself, its LUKS header and every backup on it; it still opens with its passphrase (slot 0), and `disk adopt` registers it again (C4). Refuse while `send` runs (the lock).
 2. Require the user to type the disk's name to confirm (an irreversible step, section 8: the key file is gone). There is no `--yes`.
 3. Remove the entry (validated, atomic), write the udev rule again and reload udev, delete the key file, remove the state entry. The disk need not be connected and is not touched when it is.
-4. With no enrolled disk left, `send` from the timer finds nothing to do (5.5); say so, and that `disk enroll` adds one.
+4. With no enrolled disk left, `send` from the timer finds nothing to do (5.5); say so, and that `disk enroll` adds one. Then ask once to stop the timers (`systemctl disable --now` of the enabled ones of `send` and `check`; no terminal: they stay); `install` turns them on again (ADR-0131).
 
 ### 5.3 btrbk configuration
 

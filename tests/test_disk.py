@@ -510,12 +510,38 @@ class RemoveTests(World):
         self.assertIn("Not touched: the disk, its LUKS header and every backup on it", out.out)
 
     def test_by_luks_uuid_and_the_last_disk(self):
+        self.runner.rules += [(("systemctl", "is-enabled", t), 1, "disabled\n", "") for t in (render.SEND_TIMER, render.CHECK_TIMER)]
         self.remove("new-part", "new-part")
         out, _ = self.remove(LUKS.upper(), "old-part")
         self.assertEqual(out.code, 0, out)
         self.assertEqual(config.load_config(self.config_path).targets, [])
         self.assertIn("No backup disk is enrolled now", out.out)
         self.assertIn("# No backup disk is enrolled yet.", self.read(render.UDEV_RULE_PATH))
+
+    def last_disk_removed(self, answer, enabled=True):
+        self.remove("new-part", "new-part")
+        self.runner.rules += [(("systemctl", "is-enabled", t), 0 if enabled else 1, "enabled\n" if enabled else "disabled\n", "")
+                              for t in (render.SEND_TIMER, render.CHECK_TIMER)]
+        self.runner.rules.append((("systemctl", "disable", "--now", render.SEND_TIMER, render.CHECK_TIMER), 0, "", ""))
+        args = cli.build_parser().parse_args(["disk", "remove", "old-part"])
+        return helpers.call(disk.cmd_disk_remove, self.ctx(config.load_config(self.config_path), self.runner), args,
+                            stdin=FakeStdin(True, "old-part\n%s\n" % answer))
+
+    def test_with_the_last_disk_gone_the_timers_are_stopped_when_the_person_says_so(self):
+        out = self.last_disk_removed("y")
+        self.assertEqual(out.code, 0, out)
+        self.assertIn(["systemctl", "disable", "--now", render.SEND_TIMER, render.CHECK_TIMER], self.runner.mutating_calls())
+        self.assertIn("install` turns them on again", out.out)
+
+    def test_the_timers_stay_when_declined_when_not_enabled_or_when_a_disk_is_left(self):
+        self.last_disk_removed("n")
+        self.assertNotIn("disable", [c[1] for c in self.runner.mutating_calls() if c[0] == "systemctl"])
+        self.setUp()
+        self.last_disk_removed("y", enabled=False)
+        self.assertEqual([c for c in self.runner.mutating_calls() if c[0] == "systemctl"], [])
+        self.setUp()
+        out, runner = self.remove("old-part", "old-part")  # new-part is left
+        self.assertEqual([c for c in runner.mutating_calls() if c[0] == "systemctl"], [])
 
     def test_a_wrong_name_typed_or_no_terminal_changes_nothing(self):
         before = self.config_text()

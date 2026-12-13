@@ -284,7 +284,7 @@
    "status": "open",
    "title": "**What the prompt shows for the default: `[Y/n]` and `[y/N]` are not understood**",
    "closed_by": "the user",
-   "text": "**What the prompt shows for the default: `[Y/n]` and `[y/N]` are not understood** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). The person does not read the case of the letter as the default, and more words in the line (an earlier proposal, `Enter = yes`) are one more string in a screen that already has too many. Candidates: keep `[Y/n]` (apt, pacman); `[y/n]` with no default and a keypress needed (ssh and git for high-cost steps); fewer questions by folding them into one plan and `Apply?`. Prior art to check first, as the template was (section 8): apt, dnf, pacman, Anaconda text mode, Calamares, clig.dev, ssh. The answer changes `ui` and every VM test that answers by text (ADR-0114)."
+   "text": "**What the prompt shows for the default: `[Y/n]` and `[y/N]` are not understood** (asked 2026-12-09, the user, after the real restore of M12 (10.4)). The person does not read the case of the letter as the default, and more words in the line (an earlier proposal, `Enter = yes`) are one more string in a screen that already has too many. Candidates: keep `[Y/n]` (apt, pacman); `[y/n]` with no default and a keypress needed (ssh and git for high-cost steps); fewer questions by folding them into one plan and `Apply?`. Prior art to check first, as the template was (section 8): apt, dnf, pacman, Anaconda text mode, Calamares, clig.dev, ssh. The answer changes `ui` and every VM test that answers by text (ADR-0114). **2026-12-13:** the number of questions is cut by ADR-0132 (one `Apply?`, the scenario at the start); what remains is the shape of that one prompt and of the few choices that stay."
   },
   {
    "id": "Q45",
@@ -319,6 +319,13 @@
    "title": "**The revisit of H1 (ADR-0045): the corrections of the user per session, counted from the logs of the sessions**",
    "closed_by": "the user",
    "text": "**The revisit of H1 (ADR-0045): the corrections of the user per session, counted from the logs of the sessions** (raised 2026-12-12). ADR-0045 asked for a revisit 20 sessions after 2026-11-27; 23 sessions are logged since the start (about 1050 messages of the user, in `~/.claude/projects/`). `tools/nav.py report` has no count of corrections: the sessions exist, the definition and the counter do not. Planned, as a separate step: a correction is a message of the user that rejects or amends what the assistant did or proposed (not the answer to a question of choice, not a new task); the messages are taken from the logs, classified by reading, and the table (session, messages, corrections, share, the sessions before and after 2026-11-27, and the list of the messages counted) goes into the record, where the user can dispute a line. The budget of the mandatory read (50000 bytes, `tests/test_spec.py`) was where H1 landed (47 634 bytes) plus a margin, not a measured threshold; it is not raised until this is done. Not started."
+  },
+  {
+   "id": "Q50",
+   "status": "open",
+   "title": "**Can the choices of `/etc` be planned before the first reboot?**",
+   "closed_by": "the user",
+   "text": "**Can the choices of `/etc` be planned before the first reboot?** (asked 2026-12-13, the user, in the talk of ADR-0132). After A3 the new deployment is on disk with its `/usr/etc`, so the plan of B6 could be built before the reboot and one `Apply?` could cover it. Not known: whether ostree has merged `/etc` into the staged deployment before the shutdown, and what the first boot writes into `/etc` (`machine-id`, ssh host keys) that the staged copy lacks. Needs: a VM run that compares the staged deployment's `/etc` after A3 with `ostree admin config-diff` after the reboot. Prior art to check: `rpm-ostree` staged deployments and `ostree-finalize-staged`."
   }
  ]
 }

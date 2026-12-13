@@ -16,16 +16,16 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from . import NAME
 from .config import Config, Target, update_config
-from .context import Context
+from .context import Context, unit_enabled
 from .errors import EXIT_OK, Declined, Failure, PreconditionError, ProgramError
 from .blockdev import Entry, luks_devices, lsblk, model_of, system_paths
 from .files import atomic_write
-from .render import UDEV_RULE_PATH, render_udev_rules
+from .render import CHECK_TIMER, SEND_TIMER, UDEV_RULE_PATH, render_udev_rules
 from .state import STATE_PATH, load_state, update_state
 from .target import (KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
                      key_opens, luks_opened, mounted, read_passphrase, readme_text)
 from .text import columns, human_size
-from .ui import terminal_line
+from .ui import terminal_line, yes_no
 
 log = logging.getLogger(NAME)
 
@@ -338,4 +338,14 @@ def cmd_disk_remove(ctx: Context, args: argparse.Namespace) -> int:
     print("removed %s." % target.name)
     if not cfg.targets:
         print(f"No backup disk is enrolled now: nothing is backed up until `{NAME} disk enroll` adds one.")
+        _offer_timers_off(ctx)
     return EXIT_OK
+
+
+def _offer_timers_off(ctx: Context) -> None:
+    """ADR-0131: the timers belong to no disk and run on with none enrolled; with the last disk gone, offer to stop them.
+    Declined or without a terminal they stay (`install` enables them again, 5.2)."""
+    timers = [t for t in (SEND_TIMER, CHECK_TIMER) if unit_enabled(ctx, t)]
+    if timers and yes_no(terminal_line, "Stop the timers that have nothing to do now (%s)?" % ", ".join(timers)):
+        ctx.runner.run(["systemctl", "disable", "--now"] + timers, mutating=True)
+        print(f"The timers are off; `sudo {NAME} install` turns them on again after `{NAME} disk enroll`.")

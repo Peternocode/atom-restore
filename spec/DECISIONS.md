@@ -149,3 +149,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0128](adr/0128-the-black-box-label-is-short-enough-for-the-file-systems-of-a-stick.md) | The label of the black box is `atom-box`, short enough for the file systems of a stick, and compared without case | decision | accepted |
 | [0129](adr/0129-a-write-of-data-names-its-size-against-the-free-space-and-a-full-disk-is-said-so.md) | A write of data names its size against the free space before it begins, and a full disk is said so | decision | accepted |
 | [0130](adr/0130-a-refusal-in-the-terminal-of-the-continuation-ends-with-words-and-waits-for-enter.md) | A refusal in the terminal of the continuation ends with words and waits for Enter | decision | accepted |
+| [0131](adr/0131-removing-the-last-disk-offers-to-stop-the-timers.md) | Removing the last disk offers to stop the timers | decision | accepted |
+| [0132](adr/0132-one-apply-and-the-scenario-chosen-at-the-start-of-a-restore.md) | One `Apply?` and the scenario chosen at the start of a restore | decision | accepted |

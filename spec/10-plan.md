@@ -125,6 +125,7 @@ Steps with no open decision (8 says how), not done:
 
 7. **The plan of A0 shows the size of the difference** that `difference-before` measures. Done 2026-12-12 (E.21).
 8. **A refusal ends with words, not a closed terminal:** what stopped, that the same command continues, Enter to close. Done 2026-12-12 (E.21).
+9. **One `Apply?` and the scenario at the start** (ADR-0132; closes most of Q44): one screen and one gate in the first run, no yes/no after; the sum of space in it; the choices after reboots only where the rules do not settle. Not done.
 
 ### 10.5 M13: steps
 
