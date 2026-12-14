@@ -1,8 +1,8 @@
 ---
 id: ADR-0153
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [cli, restore]
 revisit-when: a person or a script answers a question before it is asked and means it
 ---

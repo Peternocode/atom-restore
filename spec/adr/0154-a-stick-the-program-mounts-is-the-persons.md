@@ -1,8 +1,8 @@
 ---
 id: ADR-0154
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [blackbox]
 revisit-when: a person cannot write to the black box, or an ext4 volume is used for it and notes are wanted
 ---

@@ -1,8 +1,8 @@
 ---
 id: ADR-0152
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [history]
 revisit-when: a reader of the history lacks a field, or a restart is missing from it
 ---

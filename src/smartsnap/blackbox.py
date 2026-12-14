@@ -5,12 +5,14 @@ copying ends.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import stat as statmod
 import zlib
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import NAME
+from . import NAME, store
 from .activity import activity
 from .context import Context
 from .errors import ProgramError
@@ -20,7 +22,8 @@ from .text import warn
 
 LABEL = "atom-box"  # short for ext4 (16), XFS (12), FAT (11): ADR-0128
 FOLDER = f"{NAME}-blackbox"  # the folder of the runs, inside the volume or the path
-BIG = 1 << 20  # a smaller file is written each time: its cost is nothing, a change inside 2 s would be missed
+BIG = 1 << 20  # from this size the copy is packed (ADR-0155)
+COPIED = "copied.json"  # beside the copies: the sha256 of what each was made from (ADR-0150)
 MOUNT_AT = f"/run/{FOLDER}"  # where a volume that nothing mounted is mounted by this program
 OFF, ON = "off", "on"
 
@@ -59,8 +62,8 @@ class BlackBox:
 
     def copy(self, directory: str, run: str) -> None:
         """Copy the files of the run's directory (not the copy of the tool) into the folder of this run, then flush.
-        A big file the box has already is left alone: the difference files are hundreds of MB, and a stick takes tens
-        of seconds for them, after every step."""
+        A file whose content is what the copy was made from is left alone: a stick takes tens of seconds for the
+        difference files, after every step."""
         if self.failed:
             return
         source = self.ctx.host.path(directory)
@@ -68,17 +71,22 @@ class BlackBox:
         try:
             os.makedirs(target, mode=0o700, exist_ok=True)
             with activity("copying the history of this run to the black box"):
+                copied = _copied(os.path.join(target, COPIED))
                 for name in sorted(os.listdir(source)):
                     path = os.path.join(source, name)
                     stat = os.lstat(path)
-                    big = stat.st_size >= BIG  # the difference files: text that a stick takes much sooner packed
-                    copy = os.path.join(target, name + (".gz" if big else ""))
-                    if name == NAME or not statmod.S_ISREG(stat.st_mode) or (big and _same(stat, copy)):
+                    if name in (NAME, COPIED) or not statmod.S_ISREG(stat.st_mode):
                         continue
                     with open(path, "rb") as fh:
                         data = fh.read()
+                    big = len(data) >= BIG  # the difference files: text that a stick takes much sooner packed
+                    copy = os.path.join(target, name + (".gz" if big else ""))
+                    digest = hashlib.sha256(data).hexdigest()
+                    if copied.get(name) == digest and os.path.exists(copy):
+                        continue
                     atomic_write(copy, _gzip(data) if big else data, 0o600)
-                    os.utime(copy, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                    copied[name] = digest
+                    atomic_write(os.path.join(target, COPIED), store.dumps(copied), 0o600)
             self.ctx.runner.run(["sync"], check=False, mutating=True)
         except (OSError, ProgramError) as exc:
             self.failed = True
@@ -90,14 +98,14 @@ class BlackBox:
             self.ctx.runner.run(["umount", self.root], check=False, mutating=True)
 
 
-def _same(source: os.stat_result, copy: str) -> bool:
-    """rsync's quick check on the time of change, which the copy was given: two seconds apart at most, as FAT keeps no
-    finer time. The size says nothing of a packed copy."""
+def _copied(path: str) -> Dict[str, Any]:
+    """The record of the folder of a run; {} when there is none or it cannot be read, so that all is copied again."""
     try:
-        there = os.stat(copy)
-    except OSError:
-        return False
-    return abs(there.st_mtime - source.st_mtime) < 2
+        with open(path, "rb") as fh:
+            data = json.loads(fh.read())
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _gzip(data: bytes) -> bytes:

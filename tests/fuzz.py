@@ -226,10 +226,12 @@ def _disk_readers():
             return read(ctx, scratch.put(rel, text))
         return run
 
-    from smartsnap import config as cfgmod, differences, restore_etc
+    from smartsnap import blackbox, config as cfgmod, differences, restore_etc
     rows = differences.differences_json(cfgmod.Config(user="pedro"), [{"subvolume": "var", "path": "lib/machines"}],
                                         {("var", "caches and temporary files"): 410 << 20}).decode()
     return {
+        "_copied": ("blackbox", on_file("/box/copied.json", lambda ctx, p: blackbox._copied(p)),
+                    ['{"run.log": "0f"}']),
         "read_last": ("differences", on_file(differences.LAST, lambda ctx, p: differences.lines(
             differences.read_last(ctx) or [], reasons=True)), [rows]),
         "read_tar": ("restore_etc", lambda t: restore_etc.read_tar(io.BytesIO(t.encode("latin-1", "replace"))),

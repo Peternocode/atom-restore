@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 
+import fuzz
 import helpers
 from unittest import mock
 
@@ -123,7 +124,7 @@ class CopyTests(helpers.World):
 
     def test_the_files_of_the_run_are_copied_without_the_copy_of_the_tool_and_flushed(self):
         self.box.copy(RUN_DIR, "20261212T100000Z")
-        self.assertEqual(sorted(os.listdir(self.path(self.run_dir))), ["run.log", "state.json"])
+        self.assertEqual(sorted(os.listdir(self.path(self.run_dir))), ["copied.json", "run.log", "state.json"])
         self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 1}')
         self.assertEqual(self.runner.mutating_calls(), [["sync"]])
 
@@ -133,20 +134,37 @@ class CopyTests(helpers.World):
         self.box.copy(RUN_DIR, "20261212T100000Z")
         self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 2}')
 
-    def test_a_big_file_is_packed_and_not_written_again_until_it_changes(self):
-        """ADR-0150, ADR-0155: a write is a new file renamed into place, so the inode tells."""
+    def test_a_big_file_is_packed(self):
+        """ADR-0155."""
         big = "x" * blackbox.BIG
         self.put(RUN_DIR + "/difference-before.txt", big)
         self.box.copy(RUN_DIR, "20261212T100000Z")
-        copy = self.path(self.run_dir + "/difference-before.txt.gz")
+        with gzip.open(self.path(self.run_dir + "/difference-before.txt.gz"), "rt") as fh:
+            self.assertEqual(fh.read(), big)
+
+    def test_only_a_file_whose_content_changed_is_written_again(self):
+        """ADR-0150: a write is a new file renamed into place, so the inode tells."""
+        self.box.copy(RUN_DIR, "20261212T100000Z")
+        copy = self.path(self.run_dir + "/state.json")
         first = os.stat(copy).st_ino
+        os.utime(self.path(RUN_DIR + "/state.json"), (1, 1))  # another time, the same content
         self.box.copy(RUN_DIR, "20261212T100000Z")
         self.assertEqual(os.stat(copy).st_ino, first)
-        self.put(RUN_DIR + "/difference-before.txt", big + "more")
-        os.utime(self.path(RUN_DIR + "/difference-before.txt"), (1, 1))
+        self.put(RUN_DIR + "/state.json", '{"a": 2}')  # the same size and the same time
+        os.utime(self.path(RUN_DIR + "/state.json"), (1, 1))
         self.box.copy(RUN_DIR, "20261212T100000Z")
-        with gzip.open(copy, "rt") as fh:
-            self.assertEqual(fh.read(), big + "more")
+        self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 2}')
+
+    def test_a_missing_copy_or_a_record_that_cannot_be_read_is_written_again(self):
+        self.box.copy(RUN_DIR, "20261212T100000Z")
+        os.unlink(self.path(self.run_dir + "/state.json"))
+        self.box.copy(RUN_DIR, "20261212T100000Z")
+        self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 1}')
+        for broken in ("{", "[1]"):
+            self.put(self.run_dir + "/copied.json", broken)
+            self.put(self.run_dir + "/state.json", "old")
+            self.box.copy(RUN_DIR, "20261212T100000Z")
+            self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 1}', broken)
 
     def test_a_copy_that_fails_is_said_once_and_the_later_ones_do_nothing(self):
         self.put(BOX_DIR + "/" + blackbox.FOLDER, "a file where the folder should be")
@@ -210,3 +228,7 @@ class LabelledTests(helpers.World):
         tree = {"blockdevices": [entry("vdc", children=[entry("vdc1", type="part")])]}
         runner = helpers.FakeRunner([(("lsblk",), 0, json.dumps(tree), "")])
         self.assertEqual(blackbox.labelled(self.make_ctx(runner)), [("/dev/vdc", [])])
+
+
+class FuzzTests(fuzz.ModuleRows, helpers.TestCase):
+    module = "blackbox"

@@ -1,8 +1,8 @@
 ---
 id: ADR-0155
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [restore, blackbox]
 revisit-when: a person or a program cannot use a difference file in this form
 ---

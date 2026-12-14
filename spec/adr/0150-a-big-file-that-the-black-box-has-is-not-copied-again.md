@@ -1,13 +1,13 @@
 ---
 id: ADR-0150
 type: decision
-status: proposed
-decision-makers: []
+status: accepted
+decision-makers: [user]
 tags: [blackbox, restore]
 revisit-when: a pause is still seen after a step of a restore with a black box
 ---
 
-# ADR-0150: A big file that the black box has is not copied again
+# ADR-0150: A file that the black box has is not copied again
 
 ## Context and Problem Statement
 
@@ -18,32 +18,39 @@ machine (2026-12-14) the two difference files were 278 MB and 292 MB, on a FAT s
 ## Considered Options
 
 1. Copy everything, and show that it is copying.
-2. Leave a big file alone when the box has it with the same size and time of change (chosen).
-3. Compare the content.
-4. Do not put the difference files in the box.
+2. Leave a file of 1 MiB or more alone when its copy has the same time of change, 2 s apart at most (rsync's quick
+   check; in the program for a day).
+3. Compare with the size, time and inode of the source, recorded beside the copy (git's index).
+4. Compare the content with the copy.
+5. Compare the sha256 of the source with the one recorded beside the copy (chosen).
 
 ## Decision Outcome
 
-A file of 1 MiB or more is not written when the copy has its time of change, less than 2 s apart (the size too, until ADR-0155 packed the copy); after
-a write the copy gets the time of the source. A smaller file is written each time. A copy that takes longer than a
-second says so (ADR-0115).
+Beside the copies, `copied.json` holds the sha256 of the source each was made from. A file of any size is written when
+its sha256 differs, when the copy is missing or when the record cannot be read. A copy that takes longer than a second
+says so (ADR-0115). 1 MiB is only where packing starts (ADR-0155).
 
 ### Consequences
 
-- Good: the difference files are written to the box once for a run.
-- Bad: that once still takes as long as the stick needs; the files are not made smaller.
+- Good: one rule; nothing is assumed of the times of FAT or of how a file is changed; the stick is not read but for
+  the record.
+- Bad: every file of the run is read and hashed after each step (sha256 of 570 MiB in memory took 0.31 s on the
+  working machine; the read from its disk was not measured). A damaged copy is not noticed.
 
 ### Confirmation
 
-`tests/test_blackbox.py::CopyTests`. Not run in the VM or on a stick.
+`tests/test_blackbox.py::CopyTests`, `vmtests/test_black_box.py`. Not run on a stick.
 
 ## What it assumes of the system
 
-That FAT keeps a time of change to 2 s and that `os.utime` sets it: not checked on a recorded system. A time shifted
-by a change of the time zone makes one more copy, nothing worse.
+Nothing of the volume beyond what a copy needs: not its times and not its inodes. Nobody else writes into the folder
+of a run; a copy changed there by hand stays as it is while its source does not change. Not checked.
 
 ## Prior art
 
-Searched 2026-12-14: rsync's quick check (size and time of change) and `--modify-window` for FAT, whose times have a
-2 s resolution (rsync man page; lists.samba.org bug 12915). Taken: both. Not taken: `--checksum`, which reads the
-copy back from the slow volume.
+Searched 2026-12-14. SCons records the content signature of each source (`.sconsign`) and compares with it: taken.
+Its `MD5-timestamp`, which hashes only after a change of time and may miss a change within a second: not taken. restic
+and borg decide by time, size and inode, so as not to read much data, and git's index by `stat` with the content in
+doubt (racy git): not taken, the files here are few and cheap to read. rsync's quick check (option 2): not taken.
+In the program itself the capture bundle already does this (`capture.write_bundle`: a file whose sha256 is the one
+in the manifest is linked, not written). No tool was found that keeps this record on a slow destination; one search, not a proof that there is none.
