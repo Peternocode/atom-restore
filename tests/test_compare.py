@@ -86,6 +86,15 @@ class Lines(LinesWorld):
     def test_a_file_the_person_keeps_is_their_choice(self):
         self.assertEqual(self.lines(etc_kept={"a.conf"})[("etc", "a.conf")].group, compare.CHOSEN)
 
+    def test_a_version_the_person_declined_is_their_choice(self):
+        """7.8: after the restore a version that differs is not explained, unless A3 was answered no."""
+        ctx = self.ctx()
+        found = bundlemod.open_bundle(ctx, RESTORE_HOME)
+        other = dict(found.read_json("image.json"), version="1.0")
+        with helpers.mock.patch.object(compare, "booted_deployment", return_value=other):
+            groups = [compare.image_lines(ctx, found, compare.AFTER, kept)[0].group for kept in (False, True)]
+        self.assertEqual(groups, [compare.NOT_EXPLAINED, compare.CHOSEN])
+
     def test_var_taken_set_aside_and_under_its_rule(self):
         got = self.lines()
         self.assertEqual(got[("var", "lib/app/data")].group, compare.TAKEN)

@@ -74,6 +74,7 @@ class Inputs:
     etc_kept: Set[str] = dataclasses.field(default_factory=set)
     var_kept: Set[str] = dataclasses.field(default_factory=set)
     fresh_diff: Optional[str] = None  # the config-diff of the new system before B6 wrote /etc; None: ask it now
+    image_kept: bool = False  # the person declined the version of the backup at A3
 
 
 def _after(group: str, when: str) -> str:
@@ -83,14 +84,14 @@ def _after(group: str, when: str) -> str:
 
 # --- the image and the kernel arguments ---------------------------------------------------------------------
 
-def image_lines(ctx: Context, bundle: Bundle, when: str) -> List[Line]:
+def image_lines(ctx: Context, bundle: Bundle, when: str, kept: bool = False) -> List[Line]:
     old, new = bundle.read_json(names.IMAGE), booted_deployment(ctx)
     out = []
     if image_name(old.get("reference") or "") != image_name(new.get("reference") or ""):
         out.append(Line("image", "name", DIFFERS, ["value"], NOT_EXPLAINED,
                         detail="%s here, %s in the backup" % (new.get("reference"), old.get("reference"))))
     elif old.get("version") != new.get("version"):
-        out.append(Line("image", "version", DIFFERS, ["value"], _after(TAKEN, when),
+        out.append(Line("image", "version", DIFFERS, ["value"], CHOSEN if kept else _after(TAKEN, when),
                         detail="%s here, %s in the backup" % (new.get("version"), old.get("version"))))
     return out
 
@@ -356,7 +357,7 @@ def compute(ctx: Context, inputs: Inputs) -> List[Line]:
     rows = bundle.read_json(names.DIFFERENCES)["rules"]
     subvolumes = [r for r in rows if r.get("what") == "subvolume"]
     with activity("comparing the backup with this system", "entries") as act:
-        return (image_lines(ctx, bundle, inputs.when) + karg_lines(ctx, bundle, inputs.when)
+        return (image_lines(ctx, bundle, inputs.when, inputs.image_kept) + karg_lines(ctx, bundle, inputs.when)
                 + account_lines(ctx, accounts, inputs.when) + etc_lines(ctx, inputs)
                 + var_lines(ctx, inputs, subvolumes, act.add) + home_lines(ctx, inputs, subvolumes, act.add))
 

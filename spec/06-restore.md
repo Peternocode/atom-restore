@@ -208,7 +208,7 @@ What is compared (the user's answer of 2026-11-29 for `/etc` and `var`):
 
 | What | How | Lines |
 |---|---|---|
-| image | the name and the version of `image.json` against the booted deployment | a version that differs: taken (A3); a name that differs: not explained (A2 stops) |
+| image | the name and the version of `image.json` against the booted deployment | a version that differs: taken (A3), or kept by the person's choice when they declined it at A3; a name that differs: not explained (A2 stops) |
 | kargs | the tokens of `kargs.txt` against `rpm-ostree kargs` | a key of the rule `the arguments of this installation`; one only in the backup: taken (A5); one only here: not explained |
 | account | by name: users and groups of `etc.tar` against `/etc` and `/usr/lib`, their numbers, the members of a group, the password of `shadow` | one only in the backup, a member or a password of the backup: taken (B6); a number, an account or a member only here, root's password: the rule `accounts` |
 | etc | every entry of `etc.tar` against `/etc`, by sha256 of the content, mode and owner | a rule of the path; an entry the old diff marks `A` or `M`: taken, or `written by both systems` when the new diff marks it too, or kept by the person's choice; `D`: kept unless the person deletes it (B6); not in the old diff: `the defaults of the image`, or `changed by the new system only`; in the old diff and not in `etc.tar`: not explained |

@@ -398,7 +398,7 @@ def _inputs(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, va
             with open(path, encoding="utf-8") as fh:
                 fresh = fh.read()
     return compare.Inputs(bundle, home.path, var.path, same, when, {p for p, a in etc.items() if a == restore_etc.KEEP},
-                          kept_var, fresh)
+                          kept_var, fresh, progress.state.get("rebase") is False)
 
 
 def show_difference(ctx: Context, progress: Progress, bundle: Bundle, home: Snapshot, var: Snapshot,
