@@ -6,6 +6,12 @@
 2. **VM integration.** Bazzite in QEMU/KVM with two virtual disks, driven over SSH. QEMU runs in a rootless container; no host packages and no host root. VM disks live in a nested no-CoW subvolume excluded from snapshots.
 3. **Host, non-destructive only.** `capture`, `snapshot`, `send` to a real USB disk, `restore path --to <scratch>`, `restore system --dry-run`. A real `restore system` is not run on the working machine, except the one supervised run of M12, after a full image of its disk (ADR-0041).
 
+**The run of M12** (the user, on the working machine; 10.4). Two runs. The first, seen 2026-12-09: offline it stopped at a
+boot (Q41), with the network it went through phases A and B without the report of C (Q43). The second, 2026-12-14,
+offline: it stopped at C1 (E.21), and after the fix ran to the end, the checks of C6 passed. What it found is fixed or
+written down (E.21; open: Q55). Before the milestone was closed: all thirteen VM tests passed on `833d1a4`; after it only
+`blackbox` changed, and `test_black_box` passed (E.20); no full run was made after that change (user, 2026-12-14).
+
 Levels 2 and 3 are not a luxury when level 1 agrees with the spec: the unit tests compare the code with the spec, so a
 spec that is wrong makes both wrong together, and only the real system checks the spec itself (example: the question
 `Reboot now?` that the restore asks since E.21, found by the VM tests on 2026-11-24 when the older scenarios did not
