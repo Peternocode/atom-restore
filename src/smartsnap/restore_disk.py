@@ -15,13 +15,15 @@ from typing import Iterator, Optional
 from . import NAME
 from .blockdev import holder_of, lsblk
 from .context import Context
-from .errors import PreconditionError
+from .errors import PreconditionError, WrongPassphrase
 from .target import LABEL, MOUNT_OPTIONS, luks_opened, mounted, read_passphrase
+from .text import warn
 
 log = logging.getLogger(NAME)
 
 MAPPING = f"{NAME}-restore"
 MOUNT = f"/run/{NAME}/restore"
+TRIES = 3  # of a typed passphrase (ADR-0119), as cryptsetup asks by itself
 
 
 @contextlib.contextmanager
@@ -40,12 +42,25 @@ def opened(ctx: Context, device: str, passphrase_file: Optional[str]) -> Iterato
         return
     with contextlib.ExitStack() as stack:
         if crypt is None:
-            passphrase = read_passphrase(argparse.Namespace(passphrase_file=passphrase_file), new=False)
-            mapper = stack.enter_context(luks_opened(ctx, real, MAPPING, passphrase=passphrase, readonly=True,
-                                                     mutating=False))
+            mapper = _unlocked(ctx, stack, real, passphrase_file)
         else:
             mapper = crypt.path
         yield stack.enter_context(mounted(ctx, mapper, MOUNT, "ro," + MOUNT_OPTIONS, mutating=False))
+
+
+def _unlocked(ctx: Context, stack: contextlib.ExitStack, device: str, passphrase_file: Optional[str]) -> str:
+    """The mapper of `device`, opened read-only. A wrong passphrase that was typed is asked for again; one read from
+    a file would only be wrong again."""
+    for tried in range(1, TRIES + 1):
+        passphrase = read_passphrase(argparse.Namespace(passphrase_file=passphrase_file), new=False)
+        try:
+            return stack.enter_context(luks_opened(ctx, device, MAPPING, passphrase=passphrase, readonly=True,
+                                                   mutating=False))
+        except WrongPassphrase:
+            if passphrase_file or tried == TRIES:
+                raise
+            warn("that passphrase does not open the disk; try again (%d of %d)" % (tried + 1, TRIES))
+    raise AssertionError("not reached")
 
 
 def luks_uuid(ctx: Context, backup_root: str) -> Optional[str]:

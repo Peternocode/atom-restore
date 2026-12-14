@@ -18,7 +18,7 @@ from . import NAME
 from . import store
 from .config import Config, Target
 from .context import Context
-from .errors import Failure, PreconditionError, ProgramError
+from .errors import Failure, PreconditionError, ProgramError, WrongPassphrase
 from .parsers import TARGET_DIR_PREFIX
 from .render import CONFIG_DIR, HANDS_OFF, HANDS_ON
 from .runner import tail
@@ -84,8 +84,9 @@ def luks_opened(ctx: Context, device: str, mapping: str, key: Optional[str] = No
     argv += ["--key-file", key] if key else ["--key-file=-"]
     res = ctx.runner.run(argv + [device, mapping], mutating=mutating, check=False, input=None if key else passphrase)
     if res.returncode != 0:
-        raise Failure("%s could not be opened with %s: %s" % (device, "its key file %s" % key if key else
-                                                             "that passphrase", tail(res.stderr, 1)))
+        wrong = WrongPassphrase if res.returncode == 2 and not key else Failure
+        raise wrong("%s could not be opened with %s: %s" % (device, "its key file %s" % key if key else
+                                                            "that passphrase", tail(res.stderr, 1)))
     try:
         yield "/dev/mapper/" + mapping
     finally:

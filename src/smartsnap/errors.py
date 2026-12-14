@@ -17,6 +17,10 @@ class Failure(ProgramError):
     exit_code = EXIT_FAILED
 
 
+class WrongPassphrase(Failure):
+    """cryptsetup says that no key slot takes the passphrase (its exit code 2)."""
+
+
 class UsageError(ProgramError):
     """What the person typed does not name what the command needs; the message says what to type (section 8)."""
     exit_code = EXIT_USAGE

@@ -1,5 +1,8 @@
 """restore_disk.py: `restore system --device` opens the backup disk read-only for the run and closes it again; the
 LUKS UUID of a disk opened by hand (spec 7.1, E.21)."""
+import types
+from unittest import mock
+
 import helpers
 from helpers import lsblk_out, node
 
@@ -75,6 +78,40 @@ class OpenedTests(helpers.World):
         self.assertIsInstance(out.code, errors.Failure)
         self.assertIn("No key available", str(out.code))
         self.assertEqual(self.commands(runner), [OPEN])
+
+    def typed(self, codes):
+        """Run `opened` with a typed passphrase and these exit codes of cryptsetup, in order (ADR-0119)."""
+        asked = []
+        runner = helpers.FakeRunner([(["lsblk"], 0, closed(), ""), (["cryptsetup", "close"], 0, "", ""),
+                                     (["mount"], 0, "", ""), (["umount"], 0, "", "")])
+        answers = iter(codes)
+        run = runner.run
+
+        def fake(argv, *args, **kwargs):
+            if argv[:2] != ["cryptsetup", "open"]:
+                return run(argv, *args, **kwargs)
+            code = next(answers)
+            return types.SimpleNamespace(returncode=code, stdout="", stderr="No key available" if code else "")
+        runner.run = fake
+
+        def body():
+            with restore_disk.opened(self.make_ctx(runner), DEVICE, None) as where:
+                return where
+        with mock.patch.object(restore_disk, "read_passphrase", lambda args, new: asked.append(1) or PASSPHRASE):
+            return helpers.call(body), len(asked)
+
+    def test_a_wrong_typed_passphrase_is_asked_for_again(self):
+        out, asked = self.typed([2, 0])
+        self.assertEqual((out.code, asked), (restore_disk.MOUNT, 2), out)
+        self.assertIn("try again (2 of 3)", out.err)
+
+    def test_three_wrong_passphrases_stop_and_another_failure_stops_at_once(self):
+        out, asked = self.typed([2, 2, 2])
+        self.assertIsInstance(out.code, errors.WrongPassphrase)
+        self.assertEqual(asked, 3)
+        out, asked = self.typed([1])
+        self.assertIsInstance(out.code, errors.Failure)
+        self.assertEqual(asked, 1)
 
     def test_an_error_inside_still_unmounts_and_closes(self):
         def fail():
