@@ -165,3 +165,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0144](adr/0144-a-lock-held-by-a-stopped-command-says-so.md) | A lock held by a stopped command says so | decision | accepted |
 | [0145](adr/0145-status-and-config-set-say-what-black-box-is-found.md) | `status` and `config set` say what black box is found | decision | accepted |
 | [0146](adr/0146-the-history-of-commands-goes-to-the-journal-and-to-the-disk.md) | the history of commands goes to the journal and from there to the disk | decision | accepted |
+| [0147](adr/0147-the-black-box-gets-the-history-as-it-is-written.md) | the black box gets the history as it is written | decision | accepted |

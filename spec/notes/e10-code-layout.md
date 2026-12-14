@@ -42,7 +42,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `target` | the layout of a backup disk, its marker, its passphrase, and opening and mounting it (4.2, E.14, E.16) | core, render |
   | `snapshots` | `list`, finding and choosing snapshots (6, E.17) | core |
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
-  | `history` | the history of commands (ADR-0146) | core, context, text |
+  | `history` | the history of commands (ADR-0146, ADR-0147) | core, blackbox, context, text |
   | `status` | `status` (5.6, E.17) | core, blackbox, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
   | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, blackbox, install, render |

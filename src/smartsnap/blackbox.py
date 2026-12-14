@@ -135,6 +135,7 @@ def told(setting: str) -> List[str]:
     """What `config set` says when the black box is switched on (ADR-0117 item 2)."""
     if setting == OFF:
         return []
-    return ["The black box copies the history of each restore (the steps done, the text of the run, the names of the "
-            "files of this system) to %s. That volume is not encrypted."
+    return ["The black box copies the history of the commands (with the errors and the file names they were given) and "
+            "of each restore (the steps done, the text of the run, the names of the files of this system) to %s. That "
+            "volume is not encrypted."
             % ("the volume labelled %s" % LABEL if setting == ON else setting)]

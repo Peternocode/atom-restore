@@ -1,6 +1,6 @@
 """The history of the commands that change something (ADR-0146): each writes a start and an end entry to the system
-journal with `logger --journald`; `send` and the black box append the new entries, as `journalctl -o json` gives them,
-to a JSON Lines file."""
+journal with `logger --journald`; after each entry the black box, and at its next run `send`, append the new ones, as
+`journalctl -o json` gives them, to a JSON Lines file (ADR-0147)."""
 from __future__ import annotations
 
 import hashlib
@@ -10,6 +10,7 @@ import shlex
 from typing import Any, Callable, Dict, Optional, Sequence, Set
 
 from . import NAME, version
+from .blackbox import FOLDER, OFF, ON, labelled, open_box
 from .context import Context
 from .errors import EXIT_FAILED, ProgramError
 from .text import warn
@@ -34,6 +35,31 @@ def _write(ctx: Context, command: str, phase: str, priority: int, fields: Dict[s
         ctx.runner.run(["logger", "--journald"], input=text, mutating=True)
     except ProgramError as exc:
         warn("this command is not in the history (%s)" % exc)
+        return
+    _to_box(ctx)
+
+
+def _to_box(ctx: Context) -> None:
+    """Bring the history in the black box up to now, if one is set and is there (ADR-0147). A volume that is not
+    connected is not said: the next entry after it is back brings everything it lacks."""
+    if ctx.cfg is None or ctx.cfg.blackbox.volume == OFF:  # `restore system` has no configuration until it reads one
+        return
+    setting = ctx.cfg.blackbox.volume
+    try:
+        if setting == ON and not labelled(ctx):
+            return
+        box = open_box(ctx, setting, ctx.cfg.pool)
+        if box is None:
+            return
+        try:
+            folder = os.path.join(ctx.host.path(box.root), FOLDER)
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            export(ctx, os.path.join(folder, FILE_NAME))
+            ctx.runner.run(["sync"], mutating=True)
+        finally:
+            box.close()
+    except (ProgramError, OSError) as exc:
+        warn("the history of commands is not in the black box (%s)" % exc)
 
 
 def around(ctx: Context, command: str, argv: Sequence[str], notes: Dict[str, Any], body: Callable[[], int]) -> int:
@@ -74,6 +100,7 @@ def export(ctx: Context, path: str) -> None:
     interrupted write is dropped."""
     if ctx.runner.dry_run or ctx.euid != 0:
         return
+    ctx.runner.run(["journalctl", "--sync"])  # the entry just written is read back only after this
     with open(path, "a+b") as fh:
         fh.seek(0)
         data = fh.read()

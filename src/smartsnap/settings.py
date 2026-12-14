@@ -109,6 +109,7 @@ def cmd_config_set(ctx: Context, args: argparse.Namespace) -> int:
     save_config(ctx.config_path, new)
     print("  wrote %s" % ctx.config_path)
     if args.key == "blackbox.volume":
+        ctx.cfg = new  # the end entry of this command goes where the new settings say (ADR-0147)
         getattr(args, "notes", {}).update(OLD=_shown(old_value), NEW=_shown(new_value))
         for line in blackbox.told(new.blackbox.volume) + [blackbox.state_line(ctx, new.blackbox.volume)]:
             print(line)

@@ -277,6 +277,11 @@
   },
   {
    "module": "history",
+   "argv": "['journalctl', '--sync']",
+   "reason": "journald writes what it holds; not reached in a dry run"
+  },
+  {
+   "module": "history",
    "argv": "argv + (['--after-cursor=' + last] if last else [])",
    "reason": "journalctl reads"
   },

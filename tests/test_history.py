@@ -1,10 +1,11 @@
 """ADR-0146: the history of commands."""
+import dataclasses
 import json
 import os
 import unittest
 
 import helpers
-from smartsnap import errors, history
+from smartsnap import config, errors, history
 
 
 def line(cursor, **more):
@@ -45,13 +46,32 @@ class RecordTests(helpers.World):
         self.assertEqual(runner.calls, [])
 
 
+class BlackBoxTests(helpers.World):
+    def around(self, setting):
+        runner = helpers.FakeRunner([(("logger",), 0, "", ""), (("journalctl",), 0, line("a"), ""), (("sync",), 0, "", "")])
+        cfg = config.Config()
+        cfg = dataclasses.replace(cfg, blackbox=dataclasses.replace(cfg.blackbox, volume=setting))
+        ctx = self.make_ctx(runner, cfg)
+        history.around(ctx, "send", ["send"], {}, lambda: 0)
+        return runner
+
+    def test_each_entry_is_brought_to_the_box(self):
+        self.put("/mnt/box/keep", "x")
+        runner = self.around("/mnt/box")
+        self.assertEqual(self.read("/mnt/box/atom-restore-blackbox/history.jsonl"), line("a"))
+        self.assertEqual(runner.mutating_calls().count(["sync"]), 2)
+
+    def test_off_reads_nothing(self):
+        self.assertEqual({argv[0] for argv, _ in self.around("off").calls}, {"logger"})
+
+
 class ExportTests(helpers.World):
     def export(self, journal):
         runner = helpers.FakeRunner([(("journalctl",), 0, journal, "")])
         path = os.path.join(self.root, "history.jsonl")
         history.export(self.make_ctx(runner), path)
         with open(path, encoding="utf-8") as fh:
-            return fh.read(), runner.calls[0][0]
+            return fh.read(), runner.calls[-1][0]
 
     def test_only_new_entries_are_added_after_the_last_cursor(self):
         first, argv = self.export(line("a") + line("b"))

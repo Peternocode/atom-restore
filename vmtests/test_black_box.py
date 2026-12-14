@@ -60,7 +60,7 @@ class BlackBoxTest(unittest.TestCase):
         """The folders of the runs on the volume, read the way a person would: mounted read-only by the label."""
         sc.sh(v, "mkdir -p /mnt/look && mount -o ro LABEL=%s /mnt/look" % LABEL)
         try:
-            return sc.sh(v, "ls /mnt/look/atom-restore-blackbox").stdout.split()
+            return sc.sh(v, "cd /mnt/look/atom-restore-blackbox && ls -d */ | tr -d /").stdout.split()
         finally:
             sc.sh(v, "umount /mnt/look", check=False)
 
@@ -135,6 +135,9 @@ class BlackBoxTest(unittest.TestCase):
             self.assertEqual(len({r["__CURSOR"] for r in rows}), len(rows))
             self.assertTrue(any(r.get("ATOM_RESTORE_BACKUP") for r in rows), entries)
             self.assertNotIn(sc.PASSPHRASE, text)
+            # the history of the commands beside the folders of the runs, written after each entry (ADR-0147)
+            _, at_root = self.history(self.read(v, ".", "history.jsonl"))
+            self.assertIn(("restore system", "end"), at_root)
 
         # the system disk is replaced: a fresh system, the same volume
         with vm.VM(name="box-new", box=BOX) as w:
