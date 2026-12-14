@@ -58,6 +58,8 @@ def rules(**over):
     return capture_rules() + [
         (["systemctl", "is-enabled"], 0, "enabled\n", ""),
         (["systemctl", "is-active"], 0, "active\n", ""),
+        (["logger"], 0, "", ""),
+        (["journalctl"], 0, "", ""),
         (["lsblk", "-J", "-o", "NAME,PATH,UUID,FSTYPE"], *r["lsblk"]),
         (["lsblk", "-J", "-b", "-o"], *r["holders"]),
         (["findmnt", "-n", "-o", "UUID", "-M"], *r["fs"]),

@@ -163,3 +163,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0142](adr/0142-the-program-says-that-nothing-sends-by-itself.md) | The program says that nothing sends by itself | decision | accepted |
 | [0143](adr/0143-a-build-names-its-commit-and-install-says-which-replaces-which.md) | A build names its commit, and `install` says which replaces which | decision | accepted |
 | [0144](adr/0144-a-lock-held-by-a-stopped-command-says-so.md) | A lock held by a stopped command says so | decision | accepted |
+| [0145](adr/0145-status-and-config-set-say-what-black-box-is-found.md) | `status` and `config set` say what black box is found | decision | accepted |
+| [0146](adr/0146-the-history-of-commands-goes-to-the-journal-and-to-the-disk.md) | the history of commands goes to the journal and from there to the disk | decision | accepted |

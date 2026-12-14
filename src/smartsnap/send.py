@@ -16,7 +16,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import NAME
-from . import transfer
+from . import history, transfer
 from . import home_manifest as manifest, store
 from .blockdev import luks_devices, open_mappings
 from .bundle import DIFFERENCES
@@ -125,6 +125,10 @@ def refresh_tool(ctx: Context, mount_dir: str, target: Target, image: Optional[s
     for path, text in sorted(render_all(ctx.cfg).items()):
         _put(os.path.join(dest, GENERATED_DIR, os.path.basename(path)), text.encode("utf-8"), 0o644)
     put_manifests(ctx, mount_dir)
+    try:
+        history.export(ctx, os.path.join(dest, history.FILE_NAME))
+    except (ProgramError, OSError) as exc:
+        warnings.append("the history of commands was not copied to the disk (%s)" % exc)
     return warnings
 
 

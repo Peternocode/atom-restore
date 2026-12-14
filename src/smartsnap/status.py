@@ -9,6 +9,7 @@ import json
 import datetime
 from typing import Any, Dict, List
 
+from .blackbox import state_line
 from .blockdev import luks_devices
 from .context import Context, timer_problem, unit_active, unit_enabled
 from .errors import EXIT_OK
@@ -39,7 +40,7 @@ def build_report(ctx: Context) -> Dict[str, Any]:
         disks.append(entry)
     savepoints = sorted({s.stamp for s in local_snapshots(ctx) if s.kind == SAVEPOINT})
     return {"local": state["local"], "savepoints": savepoints, "timers": timers, "disks": disks,
-            "held": ctx.host.exists(HOLD)}
+            "held": ctx.host.exists(HOLD), "blackbox": state_line(ctx, ctx.cfg.blackbox.volume)}
 
 
 def _gib(entry: Dict[str, Any], key: str) -> str:
@@ -60,6 +61,7 @@ def render_report(report: Dict[str, Any]) -> List[str]:
     lines += columns(list(report["timers"].items()), "  ")
     if report["held"]:
         lines.append("  no backup starts by itself while %s is there (%s)" % (HOLD, HANDS_ON))
+    lines.append(report["blackbox"])
     lines.append("backup disks:" if report["disks"] else "backup disks: none enrolled")
     for d in report["disks"]:
         where = "connected as %s" % d["connected_as"] if d["connected_as"] else "not connected"

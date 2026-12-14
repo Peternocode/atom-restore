@@ -91,6 +91,8 @@ def cmd_config_set(ctx: Context, args: argparse.Namespace) -> int:
     old_value, new_value = _value(cfg, args.key), _value(new, args.key)
     if old_value == new_value:
         print("%s is already %s; nothing was changed" % (args.key, _shown(new_value)))
+        if args.key == "blackbox.volume":
+            print(blackbox.state_line(ctx, new.blackbox.volume))
         return EXIT_OK
     actions = plan_set(ctx, new)
     timers = sorted({a.path.rsplit("/", 1)[-1] for a in actions if a.path.endswith(".timer")})
@@ -107,7 +109,8 @@ def cmd_config_set(ctx: Context, args: argparse.Namespace) -> int:
     save_config(ctx.config_path, new)
     print("  wrote %s" % ctx.config_path)
     if args.key == "blackbox.volume":
-        for line in blackbox.told(new.blackbox.volume):
+        getattr(args, "notes", {}).update(OLD=_shown(old_value), NEW=_shown(new_value))
+        for line in blackbox.told(new.blackbox.volume) + [blackbox.state_line(ctx, new.blackbox.volume)]:
             print(line)
     for a in actions:
         _write(ctx, a)

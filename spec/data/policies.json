@@ -276,6 +276,11 @@
    "reason": "tar -c of /etc into the output"
   },
   {
+   "module": "history",
+   "argv": "argv + (['--after-cursor=' + last] if last else [])",
+   "reason": "journalctl reads"
+  },
+  {
    "module": "install",
    "argv": "cmd",
    "reason": "--version of the installed programs"

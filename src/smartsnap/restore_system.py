@@ -166,6 +166,7 @@ def prepare(ctx: Context, args: argparse.Namespace,
     backup = describe_backup(home, var, bundle)
     print("Backup: %s %s (%s, image %s)" % (backup["taken"], "savepoint" if home.kind == SAVEPOINT else "mirror",
                                              home.name, backup["version"]))
+    getattr(args, "notes", {}).update(BACKUP=home.name)  # where the history of this system forks (ADR-0146)
     if state is None:
         progress.start(backup, stored_time(ctx.now()))
     progress.state["command"] = _command_line(args)

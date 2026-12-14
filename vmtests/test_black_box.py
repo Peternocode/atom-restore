@@ -1,6 +1,6 @@
 """The black box (ADR-0117, ADR-0126, E.21): a restore with the key `volume` of the table `blackbox` set to `on` copies
 the history of the run (`state.json`, `run.log`, `outcome.json`, the difference files) to the volume with the label
-`atom-box`, a third virtual disk that is a plain ext4 (the program never formats it, and the file system
+`atom-box`, a third virtual disk that is FAT (the program never formats it, and the file system
 is not the pool's). The copy is there before the reboot of phase A, the volume is unmounted after each run (the
 program mounted it), the three runs of one restore share one folder, and after the system disk is replaced by a fresh
 one the history is still on the volume.
@@ -42,6 +42,11 @@ class BlackBoxTest(unittest.TestCase):
         v.discard_backup()
         v.discard_box()
 
+    def history(self, text):
+        """(command, phase) of each line of a `history.jsonl` (ADR-0146)."""
+        rows = [json.loads(line) for line in text.splitlines()]
+        return rows, [(r["ATOM_RESTORE_COMMAND"], r["ATOM_RESTORE_PHASE"]) for r in rows]
+
     def entry_command(self, v):
         text = sc.sh(v, "cat %s" % AUTOSTART).stdout
         exec_line = next(line for line in text.splitlines() if line.startswith("Exec="))
@@ -72,11 +77,14 @@ class BlackBoxTest(unittest.TestCase):
         with vm.VM(name="box-dst", backup=DISK, box=BOX) as v:
             sc.prepare_target(v)
             sc.sh(v, "umask 077 && printf %%s %s > /root/backup-pass" % shlex.quote(sc.PASSPHRASE))
-            # the volume: a stick of another file system than the pool's, with the label (the person's own step)
-            sc.sh(v, "mkfs.ext4 -q -L %s %s" % (LABEL, BOX_DEVICE))
+            # the volume: FAT as a stick usually comes, with the label (the person's own step)
+            sc.sh(v, "mkfs.vfat -n %s %s" % (LABEL, BOX_DEVICE))
             self.unmounted(v)
             # the setting of the old machine, in the copy of the configuration on the backup disk
             sc.open_disk(v)
+            # what the `send` of the old machine put on the disk (ADR-0146): its own end entry is for the next send
+            _, sent = self.history(sc.sh(v, "cat %s/atom-restore/history.jsonl" % sc.MOUNT).stdout)
+            self.assertIn(("send", "start"), sent)
             sc.sh(v, "python3 -I -c %s" % shlex.quote(
                 "import json; p=%r; c=json.load(open(p)); c['blackbox']={'volume':'on'}; json.dump(c, open(p,'w'))" % CONFIG))
             sc.sh(v, "install -m 0755 %s/atom-restore/atom-restore /root/atom-restore && umount %s && cryptsetup close %s"
@@ -120,6 +128,13 @@ class BlackBoxTest(unittest.TestCase):
             log = self.read(v, run, "run.log")
             self.assertGreaterEqual(log.count("=== "), 3, log)  # one header per run: A, B, C
             self.assertNotIn(sc.PASSPHRASE, log)
+            # the history: the entries of phase A stayed although phase B replaced `var`, and no entry twice
+            text = self.read(v, run, "history.jsonl")
+            rows, entries = self.history(text)
+            self.assertGreaterEqual(entries.count(("restore system", "start")), 3, entries)
+            self.assertEqual(len({r["__CURSOR"] for r in rows}), len(rows))
+            self.assertTrue(any(r.get("ATOM_RESTORE_BACKUP") for r in rows), entries)
+            self.assertNotIn(sc.PASSPHRASE, text)
 
         # the system disk is replaced: a fresh system, the same volume
         with vm.VM(name="box-new", box=BOX) as w:

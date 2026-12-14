@@ -13,11 +13,11 @@ import sys
 from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 from . import NAME
-from . import store
+from . import history, store
 from .blackbox import BlackBox, open_box
 from .config import Config
 from .context import Context, mv_has_exchange, subvolume_info
-from .errors import Declined, Failure, PreconditionError, VerificationError
+from .errors import Declined, Failure, PreconditionError, ProgramError, VerificationError
 from .files import atomic_write
 from .ui import LineReader, choose
 from .text import aside_stamp, stored_time, warn
@@ -72,6 +72,10 @@ class Progress:
         """A copy of the run's directory in the black box: after each step, before a reboot and at the end."""
         started = self.state.get("started")
         if self.box and started:
+            try:
+                history.export(self.ctx, self.ctx.host.path(os.path.join(self.directory, history.FILE_NAME)))
+            except (ProgramError, OSError) as exc:
+                warn("the history of commands is not in this copy (%s)" % exc)
             self.box.copy(self.directory, "".join(c for c in started if c.isalnum()))
 
     def load(self) -> Optional[Dict[str, Any]]:

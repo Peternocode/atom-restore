@@ -319,7 +319,7 @@ class BlackBoxTests(helpers.World):
 
     def started(self):
         self.put(self.BOX + "/keep", "x")
-        runner = helpers.FakeRunner([(("sync",), 0, "", "")])
+        runner = helpers.FakeRunner([(("sync",), 0, "", ""), (("journalctl",), 0, '{"__CURSOR": "a"}\n', "")])
         ctx = self.make_ctx(runner)
         p = progress.Progress(ctx, POOL)
         with captured() as out:
@@ -332,6 +332,7 @@ class BlackBoxTests(helpers.World):
         self.assertIn("Black box: the history of this run is copied to " + self.BOX, out.out)
         p.record("A5", kargs=["quiet"])
         self.assertIn('"A5"', self.read(self.COPY + "/state.json"))
+        self.assertEqual(self.read(self.COPY + "/history.jsonl"), '{"__CURSOR": "a"}\n')  # ADR-0146
         self.assertEqual(runner.mutating_calls().count(["sync"]), 2)  # at the start and after the step
 
     def test_a_reboot_is_asked_for_after_a_copy_that_holds_it(self):

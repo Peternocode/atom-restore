@@ -15,7 +15,7 @@ import threading
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from . import NAME, version
-from . import blackbox, lock as lockmod
+from . import blackbox, history, lock as lockmod
 from .capture import cmd_capture
 from .check import cmd_check
 from .config import DEFAULT_CONFIG_PATH, load_config
@@ -46,25 +46,26 @@ log = logging.getLogger(NAME)
 #   config:    load and validate config.json; without it ctx.cfg is None
 #   lock:      hold the lock of the program (lock.py), skipped in --dry-run
 #   skip_checks: names of preflight checks (preflight.CHECKS) this profile does not need
+#   history:   write the command into the history (ADR-0146)
 #   lock_wait: seconds to wait for the lock instead of refusing at once (the scheduled send)
 READS = {"preflight": True, "config": True, "lock": False}       # looks at the system, changes nothing
-CHANGES = {"preflight": True, "config": True, "lock": True}      # changes the system or its backups
+CHANGES = {"preflight": True, "config": True, "lock": True, "history": True}  # changes the system or its backups
 PORTABLE = {"preflight": False, "config": False, "lock": False}  # spec D8: any Linux, Python 3.9, no config
 VIEWS = {"preflight": False, "config": True, "lock": False}     # reads only files anyone may read: no root (5.9)
 # `install` puts btrbk on a system that lacks it, so it cannot require it up front; it checks it itself.
-INSTALL = {"preflight": True, "config": True, "lock": True, "skip_checks": ("btrbk",)}
+INSTALL = {"preflight": True, "config": True, "lock": True, "history": True, "skip_checks": ("btrbk",)}
 # `send` is started by udev when a disk is plugged in and by its timer, so an `exclude add` or a `capture`
 # that happens to be going (a copy of a large directory can take minutes) is no reason to fail and notify: it
 # waits for the lock. Spec E.12, E.16.
-SEND = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
+SEND = {"preflight": True, "config": True, "lock": True, "history": True, "lock_wait": 600}
 # `savepoint create` is typed before something risky; a send in progress is waited for, not a refusal (Q16, 5.9).
-SAVEPOINT = {"preflight": True, "config": True, "lock": True, "lock_wait": 600}
+SAVEPOINT = {"preflight": True, "config": True, "lock": True, "history": True, "lock_wait": 600}
 # `notify` is what tells the person that something failed, so it must not depend on anything that may be
 # the thing that failed: no preflight, no lock, and it reads the configuration itself and survives its absence.
 NOTIFY = {"preflight": False, "config": False, "lock": False}
 # `restore system` runs on a fresh installation, which has neither config.json nor the pool mounted: it reads the old
 # machine's configuration from the backup disk and runs the preflight and the pool step itself (spec E.21, Q22).
-RESTORE = {"preflight": False, "config": False, "lock": True}
+RESTORE = {"preflight": False, "config": False, "lock": True, "history": True}
 
 
 # `help` prints text and changes nothing: like PORTABLE it needs neither the checks nor the configuration.
@@ -418,6 +419,13 @@ def run_command(args: argparse.Namespace) -> int:
     ctx = make_context(args)
     if args.resolve is not None:  # reads only: a wrong or missing name is answered without root (E.4)
         args.resolve(ctx, args)
+    args.notes = {}  # what a command adds to its end entry in the history
+    if args.profile.get("history") or args.command_name == "restore path":  # PORTABLE, and it changes files
+        return history.around(ctx, args.command_name, args.argv, args.notes, lambda: _run_checked(ctx, args))
+    return _run_checked(ctx, args)
+
+
+def _run_checked(ctx: Context, args: argparse.Namespace) -> int:
     if args.profile["preflight"]:
         require_preflight(ctx, args.profile.get("skip_checks", ()))
     if args.profile["lock"] and not args.dry_run:
@@ -436,6 +444,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if extra:  # reported by the command they were typed to, with its usage (section 8)
         parser.commands.get(getattr(args, "command_name", None), parser).error(
             "unrecognized arguments: %s" % " ".join(extra))
+    args.argv = argv
     if args.command in parser.groups:
         group, dest = parser.groups[args.command]
         if getattr(args, dest) is None:  # a group without an action: its help, as a usage error (section 8)

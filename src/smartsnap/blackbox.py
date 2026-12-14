@@ -28,8 +28,11 @@ def labelled(ctx: Context) -> List[Tuple[str, List[str]]]:
     res = ctx.runner.run(["lsblk", "-J", "-o", "NAME,PATH,TYPE,LABEL,FSTYPE,MOUNTPOINTS"], check=False)
     if res.returncode != 0:
         raise ProgramError("lsblk failed (exit %d)" % res.returncode)
-    return [(e["path"] or "/dev/" + e["name"], e["mountpoints"]) for e in parse_lsblk(res.stdout)
-            if (e["label"] or "").casefold() == LABEL and e["fstype"]]
+    found = [e for e in parse_lsblk(res.stdout) if (e["label"] or "").casefold() == LABEL and e["fstype"]]
+    # `mkfs.fat` on a whole disk that is not removable adds a table whose one partition starts at sector 0, so
+    # the one filesystem is listed on the disk and on its partition
+    names = {e["name"] for e in found}
+    return [(e["path"] or "/dev/" + e["name"], e["mountpoints"]) for e in found if e["parent"] not in names]
 
 
 class BlackBox:
@@ -106,6 +109,26 @@ def _folder(ctx: Context, path: str, pool: str) -> Optional[BlackBox]:
     except OSError:
         pass
     return BlackBox(ctx, path, False)
+
+
+def state_line(ctx: Context, setting: str) -> str:
+    """What a restore would find for the setting now, in one line, for `status` and `config set` (ADR-0145). It opens,
+    mounts and writes nothing."""
+    if setting == OFF:
+        return "black box: off"
+    if setting != ON:
+        there = os.path.isdir(ctx.host.path(setting))
+        return "black box: the folder %s%s" % (setting, "" if there else ", which is not there now")
+    try:
+        found = labelled(ctx)
+    except ProgramError as exc:
+        return "black box: on; the volumes could not be listed (%s)" % exc
+    if not found:
+        return "black box: on, but no volume has the label %s" % LABEL
+    named = ", ".join("%s%s" % (device, " at " + points[0] if points else "") for device, points in found)
+    if len(found) > 1:
+        return "black box: on, but %d volumes have the label %s (%s), so a restore uses neither" % (len(found), LABEL, named)
+    return "black box: %s" % named
 
 
 def told(setting: str) -> List[str]:

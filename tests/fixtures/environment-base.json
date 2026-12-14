@@ -19,6 +19,7 @@
   "flatpak": "/usr/bin/flatpak",
   "getfattr": "/usr/bin/getfattr",
   "journalctl": "/usr/bin/journalctl",
+  "logger": "/usr/bin/logger",
   "lsattr": "/usr/bin/lsattr",
   "lsblk": "/usr/bin/lsblk",
   "lslocks": "/usr/bin/lslocks",
@@ -94,7 +95,7 @@
   "umount": "/usr/bin/umount",
   "xargs": "/usr/bin/xargs"
  },
- "recorded": "2026-12-12",
+ "recorded": "2026-12-14",
  "source": {
   "vm": "base"
  },

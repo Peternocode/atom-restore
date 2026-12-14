@@ -42,13 +42,14 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `target` | the layout of a backup disk, its marker, its passphrase, and opening and mounting it (4.2, E.14, E.16) | core, render |
   | `snapshots` | `list`, finding and choosing snapshots (6, E.17) | core |
   | `restore_path` | `restore path` (6, E.17) | core, snapshots |
-  | `status` | `status` (5.6, E.17) | core, blockdev, render, snapshots, state, ui |
+  | `history` | the history of commands (ADR-0146) | core, context, text |
+  | `status` | `status` (5.6, E.17) | core, blackbox, blockdev, render, snapshots, state, ui |
   | `disk` | 5.2, E.14 | core, blockdev, render, state, target, ui |
   | `settings` | `config list` and `config set` (5.1, 8, ADR-0083) | core, blackbox, install, render |
-  | `send` | 5.5, E.16 | core, blockdev, bundle, differences, home_manifest, notify, render, snapshot, snapshots, state, target, transfer, ui |
+  | `send` | 5.5, E.16 | core, blockdev, bundle, differences, home_manifest, notify, render, snapshot, snapshots, state, target, transfer, ui, history |
   | `savepoint` | `savepoint create`, `list`, `remove` (5.9, E.18) | core, blockdev, home_manifest, render, snapshot, snapshots, state, ui |
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
-  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the template of section 8 for its resumable steps (7.2, E.21) | core, blackbox, ui |
+  | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the template of section 8 for its resumable steps (7.2, E.21) | core, blackbox, ui, history |
   | `receive` | the program's own unfinished receive of `restore system`: recorded before it begins, measured, and deleted or moved aside before the next one (ADR-0129) | core, progress |
   | `continuation` | the reboots of `restore system`, the autostart that continues it after the login, and the line it says then (7.2, E.21) | core, progress |
   | `restore_home` | phase B of `restore system`, the steps of `home`: B1, B2, B4, B5 (7.4, E.21) | core, bundle, progress, receive, snapshots, transfer |
@@ -82,6 +83,7 @@ The single file had reached 1600 lines with about a third of the commands writte
 
   | Command | Owner |
   |---|---|
+  | `logger` | `history` |
   | `cryptsetup open` | `target` |
   | `cryptsetup close` | `target` |
   | `umount` | `target`, `blackbox` |

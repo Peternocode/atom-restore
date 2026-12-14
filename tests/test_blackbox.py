@@ -3,7 +3,9 @@ import json
 import os
 
 import helpers
-from smartsnap import blackbox, config
+from unittest import mock
+
+from smartsnap import blackbox, config, errors
 
 POOL = helpers.POOL
 RUN_DIR = POOL + "/.atom-restore-restore"
@@ -145,3 +147,40 @@ class SettingTests(helpers.TestCase):
         for bad in ("", "yes", "relative/path", "/a/../b", "/a b"):
             with self.assertRaises(config.Failure, msg=bad):
                 config.validate_config(config.Config(blackbox=config.BlackBox(bad)))
+
+
+class StateLineTests(helpers.World):
+    """ADR-0145: what `status` and `config set` say of the black box, without opening or mounting anything."""
+
+    def line(self, setting, found=None):
+        runner = helpers.FakeRunner([])
+        with mock.patch.object(blackbox, "labelled", side_effect=found if isinstance(found, Exception) else None,
+                               return_value=found):
+            said = blackbox.state_line(self.make_ctx(runner), setting)
+        self.assertEqual(runner.mutating_calls(), [])
+        return said
+
+    def test_each_answer(self):
+        self.mkdir("/mnt/box")
+        for setting, found, said in (
+                ("off", None, "black box: off"),
+                ("on", [("/dev/sda1", [])], "black box: /dev/sda1"),
+                ("on", [("/dev/sda1", ["/run/media/u/x"])], "black box: /dev/sda1 at /run/media/u/x"),
+                ("on", [], "black box: on, but no volume has the label atom-box"),
+                ("on", [("/dev/sda1", []), ("/dev/sdb1", [])],
+                 "black box: on, but 2 volumes have the label atom-box (/dev/sda1, /dev/sdb1), so a restore uses neither"),
+                ("on", errors.ProgramError("lsblk failed"), "black box: on; the volumes could not be listed (lsblk failed)"),
+                ("/mnt/box", None, "black box: the folder /mnt/box"),
+                ("/mnt/gone", None, "black box: the folder /mnt/gone, which is not there now")):
+            self.assertEqual(self.line(setting, found), said, setting)
+
+
+class LabelledTests(helpers.World):
+    def test_a_fat_filesystem_on_a_whole_disk_is_one_volume(self):
+        # ADR-0146 run of the VM test, 2026-12-14: `mkfs.vfat /dev/vdc` showed as /dev/vdc and /dev/vdc1
+        def entry(name, **more):
+            return dict({"name": name, "path": "/dev/" + name, "type": "disk", "label": "atom-box",
+                         "fstype": "vfat", "mountpoints": []}, **more)
+        tree = {"blockdevices": [entry("vdc", children=[entry("vdc1", type="part")])]}
+        runner = helpers.FakeRunner([(("lsblk",), 0, json.dumps(tree), "")])
+        self.assertEqual(blackbox.labelled(self.make_ctx(runner)), [("/dev/vdc", [])])

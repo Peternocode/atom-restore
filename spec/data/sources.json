@@ -414,6 +414,25 @@
    ],
    "why": "generic"
   },
+  "history": {
+   "decisions": [
+    "ADR-0146"
+   ],
+   "parts": [
+    {
+     "how": "dependency",
+     "part": "structured entries in the system journal",
+     "source": "`logger --journald` and `journalctl -o json`"
+    },
+    {
+     "how": "own",
+     "own": "needs its own",
+     "part": "append to the file only what it lacks",
+     "source": "ADR-0146"
+    }
+   ],
+   "why": "core"
+  },
   "home_manifest": {
    "decisions": [
     "ADR-0088"

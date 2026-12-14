@@ -96,7 +96,7 @@ class JsonTests(StatusWorld):
     def test_the_same_facts_for_a_program(self):
         self.state(GOOD_LOCAL, {LUKS: GOOD_DISK})
         report = json.loads(self.status("--json").out)
-        self.assertEqual(sorted(report), ["disks", "held", "local", "savepoints", "timers"])
+        self.assertEqual(sorted(report), ["blackbox", "disks", "held", "local", "savepoints", "timers"])
         self.assertEqual(report["local"]["last_success"], "2026-11-16T01:23:45Z")
         self.assertEqual(report["timers"], {"atom-restore-send.timer": "enabled", "atom-restore-check.timer": "enabled"})
         disk = report["disks"][0]
