@@ -7,14 +7,14 @@ from __future__ import annotations
 
 import os
 import stat as statmod
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import NAME
 from .activity import activity
 from .context import Context
 from .errors import ProgramError
 from .files import atomic_write
-from .parsers import parse_lsblk
+from .parsers import parse_lsblk, parse_passwd
 from .text import warn
 
 LABEL = "atom-box"  # short for ext4 (16), XFS (12), FAT (11): ADR-0128
@@ -24,9 +24,21 @@ MOUNT_AT = f"/run/{FOLDER}"  # where a volume that nothing mounted is mounted by
 OFF, ON = "off", "on"
 
 
+OWNED_BY_MOUNT = ("vfat", "exfat", "ntfs", "ntfs3")  # no owners of their own: the mount says whose the files are
+
+
 def labelled(ctx: Context) -> List[Tuple[str, List[str]]]:
-    """[(device path, its mount points)] of every filesystem with the label, from `lsblk` (a failed read is no answer:
-    it raises, and the caller says so)."""
+    """[(device path, its mount points)] of every filesystem with the label."""
+    return [(_path(e), e["mountpoints"]) for e in _volumes(ctx)]
+
+
+def _path(entry: Dict[str, Any]) -> str:
+    return entry["path"] or "/dev/" + entry["name"]
+
+
+def _volumes(ctx: Context) -> List[Dict[str, Any]]:
+    """The entries of `lsblk` of every filesystem with the label (a failed read is no answer: it raises, and the
+    caller says so)."""
     res = ctx.runner.run(["lsblk", "-J", "-o", "NAME,PATH,TYPE,LABEL,FSTYPE,MOUNTPOINTS"], check=False)
     if res.returncode != 0:
         raise ProgramError("lsblk failed (exit %d)" % res.returncode)
@@ -34,7 +46,7 @@ def labelled(ctx: Context) -> List[Tuple[str, List[str]]]:
     # `mkfs.fat` on a whole disk that is not removable adds a table whose one partition starts at sector 0, so
     # the one filesystem is listed on the disk and on its partition
     names = {e["name"] for e in found}
-    return [(e["path"] or "/dev/" + e["name"], e["mountpoints"]) for e in found if e["parent"] not in names]
+    return [e for e in found if e["parent"] not in names]
 
 
 class BlackBox:
@@ -93,10 +105,11 @@ def open_box(ctx: Context, setting: str, pool: str) -> Optional[BlackBox]:
     if setting != ON:
         return _folder(ctx, setting, pool)
     try:
-        found = labelled(ctx)
+        volumes = _volumes(ctx)
     except ProgramError as exc:
         warn("the black box is not used: the volumes could not be listed (%s)" % exc)
         return None
+    found = [(_path(e), e["mountpoints"]) for e in volumes]
     if not found:
         warn("the black box is on, but no volume has the label %s; nothing is copied" % LABEL)
         return None
@@ -110,11 +123,20 @@ def open_box(ctx: Context, setting: str, pool: str) -> Optional[BlackBox]:
         return BlackBox(ctx, points[0], False)
     try:
         ctx.runner.run(["mkdir", "-p", MOUNT_AT], mutating=True)
-        ctx.runner.run(["mount", device, MOUNT_AT], mutating=True)
+        ctx.runner.run(["mount"] + _owner(ctx, volumes[0]["fstype"]) + [device, MOUNT_AT], mutating=True)
     except ProgramError as exc:
         warn("the black box is not used: %s could not be mounted (%s)" % (device, exc))
         return None
     return BlackBox(ctx, MOUNT_AT, True)
+
+
+def _owner(ctx: Context, fstype: str) -> List[str]:
+    """The mount options that give the files to the person, as udisks mounts a stick for the one who plugged it in:
+    without them only root can add a note beside the history (ADR-0154)."""
+    if fstype not in OWNED_BY_MOUNT or ctx.cfg is None:
+        return []
+    entry = parse_passwd(ctx.host.read_text("/etc/passwd") or "").get(ctx.cfg.user)
+    return ["-o", "uid=%d,gid=%d" % (entry.uid, entry.gid)] if entry else []
 
 
 def _folder(ctx: Context, path: str, pool: str) -> Optional[BlackBox]:

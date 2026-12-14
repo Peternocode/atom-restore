@@ -12,10 +12,10 @@ RUN_DIR = POOL + "/.atom-restore-restore"
 BOX_DIR = "/run/media/pedro/BOX"
 
 
-def lsblk(*volumes):
+def lsblk(*volumes, fstype="ext4"):
     """`lsblk -J` of volumes given as (path, label, mountpoints)."""
     return json.dumps({"blockdevices": [
-        {"name": p.rsplit("/", 1)[1], "path": p, "type": "part", "label": label, "fstype": "ext4" if label else None,
+        {"name": p.rsplit("/", 1)[1], "path": p, "type": "part", "label": label, "fstype": fstype if label else None,
          "mountpoints": points or [None]} for p, label, points in volumes]})
 
 
@@ -55,6 +55,16 @@ class OpenTests(helpers.World):
                                                    ["mount", "/dev/sdb1", blackbox.MOUNT_AT]])
         out.code.close()
         self.assertEqual(runner.mutating_calls()[-1], ["umount", blackbox.MOUNT_AT])
+
+    def test_a_fat_stick_is_mounted_for_the_person(self):
+        """ADR-0154: FAT has no owners, so the mount gives the files to the configured user; ext4 keeps its own."""
+        self.put("/etc/passwd", "tester:x:1000:1001::/home/tester:/bin/bash\n")
+        for fstype, options in (("vfat", ["-o", "uid=1000,gid=1001"]), ("ext4", [])):
+            runner = helpers.FakeRunner([(("lsblk",), 0, lsblk(("/dev/sdb1", blackbox.LABEL, None), fstype=fstype), ""),
+                                         (("mkdir",), 0, "", ""), (("mount",), 0, "", "")])
+            ctx = self.make_ctx(runner, config.Config(user="tester"))
+            helpers.call(blackbox.open_box, ctx, "on", POOL)
+            self.assertEqual(runner.mutating_calls()[-1], ["mount"] + options + ["/dev/sdb1", blackbox.MOUNT_AT])
 
     def test_a_mount_that_fails_is_said_and_the_box_is_not_used(self):
         out, _ = self.box("on", self.listing(("/dev/sdb1", blackbox.LABEL, None)) + [
