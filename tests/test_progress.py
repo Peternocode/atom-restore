@@ -266,7 +266,7 @@ class RunLogTests(helpers.World):
     def test_what_was_printed_before_the_pool_was_known_comes_first_under_the_header(self):
         self.run_once(before="Backup: found", after="step B1")
         text = self.log()
-        self.assertRegex(text, r"^\n=== \S+  atom-restore restore system ===\nBackup: found\nstep B1\n$")
+        self.assertRegex(text, r"^\n=== \S+  atom-restore restore system ===\n\[ +0\.0\] Backup: found\n\[ +0\.0\] step B1\n$")
 
     def test_a_second_run_is_appended_under_its_own_header(self):
         self.run_once(after="first")
@@ -283,7 +283,21 @@ class RunLogTests(helpers.World):
             print("to stderr", file=sys.stderr)
         self.assertIn("to stdout", out.out)
         self.assertIn("to stderr", out.err)
-        self.assertIn("to stdout\nto stderr\n", self.log())
+        self.assertRegex(self.log(), r"\] to stdout\n\[ *[0-9.]+\] to stderr\n")
+
+    def test_each_line_carries_the_seconds_since_the_run_started_and_notes_are_in_the_log_only(self):
+        """ADR-0151: a question and what follows its answer share a line, so the answer is a line of its own."""
+        clock = [100.0]
+        log = progress.RunLog(self.ctx, clock=lambda: clock[0])
+        with captured() as out, log.recording():
+            progress.attach_run_log(progress.Progress(self.ctx, POOL))
+            sys.stderr.write("Apply? [y/n] ")
+            clock[0] = 190.5
+            progress.noted_answers(lambda question: "y")("Apply? [y/n]")
+            print("two\nlines")
+        self.assertIn("[     0.0] Apply? [y/n] \n[    90.5] -- answered: 'y'\n[    90.5] two\n[    90.5] lines\n",
+                      self.log())
+        self.assertNotIn("answered", out.out + out.err)
 
     def test_the_rewritten_line_of_a_transfer_is_shown_and_not_logged(self):
         log = progress.RunLog(self.ctx)

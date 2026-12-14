@@ -10,6 +10,7 @@ import json
 import os
 import contextlib
 import sys
+import time
 from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 from . import NAME
@@ -76,7 +77,9 @@ class Progress:
                 history.export(self.ctx, self.ctx.host.path(os.path.join(self.directory, history.FILE_NAME)))
             except (ProgramError, OSError) as exc:
                 warn("the history of commands is not in this copy (%s)" % exc)
+            begun = time.monotonic()
             self.box.copy(self.directory, "".join(c for c in started if c.isalnum()))
+            note("black box copy: %.1f s" % (time.monotonic() - begun))
 
     def load(self) -> Optional[Dict[str, Any]]:
         try:
@@ -111,6 +114,7 @@ class Progress:
     def record(self, step: str, **data: Any) -> None:
         self.state.setdefault("steps", {})[step] = dict(data, done=stored_time(self.ctx.now()))
         self.save()
+        note("step %s recorded" % step)
         self.copy_to_box()
 
     def data(self, step: str) -> Dict[str, Any]:
@@ -139,10 +143,15 @@ class _Tee:
 class RunLog:
     """What `restore system` prints, appended to `run.log` in the restore's directory of the pool, each run under a
     header with the time and the command, as apt's `term.log` does. The pool is known only after the disk is read,
-    so the text before that is held and written at `attach`. A failure to write is said once and stops nothing."""
+    so the text before that is held and written at `attach`. A failure to write is said once and stops nothing.
 
-    def __init__(self, ctx: Context) -> None:
-        self.ctx = ctx
+    Each line of the file starts with the seconds since the run started, by the monotonic clock, so that a pause can be
+    seen in it and a clock that is set does not bend it (ADR-0151)."""
+
+    def __init__(self, ctx: Context, clock: Callable[[], float] = time.monotonic) -> None:
+        self.ctx, self.clock = ctx, clock
+        self.started = clock()
+        self.line_start = True
         self.held: List[str] = []
         self.path: Optional[str] = None
         self.failed = False
@@ -174,11 +183,23 @@ class RunLog:
         self._write("\n=== %s  %s ===\n" % (stored_time(self.ctx.now()), command) + "".join(held))
 
     def add(self, text: str) -> None:
+        text = self._stamped(text)
         if self.path is None:
             if not self.failed:
                 self.held.append(text)
         else:
             self._write(text)
+
+    def note(self, text: str) -> None:
+        """A line for the file only, on a line of its own."""
+        self.add(("" if self.line_start else "\n") + "-- %s\n" % text)
+
+    def _stamped(self, text: str) -> str:
+        stamp, out = "[%8.1f] " % (self.clock() - self.started), []
+        for part in text.splitlines(True):
+            out.append(stamp + part if self.line_start and part != "\n" else part)
+            self.line_start = part.endswith("\n")
+        return "".join(out)
 
     def _write(self, text: str) -> None:
         try:
@@ -187,6 +208,21 @@ class RunLog:
         except OSError as exc:
             self.path, self.failed = None, True
             warn("the text of this run is no longer kept (%s: %s)" % (RUN_LOG, exc))
+
+
+def note(text: str) -> None:
+    """A line for the log of the run that is recording, if one is; nothing is shown."""
+    if isinstance(sys.stdout, _Tee):
+        sys.stdout.log.note(text)
+
+
+def noted_answers(line: LineReader) -> LineReader:
+    """`line`, with what was typed put into the log: without it the wait for the person looks like work."""
+    def read(question: str) -> Optional[str]:
+        typed = line(question)
+        note("answered: %s" % ("nothing" if typed is None else repr(typed)))
+        return typed
+    return read
 
 
 def attach_run_log(progress: "Progress") -> None:
@@ -252,6 +288,7 @@ def run_phase(ctx: Context, progress: Progress, title: str, steps: List[Step],
         if not confirm("Do this?"):
             raise Declined("nothing of %s was done" % title.lower())
     for s, _ in work:
+        note("step %s begins" % s.name)
         if s.verify():  # done by an earlier run that stopped before recording it
             progress.record(s.name, found="already in place")
             continue

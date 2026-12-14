@@ -24,7 +24,7 @@ from .parsers import parse_fstab, parse_subvolume_list
 from .preflight import CHECKS, pool_mount_problem, require_preflight, untested_image_warning
 from .continuation import continued_line, remove_continuation, waiting_for_reboot, want_reboot
 from .progress import (ABANDON_HINT, APPLIED, Progress, RunLog,
-                       attach_run_log, confirm_choices, record_directory, run_phase)
+                       attach_run_log, confirm_choices, noted_answers, record_directory, run_phase)
 from .receive import unfinished_size
 from . import compare, restore_abandon, restore_accounts, restore_disk, restore_etc, restore_selinux, restore_var
 from .restore_after import run_phase_c
@@ -443,6 +443,7 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
     if done:  # before the disk is opened: no passphrase for what is finished (ADR-0118)
         print(done)
         return EXIT_OK
+    line = noted_answers(line)
     with contextlib.ExitStack() as stack:
         stack.enter_context(RunLog(ctx).recording())
         if not device:

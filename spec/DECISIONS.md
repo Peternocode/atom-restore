@@ -168,3 +168,5 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0147](adr/0147-the-black-box-gets-the-history-as-it-is-written.md) | the black box gets the history as it is written | decision | accepted |
 | [0148](adr/0148-exclude-remove-is-the-reverse-of-exclude-add.md) | `exclude remove` is the reverse of `exclude add` | decision | accepted |
 | [0149](adr/0149-a-send-that-starts-by-itself-says-that-it-has-begun.md) | A `send` that starts by itself says that it has begun | decision | accepted |
+| [0150](adr/0150-a-big-file-that-the-black-box-has-is-not-copied-again.md) | A big file that the black box has is not copied again | decision | proposed |
+| [0151](adr/0151-the-log-of-a-restore-says-when.md) | The log of a restore says when | decision | accepted |

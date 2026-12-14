@@ -439,3 +439,9 @@ def parse_lsattr_recursive(text: str) -> List[Tuple[str, str]]:
         if m:
             out.append((m.group(1), m.group(2)))
     return out
+
+
+def parse_would_relabel(text: str) -> List[str]:
+    """The `Would relabel` lines of `restorecon -n -v`. It also says of each file of a customizable type, as those of
+    containers, that it keeps the label: that is nothing left to do."""
+    return [line for line in text.splitlines() if line.startswith("Would relabel ")]

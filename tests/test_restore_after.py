@@ -221,6 +221,18 @@ class PhaseCTests(RestoreWorld):
         self.assertEqual(self.state()["steps"]["C1"]["relabelled"], ["/var"])
         self.assertEqual(runner.restorecon[-1], ["restorecon", "-n", "-R", "-x", "-v", "/var"])
 
+    def test_c1_passes_over_the_labels_restorecon_leaves_to_their_owner(self):
+        """The line as the restored host printed it for a file of a container (2026-12-14): C1 failed on it."""
+        runner = self.runner()
+        self.through_b(runner)
+        self.reboot(2)
+        runner.unlabeled = ("/var/lib/containers/storage/overlay/bca6/diff/etc not reset as customized by admin to "
+                            "system_u:object_r:container_file_t:s0:c1022,c1023\n")
+        runner.relabel_fixes = False
+        out, _ = self.restore(runner)
+        self.assertEqual(out.code, 0, out)
+        self.assertIn("C1", self.state()["steps"])
+
     def test_c1_fails_when_the_labels_stay_wrong(self):
         runner = self.runner()
         self.through_b(runner)
@@ -228,6 +240,7 @@ class PhaseCTests(RestoreWorld):
         runner.unlabeled, runner.relabel_fixes = "Would relabel /var/lib/flatpak/repo\n", False
         out, _ = self.restore(runner)
         self.assertIsInstance(out.code, errors.VerificationError)
+        self.assertIn("1 left, the first: Would relabel /var/lib/flatpak/repo", str(out.code))
         self.assertNotIn("C1", self.state()["steps"])
 
     def test_c1_without_selinux_relabels_nothing(self):

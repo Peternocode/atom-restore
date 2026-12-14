@@ -25,7 +25,7 @@ from .context import Context, selinux_enabled
 from .differences import SAME_MACHINE, etc_rule, holds
 from .errors import Failure, PreconditionError
 from .files import atomic_write
-from .parsers import ConfigDiffEntry, parse_config_diff
+from .parsers import ConfigDiffEntry, parse_config_diff, parse_would_relabel
 from .progress import Progress, Step
 from .restore_accounts import FILES as ACCOUNT_FILES
 from .text import aside_stamp
@@ -463,6 +463,6 @@ def etc_step(ctx: Context, progress: Progress, bundle: Bundle, plan: EtcPlan, ol
         if not selinux_enabled(ctx):
             return True
         res = ctx.runner.run(["restorecon", "-n", "-R", "-v", "/etc"], check=False)
-        return res.returncode == 0 and not res.stdout.strip()
+        return res.returncode == 0 and not parse_would_relabel(res.stdout)
 
     return Step(STEP, lines, apply, verify)

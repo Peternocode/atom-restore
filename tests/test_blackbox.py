@@ -122,6 +122,18 @@ class CopyTests(helpers.World):
         self.box.copy(RUN_DIR, "20261212T100000Z")
         self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 2}')
 
+    def test_a_big_file_the_box_has_already_is_not_written_again(self):
+        big = "x" * blackbox.BIG
+        self.put(RUN_DIR + "/difference-before.txt", big)
+        self.box.copy(RUN_DIR, "20261212T100000Z")
+        copy = self.path(self.run_dir + "/difference-before.txt")
+        first = os.stat(copy).st_ino  # a write is a new file renamed into place
+        self.box.copy(RUN_DIR, "20261212T100000Z")
+        self.assertEqual(os.stat(copy).st_ino, first)
+        self.put(RUN_DIR + "/difference-before.txt", big + "more")
+        self.box.copy(RUN_DIR, "20261212T100000Z")
+        self.assertEqual(self.read(self.run_dir + "/difference-before.txt"), big + "more")
+
     def test_a_copy_that_fails_is_said_once_and_the_later_ones_do_nothing(self):
         self.put(BOX_DIR + "/" + blackbox.FOLDER, "a file where the folder should be")
         out = helpers.call(self.box.copy, RUN_DIR, "20261212T100000Z")

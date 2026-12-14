@@ -12,6 +12,7 @@ from .bundle import Bundle
 from . import bundle as names
 from .context import Context, selinux_enabled
 from .errors import Failure, PreconditionError
+from .parsers import parse_would_relabel
 from .runner import full_disk_note
 from .progress import Progress, Step, confirm_choices, run_phase
 from .restore_var import flatpak_from_backup, var_restored
@@ -57,13 +58,21 @@ def c1_step(ctx: Context, progress: Progress) -> Step:
         ctx.runner.run(["restorecon", "-R", "-x"] + paths, mutating=True, what="relabelling var")
         return {"relabelled": paths}
 
+    left: List[str] = []
+
     def verify() -> bool:
         if not selinux_enabled(ctx):
             return True
         res = ctx.runner.run(["restorecon", "-n", "-R", "-x", "-v"] + paths, check=False, what="checking the labels of var")
-        return res.returncode == 0 and not res.stdout.strip()
+        left[:] = parse_would_relabel(res.stdout)
+        if res.returncode != 0:
+            left.append("restorecon failed, exit %d" % res.returncode)
+        return not left
 
-    return Step("C1", plan, apply, verify)
+    def why() -> str:
+        return "%d left, the first: %s" % (len(left), "; ".join(left[:3])) if left else ""
+
+    return Step("C1", plan, apply, verify, why)
 
 
 @dataclasses.dataclass

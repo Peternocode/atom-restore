@@ -10,6 +10,7 @@ import stat as statmod
 from typing import List, Optional, Tuple
 
 from . import NAME
+from .activity import activity
 from .context import Context
 from .errors import ProgramError
 from .files import atomic_write
@@ -18,6 +19,7 @@ from .text import warn
 
 LABEL = "atom-box"  # short for ext4 (16), XFS (12), FAT (11): ADR-0128
 FOLDER = f"{NAME}-blackbox"  # the folder of the runs, inside the volume or the path
+BIG = 1 << 20  # a smaller file is written each time: its cost is nothing, a change inside 2 s would be missed
 MOUNT_AT = f"/run/{FOLDER}"  # where a volume that nothing mounted is mounted by this program
 OFF, ON = "off", "on"
 
@@ -43,19 +45,24 @@ class BlackBox:
         self.failed = False
 
     def copy(self, directory: str, run: str) -> None:
-        """Copy the files of the run's directory (not the copy of the tool) into the folder of this run, then flush."""
+        """Copy the files of the run's directory (not the copy of the tool) into the folder of this run, then flush.
+        A big file the box has already is left alone: the difference files are hundreds of MB, and a stick takes tens
+        of seconds for them, after every step."""
         if self.failed:
             return
         source = self.ctx.host.path(directory)
         target = os.path.join(self.ctx.host.path(self.root), FOLDER, run)
         try:
             os.makedirs(target, mode=0o700, exist_ok=True)
-            for name in sorted(os.listdir(source)):
-                path = os.path.join(source, name)
-                if name == NAME or not statmod.S_ISREG(os.lstat(path).st_mode):
-                    continue
-                with open(path, "rb") as fh:
-                    atomic_write(os.path.join(target, name), fh.read(), 0o600)
+            with activity("copying the history of this run to the black box"):
+                for name in sorted(os.listdir(source)):
+                    path = os.path.join(source, name)
+                    stat = os.lstat(path)
+                    if name == NAME or not statmod.S_ISREG(stat.st_mode) or _same(stat, os.path.join(target, name)):
+                        continue
+                    with open(path, "rb") as fh:
+                        atomic_write(os.path.join(target, name), fh.read(), 0o600)
+                    os.utime(os.path.join(target, name), ns=(stat.st_atime_ns, stat.st_mtime_ns))
             self.ctx.runner.run(["sync"], check=False, mutating=True)
         except (OSError, ProgramError) as exc:
             self.failed = True
@@ -65,6 +72,18 @@ class BlackBox:
         """Unmount what this program mounted."""
         if self.mounted_here and not self.failed:
             self.ctx.runner.run(["umount", self.root], check=False, mutating=True)
+
+
+def _same(source: os.stat_result, copy: str) -> bool:
+    """rsync's quick check: the same size and the same time of change, two seconds apart at most, as FAT keeps no
+    finer time."""
+    if source.st_size < BIG:
+        return False
+    try:
+        there = os.stat(copy)
+    except OSError:
+        return False
+    return there.st_size == source.st_size and abs(there.st_mtime - source.st_mtime) < 2
 
 
 def open_box(ctx: Context, setting: str, pool: str) -> Optional[BlackBox]:
