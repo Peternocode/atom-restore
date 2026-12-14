@@ -86,6 +86,14 @@ class Lines(LinesWorld):
     def test_a_file_the_person_keeps_is_their_choice(self):
         self.assertEqual(self.lines(etc_kept={"a.conf"})[("etc", "a.conf")].group, compare.CHOSEN)
 
+    def test_the_text_file_is_not_padded_to_the_longest_path_and_has_its_summary(self):
+        lines = [compare.Line("var", "lib/" + "a" * 300, compare.DIFFERS, ["content"], compare.TAKEN, size=5),
+                 compare.Line("var", "lib/b", compare.DIFFERS, ["content"], compare.TAKEN)]
+        directory = POOL + "/.atom-restore-restore"
+        text, _ = compare.write(self.ctx(), directory, lines, compare.BEFORE, {})
+        self.assertLess(min(len(x) for x in self.read(text).splitlines()), 120)
+        self.assertIn("var", self.read(directory + "/difference-before-summary.txt"))
+
     def test_a_version_the_person_declined_is_their_choice(self):
         """7.8: after the restore a version that differs is not explained, unless A3 was answered no."""
         ctx = self.ctx()

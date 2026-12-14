@@ -206,6 +206,8 @@ names the file instead), and once after phase C, as the report of the restore.
 
 What is compared (the user's answer of 2026-11-29 for `/etc` and `var`):
 
+Written beside the two files of every line (`compare.write`): `difference-<when>-summary.txt`, what the terminal shows; the lines of the text file are padded only up to the size, not to the longest path (ADR-0155).
+
 | What | How | Lines |
 |---|---|---|
 | image | the name and the version of `image.json` against the booted deployment | a version that differs: taken (A3), or kept by the person's choice when they declined it at A3; a name that differs: not explained (A2 stops) |

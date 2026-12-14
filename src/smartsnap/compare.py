@@ -488,16 +488,20 @@ def summary(lines: List[Line]) -> List[str]:
 
 def write(ctx: Context, directory: str, lines: List[Line], when: str, backup: Dict[str, Any]) -> Tuple[str, str]:
     """Every line into `difference-<when>.txt` and `.json` of `directory` (the progress directory, 7.2): the text
-    for people, the JSON for programs (the report of M15). Returns their paths."""
+    for people, the JSON for programs (the report of M15). Returns their paths. Beside them `-summary.txt`, what the
+    terminal shows (ADR-0155)."""
     base = os.path.join(directory, "difference-%s" % when)
     ordered = sorted(lines, key=lambda x: (WHAT_ORDER.index(x.what), _group_order(x.group), x.path))
-    text = columns([(x.what, x.group, x.change, x.path, ",".join(x.attributes),
-                     human_size(x.size) if x.size else "", x.detail) for x in ordered])
+    # only the columns of a known width are aligned: padded to the longest path, every line was some 400 characters
+    heads = columns([(x.what, x.group, x.change, human_size(x.size) if x.size else "", ".") for x in ordered], right=(3,))
+    text = ["  ".join(t for t in (head[:-1].rstrip(), x.path, ",".join(x.attributes), x.detail) if t)
+            for head, x in zip(heads, ordered)]
     data = {"when": when, "backup": backup, "lines": [dataclasses.asdict(x) for x in ordered]}
     if not ctx.runner.dry_run:
         os.makedirs(ctx.host.path(directory), mode=0o700, exist_ok=True)
         atomic_write(ctx.host.path(base + ".txt"), ("\n".join(text) + "\n").encode(), 0o600)
         atomic_write(ctx.host.path(base + ".json"), store.dumps(data), 0o600)
+        atomic_write(ctx.host.path(base + "-summary.txt"), ("\n".join(summary(ordered)) + "\n").encode(), 0o600)
     return base + ".txt", base + ".json"
 
 

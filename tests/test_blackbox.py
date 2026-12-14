@@ -1,4 +1,5 @@
 """blackbox.py: the copy of the history of a restore on a volume that is not the system's (ADR-0117, ADR-0126)."""
+import gzip
 import json
 import os
 
@@ -132,17 +133,20 @@ class CopyTests(helpers.World):
         self.box.copy(RUN_DIR, "20261212T100000Z")
         self.assertEqual(self.read(self.run_dir + "/state.json"), '{"a": 2}')
 
-    def test_a_big_file_the_box_has_already_is_not_written_again(self):
+    def test_a_big_file_is_packed_and_not_written_again_until_it_changes(self):
+        """ADR-0150, ADR-0155: a write is a new file renamed into place, so the inode tells."""
         big = "x" * blackbox.BIG
         self.put(RUN_DIR + "/difference-before.txt", big)
         self.box.copy(RUN_DIR, "20261212T100000Z")
-        copy = self.path(self.run_dir + "/difference-before.txt")
-        first = os.stat(copy).st_ino  # a write is a new file renamed into place
+        copy = self.path(self.run_dir + "/difference-before.txt.gz")
+        first = os.stat(copy).st_ino
         self.box.copy(RUN_DIR, "20261212T100000Z")
         self.assertEqual(os.stat(copy).st_ino, first)
         self.put(RUN_DIR + "/difference-before.txt", big + "more")
+        os.utime(self.path(RUN_DIR + "/difference-before.txt"), (1, 1))
         self.box.copy(RUN_DIR, "20261212T100000Z")
-        self.assertEqual(self.read(self.run_dir + "/difference-before.txt"), big + "more")
+        with gzip.open(copy, "rt") as fh:
+            self.assertEqual(fh.read(), big + "more")
 
     def test_a_copy_that_fails_is_said_once_and_the_later_ones_do_nothing(self):
         self.put(BOX_DIR + "/" + blackbox.FOLDER, "a file where the folder should be")

@@ -24,7 +24,7 @@ machine (2026-12-14) the two difference files were 278 MB and 292 MB, on a FAT s
 
 ## Decision Outcome
 
-A file of 1 MiB or more is not written when the copy has its size and its time of change, less than 2 s apart; after
+A file of 1 MiB or more is not written when the copy has its time of change, less than 2 s apart (the size too, until ADR-0155 packed the copy); after
 a write the copy gets the time of the source. A smaller file is written each time. A copy that takes longer than a
 second says so (ADR-0115).
 

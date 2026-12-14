@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import stat as statmod
+import zlib
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import NAME
@@ -70,11 +71,14 @@ class BlackBox:
                 for name in sorted(os.listdir(source)):
                     path = os.path.join(source, name)
                     stat = os.lstat(path)
-                    if name == NAME or not statmod.S_ISREG(stat.st_mode) or _same(stat, os.path.join(target, name)):
+                    big = stat.st_size >= BIG  # the difference files: text that a stick takes much sooner packed
+                    copy = os.path.join(target, name + (".gz" if big else ""))
+                    if name == NAME or not statmod.S_ISREG(stat.st_mode) or (big and _same(stat, copy)):
                         continue
                     with open(path, "rb") as fh:
-                        atomic_write(os.path.join(target, name), fh.read(), 0o600)
-                    os.utime(os.path.join(target, name), ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                        data = fh.read()
+                    atomic_write(copy, _gzip(data) if big else data, 0o600)
+                    os.utime(copy, ns=(stat.st_atime_ns, stat.st_mtime_ns))
             self.ctx.runner.run(["sync"], check=False, mutating=True)
         except (OSError, ProgramError) as exc:
             self.failed = True
@@ -87,15 +91,19 @@ class BlackBox:
 
 
 def _same(source: os.stat_result, copy: str) -> bool:
-    """rsync's quick check: the same size and the same time of change, two seconds apart at most, as FAT keeps no
-    finer time."""
-    if source.st_size < BIG:
-        return False
+    """rsync's quick check on the time of change, which the copy was given: two seconds apart at most, as FAT keeps no
+    finer time. The size says nothing of a packed copy."""
     try:
         there = os.stat(copy)
     except OSError:
         return False
-    return there.st_size == source.st_size and abs(there.st_mtime - source.st_mtime) < 2
+    return abs(there.st_mtime - source.st_mtime) < 2
+
+
+def _gzip(data: bytes) -> bytes:
+    """A gzip file of `data`, at the fastest level: the stick is what is slow."""
+    packer = zlib.compressobj(1, zlib.DEFLATED, 31)
+    return packer.compress(data) + packer.flush()
 
 
 def open_box(ctx: Context, setting: str, pool: str) -> Optional[BlackBox]:
