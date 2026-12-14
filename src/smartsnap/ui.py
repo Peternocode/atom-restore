@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import termios
 from typing import Callable, Dict, List, Optional, TypeVar
 
 # One line typed by the person for a question, or None: no terminal, end of input, or Ctrl-C.
@@ -12,10 +13,20 @@ YES_NO = {"y": True, "yes": True, "n": False, "no": False}
 APPLY = {"y": "y", "yes": "y", "n": "n", "no": "n", "q": "q", "quit": "q"}
 
 
+def discard_typed() -> None:
+    """Drop what was typed while nothing was asked: it would answer the question that comes (ADR-0153). Before the
+    question is printed, so that no answer to it is lost."""
+    try:
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except (termios.error, AttributeError, TypeError, ValueError, OSError):  # no terminal under it: nothing to drop
+        pass
+
+
 def terminal_line(question: str) -> Optional[str]:
     """Ask on stderr and read one line from a terminal. Nothing is asked without one (section 8)."""
     if not sys.stdin or not sys.stdin.isatty():
         return None
+    discard_typed()
     print(question, end=" ", file=sys.stderr, flush=True)
     try:
         line = sys.stdin.readline()

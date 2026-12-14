@@ -171,3 +171,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0150](adr/0150-a-big-file-that-the-black-box-has-is-not-copied-again.md) | A big file that the black box has is not copied again | decision | proposed |
 | [0151](adr/0151-the-log-of-a-restore-says-when.md) | The log of a restore says when | decision | accepted |
 | [0152](adr/0152-the-history-says-that-a-run-restarts-and-keeps-what-it-needs.md) | The history says that a run restarts, and keeps the fields it needs | decision | proposed |
+| [0153](adr/0153-what-was-typed-before-a-question-is-dropped.md) | What was typed before a question is dropped | decision | proposed |

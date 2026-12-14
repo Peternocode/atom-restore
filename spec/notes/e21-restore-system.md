@@ -128,7 +128,7 @@ Fixed the same day, unit tests only, no VM run:
 Not done:
 
 1. A wrong passphrase of the backup disk ends the run after one try; ADR-0119 says three. Done.
-2. Keys typed while nothing is asked answer the next question (seen in `run.log`: `Please answer n or y.`).
+2. Keys typed while nothing is asked answer the next question (seen in `run.log`: `Please answer n or y.`). Done.
 3. The error that ends a run is printed and not in `run.log`. Done.
 4. A run that ends with a restart leaves no `end` entry in the history. Done.
 5. The difference after the restore names the version of the image `not explained` when the person declined the

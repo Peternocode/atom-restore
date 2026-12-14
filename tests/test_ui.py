@@ -38,6 +38,14 @@ class TerminalLineTests(helpers.TestCase):
         self.assertEqual((out.code, out.err), (None, ""))
         self.assertIsNone(helpers.call(ui.terminal_line, "q", stdin=FakeStdin(True, "")).code)  # end of input
 
+    def test_what_was_typed_before_the_question_is_dropped(self):
+        """ADR-0153: dropped before the question is printed, so the answer to it is kept."""
+        order = []
+        stdin = FakeStdin(True, "y\n")
+        with mock.patch.object(ui.termios, "tcflush", lambda fd, queue: order.append((fd, queue))):
+            out = helpers.call(ui.terminal_line, "Apply?", stdin=stdin)
+        self.assertEqual((order, out.code), ([(stdin, ui.termios.TCIFLUSH)], "y"))
+
     def test_ctrl_c_is_no_answer(self):
         stdin = FakeStdin(True)
         stdin.readline = mock.Mock(side_effect=KeyboardInterrupt)

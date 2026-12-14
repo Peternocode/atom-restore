@@ -25,7 +25,7 @@ from .state import STATE_PATH, load_state, update_state
 from .target import (mounted_uuid, KEYS_DIR, LABEL, MARKER, MOUNT_OPTIONS, README_NAME, directories, key_path, marker_text, parse_marker,
                      key_opens, luks_opened, mounted, read_passphrase, readme_text)
 from .text import columns, human_size, warn
-from .ui import terminal_line, yes_no
+from .ui import discard_typed, terminal_line, yes_no
 
 log = logging.getLogger(NAME)
 
@@ -96,6 +96,7 @@ def planned_commands(plan: EnrollPlan, subvolumes: List[str]) -> List[str]:
 
 def _confirmed(plan: EnrollPlan) -> bool:
     """The person types the size and the model of the disk. There is no --yes for this (D6)."""
+    discard_typed()
     print("\nThis erases %s. To go on, type exactly: %s" % (plan.device, plan.phrase))
     typed = sys.stdin.readline().strip() if sys.stdin else ""
     return typed == plan.phrase

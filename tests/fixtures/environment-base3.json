@@ -71,6 +71,7 @@
   "python3(sys)": "built-in",
   "python3(tarfile)": "/usr/lib64/python3.15/tarfile.py",
   "python3(tempfile)": "/usr/lib64/python3.15/tempfile.py",
+  "python3(termios)": "/usr/lib64/python3.15/lib-dynload/termios.cpython-315-x86_64-linux-gnu.so",
   "python3(textwrap)": "/usr/lib64/python3.15/textwrap.py",
   "python3(threading)": "/usr/lib64/python3.15/threading.py",
   "python3(time)": "built-in",
