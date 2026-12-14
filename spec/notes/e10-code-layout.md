@@ -51,7 +51,7 @@ The single file had reached 1600 lines with about a third of the commands writte
   | `bundle` | reading and verifying a capture bundle inside a `home` snapshot (E.2, E.21) | core |
   | `progress` | the state of `restore system`, its steps, the exchange of a live subvolume with its restored copy, and the template of section 8 for its resumable steps (7.2, E.21) | core, blackbox, ui, history |
   | `receive` | the program's own unfinished receive of `restore system`: recorded before it begins, measured, and deleted or moved aside before the next one (ADR-0129) | core, progress |
-  | `continuation` | the reboots of `restore system`, the autostart that continues it after the login, and the line it says then (7.2, E.21) | core, progress |
+  | `continuation` | the reboots of `restore system`, the autostart that continues it after the login, and the line it says then (7.2, E.21) | core, progress, history |
   | `restore_home` | phase B of `restore system`, the steps of `home`: B1, B2, B4, B5 (7.4, E.21) | core, bundle, progress, receive, snapshots, transfer |
   | `restore_gate` | the one gate of `restore system` that wants a yes, and the terminal held open after a run (ADR-0132) | core, progress, ui |
   | `restore_os` | phase A of `restore system`, the operating system (7.3, E.21) | core, bundle, continuation, differences, progress |

@@ -24,7 +24,7 @@ class ContinuationTests(helpers.World):
         self.mkdir(POOL)
 
     def reboot(self, answer=False, auto=False, device=DEVICE, tool=True, dry_run=False):
-        runner = helpers.FakeRunner([(["systemctl", "reboot"], 0, "", "")], dry_run=dry_run)
+        runner = helpers.FakeRunner([(["systemctl", "reboot"], 0, "", ""), (["logger"], 0, "", "")], dry_run=dry_run)
         ctx = self.make_ctx(runner)
         p = progress.Progress(ctx, POOL)
         p.state = {"format": 1, "steps": {}, "command": "atom-restore restore system --device /dev/sdb2",
@@ -59,14 +59,16 @@ class ContinuationTests(helpers.World):
     def test_yes_reboots(self):
         out, asked, runner, p = self.reboot(answer=True)
         self.assertEqual(asked, ["Reboot now?"])
-        self.assertEqual(runner.mutating_calls(), [["systemctl", "reboot"]])
+        self.assertEqual(runner.mutating_calls(), [["logger", "--journald"], ["systemctl", "reboot"]])
         self.assertIn("Rebooting.", out.out)
+        said = next(text for (argv, _), text in zip(runner.calls, runner.inputs) if argv[0] == "logger")
+        self.assertIn("ATOM_RESTORE_PHASE=reboot\n", said)  # before the restart: the end entry may be lost (ADR-0152)
         self.assertEqual(p.state["reboot"], {"after": "A", "boot_id": "boot-1"})
 
     def test_the_reboot_flag_answers_in_advance_and_is_passed_on(self):
         out, asked, runner, _ = self.reboot(auto=True)
         self.assertEqual(asked, [])
-        self.assertEqual(runner.mutating_calls(), [["systemctl", "reboot"]])
+        self.assertEqual(runner.mutating_calls(), [["logger", "--journald"], ["systemctl", "reboot"]])
         self.assertIn("--device %s --reboot --hold-terminal\n" % self.DEVICE, self.entry())
 
     def test_the_desktop_s_default_terminal_when_the_system_has_its_launcher(self):

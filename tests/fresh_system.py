@@ -31,8 +31,9 @@ FRESH_UUIDS = ("bc31db78-3db7-4263-a087-d4cf7aaa90d4", "de3dfc63-1570-435e-80de-
 
 
 def restore_calls(runner):
-    """The mutating calls without those of step A0, which every restore starts with (test_wayback checks them)."""
-    return [c for c in runner.mutating_calls() if c[:2] != ["ostree", "admin"]]
+    """The mutating calls without those of step A0, which every restore starts with (test_wayback checks them), and
+    without the entry of the history before a restart (test_continuation)."""
+    return [c for c in runner.mutating_calls() if c[:2] != ["ostree", "admin"] and c[0] != "logger"]
 
 
 class PowerCut(BaseException):
@@ -118,6 +119,8 @@ class Fresh(SubvolumeRunner):
         if argv[:3] == ["lsblk", "-J", "-b"] and self.disk_source and argv[-1] == self.disk_source:
             return 0, lsblk_out(node(self.disk_source, type_="crypt", fstype="btrfs", children=[
                 node("/dev/vdz2", fstype="crypto_LUKS", label="atom-restore-backup", uuid=DISK_LUKS)])), ""
+        if argv[0] == "logger":
+            return 0, "", ""
         if argv == ["systemctl", "reboot"]:
             self.rebooted = True
             return 0, "", ""

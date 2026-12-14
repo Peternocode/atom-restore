@@ -17,6 +17,9 @@ from .text import warn
 
 IDENTIFIER = NAME + "-history"  # apart from the program's own output, which `notify` reads under NAME
 FILE_NAME = "history.jsonl"
+# what is kept of a journal entry; journalctl adds the cursor, the two times and the boot by itself (ADR-0152)
+KEPT = ("MESSAGE", "PRIORITY") + tuple("ATOM_RESTORE_" + key for key in
+                                       ("COMMAND", "PHASE", "BUILD", "ARGS", "EXIT", "ERROR", "OLD", "NEW", "BACKUP"))
 
 
 def message_id(command: str) -> str:
@@ -37,6 +40,12 @@ def _write(ctx: Context, command: str, phase: str, priority: int, fields: Dict[s
         warn("this command is not in the history (%s)" % exc)
         return
     _to_box(ctx)
+
+
+def restarting(ctx: Context, command: str) -> None:
+    """The entry before a command restarts the computer: its end entry may not reach the disk (ADR-0152)."""
+    if not ctx.runner.dry_run and ctx.euid == 0:
+        _write(ctx, command, "reboot", 6, {})
 
 
 def _to_box(ctx: Context) -> None:
@@ -110,7 +119,8 @@ def export(ctx: Context, path: str) -> None:
         for line in whole.splitlines():
             last = _cursor(line) or last
             have.add(last or "")
-        argv = ["journalctl", "-q", "--no-pager", "-o", "json", "--all", "SYSLOG_IDENTIFIER=" + IDENTIFIER, "_UID=0"]
+        argv = ["journalctl", "-q", "--no-pager", "-o", "json", "--all", "--output-fields=" + ",".join(KEPT),
+                "SYSLOG_IDENTIFIER=" + IDENTIFIER, "_UID=0"]
         found = ctx.runner.run(argv + (["--after-cursor=" + last] if last else [])).stdout
         # a cursor the journal does not have (a new system) is looked up by time, which may repeat entries
         new = [line for line in found.encode("utf-8").splitlines() if _cursor(line) not in have | {None}]

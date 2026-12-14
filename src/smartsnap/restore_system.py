@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import shlex
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -445,16 +446,22 @@ def cmd_restore_system(ctx: Context, args: argparse.Namespace, line: LineReader 
         return EXIT_OK
     line = noted_answers(line)
     with contextlib.ExitStack() as stack:
-        stack.enter_context(RunLog(ctx).recording())
-        if not device:
-            return _restore(ctx, args, line)
+        log = stack.enter_context(RunLog(ctx).recording())
         try:
-            root = stack.enter_context(restore_disk.opened(ctx, device, args.passphrase_file))
-        except ProgramError as exc:  # the disk cannot be had: when a restore is recorded, say how to stop it (ADR-0119)
-            if record_directory(ctx) is not None:
-                exc.args = ("%s\n%s" % (exc, ABANDON_HINT),) + exc.args[1:]
+            if not device:
+                return _restore(ctx, args, line)
+            try:
+                root = stack.enter_context(restore_disk.opened(ctx, device, args.passphrase_file))
+            except ProgramError as exc:  # no disk: when a restore is recorded, say how to stop it (ADR-0119)
+                recorded = record_directory(ctx)
+                if recorded is not None:
+                    exc.args = ("%s\n%s" % (exc, ABANDON_HINT),) + exc.args[1:]
+                    log.attach(recorded[1], shlex.join([NAME] + getattr(args, "argv", ["restore", "system"])))
+                raise
+            return _restore(ctx, argparse.Namespace(**dict(vars(args), backup_root=root)), line)
+        except Exception as exc:  # printed by the caller, after the log is closed
+            log.note("error: %s" % (exc if isinstance(exc, ProgramError) else repr(exc)))
             raise
-        return _restore(ctx, argparse.Namespace(**dict(vars(args), backup_root=root)), line)
 
 
 def _restore(ctx: Context, args: argparse.Namespace, line: LineReader) -> int:

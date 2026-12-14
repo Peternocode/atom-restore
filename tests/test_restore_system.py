@@ -420,6 +420,12 @@ class RunLogTests(RestoreWorld):
         self.assertIn("Backup: ", text)
         self.assertIn("What is this restore?", text)
 
+    def test_the_error_that_ends_a_run_is_in_the_log(self):
+        self.this_machine()
+        out, _ = self.restore(Fresh(self, pool_mounted=True, fail=["btrfs", "send"]), identity="new")
+        self.assertNotEqual(out.code, 0, out)
+        self.assertIn("-- error: ", self.log())
+
     def test_a_run_after_the_reboot_of_phase_b_says_which_phase_it_continues_and_adds_to_the_log(self):
         self.this_machine()
         self.restore(Fresh(self, pool_mounted=True), identity="new")

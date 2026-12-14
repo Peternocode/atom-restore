@@ -170,3 +170,4 @@ rejected and what it replaces. Decisions before the log are in Appendix B, D1-D9
 | [0149](adr/0149-a-send-that-starts-by-itself-says-that-it-has-begun.md) | A `send` that starts by itself says that it has begun | decision | accepted |
 | [0150](adr/0150-a-big-file-that-the-black-box-has-is-not-copied-again.md) | A big file that the black box has is not copied again | decision | proposed |
 | [0151](adr/0151-the-log-of-a-restore-says-when.md) | The log of a restore says when | decision | accepted |
+| [0152](adr/0152-the-history-says-that-a-run-restarts-and-keeps-what-it-needs.md) | The history says that a run restarts, and keeps the fields it needs | decision | proposed |

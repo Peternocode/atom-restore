@@ -6,7 +6,7 @@ import shlex
 import sys
 from typing import Callable, List, Optional
 
-from . import NAME
+from . import NAME, history
 from .context import Context
 from .errors import EXIT_OK
 from .files import atomic_write, built_file
@@ -47,6 +47,8 @@ def want_reboot(ctx: Context, progress: Progress, phase: str, ask: Callable[[str
     if not ctx.runner.dry_run and not progress.state.get("no_reboot") and (progress.state.get("auto_reboot") or ask("Reboot now?")):
         print("Rebooting.")
         sys.stdout.flush()
+        history.restarting(ctx, "restore system")
+        progress.copy_to_box()
         ctx.runner.run(["systemctl", "reboot"], mutating=True)
         return EXIT_OK
     print("Reboot now, then run the same command again to continue:\n  %s" % progress.state.get("command", ""))

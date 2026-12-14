@@ -67,7 +67,7 @@ class PhaseATests(RestoreWorld):
         out, asked = self.restore(again)
         self.assertIn("still the same boot", out.out)
         # the same boot (the reboot did not happen): the reboot is part of the `Apply?` already answered (ADR-0132)
-        self.assertEqual((asked, again.mutating_calls()), ([], [["systemctl", "reboot"]]))
+        self.assertEqual((asked, restore_calls(again)), ([], [["systemctl", "reboot"]]))
 
         self.put("/proc/sys/kernel/random/boot_id", "boot-2\n")
         self.put("/proc/cmdline", "BOOT_IMAGE=x " + runner.kargs + "\n")
