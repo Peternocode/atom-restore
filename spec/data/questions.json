@@ -324,6 +324,20 @@
    "status": "decided",
    "title": "**Decided 2026-12-13, see ADR-0132:** no. A staged deployment's `/etc` is merged at shutdown (`ostree-finalize-staged`), so before the reboot there is no `/etc` to plan from; the choices of `/etc` stay after the reboot of A",
    "closed_by": "the documentation of ostree"
+  },
+  {
+   "id": "Q51",
+   "status": "open",
+   "title": "**`install` only installs, the backup is set up at `disk enroll`?** Revisit after M12",
+   "closed_by": "the user, after M12",
+   "text": "**`install` only installs, the backup is set up at `disk enroll`?** (asked 2026-12-14, the user; revisit after M12). Today `install` walks the backed-up subvolumes for files of 1 GiB or more (37 s, 1.4 million entries on the development machine), shows the list of differences and offers to enable the timers, on an upgrade too (E.11): that is the setup of the backup, and it is offered when there may be no disk to send to. Proposal of the assistant, not decided: `install` puts the programs, the config and the units, with no walk and no question about timers; `disk enroll`, and `disk adopt` on a restored system, show what goes into the backup and what does not and offer the timers, where the old `btrbk.timer` is disabled too, so that no moment is left without a schedule; `send`, which runs without a terminal, reports the new large files and `status` shows them (nothing else reports them after `install`; whether the comparison `send` already makes gives that list cheaply is not checked). Touches 5.2, 8, E.11, `--enable-timers`, `--keep-btrbk-timer` and the VM tests (a full run, E.20). Prior art (how other tools divide installation from setup) is not searched yet."
+  },
+  {
+   "id": "Q52",
+   "status": "open",
+   "title": "**Reading commands that need no root still ask for it?** Revisit after M12",
+   "closed_by": "the user, after M12",
+   "text": "**Reading commands that need no root still ask for it?** (asked 2026-12-14, the user; revisit after M12). `disk list`, `exclude list`, `check`, `status` and `differences` change nothing and are refused without root by the preflight of the profile *reads* (E.4), before the command reads anything; `list`, `config list` and `savepoint list` already work without it. Seen from the code and the permissions of the files, the commands not yet run without that refusal: `disk list`, `status` (the line of the black box not checked) and `check` (not every check read) likely need no root; `exclude list` needs it only for the nested subvolumes that are not recorded (`btrfs subvolume list`); `differences` needs it, because its file lies in the private directory of the capture bundle (a copy of `/etc` with its secrets). Proposal of the assistant, not decided: the first four run without a password and say in a line what they could not see; `differences` stays with root. `check` must not look clean without root when a check was skipped: its exit code raises the notification."
   }
  ]
 }
