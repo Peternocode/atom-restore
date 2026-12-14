@@ -134,7 +134,7 @@ Not done:
 5. The difference after the restore names the version of the image `not explained` when the person declined the
     version of the backup. Done.
 6. The difference after the restore, taken on a system already in use, has 52 thousand lines `not explained` (new
-    files of `home`; housekeeping and an installation of Flatpak): a real one is not seen among them.
+    files of `home`; housekeeping and an installation of Flatpak): a real one is not seen among them. Asked: Q55.
 7. The difference files are 270 to 290 MB of padded text and JSON: a person cannot open them, the box takes them
     slowly. A small summary and compression to be looked at. Done.
 8. The file of the history keeps every field of a journal entry; the command, phase, time, code and error would do. Done.

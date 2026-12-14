@@ -352,6 +352,13 @@
    "title": "**A notification when a `send` that started by itself begins?** Revisit after M12",
    "closed_by": "the user, after M12",
    "text": "**A notification when a `send` that started by itself begins?** (asked 2026-12-14, the user; revisit after M12). `send` notifies only a success (E.16), and a failed unit is told by `OnFailure=`; nothing says that a copy has begun. A run from a terminal prints `sending to …`; a run started by plugging the disk in or by the timer shows nothing until the end, so the person does not know that the disk must not be unplugged yet. No decision against a notice of the start was found (5.6, E.16, the records). Proposal of the assistant, not decided: a notification that the copy to the disk is running and the disk is to stay, only for `--if-connected`. Prior art (what other backup tools notify) is not searched yet."
+  },
+  {
+   "id": "Q55",
+   "status": "open",
+   "title": "**What is `not explained` in the difference after a restore on a system already in use?**",
+   "closed_by": "the user",
+   "text": "**What is `not explained` in the difference after a restore on a system already in use?** (finding 6 of the second run, E.21; 2026-12-14). The difference after phase C is taken on a running system: of 52 thousand lines, `home` had only new files of the applications, `var` mostly Flatpak (an installation made after the restore, its trash `.removed` and `appstream`) and the state of services. Proposal of the assistant, not decided: (a) a path whose content changed (mtime) after B5 or B7 was recorded goes to a group of its own, `changed after the restore`, counted and not listed on the screen; restorecon of C1 changes only ctime; (b) a path only in the backup has no time of deletion and stays `not explained`, except `lib/flatpak/.removed` and `lib/flatpak/appstream`, named in the report only (not as rules of E.23, which would stop B7 from taking them). Not taken: comparing before the reboot (`restic restore --verify` checks what it has just written; here `/etc` is live from B6 on, and phase C comes after the reboot). Cost of (a): a file the restore wrote wrongly and a service then rewrote is in the new group. Prior art looked at 2026-12-14: restic verifies only what it has just restored; `tar --compare` reports size, mode, owner and time."
   }
  ]
 }
