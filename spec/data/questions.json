@@ -359,6 +359,13 @@
    "title": "**What is `not explained` in the difference after a restore on a system already in use?**",
    "closed_by": "the user",
    "text": "**What is `not explained` in the difference after a restore on a system already in use?** (finding 6 of the second run, E.21; 2026-12-14). The difference after phase C is taken on a running system: of 52 thousand lines, `home` had only new files of the applications, `var` mostly Flatpak (an installation made after the restore, its trash `.removed` and `appstream`) and the state of services. Proposal of the assistant, not decided: (a) a path whose content changed (mtime) after B5 or B7 was recorded goes to a group of its own, `changed after the restore`, counted and not listed on the screen; restorecon of C1 changes only ctime; (b) a path only in the backup has no time of deletion and stays `not explained`, except `lib/flatpak/.removed` and `lib/flatpak/appstream`, named in the report only (not as rules of E.23, which would stop B7 from taking them). Not taken: comparing before the reboot (`restic restore --verify` checks what it has just written; here `/etc` is live from B6 on, and phase C comes after the reboot). Cost of (a): a file the restore wrote wrongly and a service then rewrote is in the new group. Prior art looked at 2026-12-14: restic verifies only what it has just restored; `tar --compare` reports size, mode, owner and time."
+  },
+  {
+   "id": "Q56",
+   "status": "open",
+   "title": "**Where do the VM disks live, so that the tests write less to the system SSD?**",
+   "closed_by": "testing the support of other systems (a second base, E.19)",
+   "text": "**Where do the VM disks live, so that the tests write less to the system SSD?** (user, 2026-12-14: later, when other systems are tested). `VMTEST_DIR` moves the directory. The candidate is the backup disk, a 2.5\" USB HDD: not inside the backup partition (the program opens and closes it) and not on NTFS, so its NTFS partition would be replaced, which erases it. Against: the run is much slower on an HDD (not measured), the disk that holds the backup takes the load. A full run writes about 50 GB (E.20). Not tried."
   }
  ]
 }
