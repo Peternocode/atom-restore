@@ -3,7 +3,7 @@
 ```
 atom-restore install [--enable-timers] [--keep-btrbk-timer] [--yes]
 atom-restore disk enroll <device> [--name NAME] [--passphrase-file FILE] | disk adopt <device> [--passphrase-file FILE] | disk remove <name> | disk list
-atom-restore exclude add <path> [--nocow] [--keep-old] [--yes] | exclude list
+atom-restore exclude add <path> [--nocow] [--keep-old] [--yes] | exclude remove <path> | exclude list
 atom-restore config list | config set <key> <value>
 atom-restore capture
 atom-restore savepoint create [<label>] | savepoint list | savepoint remove [<name>] [--confirm NAME]

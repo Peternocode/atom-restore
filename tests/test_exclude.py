@@ -1,5 +1,6 @@
 import sys
 import contextlib
+import functools
 import io
 import json
 import os
@@ -77,7 +78,7 @@ class ExcludeRunner(runner.Runner):
         elif argv == ["mv", "--help"]:
             res = res._replace(stdout="Usage: mv [OPTION]... SOURCE DEST\n" +
                                ("  -x, --exchange   exchange source and destination\n" if self.mv_has_exchange else ""))
-        elif argv[0] in ("cp", "mv", "rm", "sync"):
+        elif argv[0] in ("cp", "mkdir", "mv", "rm", "sync"):
             for a in argv[1:]:
                 if a.startswith("/"):
                     assert a.startswith(self.mount), "command outside the test tree: %r" % argv
@@ -927,6 +928,100 @@ class CheckExclusionsTests(Base):
         self.assertEqual(len(problems), 2)
         self.assertTrue(any(self.target in p for p in problems))
 
+
+class RemoveTests(Base):
+    def setUp(self):
+        super().setUp()
+        make_tree(self.target)
+        self.ref = os.path.join(self.mount, "reference")
+        shutil.copytree(self.target, self.ref, symlinks=True)
+        self.new = self.target + exclude.NEW_SUFFIX
+        self.runner.subvols.add(self.target)
+        exclude.record_exclude(self.config, self.target, False)
+
+    def remove(self, runner=None):
+        ctx = self.ctx(runner, cfg=config.load_config(self.config))
+        args = cli.build_parser().parse_args(["exclude", "remove", self.target])
+        args.path = self.target
+        out = io.StringIO()
+        real = exclude.plan_remove
+        with mock.patch.object(exclude, "plan_remove", lambda c, p: real(c, p, proc=self.proc)), \
+                mock.patch.object(exclude, "execute_remove", functools.partial(exclude.execute_remove, proc=self.proc)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = args.handler(ctx, args)
+        return code, out.getvalue()
+
+    def recorded(self):
+        return [e.path for e in config.load_config(self.config).excludes]
+
+    def test_the_subvolume_becomes_a_plain_directory_with_the_same_content(self):
+        code, out = self.remove()
+        self.assertEqual(code, 0)
+        self.assertNotIn(self.target, self.runner.subvols)
+        self.assertEqual(fstree.compare_trees(self.ref, self.target), [])
+        self.assertFalse(os.path.lexists(self.new))
+        self.assertEqual(self.recorded(), [])
+        self.assertIn("is a plain directory again", out)
+
+    def test_dry_run_changes_nothing(self):
+        dry = ExcludeRunner(self.mount, dry_run=True)
+        dry.subvols.add(self.target)
+        _, out = self.remove(dry)
+        self.assertIn("mv -T --exchange", out)
+        self.assertFalse(os.path.lexists(self.new))
+        self.assertEqual(self.recorded(), [self.target])
+
+    def test_a_directory_that_is_not_recorded_is_refused(self):
+        exclude.forget_exclude(self.config, self.target)
+        with self.assertRaises(errors.Failure) as cm:
+            self.remove()
+        self.assertIn("not a recorded exclusion", str(cm.exception))
+        self.assertFalse(self.runner.mutating_calls())
+
+    def test_a_directory_that_is_plain_already_only_loses_its_record(self):
+        self.runner.subvols.clear()
+        _, out = self.remove()
+        self.assertIn("removed its record", out)
+        self.assertEqual(self.recorded(), [])
+        self.assertFalse(self.runner.mutating_calls())
+
+    def test_a_directory_in_use_is_refused(self):
+        pid = os.path.join(self.proc, "999")
+        os.makedirs(os.path.join(pid, "fd"))
+        os.symlink(os.path.join(self.target, "a.txt"), os.path.join(pid, "fd", "4"))
+        with self.assertRaises(errors.Failure) as cm:
+            self.remove()
+        self.assertIn("is in use", str(cm.exception))
+        self.assertFalse(self.runner.mutating_calls())
+
+    def test_an_existing_copy_beside_it_is_refused(self):
+        os.mkdir(self.new)
+        with self.assertRaises(errors.Failure) as cm:
+            self.remove()
+        self.assertIn("Nothing was changed", str(cm.exception))
+        self.assertFalse(self.runner.mutating_calls())
+
+    def test_a_copy_that_differs_is_not_exchanged(self):
+        self.runner.after_copy = lambda dst: open(os.path.join(dst, "extra"), "w").close()
+        with self.assertRaises(errors.VerificationError):
+            self.remove()
+        self.assertFalse([c for c in self.runner.mutating_calls() if c[0] in ("mv", "rm")])
+        self.assertEqual(self.recorded(), [self.target])
+
+    def test_data_written_between_the_copy_and_the_exchange_keeps_the_subvolume(self):
+        self.runner.after_exchange = lambda path, old: open(os.path.join(old, "late.txt"), "w").close()
+        with self.assertRaises(errors.VerificationError) as cm:
+            self.remove()
+        self.assertIn("was not removed", str(cm.exception))
+        self.assertTrue(os.path.exists(os.path.join(self.new, "late.txt")))
+        self.assertFalse([c for c in self.runner.mutating_calls() if c[0] == "rm"])
+
+    def test_a_no_cow_directory_is_copied_for_real_and_needs_the_space(self):
+        self.runner.nocow[self.target] = True
+        self.runner.du_bytes = 10 ** 18
+        with self.assertRaises(errors.Failure):
+            self.remove()
+        self.assertFalse(self.runner.mutating_calls())
 
 if __name__ == "__main__":
     unittest.main()

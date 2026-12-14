@@ -182,6 +182,8 @@ Two details differ from the list above, for reasons in E.16: the disk is mounted
 
 `atom-restore exclude add <path> [--nocow]` turns a directory into a nested subvolume: create a new subvolume beside it, move the content with `cp -a --reflink=always`, swap, remove the old directory after verification. The entry is stored in `config.json` and appears in `subvolumes.json`, so a restore can recreate it empty. Details, checks and measurements: Appendix E.9.
 
+`atom-restore exclude remove <path>` is the reverse, for a recorded exclusion only: a plain directory beside it takes a verified copy, the two are swapped, the record leaves `config.json` and the old subvolume is removed after a second comparison (ADR-0148). The content is in the snapshots from the next one on. An exclusion whose directory is missing or plain again only loses its record.
+
 **What is excluded in version 1.** Exclusions are added by hand; there is no built-in catalog of known heavy locations (decision of 2026-11-15, see Q15). The expected set is small:
 
 | Path | When | Note |
@@ -199,7 +201,7 @@ Two kinds of exclusion, handled differently:
 Safeguards that are part of version 1:
 
 - `exclude add` warns and asks for confirmation when the path is a Steam directory at or above `steamapps` (it would take `compatdata` and `userdata` out of the backup). This is one hard-coded rule, not a catalog.
-- `check` verifies that every recorded exclusion is still a subvolume. A program that deletes and recreates its directory turns it back into a plain directory, which silently returns to the snapshots; `check` warns and names the path.
+- `check` verifies that every recorded exclusion is still a subvolume. A program that deletes and recreates its directory turns it back into a plain directory, which silently returns to the snapshots; `check` warns, names the path and the commands that repair it or drop the record.
 - A restore puts a short `NOT-BACKED-UP.txt` into every recreated empty subvolume (step B4), so an empty directory is not mistaken for lost data.
 - Anything not excluded in advance goes to the disk with the next send and costs space there, not history: it leaves the disk within `target_keep` days of being deleted.
 

@@ -23,7 +23,7 @@ from .context import Context, Host
 from .differences import cmd_differences
 from .disk import cmd_disk_adopt, cmd_disk_enroll, cmd_disk_list, cmd_disk_remove
 from .errors import EXIT_FAILED, EXIT_USAGE, ProgramError
-from .exclude import cmd_exclude_add, cmd_exclude_list
+from .exclude import cmd_exclude_add, cmd_exclude_list, cmd_exclude_remove
 from .install import cmd_install
 from .notify import cmd_notify
 from .preflight import require_preflight
@@ -245,6 +245,14 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--keep-old", action="store_true",
                    help="keep the old directory (renamed) instead of removing it after verification")
     e.add_argument("--yes", action="store_true", help="answer the Steam safeguard question with yes")
+    e = command(excl, "remove", cmd_exclude_remove, CHANGES, "turn an excluded subvolume back into a directory",
+                "exclude remove",
+                description="Copy the content into a plain directory, verify the copy, exchange the two and remove "
+                            "the record from config.json; the old subvolume is removed after a second comparison. "
+                            "The content is in the backups again. Nothing is exchanged while a program uses the "
+                            "directory.",
+                examples=(f"sudo {NAME} exclude remove ~/.cache",))
+    e.add_argument("path", help="the excluded directory, as `exclude list` shows it")
     command(excl, "list", cmd_exclude_list, READS, "list exclusions", "exclude list",
             description="The excluded directories recorded in config.json.")
 

@@ -8,7 +8,7 @@ import logging
 import os
 import shlex
 import stat as statmod
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from . import NAME
 from .activity import activity
@@ -155,17 +155,8 @@ def open_files_under(path: str, proc: str = "/proc") -> List[Tuple[int, str, str
     return found
 
 
-def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
-                 mountinfo: str = "/proc/self/mountinfo") -> Optional[ExcludePlan]:
-    """Check everything that can be checked without changing anything. None: already a subvolume."""
-    p = os.path.abspath(path)
-    if not os.path.lexists(p):
-        raise Failure("no such directory: %s" % p)
-    if os.path.islink(p):
-        raise Failure("%s is a symbolic link; give the real directory" % p)
-    if not os.path.isdir(p):
-        raise Failure("%s is not a directory" % p)
-    real = os.path.realpath(p)
+def _place(ctx: Context, real: str, mountinfo: str) -> Tuple[Any, str]:
+    """The mount and the backed-up subvolume that hold the directory `real`; neither may start at it."""
     if not mv_has_exchange(ctx.runner):
         raise Failure("this mv has no --exchange option (a recent coreutils is needed); "
                       "the exchange of the two directories cannot be done")
@@ -181,13 +172,11 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     # nested subvolume a mount point and refuse the case below that only records it (seen on the host).
     if real == mount.target or real in mounts_under(real, mountinfo):
         raise Failure("%s is a mount point or the root of a subvolume" % real)
-    if is_subvolume(ctx.runner, real):
-        return None
-    walk = os.path.dirname(real)
-    while walk.startswith(mount.target.rstrip("/") + "/") and walk != mount.target:
-        if is_subvolume(ctx.runner, walk):
-            raise Failure("%s lies inside the nested subvolume %s, which is already outside the snapshots" % (real, walk))
-        walk = os.path.dirname(walk)
+    return mount, subvol
+
+
+def _refuse_unmovable(ctx: Context, real: str, mount: Any, subvol: str, proc: str, mountinfo: str, verb: str) -> None:
+    """A copy of `real` cannot replace it: a subvolume or another file system inside, or a program using it."""
     res = ctx.runner.run(["btrfs", "subvolume", "list", "-o", real], check=False)
     if res.returncode != 0:
         raise Failure("cannot look for nested subvolumes in %s: %s" % (real, tail(res.stderr, 1)))
@@ -196,15 +185,52 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     inside = "%s/%s/" % (subvol, os.path.relpath(real, mount.target))
     nested = [s for s in parse_subvolume_list(res.stdout) if (s.path + "/").startswith(inside)]
     if nested:
-        raise Failure("%s contains nested subvolumes (%s); exclude them one by one" % (real, ", ".join(s.path for s in nested[:3])))
+        raise Failure("%s contains nested subvolumes (%s); deal with them one by one"
+                      % (real, ", ".join(s.path for s in nested[:3])))
     mounted = mounts_under(real, mountinfo)
     if mounted:
         raise Failure("%s contains mount points (%s); the copy would take other file systems with it. "
-                      "Unmount them or exclude a directory that has none" % (real, ", ".join(mounted[:3])))
+                      "Unmount them or %s a directory that has none" % (real, ", ".join(mounted[:3]), verb))
     busy = open_files_under(real, proc)
     if busy:
         raise Failure("%s is in use; close the programs first:\n  %s" % (
             real, "\n  ".join("%d %s: %s" % b for b in busy[:5])))
+
+
+def _require_space(ctx: Context, real: str, why: str) -> int:
+    """The size of a directory that is about to be copied for real, refused when it does not fit."""
+    size = tree_bytes(ctx, real, "measuring %s" % real)
+    if size is None:
+        raise Failure("cannot read the size of %s from du" % real)
+    short = shortage(ctx, real, why, int(size * 1.1), "the file system")
+    if short:
+        raise Failure(short)
+    return size
+
+
+def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
+                 mountinfo: str = "/proc/self/mountinfo") -> Optional[ExcludePlan]:
+    """Check everything that can be checked without changing anything. None: already a subvolume."""
+    p = os.path.abspath(path)
+    if not os.path.lexists(p):
+        raise Failure("no such directory: %s" % p)
+    if os.path.islink(p):
+        raise Failure("%s is a symbolic link; give the real directory" % p)
+    if not os.path.isdir(p):
+        raise Failure("%s is not a directory" % p)
+    real = os.path.realpath(p)
+    if not mv_has_exchange(ctx.runner):
+        raise Failure("this mv has no --exchange option (a recent coreutils is needed); "
+                      "the exchange of the two directories cannot be done")
+    mount, subvol = _place(ctx, real, mountinfo)
+    if is_subvolume(ctx.runner, real):
+        return None
+    walk = os.path.dirname(real)
+    while walk.startswith(mount.target.rstrip("/") + "/") and walk != mount.target:
+        if is_subvolume(ctx.runner, walk):
+            raise Failure("%s lies inside the nested subvolume %s, which is already outside the snapshots" % (real, walk))
+        walk = os.path.dirname(walk)
+    _refuse_unmovable(ctx, real, mount, subvol, proc, mountinfo, "exclude")
     new_path = real + NEW_SUFFIX
     if os.path.lexists(new_path):
         if not os.path.islink(new_path) and is_subvolume(ctx.runner, new_path):
@@ -216,13 +242,7 @@ def plan_exclude(ctx: Context, path: str, nocow: bool, proc: str = "/proc",
     if nocow:
         # A no-CoW directory cannot share extents with CoW files (cloning into it fails with EINVAL,
         # measured 2026-11-15), so the data is copied for real and needs the space.
-        size = tree_bytes(ctx, real, "measuring %s" % real)
-        if size is None:
-            raise Failure("cannot read the size of %s from du" % real)
-        copy_bytes = size
-        short = shortage(ctx, real, "--nocow copies the data for real and", int(copy_bytes * 1.1), "the file system")
-        if short:
-            raise Failure(short)
+        copy_bytes = _require_space(ctx, real, "--nocow copies the data for real and")
     return ExcludePlan(real, subvol, mount.target, new_path, nocow, copy_bytes, external_hardlinks(real))
 
 
@@ -243,6 +263,39 @@ def exclude_steps(plan: ExcludePlan, keep_old: bool, stamp: str) -> Dict[str, Li
     return steps
 
 
+def _check_copy(path: str, new_path: str, kind: str, remove: str, proc: str,
+                lacking: Optional[Callable[[], List[str]]] = None) -> None:
+    """The last checks before the exchange: the copy is the same, and nothing started using the original."""
+    drop = "%s %s" % (remove, new_path)
+    try:
+        with activity("comparing the copy with %s" % path, "entries") as act:
+            diffs = compare_trees(path, new_path, seen=act.add)
+    except OSError as exc:  # a file vanished or became unreadable during the walk
+        raise VerificationError("the copy could not be compared with the original (%s); nothing was exchanged or "
+                                "removed. The copy is %s %s; remove it with: %s" % (exc, kind, new_path, drop))
+    if lacking is not None and not diffs:
+        diffs = ["not no-CoW: %s" % rel for rel in lacking()[:10]]
+    if diffs:
+        raise VerificationError(
+            "the copy differs from the original, nothing was exchanged or removed.\n"
+            "  original: %s\n  copy (%s): %s\n  differences:\n    %s"
+            % (path, kind, new_path, "\n    ".join(diffs)))
+    busy = open_files_under(path, proc)
+    if busy:
+        raise Failure("%s became busy during the copy, so nothing was exchanged or removed:\n  %s\n"
+                      "The copy is %s %s; remove it with: %s"
+                      % (path, "\n  ".join("%d %s: %s" % b for b in busy[:5]), kind, new_path, drop))
+
+
+def _changed_since(old: str, new: str) -> List[str]:
+    """How the old directory differs from what replaced it: written between the copy and the exchange."""
+    try:
+        with activity("comparing %s with the old directory once more" % new, "entries") as act:
+            return compare_trees(old, new, seen=act.add)
+    except OSError as exc:
+        return ["the comparison itself failed: %s" % exc]
+
+
 def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str = "/proc") -> None:
     """Create, fill, verify, exchange. The original directory is removed only after every check passed.
 
@@ -259,27 +312,8 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
         r.run(steps[name], mutating=True, what="copying %s" % plan.path if name == "copy" else None)
         if name == "nocow" and not parse_lsattr_nocow(r.run(["lsattr", "-d", plan.new_path]).stdout):
             raise VerificationError("the no-CoW flag was not set on %s; nothing was copied" % plan.new_path)
-    try:
-        with activity("comparing the copy with %s" % plan.path, "entries") as act:
-            diffs = compare_trees(plan.path, plan.new_path, seen=act.add)
-    except OSError as exc:  # a file vanished or became unreadable during the walk
-        raise VerificationError("the copy could not be compared with the original (%s); nothing was exchanged or "
-                                "removed. The copy is the new subvolume %s; remove it with: btrfs subvolume delete %s"
-                                % (exc, plan.new_path, plan.new_path))
-    if plan.nocow and not diffs:
-        lacking = files_without_nocow(r, plan.new_path)
-        if lacking:
-            diffs = ["not no-CoW: %s" % rel for rel in lacking[:10]]
-    if diffs:
-        raise VerificationError(
-            "the copy differs from the original, nothing was exchanged or removed.\n"
-            "  original: %s\n  copy (a new subvolume): %s\n  differences:\n    %s"
-            % (plan.path, plan.new_path, "\n    ".join(diffs)))
-    busy = open_files_under(plan.path, proc)
-    if busy:
-        raise Failure("%s became busy during the copy, so nothing was exchanged or removed:\n  %s\n"
-                      "The copy is the new subvolume %s; remove it with: btrfs subvolume delete %s"
-                      % (plan.path, "\n  ".join("%d %s: %s" % b for b in busy[:5]), plan.new_path, plan.new_path))
+    lacking = (lambda: files_without_nocow(r, plan.new_path)) if plan.nocow else None
+    _check_copy(plan.path, plan.new_path, "the new subvolume", "btrfs subvolume delete", proc, lacking)
     r.run(steps["exchange"], mutating=True)
     if not is_subvolume(r, plan.path) or is_subvolume(r, plan.new_path):
         raise VerificationError("after the exchange %s is not the new subvolume; the old directory is at %s"
@@ -303,11 +337,7 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
     if os.path.islink(old) or not os.path.isdir(old):
         raise VerificationError("%s is not the old directory; not removing anything" % old)
     if not keep_old:  # nothing is removed with --keep-old, so there is nothing to protect
-        try:
-            with activity("comparing %s with the old directory once more" % plan.path, "entries") as act:
-                changed = compare_trees(old, plan.path, seen=act.add)
-        except OSError as exc:
-            changed = ["the comparison itself failed: %s" % exc]
+        changed = _changed_since(old, plan.path)
         if changed:
             raise VerificationError(
                 "the old directory differs from the new subvolume, so it was not removed: something changed "
@@ -317,6 +347,110 @@ def execute_exclude(ctx: Context, plan: ExcludePlan, keep_old: bool, proc: str =
                 % (old, plan.path, old, "\n    ".join(changed)))
     # remove it, or rename it with --keep-old
     r.run(steps["finish"], mutating=True, what=None if keep_old else "removing the old directory %s" % old)
+
+
+@dataclasses.dataclass
+class RemovePlan:
+    path: str            # the recorded directory, resolved
+    new_path: str = ""   # sibling that receives the plain directory, and afterwards the old subvolume
+    copy_bytes: int = 0  # data that is really copied (no-CoW only)
+
+
+def forget_exclude(config_path: str, path: str) -> None:
+    """Drop the record of the exclusion from config.json (5.7)."""
+    def change(cfg):
+        return dataclasses.replace(cfg, excludes=[e for e in cfg.excludes if e.path != path])
+    update_config(config_path, change)
+
+
+def plan_remove(ctx: Context, path: str, proc: str = "/proc",
+                mountinfo: str = "/proc/self/mountinfo") -> RemovePlan:
+    """Check everything without changing anything. No `new_path`: there is only the record to drop."""
+    assert ctx.cfg is not None
+    real = os.path.realpath(os.path.abspath(path))
+    if not any(e.path == real for e in ctx.cfg.excludes):
+        raise Failure(f"{real} is not a recorded exclusion; `{NAME} exclude list` shows them")
+    if not os.path.isdir(real) or not is_subvolume(ctx.runner, real):
+        return RemovePlan(real)
+    mount, subvol = _place(ctx, real, mountinfo)
+    _refuse_unmovable(ctx, real, mount, subvol, proc, mountinfo, "choose")
+    new_path = real + NEW_SUFFIX
+    if os.path.lexists(new_path):
+        raise Failure("%s exists, perhaps the unfinished copy of an interrupted run; %s is untouched. Rename or "
+                      "remove it, then run again. Nothing was changed." % (new_path, real))
+    # A no-CoW file cannot be cloned into an ordinary one, so such a directory is copied for real
+    copy_bytes = 0
+    if parse_lsattr_nocow(ctx.runner.run(["lsattr", "-d", real]).stdout):
+        copy_bytes = _require_space(ctx, real, "the no-CoW data is copied for real and")
+    return RemovePlan(real, new_path, copy_bytes)
+
+
+def remove_steps(plan: RemovePlan) -> Dict[str, List[str]]:
+    """The commands of a removal by name, in the order they run; the dry-run report prints the same."""
+    steps: Dict[str, List[str]] = {}
+    steps["create"] = ["mkdir", "--", plan.new_path]
+    steps["copy"] = ["cp", "-a", "--reflink=auto", "--", plan.path + "/.", plan.new_path + "/"]
+    steps["exchange"] = ["mv", "-T", "--exchange", plan.new_path, plan.path]
+    steps["sync"] = ["sync", "-f", plan.path]
+    steps["finish"] = ["rm", "-rf", "--one-file-system", "--", plan.new_path]
+    return steps
+
+
+def execute_remove(ctx: Context, plan: RemovePlan, proc: str = "/proc") -> None:
+    """The reverse of execute_exclude, with the same checks: the subvolume goes only after all of them."""
+    r = ctx.runner
+    steps = remove_steps(plan)
+    r.run(steps["create"], mutating=True)
+    r.run(steps["copy"], mutating=True, what="copying %s" % plan.path)
+    _check_copy(plan.path, plan.new_path, "the new directory", "rm -rf --one-file-system", proc)
+    r.run(steps["exchange"], mutating=True)
+    old = plan.new_path
+    if is_subvolume(r, plan.path) or not is_subvolume(r, old):
+        raise VerificationError("after the exchange %s is not the plain directory; the subvolume is at %s"
+                                % (plan.path, old))
+    try:
+        r.run(steps["sync"], mutating=True)
+        forget_exclude(ctx.config_path, plan.path)
+    except (ProgramError, OSError) as exc:
+        raise Failure("%s\n%s is a plain directory now, but it is still recorded in %s. The old subvolume is at "
+                      f"%s. Fix the cause, run `sudo {NAME} exclude remove %s` again, and remove the old subvolume "
+                      "yourself (rm -rf --one-file-system %s)."
+                      % (exc, plan.path, ctx.config_path, old, plan.path, old))
+    changed = _changed_since(old, plan.path)
+    if changed:
+        raise VerificationError(
+            "the old subvolume differs from the new directory, so it was not removed: something changed between "
+            "the copy and the exchange. The exclusion is removed; the old subvolume is at %s. Copy what is missing "
+            "into %s, then remove it yourself (rm -rf --one-file-system %s).\n  differences:\n    %s"
+            % (old, plan.path, old, "\n    ".join(changed)))
+    r.run(steps["finish"], mutating=True, what="removing the old subvolume %s" % old)
+
+
+def cmd_exclude_remove(ctx: Context, args: argparse.Namespace) -> int:
+    plan = plan_remove(ctx, args.path)
+    if not plan.new_path:
+        if ctx.runner.dry_run:
+            print("%s is not a subvolume; only its record in %s would be removed" % (plan.path, ctx.config_path))
+            return EXIT_OK
+        forget_exclude(ctx.config_path, plan.path)
+        print("%s is not a subvolume; removed its record from %s" % (plan.path, ctx.config_path))
+        leftover = plan.path + NEW_SUFFIX
+        if os.path.isdir(leftover):
+            warn("%s is probably left from a run that stopped; compare it with %s, then remove it yourself "
+                 "(rm -rf --one-file-system %s)." % (leftover, plan.path, leftover))
+        return EXIT_OK
+    print("stop excluding %s" % plan.path)
+    if plan.copy_bytes:
+        print("note: %s is no-CoW, so %s are copied for real; this takes time and space"
+              % (plan.path, human_size(plan.copy_bytes)))
+    for cmd in remove_steps(plan).values():
+        print("  " + shlex.join(cmd))
+    if ctx.runner.dry_run:
+        print("dry run: nothing was changed")
+        return EXIT_OK
+    execute_remove(ctx, plan)
+    print("done: %s is a plain directory again; its content goes into the snapshots from the next one on." % plan.path)
+    return EXIT_OK
 
 
 STEAM_SCAN_DEPTH = 4
@@ -366,10 +500,12 @@ def check_exclusions(ctx: Context) -> List[str]:
     problems = []
     for e in ctx.cfg.excludes:
         if not os.path.isdir(e.path):
-            problems.append("exclusion %s: the directory is missing; a restore will recreate it empty" % e.path)
+            problems.append("exclusion %s: the directory is missing; a restore will recreate it empty. To drop the "
+                            f"exclusion: {NAME} exclude remove %s" % (e.path, e.path))
         elif not is_subvolume(ctx.runner, e.path):
             problems.append("exclusion %s is a plain directory again, so its content is back in the snapshots; "
-                            f"run: {NAME} exclude add %s" % (e.path, e.path))
+                            f"run: {NAME} exclude add %s (or, to keep it in the backups: {NAME} exclude remove %s)"
+                            % (e.path, e.path, e.path))
     return problems
 
 
@@ -416,6 +552,7 @@ def cmd_exclude_add(ctx: Context, args: argparse.Namespace) -> int:
         return EXIT_OK
     execute_exclude(ctx, plan, args.keep_old)
     print("done: %s is now a subvolume and is no longer part of the snapshots." % plan.path)
+    print(f"To undo: sudo {NAME} exclude remove %s" % shlex.quote(plan.path))
     print("Snapshots taken before this keep the old content: on this machine until the next send, on the backup "
           "disk until mirror.target_keep (%s) lets them go, in a savepoint until it is removed." % ctx.cfg.mirror.target_keep)
     return EXIT_OK
